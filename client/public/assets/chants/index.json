@@ -76,6 +76,17 @@
         "ko": "나무대사 편조금강 어보호"
       },
       "file": "kukai-henjo-kongo.m4a"
+    },
+    {
+      "id": "cundi",
+      "title": {
+        "en": "Cundī Heart Mantra · Oṃ Cale Cule Cundī Svāhā",
+        "zh-Hant": "準提佛母心咒",
+        "zh-Hans": "准提佛母心咒",
+        "ja": "准胝仏母心真言 · オン・シャレイ・シュレイ・ジュンテイ・ソワカ",
+        "ko": "준제진언 · 옴 자례주례 준제 사바하"
+      },
+      "file": "cundi.m4a"
     }
   ]
 }
