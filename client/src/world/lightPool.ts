@@ -113,7 +113,16 @@ uniform int floodCount;`,
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
 	vec2 nightUv = ( vNightWorld.xz - nightBox.xy ) / nightBox.zw;
-	if ( nightLevel > 0.001 && nightUv.x > 0.0 && nightUv.y > 0.0 && nightUv.x < 1.0 && nightUv.y < 1.0 ) {
+	// inside a hall (the walls' inner faces too) the outdoor lamps' painted light never reaches: it is blurred across the
+	// wall by the map's filtering, which streaked the front wall's inner face in bands under the lanterns outside the door
+	bool nightInHall = false;
+	for ( int i = 0; i < ${MAX_FLOODS}; i ++ ) {
+		if ( i >= floodCount ) break;
+		if ( floodD[ i ].x <= 0.0 ) continue;
+		vec2 hq = abs( vNightWorld.xz - floodA[ i ].xy ) - floodD[ i ].xy;
+		if ( hq.x <= 0.15 && hq.y <= 0.15 && vNightWorld.y <= floodB[ i ].y - 6.9 ) nightInHall = true;
+	}
+	if ( ! nightInHall && nightLevel > 0.001 && nightUv.x > 0.0 && nightUv.y > 0.0 && nightUv.x < 1.0 && nightUv.y < 1.0 ) {
 		float nightBase = texture2D( nightHeightMap, nightUv ).r * 300.0 - 50.0;
 		float nightH = 1.0 - smoothstep( 3.0, 9.0, vNightWorld.y - nightBase ); // lamplight stays near the ground under it
 		totalEmissiveRadiance += diffuseColor.rgb * texture2D( nightLightMap, nightUv ).rgb * ( nightLevel * nightH * 1.3 );
@@ -126,8 +135,13 @@ uniform int floodCount;`,
 		if ( floodD[ i ].x <= 0.0 ) continue; // (not a hall)
 		vec2 fd = vNightWorld.xz - floodA[ i ].xy, q = abs( fd ) - floodD[ i ].xy;
 		if ( q.x > 0.15 || q.y > 0.15 || vNightWorld.y > floodB[ i ].y - 6.9 ) continue;
-		float k = 1.0 - 0.35 * clamp( length( fd / max( floodD[ i ].xy, vec2( 1.0 ) ) ) * 0.7071, 0.0, 1.0 );
-		totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.84, 0.62 ) * ( k * mix( 0.7, 1.0, nightLevel ) );
+		// A pool of lamplight, brightest in the middle and falling off toward the walls and corners; faces that look into
+		// the hall catch it fully, the rest less; gently, about as bright as before overall: 1.0 in the middle easing to 0.75 at the corners.
+		float hk = clamp( length( fd / max( floodD[ i ].xy, vec2( 1.0 ) ) ) * 0.7071, 0.0, 1.0 );
+		float k = 1.0 - 0.25 * hk * hk;
+		vec3 hallN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+		float face = abs( hallN.y ) > 0.5 ? 1.0 : mix( 0.85, 1.0, clamp( dot( hallN.xz, - normalize( fd + vec2( 1e-4 ) ) ), 0.0, 1.0 ) );
+		totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.84, 0.62 ) * ( k * face * mix( 0.7, 1.0, nightLevel ) );
 	}
 	if ( nightLevel > 0.001 ) {
 		// Floodlights: the outside of a building washed from projectors at its foot, fading upward.

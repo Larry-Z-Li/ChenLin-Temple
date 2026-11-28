@@ -80,27 +80,11 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
 const LOD_NEAR = 12;
 
 /** A soft gold glow at a statue's head (brighter after dark): a glow only, it lights nothing. */
-function addHeadGlow(g: THREE.Group, model: THREE.Object3D) {
-  g.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(model), inv = g.matrixWorld.clone().invert();
-  box.applyMatrix4(inv); // (in the statue's own frame)
-  const H = box.max.y - box.min.y, c = box.getCenter(new THREE.Vector3());
-  const mat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd98a, transparent: true, opacity: 0.3, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
-  nightGlow.track((n) => (mat.opacity = 0.3 + 0.35 * n));
-  const glow = new THREE.Sprite(mat);
-  glow.position.set(c.x, box.max.y - H * 0.1, c.z + H * 0.04);
-  glow.scale.setScalar(H * 0.5);
-  g.add(glow);
-}
-
 /**
- * A halo (its own model, a disc facing +Z) hung behind the statue's head: the head found as the highest point near the
- * statue's centre line (so a staff held out to one side doesn't count), the halo centred near the top of the head and
- * almost half the statue's height across.
+ * Where a statue's head is, in its own frame (`g`'s): the highest point near its centre line (so a staff or a raised
+ * hand held out to one side doesn't count, nor the lotus seat's width), and the head's middle front to back.
  */
-/** Small per-statue shifts to a halo (m, in the statue's own frame: +x is its left, +y up, +z toward you). */
-const HALO_NUDGE: Partial<Record<DeityId, [number, number, number]>> = { ksitigarbha: [0.076, 0.076, 0] }; // (3 inches to his left, 3 up)
-function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge: [number, number, number] = [0, 0, 0]) {
+function headOf(g: THREE.Group, model: THREE.Object3D) {
   g.updateMatrixWorld(true);
   const toG = new THREE.Matrix4(), inv = g.matrixWorld.clone().invert(), v = new THREE.Vector3(), pts: THREE.Vector3[] = [];
   const box = new THREE.Box3();
@@ -114,8 +98,47 @@ function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge:
   const H = box.max.y - box.min.y, cx = (box.min.x + box.max.x) / 2;
   let top = -Infinity;
   for (const q of pts) if (Math.abs(q.x - cx) < 0.06 * H && q.y > top) top = q.y;
-  let back = Infinity;
-  for (const q of pts) if (Math.abs(q.x - cx) < 0.08 * H && q.y > top - 0.16 * H) back = Math.min(back, q.z);
+  let back = Infinity, front = -Infinity;
+  for (const q of pts) if (Math.abs(q.x - cx) < 0.08 * H && q.y > top - 0.16 * H) (back = Math.min(back, q.z)), (front = Math.max(front, q.z));
+  return { H, cx, top, back, z: (back + front) / 2 };
+}
+
+/**
+ * A soft gold glow round a statue's head, breathing slowly (brighter after dark): a glow only, it lights nothing. It
+ * sits just behind the head as you see it, from whichever side, so the head hides its middle and it shines out round
+ * the head (in the head's middle, the head hid the bright part and only a faint rim showed).
+ */
+function addHeadGlow(g: THREE.Group, model: THREE.Object3D) {
+  const { H, cx, top, z } = headOf(g, model);
+  const head = new THREE.Vector3(cx, top - 0.09 * H, z), behind = 0.08 * H, size = H * 0.95;
+  let base = 0.18;
+  const mat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd98a, transparent: true, opacity: base, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  nightGlow.track((n) => (base = 0.18 + 0.22 * n));
+  const glow = new THREE.Sprite(mat), phase = Math.random() * Math.PI * 2, w = new THREE.Vector3(), toEye = new THREE.Vector3();
+  glow.position.copy(head);
+  glow.scale.setScalar(size);
+  glow.onBeforeRender = (_r, _s, camera) => {
+    w.copy(head);
+    g.localToWorld(w);
+    toEye.setFromMatrixPosition(camera.matrixWorld).sub(w).normalize();
+    glow.position.copy(g.worldToLocal(w.addScaledVector(toEye, -behind)));
+    const breath = Math.sin((performance.now() / 1000) * 1.25 + phase); // (about every 5 s)
+    mat.opacity = base * (0.72 + 0.28 * breath);
+    glow.scale.setScalar(size * (1 + 0.07 * breath));
+    glow.updateMatrixWorld();
+  };
+  g.add(glow);
+}
+
+/**
+ * A halo (its own model, a disc facing +Z) hung behind the statue's head: the head found as the highest point near the
+ * statue's centre line (so a staff held out to one side doesn't count), the halo centred near the top of the head and
+ * almost half the statue's height across.
+ */
+/** Small per-statue shifts to a halo (m, in the statue's own frame: +x is its left, +y up, +z toward you). */
+const HALO_NUDGE: Partial<Record<DeityId, [number, number, number]>> = { ksitigarbha: [0.076, 0.076, 0] }; // (3 inches to his left, 3 up)
+function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge: [number, number, number] = [0, 0, 0]) {
+  const { H, cx, top, back } = headOf(g, model);
   loader.load(
     assetUrl('models', haloFile),
     (gltf) => {

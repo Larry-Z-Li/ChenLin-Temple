@@ -5,7 +5,7 @@ import * as THREE from 'three';
  * lights (glows: sprites and points) aren't things and stay drawn from anywhere, so far off the temple is its lamps,
  * like a city at night. Each thing's world bounds are measured once; checked a few times a second.
  */
-const items: { obj: THREE.Object3D; c: THREE.Vector3; r: number }[] = [];
+const items: { obj: THREE.Object3D; c: THREE.Vector3; r: number; max: number }[] = [];
 let acc = 1;
 
 /**
@@ -36,7 +36,7 @@ export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3
     }
     s.applyMatrix4(m.matrixWorld);
     if (!(s.radius < 160)) return;
-    items.push({ obj: m, c: s.center.clone(), r: s.radius });
+    items.push({ obj: m, c: s.center.clone(), r: s.radius, max: m.userData.drawDist ?? Infinity }); // (`userData.drawDist`: its own nearer limit)
   });
   return items.length;
 }
@@ -52,6 +52,6 @@ export function updateDrawDistance(dt: number, eye: THREE.Vector3, dist: number)
   acc = 0;
   for (const it of items) {
     const d = Math.hypot(it.c.x - eye.x, it.c.y - eye.y, it.c.z - eye.z) - it.r;
-    it.obj.visible = d < dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1);
+    it.obj.visible = d < Math.min(it.max, dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1));
   }
 }

@@ -67,6 +67,18 @@ export function mergeStatic(
     out.castShadow = meshes[0].castShadow;
     out.receiveShadow = meshes[0].receiveShadow;
     out.name = 'merged';
+    if (import.meta.env.DEV) {
+      // (for the GPU monitor: what it was made of, most pieces first)
+      const n = new Map<string, number>();
+      for (const m of meshes) {
+        let a: THREE.Object3D | null = m;
+        while (a && !a.userData.from) a = a.parent;
+        const from = a?.userData.from ?? '?';
+        n.set(from, (n.get(from) ?? 0) + 1);
+      }
+      const list = [...n].sort((a, b) => b[1] - a[1]);
+      out.userData.from = list.slice(0, 3).map(([f, c]) => `${f} ×${c}`).join(', ') + (list.length > 3 ? ` +${list.length - 3} more` : '');
+    }
     scene.add(out);
     after++;
     for (const m of meshes) {

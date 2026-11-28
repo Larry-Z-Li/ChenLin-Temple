@@ -92,6 +92,19 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   appEl.append(renderer.domElement);
 
   const scene = new THREE.Scene();
+  if (import.meta.env.DEV) {
+    // Dev only: remember what put each thing into the scene (the builder function and its file, e.g. "buildStupaCourt ·
+    // gardens.ts"), so the GPU monitor (`) can say what each row is. Not in the live build.
+    const add = scene.add.bind(scene);
+    scene.add = ((...objs: THREE.Object3D[]) => {
+      const frame = (new Error().stack ?? '').split('\n').slice(2).find((l) => /\.(ts|js)/.test(l) && !/node_modules/.test(l)) ?? '';
+      const m = frame.match(/at (?:(.+?) \()?(?:[^()]*\/)?([^/?:() ]+\.(?:ts|js))(?:\?[^:]*)?:(\d+)/);
+      const fn = m?.[1]?.replace(/^(new|async) /, '').replace(/^Object\./, '').replace(/ \[as .*\]$/, '');
+      const from = m ? (fn ? `${fn} · ${m[2]}` : `${m[2]}:${m[3]}`) : '';
+      for (const o of objs) if (from && !o.userData.from) o.userData.from = from;
+      return add(...objs);
+    }) as typeof scene.add;
+  }
   // Near plane at 0.15 m (the rig keeps 0.3 m from walls and 0.4 m from your head): three times the depth
   // precision of 0.05, so thin layers (rugs, frames, plaques) don't flicker against what they lie on.
   const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 3000);
@@ -389,6 +402,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // (also on the live site for the test names: "flytest" flies and shows this, "model" goes to the model gallery)
   const makeXYZ = () => document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;bottom:8px;z-index:9999;font:12px/1.2 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.45);padding:3px 6px;border-radius:4px;pointer-events:none' }));
   let devXYZ = import.meta.env.DEV ? makeXYZ() : null, tester: 'fly' | 'model' | null = null;
+  // Dev only: ` shows what the GPU is drawing right now, heaviest first (see dev/gpuMonitor.ts; not in the live build)
+  if (import.meta.env.DEV)
+    void import('./dev/gpuMonitor').then((m) => ctx.updaters.push(m.installGpuMonitor(renderer, scene, camera, (x, z, lx, lz) => {
+      if (player.mode !== 'free' || seat.seated) return hud.toast(t('travel.standUp'));
+      player.pos.set(x, ctx.ground.heightAt(x, z), z);
+      player.yaw = Math.atan2(-(lx - x), -(lz - z));
+      rig.setYaw(player.yaw);
+    })));
   if (import.meta.env.DEV) console.info(`[static merge] ${merged.before} meshes → ${merged.after}; ${rigid} fewer in moving things; ${inside} inside halls`);
   const bow = (): void => (seat.seated || seat.standingFocus ? seat.bow() : player.gesture("bow", 2.4));
 

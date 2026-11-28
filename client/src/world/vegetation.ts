@@ -338,13 +338,9 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
 
   heads.forEach((geo, i) => {
     if (!lists[i].length) return;
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true }), lists[i].length);
-    lists[i].forEach((m, k) => {
-      mesh.setMatrixAt(k, m);
-      mesh.setColorAt(k, colors[i][k]);
-    });
-    ctx.scene.add(mesh);
-    ctx.detailMeshes.push(mesh);
+    const g = scattered(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true }), lists[i], colors[i], 130);
+    ctx.scene.add(g);
+    ctx.detailMeshes.push(g);
   });
 
   // Leafy tufts under flowers + loose grass clumps everywhere
@@ -356,16 +352,40 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
     tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, terrainHeight(x, z), z), q.setFromAxisAngle(up, rng() * 6), new THREE.Vector3(s, s * range(rng, 0.7, 1.4), s)));
     tuftColors.push(pick(rng, GREENS));
   }
+  // (open-ended: a cone's base faces down into the ground, never seen; without it, half the triangles)
   const tuftGeo = merge([
-    new THREE.ConeGeometry(0.05, 0.4, 3).translate(0, 0.2, 0),
-    new THREE.ConeGeometry(0.05, 0.32, 3).rotateZ(0.35).translate(0.06, 0.15, 0),
-    new THREE.ConeGeometry(0.05, 0.32, 3).rotateZ(-0.35).translate(-0.06, 0.15, 0.03),
+    new THREE.ConeGeometry(0.05, 0.4, 3, 1, true).translate(0, 0.2, 0),
+    new THREE.ConeGeometry(0.05, 0.32, 3, 1, true).rotateZ(0.35).translate(0.06, 0.15, 0),
+    new THREE.ConeGeometry(0.05, 0.32, 3, 1, true).rotateZ(-0.35).translate(-0.06, 0.15, 0.03),
   ]);
-  const tuftMesh = new THREE.InstancedMesh(tuftGeo, white(), tufts.length);
-  tufts.forEach((m, i) => {
-    tuftMesh.setMatrixAt(i, m);
-    tuftMesh.setColorAt(i, tuftColors[i]);
+  const tuftGroup = scattered(tuftGeo, white(), tufts, tuftColors, 100);
+  ctx.scene.add(tuftGroup);
+  ctx.detailMeshes.push(tuftGroup);
+}
+
+/**
+ * Small things strewn over the whole valley (flower heads, grass tufts), as one instanced mesh per 64 m square of the map,
+ * in a group (low graphics hides the group whole): the squares behind you aren't drawn, and none beyond `reach` m
+ * (drawDistance: a 0.4 m tuft is under a pixel tall well before that). As one mesh for the valley, every one of them was
+ * drawn every frame wherever you looked.
+ */
+function scattered(geo: THREE.BufferGeometry, mat: THREE.Material, at: THREE.Matrix4[], colors: THREE.Color[], reach: number) {
+  const SQUARE = 64, squares = new Map<string, number[]>(), p = new THREE.Vector3();
+  at.forEach((m, i) => {
+    p.setFromMatrixPosition(m);
+    const k = `${Math.floor(p.x / SQUARE)},${Math.floor(p.z / SQUARE)}`;
+    (squares.get(k) ?? squares.set(k, []).get(k)!).push(i);
   });
-  ctx.scene.add(tuftMesh);
-  ctx.detailMeshes.push(tuftMesh);
+  const g = new THREE.Group();
+  for (const list of squares.values()) {
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((i, k) => {
+      mesh.setMatrixAt(k, at[i]);
+      mesh.setColorAt(k, colors[i]);
+    });
+    mesh.computeBoundingSphere();
+    mesh.userData.drawDist = reach;
+    g.add(mesh);
+  }
+  return g;
 }

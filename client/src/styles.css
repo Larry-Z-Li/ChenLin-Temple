@@ -352,6 +352,7 @@ body.touch .bead-btns { gap: 10px; }
 /* The help lecterns' explanation (see lecterns.ts) */
 .lectern-card { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 .lectern-text { margin: 0; font: 14px/1.65 var(--sans); color: var(--ink); }
+.lectern-photo { display: block; width: 100%; aspect-ratio: 720 / 374; object-fit: cover; border-radius: 10px; border: 1px solid var(--panel-border); }
 .lectern-keys { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--panel-border); }
 .lectern-keys-title { font: 600 12px/1.4 var(--sans); letter-spacing: 0.08em; opacity: 0.7; }
 .lectern-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }

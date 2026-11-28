@@ -109,6 +109,7 @@ export function buildLecterns(ctx: WorldContext) {
     panel.replaceChildren(
       h('div', { class: 'wish-card lectern-card' },
         h('div', { class: 'wish-heading' }, nameKey ? `${t(nameKey as I18nKey)} · ${t('lectern.hall.title')}` : t(`lectern.${kind}.title` as I18nKey)),
+        ...(PHOTO[kind] ? [h('img', { class: 'lectern-photo', src: `${import.meta.env.BASE_URL}assets/lectern/${PHOTO[kind]}`, alt: t(`lectern.${kind}.l3` as I18nKey) })] : []),
         ...body,
         h('div', { class: 'lectern-keys' }, h('div', { class: 'lectern-keys-title' }, t('help.title')), ...keys),
         h('div', { class: 'wish-actions' }, h('button', { class: 'primary-btn', onclick: close }, t('notice.close'))),
@@ -117,6 +118,9 @@ export function buildLecterns(ctx: WorldContext) {
     panel.classList.remove('hidden');
   };
 }
+
+/** A picture of it being done, at the top of the panel (someone circling the stupa, the trail of light behind them). */
+const PHOTO: Partial<Record<Kind, string>> = { stupa: 'stupa-circling.jpg' };
 
 /** The buttons each place's panel shows (as the HUD draws them: plain, gold for "mash E", red for the way off). */
 const KEYS: Record<Kind, [string, I18nKey, string][]> = {
