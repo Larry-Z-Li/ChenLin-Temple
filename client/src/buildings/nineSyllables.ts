@@ -45,7 +45,7 @@ function charTexture(ch: string) {
 
 export async function buildNineSyllables(scene: THREE.Scene, groundAt: (x: number, z: number) => number) {
   await document.fonts.load('700 400px "Noto Serif TC"', Object.values(ON_HALL).join('') + MIDDLE).catch(() => null);
-  // the middle syllable: a big square carpet on the walk between the south gate and the incense burner, the character in gold on deep red
+  // the middle syllable: a big square carpet on the walk between the stupa and the incense burner, the character in gold on deep red
   const rug = new THREE.Group();
   rug.add(new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.03, 6.4).translate(0, 0.015, 0), new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.8 })));
   // (the layers only centimetres apart: from far off the depth buffer can't tell them apart, so each is drawn a step

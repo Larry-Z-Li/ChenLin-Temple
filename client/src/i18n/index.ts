@@ -15,7 +15,10 @@ export const DEFAULT_LOCALE = 'zh-Hant';
 
 export const LOCALES: Record<string, { label: string; load: () => Promise<Dict> }> = {
   'zh-Hant': { label: '繁體中文', load: () => import('./locales/zh-Hant').then((m) => m.default) },
+  'zh-Hans': { label: '简体中文', load: () => import('./locales/zh-Hans').then((m) => m.default) },
   en: { label: 'English', load: async () => en },
+  ja: { label: '日本語', load: () => import('./locales/ja').then((m) => m.default) },
+  ko: { label: '한국어', load: () => import('./locales/ko').then((m) => m.default) },
 };
 
 let current = 'en';
@@ -58,7 +61,7 @@ export function inscription(s: string): string {
 export function localized(v: string | Record<string, string> | undefined): string {
   if (!v) return '';
   if (typeof v === 'string') return v;
-  return v[current] ?? v.en ?? Object.values(v)[0] ?? '';
+  return v[current] ?? (current === 'zh-Hans' ? v['zh-Hant'] : undefined) ?? v.en ?? Object.values(v)[0] ?? ''; // (simplified readers can read the traditional before the English)
 }
 
 /** Fill every [data-i18n] / [data-i18n-title] element under root. */

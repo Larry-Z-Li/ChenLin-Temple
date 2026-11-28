@@ -42,14 +42,25 @@ export const gwOmega = (pressesPerSec: number) => (GW_MAX_PACE * Math.min(1, Mat
 /** From the foot of a staircase: the first place in its queue (m from the axle), and the gap between places. */
 export const GW_QUEUE_R0 = 11.4;
 export const GW_QUEUE_GAP = 0.95;
-/** Walking from the first queue place to an opening (s), and from an opening down a staircase and aside (s, at least). */
-export const GW_BOARD_S = (GW_QUEUE_R0 - GW_RIDER_R) / GW_WALK;
+/** Walking from an opening down a staircase and aside (s, at least). */
 export const GW_EXIT_S = 4.5;
 export const GW_MAX_QUEUE = 12;
+/** The ring on the pavilion floor just outside the riders (clear of them, the rail and the pillars) that people walk round to their place, and off (m from the axle). */
+export const GW_RING_R = 6.0;
 
 const TAU = Math.PI * 2, QUARTER = Math.PI / 2, EIGHTH = Math.PI / 4;
 /** x mod m, in [0, m). */
 const mod = (x: number, m: number) => ((x % m) + m) % m;
+
+/**
+ * Walking round the ring from azimuth `from` to meet a place now at azimuth `place`, the wheel turning (clockwise) at
+ * `omega`: which way (-1 counter-clockwise, against the wheel, so the place comes to meet you; +1 with it, only when
+ * that is sooner, as with the wheel still or slow) and how long (s).
+ */
+export function gwMeet(from: number, place: number, omega: number): { dir: -1 | 1; time: number } {
+  const w = GW_WALK / GW_RING_R, tCcw = mod(from - place, TAU) / (w + omega), tCw = w - omega > 0.05 ? mod(place - from, TAU) / (w - omega) : Infinity;
+  return tCw < tCcw ? { dir: 1, time: tCw } : { dir: -1, time: tCcw };
+}
 
 /** Compass azimuth (clockwise from north) of opening k when the wheel is at `angle`. */
 export const openingAzimuth = (angle: number, k: number) => angle + k * EIGHTH;
@@ -69,11 +80,11 @@ export interface GreatWheelState {
   queues: string[][];
 }
 
-type Phase = 'queued' | 'boarding' | 'riding' | 'exiting';
+type Phase = 'queued' | 'riding' | 'exiting';
 interface Rider { stair: number; phase: Phase; opening: number; until: number }
 
 export interface GreatWheelEvents {
-  /** Walk from the head of the queue into opening `opening` (arriving in GW_BOARD_S). */
+  /** From the head of the queue to opening `opening`: up the stair, round the ring to meet it, and in (it's theirs at once). */
   board: (id: string, opening: number, stair: number) => void;
   /** Let go and walk off, straight out from where they stand. */
   exit: (id: string) => void;
@@ -87,8 +98,6 @@ export class GreatWheelSim {
   private riders = new Map<string, Rider>();
   private queues: string[][] = Array.from({ length: GW_STAIRS }, () => []);
   private openings: (string | null)[] = Array(GW_OPENINGS).fill(null);
-  /** How far each opening is from being at each stair, less the lead for walking in: boarding starts as this crosses zero. */
-  private gap = new Float64Array(GW_STAIRS * GW_OPENINGS).fill(1);
   private settling = false;
   /** Bumps whenever who is where changes (so a server knows to broadcast). */
   version = 0;
@@ -162,9 +171,8 @@ export class GreatWheelSim {
   private startBoarding(id: string, s: number, k: number) {
     const r = this.riders.get(id)!;
     this.queues[s].shift();
-    r.phase = 'boarding';
+    r.phase = 'riding'; // (theirs from now: the walk round to it is the client's)
     r.opening = k;
-    r.until = this.time + GW_BOARD_S;
     this.openings[k] = id;
     this.version++;
     this.on.board(id, k, s);
@@ -174,8 +182,7 @@ export class GreatWheelSim {
   step(dt: number) {
     this.time += dt;
     for (const [id, r] of [...this.riders]) {
-      if (r.phase === 'boarding' && this.time >= r.until) (r.phase = 'riding'), this.version++;
-      else if (r.phase === 'exiting' && this.time >= r.until) this.remove(id);
+      if (r.phase === 'exiting' && this.time >= r.until) this.remove(id);
     }
     // The pooled press rate → the pace it eases toward
     while (this.presses.length && this.time - this.presses[0] > GW_WINDOW_S) this.presses.shift();
@@ -202,21 +209,18 @@ export class GreatWheelSim {
     this.angle = mod(omega > 0 ? before + d : Math.round((before + d) / EIGHTH) * EIGHTH, TAU);
     if (this.moving !== wasMoving) this.version++;
 
-    // The head of each queue steps on: at once when the wheel is at rest (every stair faces a place);
-    // while it turns, where a place will be at the stair just as they get there.
-    const still = !this.moving;
+    // The head of each queue goes as soon as there's a free place (whatever the wheel is doing): the one they'd reach soonest
+    // round the ring. So a queue only forms when all the places are taken.
     for (let s = 0; s < GW_STAIRS; s++) {
-      const head = this.queues[s][0], busyStair = [...this.riders.values()].some((r) => r.stair === s && r.phase === 'boarding');
+      const head = this.queues[s][0];
+      if (!head) continue;
+      let best = -1, soonest = Infinity;
       for (let k = 0; k < GW_OPENINGS; k++) {
-        const rem = mod(s * QUARTER - openingAzimuth(this.angle, k) + 1e-6, TAU) - 1e-6, g = rem - this.omega * GW_BOARD_S, gi = s * GW_OPENINGS + k;
-        const crossed = this.gap[gi] > 0 && g <= 0 && this.omega > 0.05 && rem > 1e-3; // (nearer than that and it has gone by)
-        this.gap[gi] = g;
-        if (!head || busyStair || this.openings[k] || !this.queues[s].length || this.queues[s][0] !== head) continue;
-        if ((still && rem < 2e-6) || (!still && crossed)) {
-          this.startBoarding(head, s, k);
-          break;
-        }
+        if (this.openings[k]) continue;
+        const { time } = gwMeet(s * QUARTER, openingAzimuth(this.angle, k), this.omega);
+        if (time < soonest) (soonest = time), (best = k);
       }
+      if (best >= 0) this.startBoarding(head, s, best);
     }
   }
 }

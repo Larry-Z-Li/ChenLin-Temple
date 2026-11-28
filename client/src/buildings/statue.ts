@@ -6,19 +6,28 @@ import { THEME } from '../config/theme';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import { box, mat } from './materials';
 import { interiorLayer } from '../core/interiorCull';
+import { glowTexture } from '../core/textures';
+import { nightGlow } from '../world/nightGlow';
 
 const gltf = new GLTFLoader();
-/** Load a model in its turn (after what you see first; two at a time: see loadQueue). */
+/** Each model file fetched once however many statues show it (the four Buddhas on the stupa are in their halls too). */
+const fetched = new Map<string, Promise<GLTF>>();
+/**
+ * Load a model in its turn (after what you see first; two at a time: see loadQueue). Each caller gets its own copy of the
+ * scene (sharing the geometry and materials), the fetched one kept as it came.
+ */
 const loader = {
   load(url: string, onLoad: (g: GLTF) => void, _p?: unknown, onError?: (e: unknown) => void) {
-    queueLoad(() => new Promise<void>((done) => {
-      const fail = (e: unknown) => (onError?.(e), done());
-      gltf.load(url, (g) => (onLoad(g), done()), undefined, (e) => { // (from the CDN and it failed: our own server)
+    let p = fetched.get(url);
+    if (!p) fetched.set(url, (p = new Promise<GLTF>((resolve, reject) => queueLoad(() => new Promise<void>((done) => {
+      const fail = (e: unknown) => (reject(e), done());
+      gltf.load(url, (g) => (resolve(g), done()), undefined, (e) => { // (from the CDN and it failed: our own server)
         const own = ownServerUrl(url);
-        if (own) gltf.load(own, (g) => (onLoad(g), done()), undefined, fail);
+        if (own) gltf.load(own, (g) => (resolve(g), done()), undefined, fail);
         else fail(e);
       });
-    }));
+    })))));
+    p.then((g) => onLoad({ ...g, scene: g.scene.clone(true) }), (e) => onError?.(e));
   },
 };
 
@@ -38,30 +47,50 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
   g.add(plinth);
 
   if (modelFile) {
-    loader.load(
-      assetUrl('models', modelFile),
-      (gltf) => {
-        const model = gltf.scene;
-        // Fit to target height, centre on the plinth, rest the base on its top.
-        const bbox = new THREE.Box3().setFromObject(model);
-        const size = bbox.getSize(new THREE.Vector3());
-        const s = (DEITIES[id].height * sizeK) / Math.max(size.y, 1e-3);
-        model.scale.setScalar(s);
-        bbox.setFromObject(model);
-        const c = bbox.getCenter(new THREE.Vector3());
-        model.position.set(-c.x, 0.43 - bbox.min.y, -c.z);
-        model.traverse((o) => {
-          if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
-        });
-        g.add(model);
-        toHallLayer(model);
-        if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id]);
-      },
-      undefined,
-      (err) => console.warn(`[statue] could not load ${modelFile}`, err),
-    );
+    // A light copy (…lod.glb: ~25 000 triangles, small textures) for anything but close up, the full model within LOD_NEAR
+    // metres; the light one is fetched first (all the statues' before any full one), so statues appear sooner
+    const lod = new THREE.LOD();
+    g.add(lod);
+    let first = true;
+    const arrived = (model: THREE.Object3D, near: boolean) => {
+      // fit to target height, centre on the plinth, rest the base on its top
+      const bbox = new THREE.Box3().setFromObject(model);
+      const size = bbox.getSize(new THREE.Vector3());
+      model.scale.setScalar((DEITIES[id].height * sizeK) / Math.max(size.y, 1e-3));
+      bbox.setFromObject(model);
+      const c = bbox.getCenter(new THREE.Vector3());
+      model.position.set(-c.x, 0.43 - bbox.min.y, -c.z);
+      model.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; // (both copies: past LOD_NEAR the light one casts it, at a fraction of the cost)
+      });
+      lod.addLevel(model, near ? 0 : LOD_NEAR);
+      toHallLayer(model);
+      if (!first) return;
+      first = false;
+      addHeadGlow(g, model);
+      if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id]);
+    };
+    loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => {}); // (none for this one: the full model alone)
+    setTimeout(() => loader.load(assetUrl('models', modelFile), (gltf) => arrived(gltf.scene, true), undefined, (err) => console.warn(`[statue] could not load ${modelFile}`, err)), 0);
   }
   return g;
+}
+
+/** Within this many metres a statue is its full model; further off, its light copy. */
+const LOD_NEAR = 12;
+
+/** A soft gold glow at a statue's head (brighter after dark): a glow only, it lights nothing. */
+function addHeadGlow(g: THREE.Group, model: THREE.Object3D) {
+  g.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model), inv = g.matrixWorld.clone().invert();
+  box.applyMatrix4(inv); // (in the statue's own frame)
+  const H = box.max.y - box.min.y, c = box.getCenter(new THREE.Vector3());
+  const mat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd98a, transparent: true, opacity: 0.3, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  nightGlow.track((n) => (mat.opacity = 0.3 + 0.35 * n));
+  const glow = new THREE.Sprite(mat);
+  glow.position.set(c.x, box.max.y - H * 0.1, c.z + H * 0.04);
+  glow.scale.setScalar(H * 0.5);
+  g.add(glow);
 }
 
 /**

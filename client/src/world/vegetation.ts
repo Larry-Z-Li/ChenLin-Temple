@@ -151,7 +151,7 @@ export function buildVegetation(ctx: WorldContext) {
 
   const place = (s: Species, x: number, z: number, scale: number, tint?: THREE.Color, collide = true) => {
     s.add(x, terrainHeight(x, z) - 0.1, z, scale, rng() * Math.PI * 2, tint);
-    if (collide && basinDist(x, z) < BASIN.radius + 15) ctx.collisions.addCircle(x, z, 0.35 * scale);
+    if (collide && basinDist(x, z) < BASIN.radius + 15) ctx.collisions.addCircle(x, z, 0.35 * scale, false, true);
   };
 
   // Forest ring at the foot of the mountains, thinning up the slopes.
@@ -255,7 +255,7 @@ function buildOrchard(ctx: WorldContext, rng: Rng): Orchard {
     for (let x = ORCHARD.minX; x <= ORCHARD.maxX; x += ORCHARD.spacing) {
       const y = terrainHeight(x, z);
       trees.add(x, y, z, 1, rng() * 6, pick(rng, GREENS));
-      ctx.collisions.addCircle(x, z, 0.3);
+      ctx.collisions.addCircle(x, z, 0.3, false, true);
       const tree: Orchard['trees'][number] = { x, z, type, spots: [] };
       treeList.push(tree);
       for (let k = 0; k < 9; k++) {

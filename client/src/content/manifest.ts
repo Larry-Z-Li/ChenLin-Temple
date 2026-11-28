@@ -36,7 +36,7 @@ async function getJson<T>(url: string, fallback: T): Promise<T> {
   if (!cache.has(url)) {
     cache.set(
       url,
-      fetch(url)
+      fetch(url, { cache: 'no-cache' }) // (always checked with the server: a copy kept from before mustn't hide new chants, models…)
         .then((r) => (r.ok ? r.json() : fallback))
         .catch(() => fallback),
     );

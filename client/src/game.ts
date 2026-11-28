@@ -24,6 +24,7 @@ import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
 import { buildNineSyllables } from './buildings/nineSyllables';
 import { buildEaveLanterns, buildHall } from './buildings/hall';
+import { buildLecterns } from './buildings/lecterns';
 import { buildHuts } from './buildings/hut';
 import { buildPagodas } from './buildings/pagodas';
 import { buildMapBoard } from './buildings/mapBoard';
@@ -134,6 +135,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   staticBuild(() => buildBenches(ctx));
   staticBuild(() => HALLS.forEach((def) => buildHall(ctx, def, models, thangkas)));
   staticBuild(() => buildEaveLanterns(ctx)); // (lanterns all round the halls' eaves: never off, seen from anywhere)
+  staticBuild(() => buildLecterns(ctx)); // (help lecterns at the great wheels' stairs and the stupa court's gates)
   buildPond(ctx);
   buildCaveFallsWorld(ctx);
   buildStream(ctx);
@@ -151,8 +153,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   staticBuild(() => buildSandGarden(ctx));
   buildKoi(ctx);
   buildLeaves(ctx, camera);
-  const { orchard } = buildVegetation(ctx);
-  buildRocks(ctx); // boulders and outcrops over the mountainsides
+  const { orchard } = staticBuild(() => buildVegetation(ctx)); // (fixed scenery: tiled for the draw distance)
+  staticBuild(() => buildRocks(ctx)); // boulders and outcrops over the mountainsides
 
   // Real lights for the hall interiors nearest you (8, or 4 on low graphics); outdoor lamps use the night light map. See lightPool.
   const lights = new LightPool(scene, 8);
@@ -377,11 +379,11 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   });
   const inside = assignInteriors(scene, new Set(farCulled()));
   // Things drawn within a fixed distance (lights from anywhere: they aren't meshes): see drawDistance
-  registerDrawDistance(scene, new Set(farCulled()));
+  registerDrawDistance(scene, new Set(farCulled()), staticRoots);
   // Statues out of doors (the great stupa's Vairocana): a model of some 150 000 triangles, only drawn within reach
   // (the ones in the halls go with their hall's interior already)
   scene.traverse((o) => {
-    if (o.name.startsWith('statue-') && o.layers.mask === 1) cullFar(o, 70, o.getWorldPosition(new THREE.Vector3()));
+    if (o.name.startsWith('statue-') && o.layers.mask === 1) cullFar(o, 45, o.getWorldPosition(new THREE.Vector3())); // (90 m on high: past that it's a few pixels tall, yet ~150 000 triangles)
   });
   // Dev preview only: where you are, in the corner (to point at places when talking it over).
   // (also on the live site for the test names: "flytest" flies and shows this, "model" goes to the model gallery)

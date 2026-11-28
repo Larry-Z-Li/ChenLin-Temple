@@ -1,11 +1,81 @@
 {
   "items": [
-    {"id": "om-mani-padme-hum", "title": {"en": "Six-Syllable Mantra · Oṃ Maṇi Padme Hūṃ", "zh-Hant": "六字大明咒"}, "file": "om-mani-padme-hum.m4a"},
-    {"id": "marici", "title": {"en": "Mārīcī Heart Mantra", "zh-Hant": "摩利支天菩薩心咒"}, "file": "marici.m4a"},
-    {"id": "shengmen-mahakala", "title": {"en": "Qimen Life Gate: Gate of Wealth · Mahākāla Mantra", "zh-Hant": "奇門遁甲生門：財富之門，開運招福　大黑天財神真言"}, "file": "shengmen-mahakala.mp3"},
-    {"id": "jingmen-akashagarbha", "title": {"en": "Qimen View Gate: Gate of Wisdom · Ākāśagarbha Mantra", "zh-Hant": "奇門遁甲景門：智慧之門，潛能寶藏　虛空藏菩薩真言"}, "file": "jingmen-akashagarbha.mp3"},
-    {"id": "yaoshi-bhaisajyaguru", "title": {"en": "Tangmi Medicine Buddha Mantra · Bhaisajyaguru", "zh-Hant": "唐密藥師如來真言"}, "file": "yaoshi-bhaisajyaguru.m4a"},
-    {"id": "changshou-amitayus", "title": {"en": "Amitāyus Heart Mantra · Buddha of Infinite Life", "zh-Hant": "長壽佛心咒"}, "file": "changshou-amitayus.m4a"},
-    {"id": "kukai-henjo-kongo", "title": {"en": "Homage to Kūkai · Henjō Kongō", "zh-Hant": "南無大師遍照金剛御寶號"}, "file": "kukai-henjo-kongo.m4a"}
+    {
+      "id": "om-mani-padme-hum",
+      "title": {
+        "en": "Six-Syllable Mantra · Oṃ Maṇi Padme Hūṃ",
+        "zh-Hant": "六字大明咒",
+        "zh-Hans": "六字大明咒",
+        "ja": "六字大明呪 · オーン・マニ・パドメー・フーン",
+        "ko": "육자대명주 · 옴 마니 반메 훔"
+      },
+      "file": "om-mani-padme-hum.m4a"
+    },
+    {
+      "id": "marici",
+      "title": {
+        "en": "Mārīcī Heart Mantra",
+        "zh-Hant": "摩利支天菩薩心咒",
+        "zh-Hans": "摩利支天菩萨心咒",
+        "ja": "摩利支天真言",
+        "ko": "마리지천 심주"
+      },
+      "file": "marici.m4a"
+    },
+    {
+      "id": "shengmen-mahakala",
+      "title": {
+        "en": "Qimen Life Gate: Gate of Wealth · Mahākāla Mantra",
+        "zh-Hant": "奇門遁甲生門：財富之門，開運招福　大黑天財神真言",
+        "zh-Hans": "奇门遁甲生门：财富之门，开运招福　大黑天财神真言",
+        "ja": "奇門遁甲・生門：財運の門 — 大黒天真言",
+        "ko": "기문둔갑 생문: 재물의 문 — 대흑천 진언"
+      },
+      "file": "shengmen-mahakala.mp3"
+    },
+    {
+      "id": "jingmen-akashagarbha",
+      "title": {
+        "en": "Qimen View Gate: Gate of Wisdom · Ākāśagarbha Mantra",
+        "zh-Hant": "奇門遁甲景門：智慧之門，潛能寶藏　虛空藏菩薩真言",
+        "zh-Hans": "奇门遁甲景门：智慧之门，潜能宝藏　虚空藏菩萨真言",
+        "ja": "奇門遁甲・景門：智慧の門 — 虚空蔵菩薩真言",
+        "ko": "기문둔갑 경문: 지혜의 문 — 허공장보살 진언"
+      },
+      "file": "jingmen-akashagarbha.mp3"
+    },
+    {
+      "id": "yaoshi-bhaisajyaguru",
+      "title": {
+        "en": "Tangmi Medicine Buddha Mantra · Bhaisajyaguru",
+        "zh-Hant": "唐密藥師如來真言",
+        "zh-Hans": "唐密药师如来真言",
+        "ja": "薬師如来真言（唐密）",
+        "ko": "약사여래 진언 (당밀)"
+      },
+      "file": "yaoshi-bhaisajyaguru.m4a"
+    },
+    {
+      "id": "changshou-amitayus",
+      "title": {
+        "en": "Amitāyus Heart Mantra · Buddha of Infinite Life",
+        "zh-Hant": "長壽佛心咒",
+        "zh-Hans": "长寿佛心咒",
+        "ja": "長寿仏（無量寿仏）心呪",
+        "ko": "장수불 심주"
+      },
+      "file": "changshou-amitayus.m4a"
+    },
+    {
+      "id": "kukai-henjo-kongo",
+      "title": {
+        "en": "Homage to Kūkai · Henjō Kongō",
+        "zh-Hant": "南無大師遍照金剛御寶號",
+        "zh-Hans": "南无大师遍照金刚御宝号",
+        "ja": "南無大師遍照金剛（御宝号）",
+        "ko": "나무대사 편조금강 어보호"
+      },
+      "file": "kukai-henjo-kongo.m4a"
+    }
   ]
 }

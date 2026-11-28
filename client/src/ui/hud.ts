@@ -60,7 +60,7 @@ export class Hud {
       'div',
       { class: 'panel help hidden' },
       h('div', { class: 'panel-head' }, h('div', { class: 'panel-title', i18n: 'help.title' }), close(() => this.toggleHelp(false))),
-      h('ul', { class: 'help-list' }, ...(['help.move', 'help.run', 'help.look', 'help.touch'] as I18nKey[]).map((k) => h('li', { i18n: k }))),
+      h('ul', { class: 'help-list' }, ...(['help.move', 'help.run', 'help.look', 'help.lectern', 'help.touch'] as I18nKey[]).map((k) => h('li', { i18n: k }))),
     );
 
     // Settings: graphics, volumes, language.

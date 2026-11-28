@@ -78,6 +78,10 @@ interface Deer {
   friendly: boolean;
   pos: THREE.Vector3;
   started: boolean;
+  /** Walking away from a structure it nearly stepped into: until when (s), which way, and the stop it gave up on. */
+  fleeUntil: number;
+  flee: [number, number];
+  gaveUp: number;
 }
 
 /** Inside a hall or on its porch: animals don't follow people there. */
@@ -270,6 +274,9 @@ function glowSprite() {
 // ---------------------------------------------------------------- the system
 
 /** Deer (feed them apples), the cat on the steps, butterflies by day and fireflies by night. */
+/** How near a deer's middle comes to any structure (m): its body's half-length and a little more, so no part of it goes in. */
+const DEER_PERIMETER = 1.35;
+
 export class Wildlife {
   /** You fed a deer (功德). */
   onFed: () => void = () => {};
@@ -310,7 +317,7 @@ export class Wildlife {
       root.userData.rigid = true; // legs, neck and head move; the pieces within them don't
       cullFar(root, 75);
       const id = `deer-${i}`;
-      const d: Deer = { id, root, legs, neck, head, wps, seed: i * 7919 + 13, happy: 99, stride: 0, item: null!, friendly: i % 3 === 0, pos: new THREE.Vector3(), started: false };
+      const d: Deer = { id, root, legs, neck, head, wps, seed: i * 7919 + 13, happy: 99, stride: 0, item: null!, friendly: i % 3 === 0, pos: new THREE.Vector3(), started: false, fleeUntil: 0, flee: [1, 0], gaveUp: -1 };
       d.item = {
         id, x: 0, z: 0, radius: 2.0,
         prompt: () => {
@@ -362,9 +369,11 @@ export class Wildlife {
       const u = dist > 0.2 && f < walkT ? f / walkT : 1;
       const e = u * u * (3 - 2 * u);
       let tx = a[0] + (b[0] - a[0]) * e, tz = a[1] + (b[1] - a[1]) * e;
+      const fleeing = now < d.fleeUntil, resting = d.gaveUp === k; // (turned away from this stop: grazes where it is till the next)
+      if (resting) [tx, tz] = [d.pos.x, d.pos.z];
       // Friendly deer wander over to the nearest person (not into the hall) and stop a little way off.
       let near: THREE.Vector3 | null = null;
-      if (d.friendly) {
+      if (d.friendly && !resting) {
         let best = 16;
         for (const p of people) {
           const dd = Math.hypot(p.x - tx, p.z - tz);
@@ -380,14 +389,29 @@ export class Wildlife {
         d.pos.set(tx, 0, tz);
         d.started = true;
       }
-      // Walk toward the target (trot if far behind), never through walls, rivers or the hall.
-      const gx = tx - d.pos.x, gz = tz - d.pos.z, gl = Math.hypot(gx, gz);
-      const speed = gl > 6 ? 2.6 : 1.1;
-      const step = Math.min(gl, speed * dt);
-      const moving = gl > 0.15;
+      // Walk toward the target (trot if far behind), never through walls, rivers or the hall. Every structure has a
+      // perimeter (its own bounds and about a body's length more): a deer about to step inside one turns and walks away
+      // from it for a few seconds, and lets that stop go (it picks up its round at the next), so none noses into a wall.
+      let [gx, gz] = fleeing ? d.flee : [tx - d.pos.x, tz - d.pos.z];
+      const gl = fleeing ? 1 : Math.hypot(gx, gz);
+      const speed = fleeing ? 1.1 : gl > 6 ? 2.6 : 1.1;
+      const step = fleeing ? speed * dt : Math.min(gl, speed * dt);
+      const moving = fleeing || gl > 0.15;
       if (moving) {
-        d.pos.x += (gx / gl) * step;
-        d.pos.z += (gz / gl) * step;
+        let nx = d.pos.x + (gx / gl) * step, nz = d.pos.z + (gz / gl) * step;
+        const out = this.ctx.collisions.away(nx, nz, DEER_PERIMETER);
+        if (out) {
+          if (!fleeing || out[0] * gx + out[1] * gz < 0) { // (a new one, or walking away has led to another: away from that too)
+            d.fleeUntil = now + 2.5 + (hash(d.seed, k) % 3);
+            d.flee = out;
+            d.gaveUp = k;
+          }
+          [gx, gz] = out;
+          nx = d.pos.x + out[0] * speed * dt;
+          nz = d.pos.z + out[1] * speed * dt;
+        }
+        d.pos.x = nx;
+        d.pos.z = nz;
         d.root.rotation.y = Math.atan2(gx, gz);
       } else if (near) d.root.rotation.y = Math.atan2(near.x - d.pos.x, near.z - d.pos.z); // look at them
       this.ctx.collisions.resolve(d.pos, 0.45);

@@ -196,6 +196,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
    * Shadow box follows the player, slid forward along `look` (the camera's direction) so it covers what's
    * on screen — from ~20 m behind you to ~130 m ahead — instead of wasting half of it behind the camera.
    */
+  const boxAt = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   function follow(p: THREE.Vector3, look?: THREE.Vector3) {
     let fx = 0, fz = 0;
     if (look) {
@@ -203,7 +204,17 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       [fx, fz] = [(look.x / l) * s * 0.75, (look.z / l) * s * 0.75];
     }
     // at your height, not sea level: up on the ridge the stupas beside you were above the box
-    sun.target.position.set(Math.round((p.x + fx) / 2) * 2, Math.round(p.y / 2) * 2, Math.round((p.z + fz) / 2) * 2);
+    const c = boxAt.set(p.x + fx, p.y, p.z + fz);
+    // Moved only by whole shadow-map texels as the sun sees it: moved by a fraction of one, every shadow's edge is drawn
+    // afresh on other texels, and the shadows crawl and jump as you walk (they did, every 2 m). The sun's own frame:
+    // looking down `lightDir` (as the shadow camera does), x across, y up.
+    lx.crossVectors(UP, lightDir);
+    if (lx.lengthSq() < 1e-8) lx.set(1, 0, 0);
+    lx.normalize();
+    ly.crossVectors(lightDir, lx);
+    const texel = (2 * s) / sun.shadow.mapSize.x, snap = (v: number) => Math.round(v / texel) * texel;
+    const u = snap(c.dot(lx)), v = snap(c.dot(ly)), d = c.dot(lightDir);
+    sun.target.position.copy(lx).multiplyScalar(u).addScaledVector(ly, v).addScaledVector(lightDir, d);
     sun.position.copy(sun.target.position).addScaledVector(lightDir, 200);
   }
   return { sun, follow, update };

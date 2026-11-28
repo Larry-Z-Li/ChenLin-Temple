@@ -396,6 +396,7 @@ function uplitMaterial(base: THREE.MeshStandardMaterial) {
 }
 
 let uplit: THREE.MeshStandardMaterial | null = null;
+let uplitGold: THREE.MeshStandardMaterial | null = null;
 
 
 /**
@@ -408,11 +409,17 @@ export function smallStupa(height: number, opts: { uplit?: boolean } = {}) {
   const g = new THREE.Group();
   const bodyMat = opts.uplit ? (uplit ??= (() => {
     const u = uplitMaterial(m.body);
-    nightGlow.track((n) => (u.emissiveIntensity = 0.06 * n)); // little all-over glow, so the light from below reads
+    nightGlow.track((n) => (u.emissiveIntensity = 0.2 * n)); // a warm all-over glow (the light from below still reads over it)
     return u;
   })()) : m.body;
-  const body = new THREE.Mesh(geos.body, bodyMat), gold = new THREE.Mesh(geos.gold, m.gold), emblem = new THREE.Mesh(geos.emblem, m.emblem);
-  body.castShadow = body.receiveShadow = gold.castShadow = gold.receiveShadow = emblem.receiveShadow = true;
+  // the great stupa's gold glows: a little by day, warmly after dark
+  const goldMat = opts.uplit ? (uplitGold ??= (() => {
+    const g = new THREE.MeshStandardMaterial({ color: THEME.goldLeaf, metalness: 0.8, roughness: 0.3, emissive: 0xffc062 });
+    nightGlow.track((n) => (g.emissiveIntensity = 0.12 + 0.6 * n));
+    return g;
+  })()) : m.gold;
+  const body = new THREE.Mesh(geos.body, bodyMat), gold = new THREE.Mesh(geos.gold, goldMat), emblem = new THREE.Mesh(geos.emblem, m.emblem);
+  body.receiveShadow = gold.receiveShadow = emblem.receiveShadow = true; // (no stupa casts a shadow: a big draw in the shadow pass, little seen)
   g.add(body, gold, emblem);
   // (no projector housings drawn at the foot: the light just washes up the walls)
   g.scale.setScalar(k);
@@ -428,6 +435,17 @@ export function lightStupaBase(stupa: THREE.Object3D) {
     }
 }
 
+/**
+ * The great stupa's own glow, seen from across the valley: a soft halo round the dome after dark and a brighter one at
+ * the jewel (a little by day too). Call once it is in place; add what it returns to the scene.
+ */
+export function stupaHalo(stupa: THREE.Object3D, height: number) {
+  stupa.updateWorldMatrix(true, false);
+  const at = (du: number) => stupa.localToWorld(new THREE.Vector3(0, du * NORM, 0));
+  const dome = at(BUMPA_Y + 1.3), jewel = at(JEWEL_Y), k = height / STUPA_H;
+  return [haloPoints([dome.x, dome.y, dome.z], [1, 0.82, 0.55], 14 * k, 0.4), haloPoints([jewel.x, jewel.y, jewel.z], [1, 0.88, 0.55], 3.4 * k, 0.9, 0.22)];
+}
+
 export function buildStupas(ctx: WorldContext) {
   // Placed by the ridge plan; they stand on its level terrace (the stone foundation covers any edge).
   const spots: StupaSpot[] = ridgePlan().stupas.map((p) => {
@@ -441,7 +459,6 @@ export function buildStupas(ctx: WorldContext) {
   for (const key of ['stone', 'body', 'gold', 'emblem'] as const) {
     const mesh = new THREE.InstancedMesh(geos[key], mats[key], spots.length);
     spots.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.s, p.s, p.s))));
-    mesh.castShadow = key !== 'emblem';
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     ctx.scene.add(mesh);

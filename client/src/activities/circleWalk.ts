@@ -12,11 +12,11 @@ import { t } from '../i18n';
  * mashing E sets the pace (nothing: you stand; a few presses a second: a walk; ten: nearly a run). Q again, or walking
  * yourself, ends it. There are several concentric lanes (the innermost first); you take the innermost one that isn't
  * crowded (about 2.5 m of lane per person), judged from the other circlers' positions. All the lanes steer clear of the
- * stupa's platform and altar, the incense burner and its table, the wheel galleries, the flag poles and the corner pavilions.
+ * stupa's platform, the incense burner and its table, the wheel galleries, the flag poles and the corner pavilions.
  */
 
 /** Half-sizes of the lanes (m from the stupa's middle to the lane's side), innermost first. */
-export const CIRCLE_LANES = [15.2, 22.4, 25.6, 28.8];
+export const CIRCLE_LANES = [15.2, 18.4, 21.6, 24.6]; // (all inside the incense burner, 27 m south)
 const CORNER_R = 3.5;
 const SPACING = 2.5;
 const V_MAX = 6.0, RATE_REF = 2, RATE_MAX = 10, WINDOW = 1.2;

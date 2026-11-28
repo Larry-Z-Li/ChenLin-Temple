@@ -13,10 +13,13 @@ let acc = 1;
  * huge (the ground, water and sky go on regardless), that manage their own visibility (frustumCulled off: things that
  * follow you about), that move (`userData.dynamic`) or that are culled elsewhere (`skip`: deer, cats).
  */
-export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3D>) {
+export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3D>, roots: THREE.Object3D[]) {
   scene.updateMatrixWorld(true);
   const s = new THREE.Sphere();
-  scene.traverse((o) => {
+  // only the fixed world: what was built as scenery (`roots`) and the merged pieces made of it; never anything that
+  // moves (you, other people, the cloud, the animals), whose bounds measured now would be wrong once it had moved
+  const fixed = [...roots.filter((r) => r.parent === scene), ...scene.children.filter((c) => c.name === 'merged')];
+  for (const root of fixed) root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.frustumCulled || m.userData.dynamic || skip.has(m)) return;
     for (let a: THREE.Object3D | null = m; a; a = a.parent) if (skip.has(a) || a.userData.dynamic) return;
@@ -38,12 +41,17 @@ export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3
   return items.length;
 }
 
-/** Show what's within `dist` metres of `eye` (its nearest edge), hide the rest. */
+/**
+ * Show what's within reach of `eye` (measured to its nearest edge), hide the rest. The reach scales with the thing's
+ * size: small things (rails, lanterns, benches, props: a few pixels across from the far side of the valley, yet a draw
+ * each) only within a quarter of `dist`, middling ones within about half, and the big shapes (halls, the stupa, trees,
+ * the merged world) the whole way; so a view across the map still shows the whole temple, at far less cost.
+ */
 export function updateDrawDistance(dt: number, eye: THREE.Vector3, dist: number) {
   if ((acc += dt) < 0.25) return;
   acc = 0;
   for (const it of items) {
     const d = Math.hypot(it.c.x - eye.x, it.c.y - eye.y, it.c.z - eye.z) - it.r;
-    it.obj.visible = d < dist;
+    it.obj.visible = d < dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1);
   }
 }

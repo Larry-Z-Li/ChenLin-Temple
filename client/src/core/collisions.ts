@@ -1,8 +1,9 @@
 /** 2D (XZ-plane) collision world: boxes + circles in a uniform spatial hash. */
 
 // (`sky`: up on the model gallery's platform, far above the valley; there, only these count, and down here, only the rest)
-interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean }
-interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean }
+// (`plant`: a tree's trunk: solid, but not a structure; see `away`)
+interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean; plant?: boolean }
+interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean; plant?: boolean }
 const SKY_Y = 200;
 type Collider = Box | Circle;
 
@@ -34,8 +35,37 @@ export class CollisionWorld {
     this.addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2, sky);
   }
 
-  addCircle(x: number, z: number, r: number, sky = false) {
-    this.insert({ kind: 'circle', x, z, r, sky }, x - r, x + r, z - r, z + r);
+  addCircle(x: number, z: number, r: number, sky = false, plant = false) {
+    this.insert({ kind: 'circle', x, z, r, sky, plant }, x - r, x + r, z - r, z + r);
+  }
+
+  /**
+   * Whether a circle of `radius` at (x, z) (on the valley floor) reaches into any structure (trees don't count), and if
+   * so the way out of it: a unit vector, away from all it touches together, the deeper the more. Null if it's clear.
+   */
+  away(x: number, z: number, radius: number): [number, number] | null {
+    let ax = 0, az = 0, hit = false;
+    const seen = new Set<Collider>(), gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const c of this.grid.get(this.key(gx + dx, gz + dz)) ?? []) {
+          if (seen.has(c) || c.sky || c.plant) continue;
+          seen.add(c);
+          let px: number, pz: number, reach: number;
+          if (c.kind === 'circle') [px, pz, reach] = [c.x, c.z, c.r + radius];
+          else [px, pz, reach] = [Math.max(c.minX, Math.min(x, c.maxX)), Math.max(c.minZ, Math.min(z, c.maxZ)), radius];
+          let ox = x - px, oz = z - pz;
+          const d = Math.hypot(ox, oz);
+          if (d >= reach) continue;
+          if (d < 1e-5) [ox, oz] = c.kind === 'box' ? [x - (c.minX + c.maxX) / 2, z - (c.minZ + c.maxZ) / 2] : [1, 0]; // (inside: out from its middle)
+          const l = Math.hypot(ox, oz) || 1, depth = reach - d;
+          ax += (ox / l) * depth;
+          az += (oz / l) * depth;
+          hit = true;
+        }
+    if (!hit) return null;
+    const l = Math.hypot(ax, az);
+    return l > 1e-6 ? [ax / l, az / l] : [1, 0];
   }
 
   /** Push a circle of `radius` at (x,z) out of all colliders. Mutates and returns `p`. */

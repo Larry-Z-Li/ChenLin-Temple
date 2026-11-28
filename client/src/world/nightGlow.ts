@@ -44,6 +44,13 @@ export const nightGlow = {
   },
 };
 
+/** A material that gives light (a lamp's body: lantern shells, flames, glowing paper, lit windows): never culled by
+ * distance with a hall's interior (see interiorCull), so lit halls glow from anywhere. */
+export function isLampMaterial(m: THREE.Material | THREE.Material[] | undefined) {
+  const one = Array.isArray(m) ? m[0] : m;
+  return !!one && (one === nightGlow.lanternBody || one === nightGlow.paper || one === nightGlow.stoneWindow || lampBodies.includes(one as never));
+}
+
 /**
  * Lit material whose glow takes each vertex/instance colour, so one InstancedMesh can hold
  * lanterns of many colours that each shine in their own colour. The geometry needs a `color`

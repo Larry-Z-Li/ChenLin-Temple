@@ -27,28 +27,12 @@ export interface Lamp {
   indoor?: boolean;
   /** Standing near the ground (path lamps, stone lanterns): a stronger, tighter pool than hanging ones. */
   ground?: boolean;
+  /** A hall's own lamp: painted into its hall (day and night, kept within its walls), never a real light, so a hall
+   * looks the same from any distance (real lights go only to the nearest few, and would switch on as you came near). */
+  hallLight?: boolean;
 }
 
 const lamps: Lamp[] = [];
-
-/**
- * A lamp inside a hall: lit only while you're in that hall or before its door. Real lights here cast no shadows, so
- * from round its sides or back a hall's lamps would light the ground through its walls; from the front, light spilling
- * out of the door is just what you'd expect. (A lamp out of doors: always.)
- */
-const hallOfLamp = new Map<Lamp, (typeof HALLS)[number] | null>();
-function hallLampLit(l: Lamp, at: THREE.Vector3) {
-  let h = hallOfLamp.get(l);
-  if (h === undefined) {
-    h = HALLS.find((d) => { const [ex, ez] = hallHalf(d); return Math.abs(l.x - d.x) < ex && Math.abs(l.z - d.z) < ez; }) ?? null;
-    hallOfLamp.set(l, h);
-  }
-  if (!h) return true;
-  const [ex, ez] = hallHalf(h), dx = at.x - h.x, dz = at.z - h.z;
-  const f = h.facing === 'east' ? dx : h.facing === 'west' ? -dx : dz, side = h.facing === 'east' || h.facing === 'west' ? dz : dx; // (along the door's way out, and across it)
-  const deep = h.facing === 'east' || h.facing === 'west' ? ex : ez, wide = h.facing === 'east' || h.facing === 'west' ? ez : ex;
-  return Math.abs(side) < wide + 1 && f > -deep - 1 && f < deep + 10;
-}
 
 export function addLamp(l: Lamp) {
   lamps.push(l);
@@ -87,7 +71,14 @@ NIGHT.nightLightMap.value.needsUpdate = true;
 nightGlow.track((n) => (NIGHT.nightLevel.value = smoothstep(0.15, 0.6, n)));
 
 /** Every MeshStandardMaterial (and Physical) picks up the lamplight; materials with their own onBeforeCompile opt out. */
-THREE.MeshStandardMaterial.prototype.onBeforeCompile = function nightLight(shader: THREE.WebGLProgramParametersWithUniforms) {
+/**
+ * The lamplight patch itself, for a material with its own onBeforeCompile to call first (the ground's: see
+ * groundDetail), since that replaces the one every MeshStandardMaterial gets from its prototype below.
+ */
+export function applyNightLight(shader: THREE.WebGLProgramParametersWithUniforms) {
+  nightLight(shader);
+}
+function nightLight(shader: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(shader.uniforms, NIGHT);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vNightWorld;')
@@ -127,6 +118,17 @@ uniform int floodCount;`,
 		float nightH = 1.0 - smoothstep( 3.0, 9.0, vNightWorld.y - nightBase ); // lamplight stays near the ground under it
 		totalEmissiveRadiance += diffuseColor.rgb * texture2D( nightLightMap, nightUv ).rgb * ( nightLevel * nightH * 1.3 );
 	}
+	// A hall's own lamplight inside it, by day and night, worked out exactly from its walls (each hall's floodlight knows
+	// their inner faces): smooth from the middle out, to just past the walls' inner faces and no higher than their tops;
+	// never a real light, so the same from any distance
+	for ( int i = 0; i < ${MAX_FLOODS}; i ++ ) {
+		if ( i >= floodCount ) break;
+		if ( floodD[ i ].x <= 0.0 ) continue; // (not a hall)
+		vec2 fd = vNightWorld.xz - floodA[ i ].xy, q = abs( fd ) - floodD[ i ].xy;
+		if ( q.x > 0.15 || q.y > 0.15 || vNightWorld.y > floodB[ i ].y - 6.9 ) continue;
+		float k = 1.0 - 0.35 * clamp( length( fd / max( floodD[ i ].xy, vec2( 1.0 ) ) ) * 0.7071, 0.0, 1.0 );
+		totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.84, 0.62 ) * ( k * mix( 0.7, 1.0, nightLevel ) );
+	}
 	if ( nightLevel > 0.001 ) {
 		// Floodlights: the outside of a building washed from projectors at its foot, fading upward.
 		vec3 nightN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
@@ -142,7 +144,8 @@ uniform int floodCount;`,
 		}
 	}`,
     );
-};
+}
+THREE.MeshStandardMaterial.prototype.onBeforeCompile = nightLight;
 
 /** Paint every outdoor lamp into the night light map. Call once all lamps are registered. */
 export function buildNightLights() {
@@ -186,6 +189,10 @@ export function buildNightLights() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.flipY = false; // canvas rows run along +z
   tex.colorSpace = THREE.NoColorSpace;
+  // (always read at full detail: from afar the GPU would otherwise use its blurred mipmaps, where each lamp's small pool
+  // of light is averaged away into the dark round it, so the lamplight faded out with distance)
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
   NIGHT.nightLightMap.value = tex;
   const htex = new THREE.CanvasTexture(hc);
   htex.flipY = false;
@@ -217,7 +224,7 @@ export function buildFloodlights(ctx: WorldContext) {
   const corners = (x: number, z: number, hx: number, hz: number) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => fixtures.push([x + sx * hx, z + sz * hz]));
   for (const h of HALLS) {
     const [ex, ez] = hallHalf(h);
-    addFlood({ x: h.x, z: h.z, hx: ex + 3.2, hz: ez + 3.2, base: 0, top: PLATFORM_H + h.wallHeight + 7, strength: 0.5, color: 0xffd6a0, ix: ex - 0.25, iz: ez - 0.25 });
+    addFlood({ x: h.x, z: h.z, hx: ex + 3.2, hz: ez + 3.2, base: 0, top: PLATFORM_H + h.wallHeight + 7, strength: 1.0, color: 0xffd6a0, ix: ex - 0.25, iz: ez - 0.25 }); // (the lit front of a hall at night, the same from any distance and on any graphics)
     corners(h.x, h.z, ex + 2.3, ez + 2.3);
   }
   const s = GREAT_STUPA, sy = ctx.ground.heightAt(s.x, s.z);
@@ -285,7 +292,7 @@ export class LightPool {
     if ((this.acc += dt) > 0.25) {
       this.acc = 0;
       const want = lamps
-        .filter((l) => l.indoor && this.level(l) > 0.01 && hallLampLit(l, at))
+        .filter((l) => l.indoor && !l.hallLight && this.level(l) > 0.01)
         .map((l) => ({ l, s: Math.hypot(l.x - at.x, l.y - at.y, l.z - at.z) / l.range }))
         .filter((c) => c.s < 3)
         .sort((a, b) => a.s - b.s)

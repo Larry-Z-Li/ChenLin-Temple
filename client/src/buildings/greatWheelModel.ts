@@ -99,7 +99,10 @@ export function buildGreatWheelModel(root: THREE.Group, wheel: THREE.Group, half
   const stone = new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.95 });
   const maroon = new THREE.MeshStandardMaterial({ map: lozengeTexture(), roughness: 0.7 });
   const mantra = mantraTexture();
-  const bandMat = new THREE.MeshStandardMaterial({ map: mantra, metalness: 0.55, roughness: 0.4 });
+  // (after dark the drum glows faintly in its own colours, as if uplit: the real uplights go to whoever's nearest, and
+  // without this it would go dark from further off)
+  const bandMat = new THREE.MeshStandardMaterial({ map: mantra, metalness: 0.55, roughness: 0.4, emissive: 0xffffff, emissiveMap: mantra, emissiveIntensity: 0 });
+  nightGlow.track((n) => (bandMat.emissiveIntensity = 0.32 * smoothstep(0.15, 0.6, n)));
   const drumGold = gold; // (lit after dark by the spotlights round it: real lights, see below)
 
   // ---- The pavilion ----

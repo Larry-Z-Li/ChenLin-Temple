@@ -412,7 +412,19 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   const lamp = new THREE.Object3D();
   lamp.position.set(hx, F + (isShrine ? 2.6 : 3.6), tableZ + 1.5);
   g.add(lamp);
-  addLampAt(lamp, { color: 0xffc887, intensity: isShrine ? 6 : n > 1 ? 30 : 18, range: isShrine ? 10 : n > 1 ? 40 : 26, decay: 1.2, indoor: true });
+  // (its reach ends at the front wall: it lights the inside only. Real lights here cast no shadows and only the nearest
+  // few are lit at once, so reaching out it lit the porch and eaves up close and left them dark from afar)
+  const reach = isShrine ? 10 : Math.min(n > 1 ? 40 : 26, Math.max(10, front - (tableZ + 1.5) + 0.5));
+  addLampAt(lamp, { color: 0xffc887, intensity: isShrine ? 6 : n > 1 ? 34 : 22, range: reach, decay: 1.2, indoor: true, hallLight: true }); // (painted into the hall, day and night: no real light, so nothing switches as you come near; see lightPool)
+  // ...and the glow it casts on the grass and ground all round the hall after dark (painted, so always on; masked out
+  // within the walls, where the hall's own light above takes over)
+  addLampAt(lamp, { color: 0xffc887, intensity: 1, range: isShrine ? 10 : n > 1 ? 34 : 24, decay: 1.2 });
+  // ...and the hall's light out of its door, on the porch, steps, columns and the front, painted into the night light
+  // map: the lit hall looks the same from any distance, and never goes off
+  const spill = new THREE.Object3D();
+  spill.position.set(hx, F + 2.2, front + (isShrine ? 1.2 : 2.4));
+  g.add(spill);
+  addLampAt(spill, { color: 0xffc887, intensity: isShrine ? 4 : 11, range: isShrine ? 8 : Math.min(18, hw + 4), decay: 1.2 });
 
   // ---- Kneeling cushions, then the furnishings around them ----
   const thangkaZs = Array.from({ length: def.thangkas }, (_, i) => back + 4 + (i * (depth - 8)) / Math.max(1, def.thangkas - 1));

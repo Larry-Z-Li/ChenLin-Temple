@@ -6,7 +6,8 @@ import type { WorldContext } from '../core/context';
 import { mulberry32, range } from '../core/math';
 import { canvasTexture } from '../core/textures';
 import { inscription, onLocaleChange, t } from '../i18n';
-import { lightStupaBase, smallStupa } from '../buildings/stupas';
+import { lightStupaBase, smallStupa, stupaHalo } from '../buildings/stupas';
+import { addLamp } from './lightPool';
 import { buildStatueSlot } from '../buildings/statue';
 import { ridgePlan } from './ridgeWalk';
 import { DRAGON_LEVEL } from './terrain';
@@ -87,13 +88,18 @@ function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
   st.position.set(S.x, y + 2.27, S.z); // on the gilded top of the platform
   ctx.scene.add(st);
   lightStupaBase(st); // projectors round its foot light it up after dark
+  ctx.scene.add(...stupaHalo(st, S.height)); // it glows
+  addLamp({ x: S.x, y: y + 4.5, z: S.z, color: 0xffd9a8, intensity: 0, range: 26 }); // and gives off light: a wide warm wash over the court round it (painted: free)
   ctx.collisions.addBoxCentered(S.x, S.z, b + 0.4, b + 0.4);
-  // Vairocana's altar against the platform's south face
-  const az = S.z + b / 2 + 1.0;
-  ctx.scene.add(box(4.2, 1.1, 1.8, mat(THEME.altar, { roughness: 0.55 }), S.x, y, az));
-  ctx.scene.add(box(4.4, 0.1, 2.0, mat(THEME.altarTrim, { metalness: 0.7, roughness: 0.35 }), S.x, y + 1.1, az));
-  ctx.scene.add(buildStatueSlot('vairocana', S.x, y + 1.2, az - 0.1, models.vairocana, 1, models['vairocana.halo']));
-  ctx.collisions.addBoxCentered(S.x, az, 4.4, 2.0);
+  // The four Buddhas of the directions on the ledge round the stupa, each before the middle window of its own side and
+  // facing out that way (Vairocana, the fifth, is the stupa itself, at the centre): Akshobhya east, Ratnasambhava south,
+  // Amitabha west, Amoghasiddhi north
+  const ledge = y + 2.27, r = (b - 5) / 2 - 1.5; // (on the gilded top, its plinth clear of the edge and of the body's foot)
+  for (const [id, yaw] of [['akshobhya', Math.PI / 2], ['ratnasambhava', 0], ['amitabha', -Math.PI / 2], ['amoghasiddhi', Math.PI]] as const) {
+    const st = buildStatueSlot(id, S.x + Math.sin(yaw) * r, ledge, S.z + Math.cos(yaw) * r, models[id]);
+    st.rotation.y = yaw;
+    ctx.scene.add(st);
+  }
 }
 
 /** 泰山龍池: a small round pool with a stone rim and a tall Taishan rock rising from the back. */

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Help Desk Mocks</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d9e4; font: 13px system-ui, sans-serif; color: #2c2418; }
+      canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+      .bar { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
+      .bar span, .bar button { padding: 5px 12px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.82); font: inherit; }
+      .bar button { cursor: pointer; font-weight: 600; }
+      .tag { position: fixed; transform: translate(-50%, 0); padding: 4px 10px; border-radius: 8px; background: rgba(32, 24, 16, 0.78); color: #f6e7c4; font: 600 13px system-ui, sans-serif; white-space: nowrap; pointer-events: none; text-align: center; }
+      .tag small { display: block; font-weight: 400; opacity: 0.8; }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div class="bar"><span>說明台 · help desk mocks — drag to look round</span><button id="night">夜 · night</button></div>
+    <script type="module" src="/src/dev/helpdeskMocks.ts"></script>
+  </body>
+</html>

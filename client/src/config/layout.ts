@@ -351,6 +351,20 @@ export const HALL_WHEELS = HALLS.flatMap((h) =>
     return { id: `hall-${h.id}-${k < 0 ? 'w' : 'e'}`, x, z };
   }),
 );
+/** 說明台 before every hall: on your right as you come up to its door, just past its right-hand prayer wheel (生門's at (81, -45)), facing you. */
+export const HALL_LECTERNS = HALLS.map((h) => {
+  const yaw = hallYaw(h), c = Math.cos(yaw), s = Math.sin(yaw);
+  const lz = h.depth / 2 + 3.8, lat = (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2 + 2.4;
+  return { x: h.x + lat * c + lz * s, z: h.z - lat * s + lz * c, yaw, nameKey: h.nameKey };
+});
+
+/** The help lecterns at the stupa court's gates: on your right as you go in, facing out (yaw: the way it faces). */
+export const STUPA_LECTERNS = [
+  { x: 4.2, z: MID.z + CH + 1.6, yaw: 0 }, // south gate
+  { x: -4.2, z: MID.z - CH - 1.5, yaw: Math.PI }, // north gate
+  { x: CH + 1.6, z: MID.z - 4.2, yaw: Math.PI / 2 }, // east gate
+  { x: -(CH + 1.6), z: MID.z + 4.2, yaw: -Math.PI / 2 }, // west gate
+];
 
 export const STONE_LANTERNS: [number, number][] = [
   ...HALLS.flatMap((h) => [...stairLanterns(h), ...(h.backDoor ? stairLanterns(h, true) : [])]),
@@ -358,16 +372,16 @@ export const STONE_LANTERNS: [number, number][] = [
   // frame mirrored on the plaza's east side, round its rows of trees
   ...([[SAND_GARDEN.minX - 1, SAND_GARDEN.minZ - 1], [SAND_GARDEN.maxX + 1, SAND_GARDEN.minZ - 1], [SAND_GARDEN.minX - 1, SAND_GARDEN.maxZ + 1], [SAND_GARDEN.maxX + 1, SAND_GARDEN.maxZ + 1],
     [SAND_GARDEN.minX - 1, (SAND_GARDEN.minZ + SAND_GARDEN.maxZ) / 2], [SAND_GARDEN.maxX + 1, (SAND_GARDEN.minZ + SAND_GARDEN.maxZ) / 2]] as [number, number][]).flatMap(([x, z]): [number, number][] => [[x, z], [-x, z]]),
-  [-4.2, MID.z - CH - 1.5], [4.2, MID.z - CH - 1.5], [-4.2, MID.z + CH + 1.6], [4.2, MID.z + CH + 1.6], [-(CH + 1.6), 4.8], [-(CH + 1.6), 13.2], [CH + 1.6, 4.8], [CH + 1.6, 13.2], // the court's gates
+  [-6.8, MID.z - CH - 1.5], [6.8, MID.z - CH - 1.5], [-6.8, MID.z + CH + 1.6], [6.8, MID.z + CH + 1.6], [-(CH + 1.6), MID.z - 6.8], [-(CH + 1.6), MID.z + 6.8], [CH + 1.6, MID.z - 6.8], [CH + 1.6, MID.z + 6.8], // the court's gates (set out along the wall: the help lecterns stand by the posts)
   [-9.5, 106 + DZ], [9.5, 106 + DZ], // plaza, by the gate
   [DRAGON_POOL.x - 6.5, DRAGON_POOL.z + 6], [DRAGON_POOL.x + 6.5, DRAGON_POOL.z + 6], // dragon pool
   [BRIDGE.x - 1.7, BRIDGE.z0 - 1.4], [BRIDGE.x + 1.7, BRIDGE.z1 + 1.4], // ends of the stone bridge
 ];
 
-/** Large bronze incense burner (香爐) a few steps south of the stupa's altar, with its incense table on its south side. */
-export const INCENSE_BURNER = { x: 0, z: MID.z + 17.5, tableZ: MID.z + 19.5, standZ: MID.z + 20.5 };
+/** Large bronze incense burner (香爐) in the south of the court, on the walk in from the south gate, with its incense table on its south side. */
+export const INCENSE_BURNER = { x: 0, z: MID.z + 27, tableZ: MID.z + 29, standZ: MID.z + 30 };
 /** The middle syllable's carpet: halfway from the burner to the court's south gate. */
-export const COURT_CARPET = { x: 0, z: MID.z + (20.5 + CH) / 2 + 0.5, scale: 1.5 };
+export const COURT_CARPET = { x: 0, z: MID.z + 19, scale: 1.5 }; // (between the stupa's platform and the incense burner)
 
 /** Stone tablet (石碑) where you arrive, left of the gate. */
 export const STELE = { x: -6.5, z: 116.5 + DZ };

@@ -69,7 +69,7 @@ export class Soundscape {
 
     let manifest: SfxManifest = {};
     try {
-      const r = await fetch(assetUrl('sfx', 'index.json'));
+      const r = await fetch(assetUrl('sfx', 'index.json'), { cache: 'no-cache' });
       if (r.ok) manifest = await r.json();
     } catch {
       /* synth only */

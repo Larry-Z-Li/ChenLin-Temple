@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isLampMaterial } from '../world/nightGlow';
 import { HALLS, hallHalf, PLATFORM_H } from '../config/layout';
 
 /**
@@ -7,11 +8,14 @@ import { HALLS, hallHalf, PLATFORM_H } from '../config/layout';
  * inside a hall's walls goes on that hall's own render layer, which the camera drops at a distance
  * (shadows follow the camera's layers, so those go too).
  */
+/** Halls whose insides show from further off (×3): the front hall at the entrance and the two southern corner halls. */
+const FAR_SEEN: Record<string, number> = { baosheng: 3, dizang: 3, wenshu: 3 };
+
 const zones = HALLS.map((h, i) => {
   const [ex, ez] = hallHalf(h);
   // up to the top of the walls: the roofs (and a two-tier hall's upper storey, which sits inside the
   // walls' outline) are outside, and must never be hidden with the interior
-  return { x: h.x, z: h.z, ex, ez, top: PLATFORM_H + h.wallHeight + 0.05, layer: i + 1 };
+  return { x: h.x, z: h.z, ex, ez, top: PLATFORM_H + h.wallHeight + 0.05, layer: i + 1, reach: FAR_SEEN[h.id] ?? 1 };
 });
 /** Walls are 0.4 m thick and centred on the hall's edge; anything past their inner face is outside. */
 const INNER = 0.25;
@@ -62,6 +66,8 @@ export function assignInteriors(scene: THREE.Scene, skip: Set<THREE.Object3D>) {
   // right against the hall's back wall, whose bounds would otherwise touch the wall and count as outdoors)
   const visit = (o: THREE.Object3D, forced = 0) => {
     if (skip.has(o) || (o as THREE.Light).isLight) return;
+    if (isGlow(o)) return; // (a lamp's glow stays drawn from afar, through the doors and windows: one draw, no mesh)
+    if ((o as THREE.Mesh).isMesh && isLampMaterial((o as THREE.Mesh).material)) return; // (and the lamp itself: lights are always on)
     const at = o.userData.interiorAt as [number, number] | undefined, f = at ? hallAt(at[0], at[1]) : forced;
     const k = f || interiorLayer(o);
     if (k) (o.layers.set(k), n++);
@@ -73,9 +79,9 @@ export function assignInteriors(scene: THREE.Scene, skip: Set<THREE.Object3D>) {
 
 /** Each frame: show the interiors of halls the camera is near or inside. `scale` widens the distance. */
 export function updateInteriors(camera: THREE.Camera, scale: number) {
-  const p = camera.position, d = NEAR * scale;
+  const p = camera.position;
   for (const z of zones) {
-    const dx = Math.max(0, Math.abs(p.x - z.x) - z.ex), dz = Math.max(0, Math.abs(p.z - z.z) - z.ez);
+    const d = NEAR * scale * z.reach, dx = Math.max(0, Math.abs(p.x - z.x) - z.ex), dz = Math.max(0, Math.abs(p.z - z.z) - z.ez);
     if (dx * dx + dz * dz < d * d) camera.layers.enable(z.layer);
     else camera.layers.disable(z.layer);
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyNightLight } from './lightPool';
 
 /**
  * The ground's fine detail, worked out per pixel from the slope and the place (so it is the same wherever the
@@ -10,6 +11,7 @@ import * as THREE from 'three';
 export function groundDetail<T extends THREE.MeshStandardMaterial>(mat: T, opts: { shade?: boolean } = {}): T {
   if (opts.shade) mat.defines = { ...mat.defines, GROUND_SHADE: '' };
   mat.onBeforeCompile = (sh) => {
+    applyNightLight(sh); // (the lamplight on the grass too: this replaces the patch every standard material gets)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vGW; varying vec3 vGN;

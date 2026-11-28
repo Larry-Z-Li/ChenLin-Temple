@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {
-  GW_BOARD_S, GW_MAX_PRESS_HZ, GW_MAX_QUEUE, GW_OPENINGS, GW_QUEUE_GAP, GW_QUEUE_R0, GW_RIDER_R, GW_STAIRS, GW_WALK,
-  GreatWheelSim, openingAzimuth, type GreatWheelState,
+  GW_MAX_PRESS_HZ, GW_MAX_QUEUE, GW_OPENINGS, GW_QUEUE_GAP, GW_QUEUE_R0, GW_RIDER_R, GW_RING_R, GW_STAIRS, GW_WALK,
+  GreatWheelSim, gwMeet, openingAzimuth, type GreatWheelState,
 } from '../../../shared/greatWheel';
 import { GREAT_WHEELS, type GreatWheelDef } from '../config/layout';
 import type { WorldContext } from '../core/context';
-import { clamp, damp, smoothstep } from '../core/math';
+import { damp } from '../core/math';
 import { t } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { CameraRig } from '../player/cameraRig';
@@ -51,7 +51,9 @@ export class GreatWheel {
   private base: number;
   private waitUntil = 0;
   private t0 = 0;
-  private from = new THREE.Vector3();
+  /** Walking round the ring to our place: which way (0: still climbing the stair), and how far it was last frame (rad). */
+  private ringDir: -1 | 0 | 1 = 0;
+  private prevGap = Infinity;
   private path: [number, number][] = [];
   private pathLen = 0;
   private yCur = 0;
@@ -155,7 +157,7 @@ export class GreatWheel {
     this.snapAt = performance.now();
     const me = this.net.id;
     if (this.phase === 'queued' && performance.now() > this.waitUntil && !s.queues.some((q) => q.includes(me)) && !s.openings.includes(me)) this.release(true);
-    else if (this.phase === 'riding' && s.openings[this.opening] !== me) this.release(true);
+    else if ((this.phase === 'riding' || this.phase === 'boarding') && s.openings[this.opening] !== me) this.release(true);
   }
 
   // ---------------------------------------------------------------- our person
@@ -201,7 +203,8 @@ export class GreatWheel {
     this.opening = opening;
     this.stair = stair;
     this.t0 = performance.now();
-    this.from.copy(this.player.pos);
+    this.ringDir = 0;
+    this.prevGap = Infinity;
   }
 
   /** Let go and walk off: on foot along the floor round the wheel (clear of the rail and the pillars) the shorter way to the nearest stair, then down it and aside. */
@@ -213,7 +216,7 @@ export class GreatWheel {
     this.stair = stair;
     let delta = stair * (Math.PI / 2) - psi;
     delta -= Math.round(delta / TAU) * TAU; // the shorter way round (at most 45°)
-    const ARC_R = 6.0, steps = Math.max(1, Math.ceil(Math.abs(delta) / 0.15)), r0 = Math.hypot(p.x - c.x, p.z - c.z);
+    const ARC_R = GW_RING_R, steps = Math.max(1, Math.ceil(Math.abs(delta) / 0.15)), r0 = Math.hypot(p.x - c.x, p.z - c.z);
     this.path = [[p.x, p.z]];
     for (let i = 1; i <= steps; i++) {
       const u = i / steps, a = psi + delta * u, r = r0 + (ARC_R - r0) * Math.min(1, u * 3); // out to a safe radius within the first third, then round
@@ -259,7 +262,7 @@ export class GreatWheel {
       if (this.online) this.net.gwLeave(this.def.id);
       else this.sim.leave(this.net.id);
       this.release();
-    } else if (this.phase === 'riding') {
+    } else if (this.phase === 'riding' || this.phase === 'boarding') {
       if (this.online) this.net.gwLeave(this.def.id); // (the server's word starts the walk)
       else this.sim.leave(this.net.id);
     }
@@ -267,7 +270,7 @@ export class GreatWheel {
 
   /** There is something for Q (or the Get off button) to do. */
   get canLeave() {
-    return this.phase === 'queued' || this.phase === 'riding';
+    return this.phase === 'queued' || this.phase === 'riding' || this.phase === 'boarding';
   }
 
   /**
@@ -310,18 +313,21 @@ export class GreatWheel {
       const [tx, tz] = this.at(this.stair, GW_QUEUE_R0 + j * GW_QUEUE_GAP);
       if (walk(tx, tz) < 0.03) yaw = Math.atan2(-(c.x - x), -(c.z - z));
     } else if (this.phase === 'boarding') {
-      // straight in along the stair's axis; the opening arrives at the end of the walk
-      const u = clamp((now - this.t0) / 1000 / GW_BOARD_S, 0, 1);
-      const [ax, az] = this.at(this.stair, GW_QUEUE_R0 + (GW_RIDER_R - GW_QUEUE_R0) * u);
-      const [nx, nz] = this.niche();
-      const w = u ** 4, e = smoothstep(0, 0.25, u);
-      const px = ax * (1 - w) + nx * w, pz = az * (1 - w) + nz * w;
-      const yaw0 = Math.atan2(-(px - x), -(pz - z));
-      if (Math.hypot(px - x, pz - z) > 1e-3) yaw = yaw0;
-      x = this.from.x * (1 - e) + px * e;
-      z = this.from.z * (1 - e) + pz * e;
-      speed = GW_WALK;
-      if (u >= 1) this.phase = 'riding';
+      // up our stair to the ring just outside the riders, round it to meet our place as it comes (against the wheel, so it
+      // comes to us; with it only when that's sooner), and in: that last step taken at once (the wheel won't wait for it)
+      const place = openingAzimuth(this.shown ?? this.angle(), this.opening), om = this.online ? (this.snap.moving ? this.snap.omega : 0) : this.sim.omega;
+      if (this.ringDir === 0) {
+        const [tx, tz] = this.at(this.stair, GW_RING_R);
+        if (walk(tx, tz) < 0.05) this.ringDir = gwMeet(this.stair * (Math.PI / 2), place, om).dir;
+      } else {
+        if (this.ringDir > 0 && GW_WALK / GW_RING_R - om < 0.05) (this.ringDir = -1), (this.prevGap = Infinity); // (it sped up past us: turn and let it come)
+        const me = Math.atan2(x - c.x, -(z - c.z)) + (this.ringDir * GW_WALK * dt) / GW_RING_R, TAU = Math.PI * 2;
+        const gap = (((this.ringDir < 0 ? me - place : place - me) % TAU) + TAU) % TAU;
+        const [dx, dz] = dirOf(me);
+        walk(c.x + dx * GW_RING_R, c.z + dz * GW_RING_R);
+        if (gap < 0.04 || gap > this.prevGap + 1 || now - this.t0 > 12000) this.phase = 'riding'; // alongside (or just past): step in
+        this.prevGap = gap;
+      }
     }
     if (this.phase === 'riding') {
       [x, z] = this.niche();
