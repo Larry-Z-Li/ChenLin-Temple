@@ -4,9 +4,9 @@ import { COURT_CARPET, HALLS, PLATFORM_H, hallYaw } from '../config/layout';
 /**
  * The nine syllables (九字) written big in gold leaf on the front slope of the gate halls, one to each
  * gate, with 皆 in the middle on a carpet under the great incense burner in the stupa court. Each roof
- * character follows the roof's curve so it never sinks into the tiles.
+ * character follows the roof's curve so it never sinks into the tiles. Same map is used on the temple map.
  */
-const ON_HALL: Record<string, string> = {
+export const NINE_SYLLABLE_ON_HALL: Record<string, string> = {
   wenshu: '者', // 杜門
   guoxue: '前', // 景門
   dizang: '兵', // 死門
@@ -17,7 +17,27 @@ const ON_HALL: Record<string, string> = {
   guanyin: '陣', // 開門
 };
 /** The middle of the nine: the stupa court, on the carpet under the incense burner. */
-const MIDDLE = '皆';
+export const NINE_SYLLABLE_MIDDLE = '皆';
+/**
+ * qimen.one fo-qimen-kuji article keys (case-sensitive), one per 九字.
+ * Hall id → article; middle 皆 uses `NINE_SYLLABLE_MIDDLE_ARTICLE`.
+ */
+export const NINE_SYLLABLE_ARTICLE: Record<string, string> = {
+  yangsheng: '01.lin', // 臨
+  dizang: '02.bin', // 兵
+  dongmi: '03.dou', // 鬪
+  wenshu: '04.Zhe', // 者
+  guanyin: '06.Zhen', // 陣
+  zangmi: '07.lie', // 列
+  caishen: '08.zai', // 在
+  guoxue: '09.qian', // 前
+};
+export const NINE_SYLLABLE_MIDDLE_ARTICLE = '05.Jie'; // 皆
+/** Shared so qimen.one can tell traffic came from the Chenlin temple (九字 doors + lander). */
+export const QIMEN_FROM = 'chenlin9';
+export const kujiArticleUrl = (article: string) =>
+  `https://qimen.one/fo-qimen-kuji/?article=${encodeURIComponent(article)}&from=${QIMEN_FROM}`;
+const ON_HALL = NINE_SYLLABLE_ON_HALL, MIDDLE = NINE_SYLLABLE_MIDDLE;
 
 /** A character in gold leaf with a dark edge, on a transparent ground. */
 function charTexture(ch: string) {

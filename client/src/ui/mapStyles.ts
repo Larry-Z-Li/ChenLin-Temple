@@ -1,3 +1,4 @@
+import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
 import { ABBOT, DORM, FLOWER_GARDEN, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
@@ -182,15 +183,16 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     g.stroke();
   }
 
-  // ---- names
+  // ---- names (gate halls: 休門◯臨 / 準提殿 — 九字 in a circle on the gate line)
   if (opts.labels !== false) {
     labelSpots.clear();
-    const label = (key: I18nKey, x: number, z: number, big = false) => {
+    const label = (key: I18nKey, x: number, z: number, big = false, syllable?: string) => {
       labelSpots.set(key, { x, z, big });
-      drawLabel(g, S, style, key, x, z, big);
+      drawLabel(g, S, style, key, x, z, big, false, syllable);
     };
-    for (const h of HALLS) label(h.nameKey as I18nKey, h.x, h.z, h.kind === 'hall');
-    label('map.stupa', GREAT_STUPA.x, GREAT_STUPA.z, true);
+    for (const h of HALLS) label(h.nameKey as I18nKey, h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]);
+    // 皆 with 萬佛塔: ◯皆 / 萬佛塔 (same pattern as gate halls)
+    label('map.stupa', GREAT_STUPA.x, GREAT_STUPA.z, true, NINE_SYLLABLE_MIDDLE);
     for (const p of PAGODAS) {
       const dx = p.x - GREAT_STUPA.x, dz = p.z - GREAT_STUPA.z, l = Math.hypot(dx, dz) || 1;
       label(p.nameKey as I18nKey, p.x + (dx / l) * 10, p.z + (dz / l) * 10);
@@ -228,23 +230,83 @@ function labelLines(text: string) {
   return sp > 0 && text.length > 10 ? [text.slice(0, sp), text.slice(sp + 1)] : [text];
 }
 
-export function drawLabel(g: CanvasRenderingContext2D, S: number, style: MapStyle, key: I18nKey, x: number, z: number, big = false, lit = false) {
+/**
+ * `syllable`: 九字 character drawn in a circle on the first line
+ * (e.g. 休門◯臨 / 準提殿).
+ */
+export function drawLabel(g: CanvasRenderingContext2D, S: number, style: MapStyle, key: I18nKey, x: number, z: number, big = false, lit = false, syllable?: string) {
+  const lines = labelLines(t(key));
+  // No gate prefix (地藏殿): put the 字 alone on the top line, hall name below.
+  if (syllable && lines.length === 1) lines.unshift('');
+  drawLabelText(g, S, style, lines, x, z, big, lit, syllable);
+}
+
+/** Draw a plaque from raw lines; optional `syllable` is circled after the first line's text. */
+export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: MapStyle, lines: string[], x: number, z: number, big = false, lit = false, syllable?: string) {
   const L = LOOKS[style], { k, X, Y } = mapProjector(S);
-  const px = X(x), py = Y(z), lines = labelLines(t(key)), size = Math.round((big ? 5.4 : 4.7) * k), lh = size * 1.12;
+  const px = X(x), py = Y(z), size = Math.round((big ? 5.4 : 4.7) * k), lh = size * 1.12;
   const font = (n: number) => `600 ${Math.round(n)}px "Noto Serif TC", "Songti TC", serif`;
-  // a first line over a second is a little smaller (the gate over the hall's name)
-  const sizeOf = (i: number) => (lines.length > 1 && i === 0 ? size * 0.82 : size);
+  const sizeOf = (i: number) => (lines.length > 1 && i < lines.length - 1 ? size * 0.82 : size);
+  const circR = (i: number) => sizeOf(i) * 0.58;
+  const plaqueFill = lit ? '#ffe7a6' : 'rgba(255,250,240,0.92)';
+  const plaqueStroke = lit ? '#c98a16' : 'rgba(138,106,74,0.9)';
+  // Syllable alone (皆): one circular badge — no oval plaque under a second circle.
+  const circleOnly = !!syllable && lines.every((l) => !l);
+  const lineW = (i: number) => {
+    const sz = sizeOf(i);
+    g.font = font(sz);
+    const tw = lines[i] ? g.measureText(lines[i]).width : 0;
+    if (i === 0 && syllable) return tw + (tw ? sz * 0.2 : 0) + circR(i) * 2;
+    return tw;
+  };
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  const w = Math.max(...lines.map((l, i) => ((g.font = font(sizeOf(i))), g.measureText(l).width)));
-  const top = py - ((lines.length - 1) * lh) / 2; // the first line's middle
+  const w = Math.max(0, ...lines.map((_, i) => lineW(i)));
+  const top = py - ((lines.length - 1) * lh) / 2;
+
+  const paintCircleBadge = (cx: number, cy: number, cr: number, ch: string, sz: number) => {
+    if (style === 'garden') {
+      if (lit) {
+        g.shadowColor = 'rgba(255,214,110,0.95)';
+        g.shadowBlur = 10 * k;
+      }
+      g.fillStyle = plaqueFill;
+      g.strokeStyle = plaqueStroke;
+      g.lineWidth = (lit ? 1.2 : 0.6) * k;
+      g.beginPath();
+      g.arc(cx, cy, cr, 0, Math.PI * 2);
+      g.fill();
+      g.shadowBlur = 0;
+      g.stroke();
+    } else {
+      g.beginPath();
+      g.arc(cx, cy, cr, 0, Math.PI * 2);
+      g.strokeStyle = L.text;
+      g.lineWidth = Math.max(1, 0.7 * k);
+      g.stroke();
+    }
+    g.font = font(sz * 0.78);
+    if (style !== 'garden') {
+      g.strokeStyle = L.textEdge;
+      g.lineWidth = 2 * k;
+      g.strokeText(ch, cx, cy + 0.4);
+    }
+    g.fillStyle = L.text;
+    g.fillText(ch, cx, cy + 0.4);
+  };
+
+  if (circleOnly && syllable) {
+    paintCircleBadge(px, py, circR(0), syllable, sizeOf(0));
+    return;
+  }
+
   if (style === 'garden') {
     if (lit) {
       g.shadowColor = 'rgba(255,214,110,0.95)';
       g.shadowBlur = 10 * k;
     }
-    g.fillStyle = lit ? '#ffe7a6' : 'rgba(255,250,240,0.92)';
-    g.strokeStyle = lit ? '#c98a16' : 'rgba(138,106,74,0.9)';
+    g.fillStyle = plaqueFill;
+    g.strokeStyle = plaqueStroke;
     g.lineWidth = (lit ? 1.2 : 0.6) * k;
     g.beginPath();
     g.roundRect(px - w / 2 - 2.6 * k, top - size * 0.6, w + 5.2 * k, size * 1.2 + (lines.length - 1) * lh, 2.5 * k);
@@ -253,14 +315,48 @@ export function drawLabel(g: CanvasRenderingContext2D, S: number, style: MapStyl
     g.stroke();
   }
   lines.forEach((l, i) => {
-    g.font = font(sizeOf(i));
+    const sz = sizeOf(i), cy = top + i * lh;
+    g.font = font(sz);
+    if (i === 0 && syllable) {
+      const tw = l ? g.measureText(l).width : 0;
+      const cr = circR(i);
+      const gap = l ? sz * 0.2 : 0;
+      const total = tw + gap + cr * 2;
+      const left = px - total / 2;
+      if (l) {
+        const tx = left + tw / 2;
+        if (style !== 'garden') {
+          g.strokeStyle = L.textEdge;
+          g.lineWidth = 2.6 * k;
+          g.strokeText(l, tx, cy);
+        }
+        g.fillStyle = L.text;
+        g.fillText(l, tx, cy);
+      }
+      // Circle stroke only — plaque already wraps the whole label.
+      const cx = left + tw + gap + cr;
+      g.beginPath();
+      g.arc(cx, cy, cr, 0, Math.PI * 2);
+      g.strokeStyle = style === 'garden' ? plaqueStroke : L.text;
+      g.lineWidth = Math.max(0.5, 0.35 * k);
+      g.stroke();
+      g.font = font(sz * 0.78);
+      if (style !== 'garden') {
+        g.strokeStyle = L.textEdge;
+        g.lineWidth = 2 * k;
+        g.strokeText(syllable, cx, cy + 0.4);
+      }
+      g.fillStyle = L.text;
+      g.fillText(syllable, cx, cy + 0.4);
+      return;
+    }
     if (style !== 'garden') {
       g.strokeStyle = L.textEdge;
       g.lineWidth = 2.6 * k;
-      g.strokeText(l, px, top + i * lh);
+      g.strokeText(l, px, cy);
     }
     g.fillStyle = L.text;
-    g.fillText(l, px, top + i * lh);
+    g.fillText(l, px, cy);
   });
   if (style === 'ink' && big) {
     g.fillStyle = L.seal;

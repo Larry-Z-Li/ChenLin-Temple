@@ -25,6 +25,7 @@ import { buildBenches } from './buildings/benches';
 import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
 import { buildNineSyllables } from './buildings/nineSyllables';
+import { buildQimenDoors } from './buildings/qimenDoors';
 import { buildEaveLanterns, buildHall } from './buildings/hall';
 import { buildLecterns } from './buildings/lecterns';
 import { buildHuts } from './buildings/hut';
@@ -160,6 +161,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   staticBuild(() => HALLS.forEach((def) => buildHall(ctx, def, models, thangkas)));
   staticBuild(() => buildEaveLanterns(ctx)); // (lanterns all round the halls' eaves: never off, seen from anywhere)
   staticBuild(() => buildLecterns(ctx)); // (help lecterns at the great wheels' stairs and the stupa court's gates)
+  staticBuild(() => buildQimenDoors(ctx)); // 九字 doors → fo-qimen-kuji articles (same tunnel as 佛家奇門)
   buildPond(ctx);
   buildCaveFallsWorld(ctx);
   buildStream(ctx);
@@ -433,7 +435,127 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   });
   // Dev preview only: where you are, in the corner (to point at places when talking it over).
   // (also on the live site for the test names: "flytest" flies and shows this, "model" goes to the model gallery)
-  const makeXYZ = () => document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;bottom:8px;z-index:9999;font:12px/1.2 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.45);padding:3px 6px;border-radius:4px;pointer-events:none' }));
+  // Click copies; Ctrl/Cmd+click (or the ↵) opens go panel — last 10 teleports, newest first.
+  const XYZ_HIST_KEY = 'temple.xyzHistory';
+  type XzSpot = { x: number; z: number };
+  const loadXyzHist = (): XzSpot[] => {
+    try { return (JSON.parse(localStorage.getItem(XYZ_HIST_KEY) || '[]') as XzSpot[]).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.z)); }
+    catch { return []; }
+  };
+  const rememberXZ = (x: number, z: number) => {
+    const spot = { x: +x.toFixed(1), z: +z.toFixed(1) };
+    const next = [spot, ...loadXyzHist().filter((p) => p.x !== spot.x || p.z !== spot.z)].slice(0, 10);
+    localStorage.setItem(XYZ_HIST_KEY, JSON.stringify(next));
+  };
+  const parseXZ = (s: string) => {
+    const m = /x\s*([-\d.]+).*?z\s*([-\d.]+)/i.exec(s);
+    if (m) return { x: +m[1], z: +m[2] };
+    const n = s.trim().split(/[\s,]+/).map(Number).filter((v) => !Number.isNaN(v));
+    if (n.length >= 3) return { x: n[0], z: n[2] };
+    if (n.length >= 2) return { x: n[0], z: n[1] };
+    return null;
+  };
+  const teleportXZ = (x: number, z: number) => {
+    if (player.mode !== 'free' || seat.seated) return hud.toast(t('travel.standUp'));
+    player.flying = false;
+    player.pos.set(x, ctx.ground.heightAt(x, z), z);
+    rememberXZ(x, z);
+    hud.toast(`→ ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  };
+  const makeXYZ = () => {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;align-items:center;gap:6px;font:12px/1.2 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.45);padding:3px 6px;border-radius:4px;user-select:none';
+    const label = document.createElement('span');
+    label.style.cursor = 'pointer';
+    label.title = 'Click to copy · Ctrl/Cmd+click to go';
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.textContent = '↵';
+    go.title = 'Teleport to x z';
+    go.style.cssText = 'margin:0;padding:0 4px;border:0;border-radius:3px;background:rgba(255,255,255,.18);color:#fff;font:inherit;cursor:pointer;line-height:1.4';
+    const tip = document.createElement('span');
+    tip.textContent = 'Copied';
+    tip.style.cssText = 'position:absolute;left:0;bottom:calc(100% + 4px);padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.75);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s';
+    const panel = document.createElement('div');
+    panel.hidden = true;
+    // Centre of the screen — the corner pill is too tight for input + history.
+    panel.style.cssText = 'position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:10000;width:min(280px,calc(100vw - 24px));padding:10px;border-radius:10px;background:rgba(20,16,12,.94);color:#f6e7c4;box-shadow:0 12px 32px rgba(0,0,0,.4);font:12px/1.2 ui-monospace,monospace';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'x z';
+    input.style.cssText = 'width:100%;box-sizing:border-box;margin:0 0 8px;padding:6px 8px;border:1px solid rgba(255,255,255,.2);border-radius:4px;background:rgba(0,0,0,.35);color:#fff;font:inherit';
+    const hist = document.createElement('div');
+    hist.style.cssText = 'display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto';
+    panel.append(input, hist);
+    root.append(label, go, tip);
+    document.body.appendChild(panel);
+    let tipTimer = 0;
+    const showTip = (msg: string) => {
+      tip.textContent = msg;
+      tip.style.opacity = '1';
+      clearTimeout(tipTimer);
+      tipTimer = window.setTimeout(() => (tip.style.opacity = '0'), 1200);
+    };
+    const renderHist = () => {
+      hist.replaceChildren();
+      const list = loadXyzHist();
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'opacity:.55;padding:2px 0';
+        empty.textContent = 'No recent spots';
+        hist.append(empty);
+        return;
+      }
+      list.forEach((p, i) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.textContent = `${i + 1}.  x ${p.x}  z ${p.z}`;
+        row.style.cssText = 'margin:0;padding:4px 6px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer';
+        row.addEventListener('mouseenter', () => (row.style.background = 'rgba(255,255,255,.12)'));
+        row.addEventListener('mouseleave', () => (row.style.background = 'transparent'));
+        row.addEventListener('click', () => {
+          teleportXZ(p.x, p.z);
+          panel.hidden = true;
+          showTip('Gone');
+        });
+        hist.append(row);
+      });
+    };
+    const submitGo = () => {
+      const at = parseXZ(input.value);
+      if (!at) return showTip('Bad x z');
+      teleportXZ(at.x, at.z);
+      panel.hidden = true;
+      showTip('Gone');
+    };
+    const askGo = () => {
+      const open = panel.hidden;
+      panel.hidden = !open;
+      if (!open) return;
+      input.value = label.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      renderHist();
+      input.focus();
+      input.select();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') return e.preventDefault(), submitGo();
+      if (e.key === 'Escape') return e.preventDefault(), void (panel.hidden = true);
+    });
+    label.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey) return askGo();
+      const text = label.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      if (!text) return;
+      void navigator.clipboard.writeText(text).catch(() => {});
+      showTip('Copied');
+    });
+    go.addEventListener('click', (e) => (e.stopPropagation(), askGo()));
+    document.addEventListener('pointerdown', (e) => {
+      const t = e.target as Node;
+      if (!panel.hidden && !panel.contains(t) && !root.contains(t)) panel.hidden = true;
+    });
+    document.body.appendChild(root);
+    return { root, label };
+  };
   let devXYZ = import.meta.env.DEV ? makeXYZ() : null, tester: 'fly' | 'model' | null = null;
   // Dev only: ` shows what the GPU is drawing right now, heaviest first (see dev/gpuMonitor.ts; not in the live build)
   if (import.meta.env.DEV)
@@ -752,7 +874,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (cloud.riding || bodhiBell.active || gw.controlling || seat.seated) circle.stop();
     circle.update(dt, input);
     if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active && !waterTable.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
-    if (devXYZ) devXYZ.textContent = `x ${player.pos.x.toFixed(1)}  y ${player.pos.y.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
+    if (devXYZ) {
+      // yaw 0 = north (−Z); show the cardinal the avatar faces (for correcting 路標 arms).
+      const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+      const face = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? '東' : '西') : fz > 0 ? '南' : '北';
+      const faceEn = ({ 東: 'E', 南: 'S', 西: 'W', 北: 'N' } as const)[face];
+      devXYZ.label.textContent = `x ${player.pos.x.toFixed(1)}  y ${player.pos.y.toFixed(1)}  z ${player.pos.z.toFixed(1)}  face ${face}/${faceEn}`;
+    }
     // 千燈殿: every time you walk in, a card over the screen (its name, and that it’s kept for urgent wishes)
     if (lampHall) {
       // (on foot on its floor: not flying over it on a cloud, in the fly-in, or landing)
@@ -853,7 +981,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
 
   // Debug handle for the console during development.
   // For poking at from the console, and for `npm run tour` (scripts/tour.mjs).
-  // 九字: on the gate halls' roofs, and 前 under the great incense burner
+  // 九字: on the gate halls' roofs, and 皆 under the great incense burner
   void buildNineSyllables(scene, (x, z) => ctx.ground.heightAt(x, z));
   (window as unknown as Record<string, unknown>).temple = { scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ };
 

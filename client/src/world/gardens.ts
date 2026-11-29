@@ -3,6 +3,7 @@ import { box, cylinder, mat } from '../buildings/materials';
 import { surface } from '../buildings/surfaces';
 import { plaster } from '../buildings/plaster';
 import { DRAGON_POOL, DRAGON_SPRING, GREAT_STUPA, ORCHARD_SIGN, PICNIC_TABLES, POND_PAVILION, STUPA_COURT, STUPA_RING } from '../config/layout';
+import { buildWaymarks } from '../buildings/waymark';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lanePoint } from '../activities/circleWalk';
 import { THEME } from '../config/theme';
@@ -27,6 +28,7 @@ export function buildGardens(ctx: WorldContext, models: Record<string, string>) 
   buildFootBridges(ctx);
   buildPicnicTables(ctx);
   buildOrchardSign(ctx);
+  buildWaymarks(ctx);
   buildStupaCourt(ctx, models);
   buildDragonPool(ctx);
   buildDragonSpring(ctx);
