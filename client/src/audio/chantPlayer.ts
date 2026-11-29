@@ -26,8 +26,6 @@ export class ChantPlayer {
   private listeners = new Set<() => void>();
   /** Our own volume, through the shared AudioContext: phones (iOS) ignore an audio element's volume. */
   private gain: GainNode | null = null;
-  /** Started silently by the click that enters (so starting it on landing is allowed); not yet heard. */
-  private priming = false;
 
   constructor() {
     this.el.addEventListener('ended', () => (this.loop ? this.play(this.index) : this.next()));
@@ -48,7 +46,7 @@ export class ChantPlayer {
   }
 
   get playing() {
-    return !this.el.paused && !this.priming;
+    return !this.el.paused;
   }
 
   /** Once, from a click: the element through a gain of ours (and, on iOS, played like music, silent switch or not). */
@@ -89,33 +87,11 @@ export class ChantPlayer {
     if (!this.tracks.length) return;
     this.route();
     this.index = (i + this.tracks.length) % this.tracks.length;
-    const src = assetUrl('chants', this.tracks[this.index].file);
-    if (this.priming && this.el.src.endsWith(src)) {
-      this.el.currentTime = 0; // already going silently since the click: from the top, fading in
-      this.level = 0;
-    } else {
-      this.el.src = src;
-      this.level = settings.chantVolume;
-    }
-    this.priming = false;
+    this.el.src = assetUrl('chants', this.tracks[this.index].file);
+    this.level = settings.chantVolume;
     this.fadingOut = false;
     void this.el.play().catch(() => {});
     this.changed();
-  }
-
-  /**
-   * From inside a click: start chant `i` at zero volume, so that hearing it later (with no click to hand,
-   * e.g. on landing) is allowed — browsers, Safari above all, only let sound start from a click.
-   */
-  prime(i: number) {
-    if (!this.tracks.length || this.index >= 0) return;
-    this.route();
-    this.el.src = assetUrl('chants', this.tracks[i % this.tracks.length].file);
-    this.priming = true;
-    this.level = 0;
-    if (this.gain) this.gain.gain.value = 0;
-    else this.el.volume = 0;
-    void this.el.play().catch(() => (this.priming = false));
   }
 
   toggle() {
@@ -147,7 +123,7 @@ export class ChantPlayer {
   private lastVol = -1;
 
   update(dt: number) {
-    const target = this.fadingOut || this.priming ? 0 : settings.chantVolume;
+    const target = this.fadingOut ? 0 : settings.chantVolume;
     this.level = damp(this.level, target, this.fadingOut ? 1.5 : 6, dt);
     const v = Math.min(1, Math.max(0, this.level));
     if (Math.abs(v - this.lastVol) > 0.005 * Math.max(v, this.lastVol) + 1e-4 || (v === 0 && this.lastVol !== 0)) { // (only on a real change)
