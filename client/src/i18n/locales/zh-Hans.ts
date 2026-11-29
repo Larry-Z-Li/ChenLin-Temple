@@ -70,6 +70,7 @@ const zhHans: Record<I18nKey, string> = {
   'prompt.beatDrum': '击鼓',
   'prompt.strikeBell': '敲钟',
   'prompt.viewMap': '查看寺院全图',
+  'prompt.qimenDoor': '佛家奇门有声书 · {char} →',
   'prompt.feedDeer': '喂小鹿吃{fruit}',
   'prompt.deerWantsApple': '小鹿想吃水果（可到果园摘）',
   'prompt.petCat': '摸摸猫咪',

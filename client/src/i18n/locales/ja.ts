@@ -70,6 +70,7 @@ const ja: Record<I18nKey, string> = {
   'prompt.beatDrum': '太鼓を打つ',
   'prompt.strikeBell': '鐘を撞く',
   'prompt.viewMap': '寺院の地図を見る',
+  'prompt.qimenDoor': '仏家奇門オーディオブック · {char} →',
   'prompt.feedDeer': '鹿に{fruit}をあげる',
   'prompt.deerWantsApple': '鹿は果物がほしそうです（果樹園で摘めます）',
   'prompt.petCat': '猫をなでる',
