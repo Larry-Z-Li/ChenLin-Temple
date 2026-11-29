@@ -194,7 +194,7 @@ export function buildSkyChart(scene: THREE.Scene) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   // the Four Symbols arrive as images: redraw the chart with them once they're in
-  const images = SYMBOLS.map((sym) => Object.assign(new Image(), { src: assetUrl('sky', sym.file) }));
+  const images = SYMBOLS.map((sym) => Object.assign(new Image(), { crossOrigin: 'anonymous', src: assetUrl('sky', sym.file) }) /* (crossOrigin first: from the CDN, into a canvas) */);
   void Promise.allSettled(images.map((im) => im.decode())).then(() => {
     drawChart(canvas, images);
     map.needsUpdate = true;

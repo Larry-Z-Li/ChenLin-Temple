@@ -7,6 +7,7 @@ import { hipRoofGeometry, mat } from './materials';
 import { nightGlow } from '../world/nightGlow';
 import { addLamp } from '../world/lightPool';
 import { smoothstep } from '../core/math';
+import { assetUrl, ownServerUrl } from '../content/manifest';
 
 /**
  * The great prayer wheel's pavilion and wheel (the look; the behaviour is in greatWheel.ts): a red open pavilion with a
@@ -340,7 +341,9 @@ function mantraTexture() {
     g.drawImage(tint(gold), 0, 0);
     tex.needsUpdate = true;
   };
-  img.src = '/assets/wheel/om-mani-padme-hum.png';
+  img.crossOrigin = 'anonymous'; // (from the CDN, another site: allowed into the canvas, so the texture can use it)
+  img.onerror = () => { const own = ownServerUrl(img.src); if (own && img.src !== own) img.src = own; }; // (CDN failed: our own server)
+  img.src = assetUrl('wheel', 'om-mani-padme-hum.png');
   return tex;
 }
 

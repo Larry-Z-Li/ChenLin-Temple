@@ -62,15 +62,20 @@ for (const mesh of json.meshes) for (const prim of mesh.primitives) {
   for (let i = 0; i < nw; i++) start[i + 1] += start[i];
   const fill = start.slice(0, nw), wedges = new Uint32Array(vcount);
   for (let v = 0; v < vcount; v++) wedges[fill[welded[v]]++] = v;
-  const widx = idx.map((i) => welded[i]);
+  // KEEP_SEAMS=1: simplify the mesh as it is, texture seams and all (meshoptimizer keeps a seam's copies together), for a
+  // model whose texture is laid out in many small patches (a bell's engraving): welding then lets a triangle span two
+  // patches, and its texture smears. It stops further from the target, but the texture stays whole.
+  const keepSeams = !!process.env.KEEP_SEAMS;
+  const widx = keepSeams ? idx : idx.map((i) => welded[i]);
+  const spos = keepSeams ? pos : wpos;
   // (the error allowed is relative to the model's size: let it grow step by step until the target is met)
   let simple = widx, err = 0;
   for (const maxErr of [0.01, 0.02, 0.04, 0.08, 0.16]) {
-    [simple, err] = MeshoptSimplifier.simplify(widx, wpos, 3, Math.min(widx.length, targetTris * 3), maxErr, ['LockBorder']);
-    if (simple.length / 3 > targetTris * 1.5) [simple, err] = MeshoptSimplifier.simplify(widx, wpos, 3, targetTris * 3, maxErr); // (the border held it back: let it move a little)
+    [simple, err] = MeshoptSimplifier.simplify(widx, spos, 3, Math.min(widx.length, targetTris * 3), maxErr, ['LockBorder']);
+    if (simple.length / 3 > targetTris * 1.5) [simple, err] = MeshoptSimplifier.simplify(widx, spos, 3, targetTris * 3, maxErr); // (the border held it back: let it move a little)
     if (simple.length / 3 <= targetTris * 1.15) break;
   }
-  {
+  if (!keepSeams) {
     const out = new Uint32Array(simple.length), cand = [[], [], []], d2 = (a, b) => (uv[a * 2] - uv[b * 2]) ** 2 + (uv[a * 2 + 1] - uv[b * 2 + 1]) ** 2;
     for (let t = 0; t < simple.length; t += 3) {
       for (let c = 0; c < 3; c++) cand[c] = Array.from(wedges.subarray(start[simple[t + c]], start[simple[t + c] + 1])).slice(0, 8);

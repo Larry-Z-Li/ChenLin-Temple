@@ -27,6 +27,10 @@ export interface OfferingTable {
   length: number;
   /** Where fruit goes: a plate's middle at its surface, and (stands' tiers) the plate's own pattern, else a heap (offerings.ts PILE). */
   slots: { x: number; y: number; z: number; pile?: number[][] }[];
+  /** The 8 vase mouths, left to right (flowers go in them). */
+  vases?: { x: number; y: number; z: number }[];
+  /** The 供水 rack (empty steps): each tier's surface y, centre z and the row's two ends (x0,z) to (x1,z1; z1 = z unless the hall is turned) that the 7 bowls spread over. */
+  waterRack?: { x: number; y: number; z: number; tiers: { y: number; z: number; x0: number; x1: number; z1?: number }[] };
   /** Where visitors stand to offer incense (default: in front of the table). */
   stand?: { x: number; z: number };
   /** Where offered sticks are planted (default: the bowl on the table). */

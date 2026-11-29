@@ -1,9 +1,11 @@
-import type { Fruit } from '../../../shared/protocol';
+import type { Flower, Fruit } from '../../../shared/protocol';
 import { graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from '../config/settings';
 import { FRUIT_TYPES } from '../config/theme';
-import { LOCALES, getLocale, setLocale, t, type I18nKey } from '../i18n';
+import { LOCALES, getLocale, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
 import type { NetStatus } from '../net/netClient';
 import { refreshSky } from '../world/sky';
+import { flowerColour } from '../world/flowerBeds';
+import { account } from './account';
 import { h } from './dom';
 import { icon } from './icons';
 
@@ -110,6 +112,21 @@ export class Hud {
       saveSettings();
       this.renderFpsCap();
     } }, v ? String(v) : '')] as [number, HTMLElement]);
+    // Account: who you're signed in as (with Sign out), or a guest (signing in is on the start screen only).
+    const acctInfo = h('span', { class: 'account-who' });
+    const acctBtn = h('button', { class: 'seg-btn account-btn', type: 'button' });
+    const resendBtn = h('button', { class: 'seg-btn account-btn', type: 'button', i18n: 'account.resend', onclick: () => void account.resend() });
+    const renderAcct = () => {
+      const a = account.current;
+      acctInfo.textContent = a ? t('account.signedInAs', { name: a.name }) + (a.email ? ` · ${a.email}` : a.google ? ' · Google' : '') + (account.unverified ? ` · ${t('account.unverified')}` : '') : t('account.guestHere');
+      resendBtn.hidden = !account.unverified;
+      acctBtn.textContent = t('account.signOut');
+      acctBtn.hidden = !a;
+    };
+    acctBtn.addEventListener('click', () => void (account.current && account.signOut()));
+    renderAcct();
+    account.onChange(renderAcct);
+    onLocaleChange(renderAcct);
     const row = (label: I18nKey, ...ctl: HTMLElement[]) => h('label', { class: 'setting-row' }, h('span', { i18n: label }), ...ctl);
     this.settingsPanel = h(
       'div',
@@ -125,6 +142,7 @@ export class Hud {
         row('settings.ambientVolume', slider('musicVolume')),
         row('settings.effectsVolume', slider('sfxVolume')),
         row('hud.language', lang),
+        h('div', { class: 'setting-row account-row' }, h('span', { i18n: 'account.title' }), h('div', { class: 'seg' }, resendBtn, acctBtn), acctInfo),
       ),
     );
 
@@ -226,6 +244,15 @@ export class Hud {
     this.musicBtn.title = available ? t('hud.music') : t('hud.noAmbient');
   }
 
+  /** Settings changed under us (the account's came in): show them. */
+  syncSettings() {
+    this.renderGraphics();
+    this.renderTimeOfDay();
+    this.renderFps();
+    this.renderFpsCap();
+    this.renderMusic();
+  }
+
   private renderFpsCap() {
     for (const [v, b] of this.capBtns) b.classList.toggle('active', settings.fpsCap === v);
   }
@@ -324,6 +351,7 @@ export class Hud {
   refreshText() {
     this.setStatus(this.lastStatus.s, this.lastStatus.n);
     this.renderMusic();
+    this.renderInventory(); // (the chips' names)
   }
 
   setPrompt(text: string | null, busy = false, mash = false, key = 'E') {
@@ -391,16 +419,64 @@ export class Hud {
     for (const [k, b] of Object.entries(this.standBtns)) b.classList.toggle('active', active.includes(k as Focus));
   }
 
-  /** Fruit being carried, grouped by kind. */
+  /** What's carried: fruit, flowers (each grouped by kind) and a bowl of water. */
+  private carried: { fruits: Fruit[]; flowers: Flower[]; water: number } = { fruits: [], flowers: [], water: 0 };
+  /** The water chip's "pour it out?" is open. */
+  private askPour = false;
+  private askPourTimer = 0;
+  /** The water chip's "Pour out" pressed. */
+  onPourWater: () => void = () => {};
+
+  /** Fruit being carried. */
   setInventory(fruits: Fruit[]) {
-    this.inventory.classList.toggle('hidden', !fruits.length);
-    const counts = new Map<Fruit, number>();
-    for (const f of fruits) counts.set(f, (counts.get(f) ?? 0) + 1);
-    this.inventory.replaceChildren(
-      ...[...counts].map(([f, n]) =>
-        h('span', { class: 'fruit-chip', title: t(FRUIT_TYPES[f].nameKey as I18nKey) }, h('span', { class: 'fruit-dot', style: `background:#${FRUIT_TYPES[f].color.toString(16).padStart(6, '0')}` }), `${t(FRUIT_TYPES[f].nameKey as I18nKey)} ×${n}`),
-      ),
-    );
+    this.carried.fruits = fruits;
+    this.renderInventory();
+  }
+
+  /** Flowers being carried. */
+  setFlowers(flowers: Flower[]) {
+    this.carried.flowers = flowers;
+    this.renderInventory();
+  }
+
+  /** Bowls of water being carried (0 or 1). */
+  setWater(n: number) {
+    if (n === this.carried.water) return;
+    this.carried.water = n;
+    if (!n) this.askPour = false;
+    this.renderInventory();
+  }
+
+  private renderInventory() {
+    const { fruits, flowers, water } = this.carried;
+    this.inventory.classList.toggle('hidden', !fruits.length && !flowers.length && !water);
+    const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+    const chip = (name: string, colour: number, n: number) => h('span', { class: 'fruit-chip', title: name }, h('span', { class: 'fruit-dot', style: `background:${hex(colour)}` }), `${name} ×${n}`);
+    const group = <K extends string>(list: K[]) => {
+      const counts = new Map<K, number>();
+      for (const k of list) counts.set(k, (counts.get(k) ?? 0) + 1);
+      return [...counts];
+    };
+    const chips: HTMLElement[] = [
+      ...group(fruits).map(([f, n]) => chip(t(FRUIT_TYPES[f].nameKey as I18nKey), FRUIT_TYPES[f].color, n)),
+      ...group(flowers).map(([f, n]) => chip(t(`flower.${f}` as I18nKey), flowerColour(f), n)),
+    ];
+    if (water) {
+      // the bowl of water: press it to pour the water out (asked first)
+      const btn = 'font:inherit;font-size:13px;color:inherit;cursor:pointer;';
+      const dot = h('span', { class: 'fruit-dot', style: 'background:#6fb8d8;box-shadow:0 0 0 2px #d4af37' });
+      chips.push(this.askPour
+        ? h('span', { class: 'fruit-chip', style: 'flex-wrap:wrap;row-gap:4px;border-radius:14px' }, dot, t('water.pourAsk'), // (wraps under the question on a narrow phone)
+          h('button', { class: 'fruit-chip', style: `${btn}padding:2px 10px`, onclick: () => ((this.askPour = false), this.renderInventory(), this.onPourWater()) }, t('water.pour')),
+          h('button', { class: 'fruit-chip', style: `${btn}padding:2px 10px`, onclick: () => ((this.askPour = false), this.renderInventory()) }, t('water.keep')))
+        : h('button', { class: 'fruit-chip', style: btn, title: t('water.pourAsk'), onclick: () => {
+          this.askPour = true;
+          this.renderInventory();
+          clearTimeout(this.askPourTimer);
+          this.askPourTimer = window.setTimeout(() => this.askPour && ((this.askPour = false), this.renderInventory()), 6000); // (left unanswered: put away)
+        } }, dot, t('water.chip')));
+    }
+    this.inventory.replaceChildren(...chips);
   }
 
   /** The banner up top announcing an update (counting down to it), or null to take it down. */
@@ -429,18 +505,24 @@ export class Hud {
    * never while a wish is being written, so nothing typed is lost). "Reload now" skips the wait.
    */
   private reloading = false;
+  /** Run just before the update's reload (the game keeps where you stand, to put you back there). */
+  beforeReload: () => void = () => {};
   reloadForUpdate() {
     if (this.reloading) return;
     this.reloading = true;
+    const reload = () => {
+      this.beforeReload();
+      location.reload();
+    };
     const text = h('span', { class: 'notice-text' });
-    const now = h('button', { class: 'notice-reload', onclick: () => location.reload() }, t('notice.reloadNow'));
+    const now = h('button', { class: 'notice-reload', onclick: reload }, t('notice.reloadNow'));
     document.body.appendChild(h('div', { class: 'notice-banner', role: 'status' }, text, now));
     let left = 20;
     const writing = () => !!document.querySelector('.wish-overlay:not(.hidden)');
     const tick = () => {
-      if (document.hidden && !writing()) return location.reload();
+      if (document.hidden && !writing()) return reload();
       text.textContent = t('notice.reload', { s: String(Math.max(0, left)) });
-      if (left-- <= 0 && !writing()) location.reload();
+      if (left-- <= 0 && !writing()) reload();
     };
     tick();
     setInterval(tick, 1000);

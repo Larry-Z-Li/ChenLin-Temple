@@ -6,6 +6,7 @@ import { stoneTexture, textTexture, verticalTextTexture } from '../core/textures
 import { buildRedLantern } from './hall';
 import { inscription, onLocaleChange, t } from '../i18n';
 import { box, cylinder, hipRoofGeometry, mat } from './materials';
+import { surface } from './surfaces';
 
 /** Paved walkways + the mountain gate at the entrance. */
 export function buildDecor(ctx: WorldContext) {
@@ -33,7 +34,7 @@ export function buildDecor(ctx: WorldContext) {
   const col = mat(THEME.column, { roughness: 0.55 });
   for (const s of [-1, 1]) {
     g.add(cylinder(0.3, 0.34, H, col, x + (s * W) / 2, 0, z, 14));
-    g.add(box(1.0, 0.5, 1.0, mat(THEME.platformStone), x + (s * W) / 2, 0, z));
+    g.add(box(1.0, 0.5, 1.0, surface('stone', THEME.platformStone), x + (s * W) / 2, 0, z));
     ctx.collisions.addCircle(x + (s * W) / 2, z, 0.5);
   }
   g.add(box(W + 1.6, 0.5, 0.5, mat(THEME.beam), x, H - 1.4, z));

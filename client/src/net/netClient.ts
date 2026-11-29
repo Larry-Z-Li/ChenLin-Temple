@@ -2,6 +2,7 @@ import type { GreatWheelState } from '../../../shared/greatWheel';
 import {
   PROTOCOL_VERSION,
   type ClientMsg,
+  type Flower,
   type Fruit,
   type Offering,
   type PlayerInfo,
@@ -35,13 +36,25 @@ export interface NetEvents {
   wishDenied: (reason: WishDenyReason) => void;
   /** A prayer flag given to Garuda, and where it will hang. */
   flag: (line: number, slot: number, color: number, by: string) => void;
+  /** Your flag wasn't hung ('week': the weekly number reached; `next`: when one frees up). */
+  flagDenied: (reason: Extract<ServerMsg, { t: 'flagDenied' }>['reason'], next?: number) => void;
+  /** Prayer flags you may still hang this week, and when the next frees up if none. */
+  flagsLeft: (left: number, next: number) => void;
   notice: (kind: 'update', inMs: number) => void;
   /** The server runs a newer build than this tab (or turned our version away): reload. */
   outdated: () => void;
   fed: (deer: string, by: string, fruit: Fruit) => void;
   pickDenied: (fruit: string, reason: 'gone' | 'full') => void;
+  /** A plant's flowers picked (by `by`, who now carries a `flower`). */
+  flowerPicked: (plant: string, flower: Flower, by: string) => void;
+  flowerDenied: (plant: string, reason: 'gone' | 'full') => void;
+  /** The bowls of water you carry now (0 or 1); or none drawn, as you carry one already. */
+  water: (n: number) => void;
+  waterDenied: (reason: 'carrying') => void;
   offered: (hall: string, offering: Offering, by: string) => void;
-  offerDenied: (reason: 'noFruit' | 'full') => void;
+  offerDenied: (reason: Extract<ServerMsg, { t: 'offerDenied' }>['reason']) => void;
+  /** Only part of your fruit was offered (the hall's daily limit): the rest stays with you. */
+  offerPartial: (hall: string, offered: number, kept: number) => void;
   newDay: () => void;
   /** The temple is at its limit: we stay offline (and keep retrying until there's room). */
   full: () => void;
@@ -101,6 +114,15 @@ export class NetClient {
         if (!this.ws) this.open();
       }
     });
+  }
+
+  /** Signed in or out: the socket read the cookie when it opened, so drop it and join again (as `name`, if given). */
+  reconnect(name?: string, color?: string) {
+    if (!this.hello) return; // not online yet (the entry screen): the first connect will carry the cookie
+    if (name && this.hello.t === 'hello') this.hello = { ...this.hello, name, color: color ?? this.hello.color };
+    this.retry = 50;
+    if (this.ws) this.ws.close(1000, 'auth');
+    else if (!this.asleep) this.open();
   }
 
   private open() {
@@ -166,11 +188,18 @@ export class NetClient {
       case 'blessing': return this.emit('blessing', msg.id, msg.by, msg.spot, msg.prayers);
       case 'wishDenied': return this.emit('wishDenied', msg.reason);
       case 'flag': return this.emit('flag', msg.line, msg.slot, msg.color, msg.by);
+      case 'flagDenied': return this.emit('flagDenied', msg.reason, msg.next);
+      case 'flagsLeft': return this.emit('flagsLeft', msg.left, msg.next);
       case 'notice': return this.emit('notice', msg.kind, msg.in);
       case 'fed': return this.emit('fed', msg.deer, msg.by, msg.fruit);
       case 'pickDenied': return this.emit('pickDenied', msg.fruit, msg.reason);
+      case 'flowerPicked': return this.emit('flowerPicked', msg.plant, msg.flower, msg.by);
+      case 'flowerDenied': return this.emit('flowerDenied', msg.plant, msg.reason);
+      case 'water': return this.emit('water', msg.n);
+      case 'waterDenied': return this.emit('waterDenied', msg.reason);
       case 'offered': return this.emit('offered', msg.hall, msg.offering, msg.by);
       case 'offerDenied': return this.emit('offerDenied', msg.reason);
+      case 'offerPartial': return this.emit('offerPartial', msg.hall, msg.offered, msg.kept);
       case 'newDay': return this.emit('newDay');
       case 'full': this.emit('full'); break;
     }
@@ -234,6 +263,11 @@ export class NetClient {
     if (!this.send({ t: 'wishEdit', id, title, text, color })) this.emit('wishUpdated', { ...prev, title, text, color });
   }
 
+  /** Take down a lantern you hung, for good (offline: removed locally). */
+  deleteWish(id: string) {
+    if (!this.send({ t: 'wishDelete', id })) this.emit('wishRemoved', id);
+  }
+
   /** Flag a lantern as unkind (the server takes it down after enough different people do). */
   /** Take a lantern down to bless it, or (done) hang it back. False when offline. */
   bless(id: string, done = false) {
@@ -260,5 +294,31 @@ export class NetClient {
   /** Offer the whole basket. */
   offerFruits(hall: string, fruits: Fruit[]) {
     if (!this.send({ t: 'offer', hall, kind: 'fruit', fruits })) for (const fruit of fruits) this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'fruit', fruit, ago: 0 }, this.id);
+  }
+
+  /** Callers check what's carried first; offline the pick is granted locally. */
+  pickFlower(plant: string, flower: Flower) {
+    if (!this.send({ t: 'pickFlower', plant, flower })) this.emit('flowerPicked', plant, flower, this.id);
+  }
+
+  /** Flowers into a hall's vases (callers send no more than there are free vases). */
+  offerFlowers(hall: string, flowers: Flower[]) {
+    if (!this.send({ t: 'offer', hall, kind: 'flower', flowers })) for (const flower of flowers) this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'flower', flower, ago: 0 }, this.id);
+  }
+
+  /** A bowl of water from the release pond (offline: granted locally). */
+  drawWater() {
+    if (!this.send({ t: 'drawWater' })) this.emit('water', 1);
+  }
+
+  pourWater() {
+    if (!this.send({ t: 'pourWater' })) this.emit('water', 0);
+  }
+
+  /** The bowl of water you carry, onto a hall's water rack. */
+  offerWater(hall: string) {
+    if (this.send({ t: 'offer', hall, kind: 'water' })) return;
+    this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'water', ago: 0 }, this.id);
+    this.emit('water', 0);
   }
 }

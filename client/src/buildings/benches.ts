@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BENCHES } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
-import { mat } from './materials';
+import { surface } from './surfaces';
 
 const LEN = 2.0;
 
@@ -19,8 +19,8 @@ export function buildBenches(ctx: WorldContext) {
     b(LEN, 0.1, 0.04, 0, 0.9, -0.24),
   ]);
 
-  const stone = new THREE.InstancedMesh(stoneGeo, mat(THEME.platformStone, { roughness: 0.95 }), BENCHES.length);
-  const wood = new THREE.InstancedMesh(woodGeo, mat(THEME.wood, { roughness: 0.7 }), BENCHES.length);
+  const stone = new THREE.InstancedMesh(stoneGeo, surface('stone', THEME.platformStone), BENCHES.length);
+  const wood = new THREE.InstancedMesh(woodGeo, surface('darkWood', THEME.wood), BENCHES.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
 
   BENCHES.forEach((bench, i) => {

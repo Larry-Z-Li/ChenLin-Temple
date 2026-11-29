@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { WISH_COOLDOWN_MS, WISH_TEXT_MAX, WISH_TITLE_MAX, wishTtlMs, type Wish } from '../../../shared/protocol';
+import { WISH_TEXT_MAX, WISH_TITLE_MAX, wishTtlMs, type Wish } from '../../../shared/protocol';
 import { isBlocked } from '../../../shared/moderation';
 import { THEME } from '../config/theme';
 import { t, type I18nKey } from '../i18n';
@@ -9,13 +9,7 @@ import type { Hud } from '../ui/hud';
 import { LOTUS_COLOURS } from '../world/lanterns';
 import { whiteColors } from '../world/nightGlow';
 
-// Shared pieces of the wish lanterns (the 光明燈 wall in the first hall): lantern geometry, the writing form, the cooldown.
-
-/** One lantern a minute (the server's rule), across both of the hall's tables. */
-let lastHung = -Infinity;
-export const markHung = () => (lastHung = Date.now());
-/** Whole seconds until you may hang another (0 = now). */
-export const wishWait = () => Math.max(0, Math.ceil((lastHung + WISH_COOLDOWN_MS - Date.now()) / 1000));
+// Shared pieces of the wish lanterns (the 光明燈 wall in the first hall): lantern geometry and the writing form.
 
 /** A wish lantern hanging from its hook at the origin: white glow body (tinted per instance) + string, gold caps and tassel. */
 export function lanternGeometries() {
@@ -58,7 +52,7 @@ export const lanternHex = (color: number) => LOTUS_COLOURS[color] ?? LOTUS_COLOU
 
 /**
  * The writing form (title, wish, colour) shown in `panel`; `onHang` gets the trimmed title (non-empty).
- * Pass `opts` to edit an existing lantern (prefilled fields, Save instead of Hang).
+ * Pass `opts` to edit an existing lantern (prefilled fields, Save instead of Hang; with `onDelete`, a Delete button too).
  */
 export function showWishForm(
   panel: HTMLElement,
@@ -66,8 +60,20 @@ export function showWishForm(
   headingKey: I18nKey,
   onHang: (title: string, text: string, color: number) => void,
   close: () => void,
-  opts?: { title?: string; text?: string; color?: number; submitKey?: I18nKey },
+  opts?: { title?: string; text?: string; color?: number; submitKey?: I18nKey; onDelete?: () => void },
 ) {
+  // Delete (your own, when editing): a second click to be sure
+  const onDelete = opts?.onDelete;
+  const del = onDelete ? (h('button', { class: 'pill-btn wish-delete', i18n: 'wish.delete' }) as HTMLButtonElement) : null;
+  del?.addEventListener('click', () => {
+    if (!del.classList.contains('sure')) {
+      del.classList.add('sure');
+      del.dataset.i18n = 'wish.deleteSure';
+      del.textContent = t('wish.deleteSure');
+      return;
+    }
+    onDelete!();
+  });
   let color = Math.max(0, Math.min(LOTUS_COLOURS.length - 1, opts?.color ?? 0));
   const title = h('input', { class: 'wish-input', maxlength: String(WISH_TITLE_MAX), placeholder: t('wish.title'), value: opts?.title ?? '' }) as HTMLInputElement;
   const text = Object.assign(h('textarea', { class: 'wish-input wish-text', maxlength: String(WISH_TEXT_MAX), placeholder: t('wish.text'), rows: '4' }) as HTMLTextAreaElement, { value: opts?.text ?? '' });
@@ -95,6 +101,7 @@ export function showWishForm(
       title, text,
       h('div', { class: 'wish-swatches' }, ...swatches),
       h('div', { class: 'wish-actions' },
+        del,
         h('button', { class: 'pill-btn', i18n: 'wish.cancel', onclick: close }),
         h('button', { class: 'primary-btn', i18n: opts?.submitKey ?? 'wish.hang', onclick: submit }),
       ),

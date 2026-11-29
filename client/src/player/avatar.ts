@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Anim } from '../../../shared/protocol';
+import { isTestName, type Anim } from '../../../shared/protocol';
 import { damp } from '../core/math';
 import { glowTexture, textTexture } from '../core/textures';
 import { chaliceGeometries, lanternGeometries } from '../activities/wishLanterns';
+import { waterBowlKit } from '../activities/waterTable';
 import { CLOUD_TOP, makeCloud } from '../world/cloud';
 
 /** Joint targets (radians, except hipY in metres). Limbs hang along -Y; +x rotation swings them forward. */
@@ -57,6 +58,11 @@ const CLASP: Pose = { ...STAND, torso: 0.03, lArm: 0.42, rArm: 0.42, lArmZ: 0.6,
 const CARRY_ARMS = { lArm: 1.0, rArm: 1.0, lArmZ: 0.42, rArmZ: -0.42, lFore: 0.8, rFore: 0.8 };
 const CARRY: Pose = { ...STAND, ...CARRY_ARMS, head: 0.12 };
 const CARRY_BOW: Pose = { ...STAND, ...CARRY_ARMS, torso: 0.55, head: 0.25 };
+
+/** The poses a bowl of water (供水) is held in: on your feet, taking it up, kneeling to fill it at the pond. Others (seated): set down. */
+const BOWL_POSES = new Set<Anim>(['idle', 'walk', 'run', 'reach', 'pKneelUp', 'pRise', 'bow']);
+/** How big the bowl is in the hands (world scale: the table's bowls, a little over 13 cm across). */
+const BOWL_HELD = 1.35;
 
 /** Standing, the right arm out to the side and a little forward, the hand at rail height (the great prayer wheel). */
 const WHEEL_ARM: Pose = { ...STAND, torso: 0.04, rArm: 0.3, rArmZ: 0.95, rFore: 0.1, rPalm: 0, head: 0 };
@@ -180,6 +186,7 @@ export class Avatar {
   private head = new THREE.Group();
   private joints: Record<'lThigh' | 'rThigh' | 'lShin' | 'rShin' | 'lArm' | 'rArm' | 'lFore' | 'rFore' | 'lHand' | 'rHand', THREE.Group>;
   private incense: { stick: THREE.Mesh; tip: THREE.Sprite } | null = null;
+  private bowl: { g: THREE.Group; water: THREE.Mesh; state: 0 | 1 | 2 } | null = null;
   private pose: Pose = { ...STAND };
   private meshes: THREE.Mesh[] = [];
   private smallParts: THREE.Mesh[] = [];
@@ -318,7 +325,7 @@ export class Avatar {
       this.tag.material.map?.dispose();
       this.tag = null;
     }
-    if (['flytest', 'model'].includes(name.trim().toLowerCase())) return; // (the test names go about unlabelled)
+    if (isTestName(name)) return; // (the test names go about unlabelled)
     const mat = new THREE.SpriteMaterial({ map: textTexture(name, { w: 512, h: 96, color: '#fff8e7', font: `600 46px system-ui, sans-serif` }), depthWrite: false, transparent: true });
     this.tag = new THREE.Sprite(mat);
     this.tag.scale.set(1.6, 0.3, 1);
@@ -390,6 +397,21 @@ export class Avatar {
     }
     this.incense.stick.visible = state > 0;
     this.incense.tip.visible = state === 2;
+  }
+
+  /** A gilt bowl before you in both hands (供水): 0 = none, 1 = empty, 2 = with water from the pond. */
+  holdBowl(state: 0 | 1 | 2) {
+    if (!this.bowl) {
+      if (!state) return;
+      const kit = waterBowlKit(), g = new THREE.Group(), water = new THREE.Mesh(kit.water, kit.waterMat), cup = new THREE.Mesh(kit.bowl, kit.gold);
+      cup.castShadow = false;
+      g.add(cup, water);
+      g.visible = false;
+      this.joints.rHand.add(g);
+      this.bowl = { g, water, state };
+    }
+    this.bowl.state = state;
+    this.bowl.water.visible = state === 2;
   }
 
   /**
@@ -534,7 +556,9 @@ export class Avatar {
     const carrying = !!this.lantern?.g.visible, moving = this.anim === 'walk' || this.anim === 'idle' || this.anim === 'run';
     const holding = !!this.hold && (this.anim === 'walk' || this.anim === 'run'); // beads / a sutra, on the move
     const wheeling = this.wheelArm && moving;
-    const target = wheeling ? WHEEL_ARM : carrying && moving ? CARRY : carrying && this.anim === 'bow' ? CARRY_BOW : holding ? POSES[this.hold!] : this.clasp && moving && this.anim !== 'run' ? CLASP : POSES[this.anim];
+    // a bowl of water: in both hands before you (not with a lantern or incense in them, nor seated: then it's set down)
+    const bowlOn = !!this.bowl?.state && !carrying && !this.incense?.stick.visible && !holding && !wheeling && BOWL_POSES.has(this.anim);
+    const target = wheeling ? WHEEL_ARM : (carrying || bowlOn) && moving ? CARRY : (carrying || bowlOn) && this.anim === 'bow' ? CARRY_BOW : holding ? POSES[this.hold!] : this.clasp && moving && this.anim !== 'run' ? CLASP : POSES[this.anim];
     const p = this.pose;
     const rate = 8;
     for (const k in target) (p as unknown as Record<string, number>)[k] = damp((p as unknown as Record<string, number>)[k], (target as unknown as Record<string, number>)[k], rate, dt);
@@ -565,8 +589,8 @@ export class Avatar {
     j.rThigh.rotation.z = p.rThighZ;
     j.lShin.rotation.z = p.lShinZ;
     j.rShin.rotation.z = p.rShinZ;
-    const armSwing = this.clasp || carrying || holding || wheeling ? 0 : swing * 0.6;
-    j.lHand.visible = j.rHand.visible = !this.clasp || carrying; // hands up the sleeves (unless carrying)
+    const armSwing = this.clasp || carrying || bowlOn || holding || wheeling ? 0 : swing * 0.6;
+    j.lHand.visible = j.rHand.visible = !this.clasp || carrying || bowlOn; // hands up the sleeves (unless carrying)
     j.lArm.rotation.x = p.lArm - armSwing;
     j.rArm.rotation.x = p.rArm + armSwing;
     j.lArm.rotation.z = p.lArmZ;
@@ -578,12 +602,27 @@ export class Avatar {
     j.lHand.rotation.y = p.lPalm;
     j.rHand.rotation.y = p.rPalm;
     // Beads / a sutra in the hands, while the arms are in their holding pose (and not reaching, carrying, hiding in sleeves)
-    const held = wheeling || carrying || (this.clasp && moving) ? null : holding ? this.hold : this.anim;
+    const held = wheeling || carrying || bowlOn || (this.clasp && moving) ? null : holding ? this.hold : this.anim;
     this.showProps(held);
     this.placeProps();
     if (carrying) { // the lantern hangs straight down from the hands, however the arms are bent
       j.rHand.updateWorldMatrix(true, false);
       this.lantern!.g.quaternion.copy(j.rHand.getWorldQuaternion(qHand).invert().multiply(this.root.getWorldQuaternion(qRoot)));
+    }
+    if (this.bowl) {
+      // the bowl level whatever the arms do, between the hands when they're together (else in the right), its foot on them
+      const g = this.bowl.g;
+      g.visible = bowlOn;
+      if (bowlOn) {
+        j.lHand.updateWorldMatrix(true, false);
+        j.rHand.updateWorldMatrix(true, false);
+        this.root.getWorldQuaternion(qRoot);
+        const r = j.rHand.getWorldPosition(_v1), l = j.lHand.getWorldPosition(_v2);
+        if (r.distanceTo(l) < 0.4) r.lerp(l, 0.5);
+        g.quaternion.copy(j.rHand.getWorldQuaternion(qHand).invert().multiply(qRoot));
+        g.position.copy(j.rHand.worldToLocal(r.add(_v3.set(0, 0.03, 0))));
+        g.scale.setScalar(BOWL_HELD / (j.rHand.getWorldScale(heldScale).x || 1));
+      }
     }
     if (this.incense?.stick.visible) {
       // the incense stays upright (tipped a little forward, off the face) however the hand is turned, rising from the grip:

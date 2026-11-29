@@ -1,4 +1,4 @@
-import { ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
+import { ABBOT, DORM, FLOWER_GARDEN, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -197,6 +197,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     }
     label('map.plaza', PLAZA.x, PLAZA.z);
     label('map.pond', POND.x, POND.z);
+    label('map.flowerGarden', (FLOWER_GARDEN.minX + FLOWER_GARDEN.maxX) / 2, (FLOWER_GARDEN.minZ + FLOWER_GARDEN.maxZ) / 2);
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2);
   }
 

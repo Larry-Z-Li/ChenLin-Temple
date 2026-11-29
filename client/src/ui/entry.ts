@@ -2,8 +2,9 @@ import { sanitizeName } from '../../../shared/protocol';
 import { unlockAudio } from '../audio/sfx';
 import { saveSettings, settings } from '../config/settings';
 import { AVATAR_COLORS } from '../config/theme';
-import { t } from '../i18n';
+import { onLocaleChange, t } from '../i18n';
 import { assetUrl } from '../content/manifest';
+import { account } from './account';
 import { h } from './dom';
 import { playQimenWarp } from './qimenWarp';
 
@@ -32,6 +33,43 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
       return b;
     }),
   );
+  // Optional sign-in: "Sign in" under the robe, or who you are signed in as. Signing in fills the name and robe.
+  const acct = h('div', { class: 'entry-account' });
+  const personIcon = () => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'entry-signin-ico');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = '<circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+    return svg;
+  };
+  const renderAcct = () => {
+    const a = account.current;
+    if (!a) {
+      acct.replaceChildren(h('button', { class: 'entry-signin', type: 'button', onclick: () => account.openPanel() }, personIcon(), h('span', { i18n: 'account.signInUp' })));
+      return;
+    }
+    const chip = h('div', { class: 'entry-chip' },
+      h('span', { class: 'entry-chip-dot', style: `background:${a.color || color}` }),
+      h('span', { class: 'entry-chip-who' },
+        h('span', { class: 'entry-chip-name', title: a.email ?? a.name }, h('span', { class: 'entry-chip-label' }, t('account.signedInLabel')), h('span', { class: 'entry-chip-email' }, a.email ?? a.name)), // (the account is its email, shown whole; the name is just what you're called inside)
+        ...(account.unverified ? [h('span', { class: 'entry-chip-warn' }, t('account.unverified') + ' · ', h('button', { class: 'entry-link', type: 'button', i18n: 'account.resend', onclick: () => void account.resend() }))] : [])),
+      h('button', { class: 'entry-chip-out', type: 'button', i18n: 'account.signOut', onclick: () => void account.signOut() }),
+    );
+    acct.replaceChildren(chip);
+  };
+  renderAcct();
+  account.onChange((a, kind) => {
+    renderAcct();
+    if (a && kind !== 'update') {
+      name.value = settings.name;
+      color = settings.color;
+      swatches.querySelectorAll('.swatch').forEach((s, i) => s.classList.toggle('active', AVATAR_COLORS[i] === color));
+      onRobe(color);
+    }
+  });
+  void account.refresh();
   const enter = h('button', { class: 'entry-go', disabled: true }, h('span', { i18n: 'entry.enter' }), h('span', { class: 'entry-arrow' }, '→')) as HTMLButtonElement;
   // 佛家奇門: the 九字 tunnel, then on to qimen.one (no flight; it doesn't wait for the temple to load either).
   const foQimen = h('button', { class: 'entry-go' }, h('span', { i18n: 'entry.foQimen' }), h('span', { class: 'entry-arrow' }, '→')) as HTMLButtonElement;
@@ -61,12 +99,24 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
     h('div', { class: 'entry-sub', i18n: 'app.subtitle' }),
     h('label', { class: 'entry-field' }, h('span', { i18n: 'entry.name' }), name),
     h('div', { class: 'entry-field' }, h('span', { i18n: 'entry.robe' }), swatches),
+    acct,
     cta,
     fullNote,
     h('div', { class: 'entry-hint', i18n: 'entry.hint' }),
   );
   const overlay = h('div', { class: 'entry' }, panel);
   parent.append(overlay);
+  // The account row (sign-in button or signed-in bar) is exactly as wide as the buttons under it, whatever their labels.
+  const fitAccount = () => {
+    const bs = [enter, foQimen, ...hallBtns].filter((b) => b.offsetParent);
+    if (!bs.length) return;
+    const rs = bs.map((b) => b.getBoundingClientRect());
+    acct.style.width = `${Math.round(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)))}px`;
+  };
+  requestAnimationFrame(fitAccount);
+  void document.fonts?.ready.then(fitAccount);
+  addEventListener('resize', fitAccount);
+  onLocaleChange(() => requestAnimationFrame(fitAccount));
 
   let ready = false;
   const go = (hall?: string) => {
@@ -97,6 +147,11 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
       ready = true;
       loaded = true;
       sync();
+    },
+    /** Gone without a choice (back after an update's reload: see ui/resume.ts). */
+    dismiss() {
+      ready = false;
+      overlay.remove();
     },
     /** The headcount reached the limit (or came back under it). */
     setFull(v: boolean) {

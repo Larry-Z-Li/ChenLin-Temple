@@ -106,21 +106,21 @@ const gateHall = (id: string, px: number, pz: number, deities: DeityId[], extra:
 
 export const HALLS: HallDef[] = [
   gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
-  gateHall('yangsheng', 0, -28, ['cundi', 'sarvanivarana'], { depth: 21, backDoor: true }), // 休門準提殿 N · 準提菩薩, 除蓋障菩薩 (a back door through to Chengjiu)
+  gateHall('yangsheng', 0, -28, ['cundi'], { depth: 21, backDoor: true }), // 休門準提殿 N · 準提菩薩 (a back door through to Chengjiu)
   gateHall('caishen', 39.5, -27, ['daikokuten']), // 生門財神殿 NE · 大黑天財神
-  gateHall('zangmi', -39.5, 9, ['samantabhadra', 'amitabha']), // 藏密殿 W · 普賢菩薩, 阿彌陀佛
-  gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'akshobhya', 'vajrapani']), // 東密殿 E · 藥師佛, 阿閦佛, 金剛手菩薩
+  gateHall('zangmi', -39.5, 9, ['samantabhadra']), // 藏密殿 W · 普賢菩薩
+  gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vajrapani']), // 東密殿 E · 藥師佛, 金剛手菩薩
   gateHall('dizang', -39.5, 45, ['ksitigarbha']), // 地藏殿 SW · 地藏王菩薩
   gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
   gateHall('wenshu', 39.5, 45, ['akashagarbha']), // 虛空藏殿 SE · 虛空藏菩薩
   {
     id: 'chengjiu', kind: 'hall', nameKey: 'hall.chengjiu', ...at(0, -58), width: 32, depth: 24, wallHeight: 7.5,
-    deities: ['tara', 'amoghasiddhi'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2,
+    deities: ['tara'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2,
     couplet: ['五智圓明周法界', '一心清淨即蓮邦'],
   },
   {
     id: 'baosheng', kind: 'hall', nameKey: 'hall.baosheng', ...at(0, 70.4), width: 30, depth: 22, wallHeight: 7.5,
-    deities: ['marici', 'ratnasambhava'], frontDoor: true, backDoor: true, seats: 24, thangkas: 3, roofTiers: 2,
+    deities: ['marici'], frontDoor: true, backDoor: true, seats: 24, thangkas: 3, roofTiers: 2,
     couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
   },
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
@@ -177,8 +177,63 @@ export const MOUNTAIN_GATE = { x: 0, z: 110.5 + DZ, width: 8, height: 6, couplet
 
 /** 放生池, the release pond (north-west). */
 export const POND = { ...at(-70, -24), radius: 14 };
+/** 取水: a small table by the release pond's north-east shore with empty gilt bowls (供水), facing the pond (yaw as a hall's: 0 = south). */
+/**
+ * 取水: tables round the release pond's shore, each facing away from the water (to whoever comes: you walk round it to
+ * fill a bowl). Two placed by hand; four more round the shore, clear of the river, the paths, the benches and the
+ * pavilion's walkway (angles round the pond's middle).
+ */
+const waterTableAt = (x: number, z: number) => ({ x, z, yaw: Math.atan2(POND.x - x, POND.z - z) + Math.PI });
+export const WATER_TABLES = [
+  waterTableAt(-117, -62),
+  waterTableAt(-117, -45),
+  ...[60, 120, -150, -105].map((deg) => waterTableAt(POND.x + Math.cos((deg * Math.PI) / 180) * (POND.radius + 2.5), POND.z + Math.sin((deg * Math.PI) / 180) * (POND.radius + 2.5))),
+];
 
 export const ORCHARD: Rect & { spacing: number } = { ...moved({ minX: 88, maxX: 110.5, minZ: -8, maxZ: 29.5 }), spacing: 7.5 };
+
+/**
+ * 花園, the flower garden: a walled 28 × 24.5 m garden just north of the orchard (3 m between), beyond the east river's
+ * footbridge. Two paths cross at the round pool (a stone lantern in it); the moon gate (月洞門) in the west wall faces the
+ * walk in from the bridge, the south gate looks onto the orchard. `gateHalf` is half the clear width of an opening.
+ */
+const FG_MAX_Z = ORCHARD.minZ - 3, FG_MIN_X = ORCHARD.minX + 1.65;
+export const FLOWER_GARDEN = {
+  minX: FG_MIN_X, maxX: FG_MIN_X + 28, minZ: FG_MAX_Z - 24.5, maxZ: FG_MAX_Z,
+  /** x of the north–south path and z of the east–west one (they cross at the pool). */
+  axisX: FG_MIN_X + 14, axisZ: FG_MAX_Z - 12.25,
+  pathHalf: 1.1, poolR: 1.9, gateHalf: 0.85,
+};
+export const FLOWER_GARDEN_GATES = {
+  west: { x: FLOWER_GARDEN.minX, z: FLOWER_GARDEN.axisZ }, // the moon gate (月洞門)
+  south: { x: FLOWER_GARDEN.axisX, z: FLOWER_GARDEN.maxZ }, // toward the orchard
+};
+
+/**
+ * The orchard's grounds (world/orchardGrounds.ts builds them; their walks are GARDEN_WALKS): the trees' grid (as
+ * world/vegetation.ts plants it), the low wall round it (the garden's south wall closes its north side), the flower
+ * borders' depths in front of the wall, the trees' beds, and the two alleys the walks run down: the cross walk on the
+ * first (the west gate opens onto it) and the long walk down the middle one.
+ */
+export const ORCHARD_GROUNDS = (() => {
+  const xs: number[] = [], zs: number[] = [];
+  for (let x = ORCHARD.minX; x <= ORCHARD.maxX; x += ORCHARD.spacing) xs.push(x);
+  for (let z = ORCHARD.minZ; z <= ORCHARD.maxZ; z += ORCHARD.spacing) zs.push(z);
+  const mid = Math.max(0, Math.floor((xs.length - 2) / 2));
+  return {
+    xs, zs,
+    /** The walls' lines: west (the orchard sign stands a metre outside it), east (just inside the garden's line), north, south. */
+    west: ORCHARD.minX - 4.35, east: FLOWER_GARDEN.maxX - 1.4, north: FLOWER_GARDEN.maxZ, south: ORCHARD.maxZ + 3.8,
+    /** A wall's face from its middle (0.4 m thick, its stone course 2 cm proud): the garden's wall too. */
+    face: 0.24,
+    /** The borders' depths: west and south (a hedge at the back), east (narrow), north (under the garden's wall). */
+    border: 1.4, eastBorder: 1.0, northBorder: 0.75,
+    /** A tree's bed: mulch out to bedR in a stone ring ringW wide. */
+    bedR: 1.05, ringW: 0.2,
+    walkZ: zs.length > 1 ? (zs[0] + zs[1]) / 2 : ORCHARD.minZ - 3,
+    alleyX: xs.length > 1 ? (xs[mid] + xs[mid + 1]) / 2 : xs[0] + ORCHARD.spacing / 2,
+  };
+})();
 
 /** 菩提樹: on the lawn just north of the Wenchang pagoda. */
 export const BODHI_TREE = at(58, 51.3);
@@ -298,6 +353,7 @@ const ring = (cx: number, cz: number, r: number, angles: number[]): BenchDef[] =
   angles.map((a) => ({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }));
 
 export const BENCHES: BenchDef[] = [
+  { x: FLOWER_GARDEN.axisX, z: FLOWER_GARDEN.minZ + 0.8, face: 0 }, { x: FLOWER_GARDEN.maxX - 0.8, z: FLOWER_GARDEN.axisZ, face: W }, // flower garden (at the paths' ends, looking over the beds)
   { x: 7.4, z: 117 + DZ, face: W }, // arrival (the left one gave way to the stele)
   { x: 25, z: 93 + DZ, face: W }, { x: 25, z: 101 + DZ, face: W }, // plaza (east side; the wish lanterns fill the west)
   { x: BODHI_TREE.x + 4, z: BODHI_TREE.z, face: W }, { x: BODHI_TREE.x - 4, z: BODHI_TREE.z, face: E }, // Bodhi tree
@@ -382,6 +438,7 @@ export const STUPA_LECTERNS = [0, 1, 2, 3].map((side) => {
 });
 
 export const STONE_LANTERNS: [number, number][] = [
+  [FLOWER_GARDEN.axisX, FLOWER_GARDEN.axisZ], // flower garden, standing in its pool
   ...HALLS.flatMap((h) => [...stairLanterns(h), ...(h.backDoor ? stairLanterns(h, true) : [])]),
   // round the plaza's east side, round its rows of trees (corners and halfway along the long sides)
   ...([[-24.2, 88.2 + DZ], [-10.8, 88.2 + DZ], [-24.2, 105.8 + DZ], [-10.8, 105.8 + DZ], [-24.2, 97 + DZ], [-10.8, 97 + DZ]] as [number, number][]).map(([x, z]): [number, number] => [-x, z]),
@@ -499,6 +556,7 @@ export const FOOT_BRIDGES: FootBridge[] = [
   { x: -14, z: DRAGON_POOL_Z, yaw: -Math.PI / 2, length: 8.5 }, // the brook, by the dragon pool
   { x: 14, z: DRAGON_POOL_Z, yaw: -Math.PI / 2, length: 8.5 }, // the dragon pool's outflow
   { ...FALLS_CROSSING, yaw: -0.808, length: 8.5 }, // the falls stream, below the cave waterfall's pool (square across it)
+  { x: -132.5, z: -18.9, yaw: -0.078, length: 10 }, // the west river, at (-134, -19) (on the water's middle, square across it)
 ];
 /** How far past a deck's end its approach wedge reaches (m). */
 export const BRIDGE_APPROACH = 1.2;
@@ -587,6 +645,55 @@ export const FOOTPATHS: [number, number][][] = [
   [[HALL_X, SOUTH_Z], respread(76, 85), nearP(pagoda('wenchang'), -5.5, -1.5)], [respread(76, 85), respread(90, 100), bridgeEnd(3, -1)], [respread(76, 85), nearP(pagoda('wenchang'), -5, -11)],
 ].map((p) => snapEnds(p.map(([x, z]) => [x, z] as [number, number])));
 
+/**
+ * The flower garden's and the orchard's walks: flagstones as the footpaths are (world/paths.ts lays them, zones.ts keeps
+ * the scatter off), `half` half a walk's width (a little narrower than the footpaths'). From the orchard's bridge a walk
+ * forks to the orchard's west gate, running on in along the first alley (the cross walk) to the bench at the east wall,
+ * and to the garden's moon gate, on through the garden past its pool to the bench at its east wall; the garden's
+ * north–south walk runs from the bench at its north wall past the pool and out of its south gate to the gate tree's
+ * round; the long walk runs from the cross walk down the middle alley to the bench at the south wall. Each ends square
+ * at a wall's face or a border's kerb (paths.ts squares a free end), or runs into a round or another walk.
+ */
+export interface GardenWalk { pts: [number, number][]; half: number }
+const OG = ORCHARD_GROUNDS, FG = FLOWER_GARDEN, WALK_HALF = FLOWER_GARDEN.pathHalf - 0.1;
+const ORCHARD_BRIDGE = FOOT_BRIDGES.reduce((a, b) => (Math.hypot(b.x - OG.west, b.z - OG.walkZ) < Math.hypot(a.x - OG.west, a.z - OG.walkZ) ? b : a));
+const ORCHARD_BRIDGE_END = [bridgeEndOf(ORCHARD_BRIDGE, -1), bridgeEndOf(ORCHARD_BRIDGE, 1)].sort((a, b) => Math.hypot(a[0] - OG.west, a[1] - OG.walkZ) - Math.hypot(b[0] - OG.west, b[1] - OG.walkZ))[0];
+/** Where the walk in from the orchard's bridge forks (3.6 m on from the bridge's end), and which way along x it runs. */
+export const GARDEN_FORK = (() => {
+  const ux = Math.sign(ORCHARD_BRIDGE_END[0] - ORCHARD_BRIDGE.x) || 1; // (the orchard's bridge runs east–west)
+  return { x: ORCHARD_BRIDGE_END[0] + 3.6 * ux, z: ORCHARD_BRIDGE_END[1], ux };
+})();
+/** The tree just inside the garden's south gate, in a round of flagstones (the first row's nearest the gate). */
+const GATE_TREE = { x: OG.xs.reduce((a, x) => (Math.abs(x - FG.axisX) < Math.abs(a - FG.axisX) ? x : a)), z: OG.zs[0] };
+export const GARDEN_WALKS: GardenWalk[] = (() => {
+  const W = OG.west, z0 = OG.walkZ, F: [number, number] = [GARDEN_FORK.x, GARDEN_FORK.z];
+  const eastKerb = OG.east - OG.face - OG.eastBorder - 0.12, southKerb = OG.south - OG.face - OG.border - 0.12; // (a border's kerb is 0.16 wide)
+  return [
+    // the bridge to the orchard's west gate, and on along the first alley to the bench at the east wall (the first two: the fork, orchardGrounds.ts)
+    { pts: [ORCHARD_BRIDGE_END, F, [W - 4.7, F[1] + 4.2], [W - 3.5, z0 - 3.7], [W - 2.2, z0 - 0.55], [W - 0.8, z0], [W + 0.4, z0], [eastKerb, z0]], half: WALK_HALF },
+    // the fork to the moon gate, through it and past the pool to the bench at the garden's east wall
+    { pts: [[F[0] - 0.8 * GARDEN_FORK.ux, F[1]], [F[0] + 3.6, F[1] - 2.3], [FG.minX - 6.2, FG.axisZ + 0.6], [FG.minX - 3.2, FG.axisZ], [FG.minX - 1.6, FG.axisZ], [FG.maxX - OG.face, FG.axisZ]], half: WALK_HALF },
+    // the bench at the garden's north wall, past the pool, out of the south gate into the gate tree's round
+    { pts: [[FG.axisX, FG.minZ + OG.face], [FG.axisX, GATE_TREE.z - 1.7]], half: WALK_HALF },
+    // the long walk, from the cross walk to the bench at the south wall
+    { pts: [[OG.alleyX, z0], [OG.alleyX, southKerb]], half: WALK_HALF - 0.1 },
+  ];
+})();
+/**
+ * Flagstone rounds on the garden walks: one round each of the orchard's path lanterns on its walks (PATH_LIGHT_RUNS: at
+ * the middle of each square of four trees), so you pass either side of it, and the gate tree's round (its bed the hole).
+ */
+export const GARDEN_ROUNDS: { x: number; z: number; r: number; hole: number }[] = [
+  ...OG.xs.slice(0, -1).map((x, i) => ({ x: (x + OG.xs[i + 1]) / 2, z: OG.walkZ, r: 1.6, hole: 0 })),
+  ...OG.zs.slice(1, -1).map((z, j) => ({ x: OG.alleyX, z: (z + OG.zs[j + 2]) / 2, r: 1.6, hole: 0 })),
+  { x: GATE_TREE.x, z: GATE_TREE.z, r: 2.9, hole: OG.bedR + OG.ringW },
+];
+/** What the garden walks stop at, square: the garden pool's stone rim, and the moon gate's panel (5 m: its threshold stone between). */
+export const GARDEN_WALK_STOPS: { discs: { x: number; z: number; r: number }[]; rects: Rect[] } = {
+  discs: [{ x: FG.axisX, z: FG.axisZ, r: FG.poolR + 0.42 }],
+  rects: [{ minX: FG.minX - 0.27, maxX: FG.minX + 0.27, minZ: FG.axisZ - 2.5, maxZ: FG.axisZ + 2.5 }],
+};
+
 /** Picnic tables with benches (you can sit at them). yaw turns the table. */
 export const PICNIC_TABLES = [
   { x: 16, z: 90 + DZ, yaw: 0 }, { x: 16, z: 102 + DZ, yaw: 0 }, // plaza (east side)
@@ -664,7 +771,7 @@ export const PICNIC_TABLES = [
 export const TABLE_HUT = { x: -8.5, z: 152, yaw: Math.PI / 2, reach: 4.2 };
 
 /** Sign at the orchard's entrance from the bridge: the fruit is for offering. */
-export const ORCHARD_SIGN = { x: 169, z: -5 };
+export const ORCHARD_SIGN = { x: 167, z: -14 };
 
 /** Fast travel: every place you can fly to by cloud — where it is on the map, and where (and which way) you land. */
 export interface TravelSpot { key: string; nameKey: string; at: { x: number; z: number }; arrive: { x: number; z: number; yaw: number } }
@@ -676,7 +783,7 @@ const centre = (r: Rect) => ({ x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 
 export const TRAVEL_SPOTS: TravelSpot[] = [
   { key: 'plaza', nameKey: 'map.plaza', at: PLAZA, arrive: { x: SPAWN.x, z: SPAWN.z, yaw: 0 } },
   { key: 'stupa', nameKey: 'map.stupa', at: GREAT_STUPA, arrive: { x: STUPA_COURT.x, z: STUPA_COURT.z + STUPA_COURT.half + 2.5, yaw: 0 } },
-  ...HALLS.map((h) => ({ key: h.id, nameKey: h.nameKey, at: { x: h.x, z: h.z }, arrive: frontOf(h) })),
+  ...HALLS.filter((h) => !h.lamps).map((h) => ({ key: h.id, nameKey: h.nameKey, at: { x: h.x, z: h.z }, arrive: frontOf(h) })), // (not the lamp hall: walk there)
   ...PAGODAS.map((p) => ({ key: p.id, nameKey: p.nameKey, at: { x: p.x, z: p.z }, arrive: { x: p.x, z: p.z + 9, yaw: 0 } })),
   { key: 'pond', nameKey: 'map.pond', at: POND, arrive: { x: POND_PAVILION.walkX1 + 1.5, z: POND.z, yaw: Math.PI / 2 } },
   { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD), arrive: { x: ORCHARD.minX - 2.5, z: FOOT_BRIDGES[2].z, yaw: -Math.PI / 2 } },

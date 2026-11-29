@@ -16,7 +16,9 @@ import { h } from '../ui/dom';
 import type { Hud } from '../ui/hud';
 import { addLamp, type Lamp } from '../world/lightPool';
 import { colourGlowMaterial, haloPoints } from '../world/nightGlow';
-import { chaliceGeometries, lanternGeometries, lanternHex, markHung, showWishForm, wishMeta, wishWait } from './wishLanterns';
+import { account } from '../ui/account';
+import { chaliceGeometries, lanternGeometries, lanternHex, showWishForm, wishMeta } from './wishLanterns';
+import { surface } from '../buildings/surfaces';
 
 const GRID = 7; // 7 × 7 per side
 const COL = 0.95, ROW = 0.8, SCALE = 0.9;
@@ -111,7 +113,7 @@ export class HallLanterns {
       const gx = s * cx;
       if (lamps) {
         // the terrace: seven solid treads climbing the side wall (row 0 the top one), a gold lip on each
-        const tw = (GRID - 1) * T_COL + 0.8, stone = mat(THEME.platformStone, { roughness: 0.9 });
+        const tw = (GRID - 1) * T_COL + 0.8, stone = surface('stone', THEME.platformStone);
         for (let r = 0; r < GRID; r++) {
           const top = (GRID - r) * T_RISE, x = lampX(s, r);
           root.add(box(T_TREAD, top, tw, r % 2 ? stone : red, x, F, 0), box(0.03, 0.03, tw + 0.04, gold, x - s * (T_TREAD / 2 - 0.015), F + top, 0));
@@ -142,7 +144,7 @@ export class HallLanterns {
       this.walls.push(lamps ? { at: W(s * ew, cy, 0), view: W(s * (ew - 7.4), cy + 1.2, 0) } : { at: W(gx, cy, wall), view: W(gx, cy - 0.3, wall + 7.4) });
       this.wallSpan = lamps ? (GRID - 1) * T_COL + 2.2 : w + (this.chalices ? 1.8 : 0.8); // the shelves and their ladder (or the rails), with a margin
       for (let r = 0; r < GRID; r++)
-        for (let c = 0; c < GRID; c++) this.hooks.push(lamps ? new THREE.Vector3(lampX(s, r), F + (GRID - r) * T_RISE + 0.02, (c - (GRID - 1) / 2) * T_COL) : new THREE.Vector3(gx + (c - (GRID - 1) / 2) * COL, rail0 + (GRID - 1 - r) * row - (this.chalices ? SHELF_DROP : 0), wall + (this.chalices ? 0.25 : 0.36)));
+        for (let c = 0; c < GRID; c++) this.hooks.push(lamps ? new THREE.Vector3(lampX(s, r), F + (GRID - r) * T_RISE + 0.02, s * (c - (GRID - 1) / 2) * T_COL) /* (s ×: each terrace counts from the left of someone facing it, so the first lamp is on your left at both) */ : new THREE.Vector3(gx + (c - (GRID - 1) / 2) * COL, rail0 + (GRID - 1 - r) * row - (this.chalices ? SHELF_DROP : 0), wall + (this.chalices ? 0.25 : 0.36)));
     }
     const hookMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.28, 5).rotateX(Math.PI / 2).translate(0, 0, -0.13), gold, HALL_WISH_SLOTS);
     this.hooks.forEach((p, i) => hookMesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
@@ -220,7 +222,6 @@ export class HallLanterns {
         this.owned.add(w.id);
         this.pending = null;
         this.close(); // hung: back to the hall (the "six months" note comes after the bell)
-        markHung();
         this.onHung(this.shotFor(w.slot));
       }
     });
@@ -239,7 +240,19 @@ export class HallLanterns {
       this.refresh();
     });
     net.on('wishDenied', (reason) => {
-      const toast = () => this.hud.toast(t(reason === 'full' ? 'hallWish.full' : reason === 'empty' ? 'wish.empty' : (`wish.${reason}` as 'wish.slow' | 'wish.blocked' | 'wish.limit' | 'wish.busy' | 'wish.taken')));
+      if ((reason as string) === 'login') { // not signed in: the sign-in card, not an error
+        if (this.editing === null && this.pending === null) return; // another wall's
+        this.editing = null;
+        this.pending = null;
+        return this.hud.toast(t('account.wishNote'), 5000); // (signing in is on the start screen only)
+      }
+      if ((reason as string) === 'verify') {
+        if (this.editing === null && this.pending === null) return;
+        this.editing = null;
+        this.pending = null;
+        return this.hud.toast(t('account.verifyFirst'), 5000);
+      }
+      const toast = () => this.hud.toast(t(reason === 'full' ? 'hallWish.full' : reason === 'limit' ? 'hallWish.limit' : reason === 'empty' ? 'wish.empty' : (`wish.${reason}` as 'wish.slow' | 'wish.blocked' | 'wish.limit' | 'wish.busy' | 'wish.taken')));
       if (this.editing !== null) {
         this.editing = null;
         return toast();
@@ -431,42 +444,38 @@ export class HallLanterns {
     this.view = { side };
     const cells = Array.from({ length: PER_WALL }, (_, i) => {
       const slot = side * PER_WALL + i, w = this.bySlot.get(slot), away = w && this.blessing.holder(w.id);
-      const cell = h('button', { class: `lg-cell${w ? ' claimed' : ''}${away ? ' away' : ''}`, title: w ? w.title : t('lantern.free') },
+      const cell = h('button', { class: `lg-cell${w ? ' claimed' : ''}${w && this.owned.has(w.id) ? ' mine' : ''}${away ? ' away' : ''}`, title: w ? w.title : t('lantern.free') },
         h('span', { class: 'lg-num' }, String(i + 1)),
         h('span', { class: 'lg-name' }, w ? w.name : '–'),
       ) as HTMLButtonElement;
       if (w) cell.style.setProperty('--lc', `#${lanternHex(w.color).toString(16).padStart(6, '0')}`);
-      cell.addEventListener('click', () => (w ? this.openWish(w.id) : this.claim(side, slot, note)));
+      cell.addEventListener('click', () => (w ? this.openWish(w.id) : this.claim(side, slot, mineNote)));
       return cell;
     });
-    // just lit one: how long until the next, in the menu itself (counting down; flashes if you try a free place)
-    const note = h('div', { class: 'wish-note hidden' });
-    const tick = () => {
-      const s = wishWait();
-      note.classList.toggle('hidden', !s);
-      note.textContent = s ? t('wish.wait', { s }) : '';
-      if (s && note.isConnected) setTimeout(tick, 1000);
-    };
+    // you have a lamp here already (outlined): said in the menu itself, flashing each time you try a free place
+    const mineNote = h('div', { class: 'wish-note hidden', i18n: 'hallWish.limit' });
     this.panel.replaceChildren(
       h('div', { class: 'wish-card lantern-card' },
         h('div', { class: 'wish-heading' }, t('lantern.gridTitle', { wall: t(side ? 'lantern.right' : 'lantern.left'), n: this.onWall(side).length, max: PER_WALL })),
         h('div', { class: 'lantern-grid' }, ...cells),
-        note,
+        mineNote,
         h('div', { class: 'wish-actions' }, h('button', { class: 'pill-btn', i18n: 'wish.close', onclick: () => this.close() })),
       ),
     );
     this.panel.classList.remove('hidden');
-    tick();
   }
 
   /** A free hook: write a wish and light its lantern. */
-  private claim(side: number, slot: number, note?: HTMLElement) {
-    if (wishWait()) {
-      if (!note) return this.hud.toast(t('wish.wait', { s: wishWait() }));
-      note.classList.remove('flash');
-      void note.offsetWidth; // restart the flash
-      return note.classList.add('flash');
+  private claim(side: number, slot: number, mineNote?: HTMLElement) {
+    // one lamp a person in each hall (WISHES_PER_PERSON_HALL): yours is already up here, so no form for a new one
+    if ([...this.wishes.keys()].some((id) => this.owned.has(id))) {
+      if (!mineNote) return this.hud.toast(t('hallWish.limit'), 5000);
+      mineNote.classList.remove('hidden', 'flash');
+      void mineNote.offsetWidth; // restart the flash
+      return mineNote.classList.add('flash');
     }
+    if (!account.current) return this.hud.toast(t('account.wishNote'), 5000); // (signing in is on the start screen only)
+    if (account.unverified) return this.hud.toast(t('account.verifyFirst'), 5000);
     this.view = null;
     showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color) => {
       this.pending = title;
@@ -531,7 +540,15 @@ export class HallLanterns {
         this.net.editWish(id, title, text, color, w);
       },
       () => this.openWish(id),
-      { title: w.title, text: w.text, color: w.color, submitKey: 'wish.save' },
+      {
+        title: w.title, text: w.text, color: w.color, submitKey: 'wish.save',
+        // take it down for good (not while it's off the wall being blessed)
+        onDelete: this.blessing.holder(id) ? undefined : () => {
+          this.net.deleteWish(id);
+          this.hud.toast(t('wish.deleted'));
+          this.openGrid(wallOf(w.slot));
+        },
+      },
     );
   }
 }

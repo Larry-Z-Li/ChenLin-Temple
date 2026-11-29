@@ -7,6 +7,8 @@ import { glowTexture } from '../core/textures';
 import { applyNightLight } from '../world/lightPool';
 import { t } from '../i18n';
 import { box, cylinder, hipRoofGeometry, mat } from './materials';
+import { surface } from './surfaces';
+import { assetUrl, ownServerUrl } from '../content/manifest';
 
 const MAX_CHARGE = 120;
 const DRUM_Y = 1.2;
@@ -83,7 +85,9 @@ export function drumTexture() {
     g.drawImage(tint(gold), 0, 0);
     tex.needsUpdate = true;
   };
-  img.src = '/assets/wheel/om-mani-padme-hum.png';
+  img.crossOrigin = 'anonymous'; // (from the CDN, another site: allowed into the canvas, so the texture can use it)
+  img.onerror = () => { const own = ownServerUrl(img.src); if (own && img.src !== own) img.src = own; }; // (CDN failed: our own server)
+  img.src = assetUrl('wheel', 'om-mani-padme-hum.png');
   return tex;
 }
 
@@ -111,7 +115,7 @@ export class PrayerWheels {
   constructor(ctx: WorldContext, private onPush: (wheel: Wheel) => void) {
     const drumMap = drumTexture();
     const capMat = mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.35 });
-    const wood = mat(THEME.wood, { roughness: 0.8 });
+    const wood = surface('darkWood', THEME.wood);
     // One drum material for all: its glow (emissive) is a per-instance 0..1 level, scaled by emissiveIntensity (1.2 at full)
     const drumMat = new THREE.MeshStandardMaterial({ map: drumMap, metalness: 0.55, roughness: 0.4, emissive: new THREE.Color(0xffc45a), emissiveIntensity: 1.2 });
     drumMat.onBeforeCompile = (sh) => {
@@ -158,7 +162,7 @@ export class PrayerWheels {
 
     // Two medium wheels before every hall, either side of its steps where the lanterns were: a man's height of drum, turning on a bronze
     // axle in a little pavilion (stone base, red posts, a dark hip roof with a gold finial); E to turn it, like the rest
-    const stone = mat(THEME.platformStone, { roughness: 0.95 }), red = mat(THEME.column, { roughness: 0.55 }), bronze = mat(0x6b5434, { metalness: 0.7, roughness: 0.4 });
+    const stone = surface('stone', THEME.platformStone), red = mat(THEME.column, { roughness: 0.55 }), bronze = mat(0x6b5434, { metalness: 0.7, roughness: 0.4 });
     const roofMat = mat(THEME.roof, { roughness: 0.75, flatShading: true, side: THREE.DoubleSide });
     const M = 2.1, MR = 0.26 * M, MH = 0.66 * M, P = 0.82; // (drum twice the small ones'; posts at ±P)
     for (const hw of HALL_WHEELS) {

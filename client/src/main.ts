@@ -5,6 +5,8 @@ for (const ev of ['gesturestart', 'gesturechange', 'dblclick'] as const) documen
 import { settings } from './config/settings';
 import { setLocale } from './i18n';
 import { showEntry } from './ui/entry';
+import { account } from './ui/account';
+import { takeResume } from './ui/resume';
 
 const app = document.getElementById('app')!;
 const ui = document.getElementById('ui')!;
@@ -15,6 +17,7 @@ const progress = (p: number) => loader?.style.setProperty('--p', String(p));
 await setLocale(settings.lang);
 progress(0.2);
 let game: Awaited<ReturnType<typeof import('./game').startGame>> | null = null;
+void account.refresh().then(() => account.handleLink()); // (?verify= / ?reset= from an email)
 const entry = showEntry(ui, (color) => game?.preview(color), () => game?.startChant());
 const { startGame } = await import('./game');
 progress(0.55);
@@ -26,5 +29,11 @@ setTimeout(() => {
   setTimeout(() => loader?.remove(), 2200);
 }, 900); // let the circle close first
 entry.ready();
-const { name, color, hall } = await entry.done;
-game.enter(name, color, hall);
+const back = takeResume(); // (reloaded by an update: straight back to where you stood, no start menu)
+if (back && back.name.trim().toLowerCase() !== 'model') {
+  entry.dismiss();
+  game.resume(back);
+} else {
+  const { name, color, hall } = await entry.done;
+  game.enter(name, color, hall);
+}

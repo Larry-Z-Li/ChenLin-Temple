@@ -1,11 +1,15 @@
 import { saveSettings, settings } from '../config/settings';
-import { assetUrl, loadAmbient, type AudioEntry } from '../content/manifest';
+import { assetUrl, loadAmbient, ownServerUrl, type AudioEntry } from '../content/manifest';
 import { damp } from '../core/math';
 
 /** Background ambience playlist (shuffled, looping) with fade + ducking under chants. */
 export class Ambient {
   private tracks: AudioEntry[] = [];
-  private el = new Audio();
+  private el = (() => {
+    const el = new Audio();
+    el.addEventListener('error', () => { const own = ownServerUrl(el.src); if (own && el.src !== own) (el.src = own), void el.play().catch(() => {}); }); // (CDN failed: our own server)
+    return el;
+  })();
   private idx = -1;
   private level = 0;
   /** Multiplier set by other audio (e.g. 0.3 while a chant plays). */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HALLS, PAVED, PLATFORM_H, WATERFALL , hallHalf } from '../config/layout';
 import { settings } from '../config/settings';
-import { assetUrl } from '../content/manifest';
+import { assetUrl, fetchAsset } from '../content/manifest';
 import { lighting } from '../world/sky';
 import { nearestRiver } from '../world/stream';
 import { audioCtx } from './sfx';
@@ -94,7 +94,7 @@ export class Soundscape {
     const load = async (f?: string | null) => {
       if (!f) return undefined;
       try {
-        return await ac.decodeAudioData(await (await fetch(assetUrl('sfx', f))).arrayBuffer());
+        return await ac.decodeAudioData(await (await fetchAsset(assetUrl('sfx', f))).arrayBuffer());
       } catch {
         return undefined;
       }

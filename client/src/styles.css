@@ -293,6 +293,9 @@ body.beads-sutra .info { left: 16px; transform: none; max-width: max(180px, calc
 .lg-cell:hover { border-color: var(--accent); }
 .lg-cell.claimed { background: color-mix(in srgb, var(--lc) 30%, rgba(30, 20, 16, 0.85)); border-color: color-mix(in srgb, var(--lc) 70%, transparent); color: var(--ink); box-shadow: 0 0 10px color-mix(in srgb, var(--lc) 35%, transparent); }
 .lg-cell.away { opacity: 0.45; }
+.lg-cell.mine { outline: 2px solid var(--accent, #f0d58a); outline-offset: 1px; }
+.wish-actions .wish-delete { margin-right: auto; border-color: rgba(224, 120, 106, 0.55); color: #f2a093; }
+.wish-actions .wish-delete.sure { background: #8a2a22; border-color: #e0786a; color: #fff; }
 .wish-note { text-align: center; font-size: 13px; color: var(--accent); padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); }
 .wish-note.flash { animation: wish-note-flash 0.5s ease-out; }
 @keyframes wish-note-flash { 0%, 40% { background: rgba(255, 210, 120, 0.35); } 100% { background: rgba(255, 255, 255, 0.06); } }
@@ -375,3 +378,47 @@ body.touch .bead-btns { gap: 10px; }
 .hall-card-text { font: 400 clamp(16px, 4.4vw, 23px)/1.75 "Noto Serif TC", "Songti TC", serif; max-width: 640px; }
 .hall-card-close { margin-top: 18px; min-width: 120px; }
 
+
+/* Account: sign-in card (a .wish-overlay, so the phone joystick hides), start-screen link, settings row */
+.account-overlay { z-index: 60; }
+.account-card { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+.account-card .wish-heading { font-size: 22px; }
+.account-note { text-align: center; font-size: 14px; opacity: 0.85; }
+.account-google { display: flex; justify-content: center; min-height: 44px; }
+.account-or { display: flex; align-items: center; gap: 10px; font-size: 12px; opacity: 0.6; }
+.account-or::before, .account-or::after { content: ''; flex: 1; height: 1px; background: var(--panel-border); }
+.account-tabs { justify-self: center; }
+.account-card .hidden, .entry-account .hidden { display: none !important; }
+.account-pw { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.account-eye { height: auto; padding: 0 12px; font-size: 13px; }
+.account-err { padding: 8px 10px; border-radius: 10px; font-size: 13px; color: #ffb4a6; background: rgba(160, 40, 30, 0.25); }
+.account-forgot { font-size: 12px; opacity: 0.6; text-align: center; }
+.account-card .wish-actions { position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 16px 18px 18px; background: linear-gradient(to bottom, rgba(22, 24, 30, 0), rgba(22, 24, 30, 0.94) 45%); border-radius: 0 0 16px 16px; }
+.account-card .wish-input { font-size: 16px; }
+.entry-account { font: 13px var(--sans); letter-spacing: 0.08em; color: rgba(246, 239, 224, 0.75); }
+.entry-link { padding: 4px 0; border: 0; background: none; color: #e3be7a; font: inherit; letter-spacing: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.account-row .account-who { grid-column: 1 / -1; font-size: 12px; opacity: 0.7; word-break: break-all; }
+
+/* start screen: sign-in button and signed-in chip, both exactly as wide as the buttons below (entry.ts measures them) */
+.entry-account { margin-top: 4px; font: 13px var(--sans); }
+.entry-signin { width: 100%; max-width: 100%; box-sizing: border-box; min-height: 52px; padding: 0 28px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border-radius: 6px; border: 1.5px solid rgba(243, 220, 170, 0.85); background: rgba(243, 220, 170, 0.1); color: #f3dcaa; font: 600 16px var(--sans); letter-spacing: 0.12em; cursor: pointer; transition: background 0.2s, transform 0.2s, box-shadow 0.2s; }
+.entry-signin:hover { background: rgba(243, 220, 170, 0.22); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.entry-signin:active { transform: none; background: rgba(243, 220, 170, 0.3); }
+.entry-signin:focus-visible, .entry-chip-out:focus-visible { outline: 2px solid #f3dcaa; outline-offset: 3px; }
+.entry-signin-ico { width: 22px; height: 22px; flex: none; }
+html[lang='en'] .entry-signin { letter-spacing: 0.04em; font-size: 15px; }
+.entry-chip { display: flex; width: 100%; max-width: 100%; align-items: center; gap: 12px; min-height: 48px; padding: 6px 8px 6px 14px; box-sizing: border-box; border-radius: 6px; border: 1px solid rgba(243, 220, 170, 0.45); background: rgba(16, 20, 26, 0.35); color: #f6efe0; }
+.entry-chip-dot { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); }
+.entry-chip-who { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.entry-chip-name { display: grid; gap: 1px; }
+.entry-chip-label { font-size: 11px; letter-spacing: 0.08em; opacity: 0.7; }
+.entry-chip-email { overflow-wrap: anywhere; line-height: 1.3; } /* (the whole address: a very long one wraps, never cut) */
+.entry-chip-warn { font-size: 12px; color: #f0c98a; white-space: normal; } /* (the chip stays the column's width: long names end in …, the note wraps) */
+.entry-chip-out { min-height: 44px; padding: 0 12px; flex: none; border: 0; border-radius: 6px; background: none; color: #e3be7a; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.entry-chip .entry-link { padding: 0; font-size: 12px; }
+.account-link { border: 0; background: none; color: #e3be7a; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px; min-height: 32px; }
+.account-sent { padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5; background: rgba(243, 220, 170, 0.1); }
+.account-msg { text-align: center; font-size: 14px; line-height: 1.5; }
+.account-forgot { text-align: center; }
+.setting-row .account-btn + .account-btn { margin-left: 6px; }
+.account-notice { position: fixed; z-index: 70; left: 50%; top: 22%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px; border-radius: 12px; text-align: center; font-size: 15px; line-height: 1.5; background: var(--panel); border: 1px solid rgba(243, 220, 170, 0.5); color: #f6efe0; cursor: pointer; }

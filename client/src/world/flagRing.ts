@@ -56,6 +56,21 @@ export function buildFlagRing(ctx: WorldContext): FlagRing {
   flags.count = 0;
   flags.frustumCulled = false;
   ctx.scene.add(flags);
+  // Every hung flag flutters in the wind like the strings of prayer flags (prayerFlags.ts): a lean downwind about the
+  // string, with gusts, each flag on its own phase. Their matrices are rewritten 20 times a second.
+  const hung: { p: THREE.Vector3; q: THREE.Quaternion; phase: number }[] = [];
+  const ONE = new THREE.Vector3(1, 1, 1), swing = new THREE.Quaternion(), fq = new THREE.Quaternion(), fm = new THREE.Matrix4(), xAxis = new THREE.Vector3(1, 0, 0);
+  let lastFlutter = -1;
+  ctx.updaters.push((_dt, time) => {
+    if (!hung.length || time - lastFlutter < 1 / 20) return;
+    lastFlutter = time;
+    hung.forEach((f, i) => {
+      const angle = 0.28 + 0.3 * Math.sin(time * 2.3 + f.phase) + 0.12 * Math.sin(time * 5.7 + f.phase * 1.7);
+      fq.copy(f.q).multiply(swing.setFromAxisAngle(xAxis, angle));
+      flags.setMatrixAt(i, fm.compose(f.p, fq, ONE));
+    });
+    flags.instanceMatrix.needsUpdate = true;
+  });
   const taken = new Set<string>(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(), Z = new THREE.Vector3(), Y = new THREE.Vector3(), c = new THREE.Color();
 
   const slotAt = (line: number, slot: number) => {
@@ -73,7 +88,9 @@ export function buildFlagRing(ctx: WorldContext): FlagRing {
       if (taken.has(key) || line < 0 || line >= N || slot < 0 || slot >= flagSlots(line) || flags.count >= cap) return; // (also any left from before a pole moved)
       taken.add(key);
       const { p, along: dir } = slotAt(line, slot);
-      flags.setMatrixAt(flags.count, m.compose(p, orient(dir).clone(), new THREE.Vector3(1, 1, 1)));
+      const rest = orient(dir).clone();
+      hung.push({ p: p.clone(), q: rest, phase: (line * 7.13 + slot * 1.91) % (Math.PI * 2) });
+      flags.setMatrixAt(flags.count, m.compose(p, rest, ONE));
       flags.setColorAt(flags.count, c.setHex(FLAG_COLOURS[color] ?? FLAG_COLOURS[0]));
       flags.count++;
       flags.instanceMatrix.needsUpdate = true;

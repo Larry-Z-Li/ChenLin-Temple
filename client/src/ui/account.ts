@@ -1,0 +1,395 @@
+import type { AccountPublic } from '../../../shared/protocol';
+import { saveSettings, settings, onSettingsSaved } from '../config/settings';
+import { getLocale, t, type I18nKey } from '../i18n';
+import { h } from './dom';
+
+/**
+ * Optional sign-in (Google, or email + password). The session is an HttpOnly cookie the server sets; here we keep the
+ * account's public side, fold it into the local settings, and save changes back (debounced) while signed in.
+ * Guests are untouched: everything works without an account except hanging a wish.
+ */
+export type AuthChange = 'init' | 'in' | 'out' | 'update';
+
+type Listener = (acc: AccountPublic | null, kind: AuthChange) => void;
+const listeners = new Set<Listener>();
+let current: AccountPublic | null = null;
+let googleId: string | null | undefined; // undefined: not asked yet
+let refreshing: Promise<void> | null = null;
+
+const emit = (kind: AuthChange) => listeners.forEach((fn) => fn(current, kind));
+
+async function api(method: string, path: string, body?: unknown): Promise<{ status: number; data: Record<string, unknown> }> {
+  try {
+    const r = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    let data: Record<string, unknown> = {};
+    try { data = await r.json(); } catch { /* empty body */ }
+    return { status: r.status, data };
+  } catch {
+    return { status: 0, data: { error: 'network' } };
+  }
+}
+
+/** Settings kept on the account: not the device's graphics choices, nor the fields the account holds itself. */
+const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'fpsCap']);
+
+/** Take the account's name, robe, settings and merit over the local ones (a guest's merit is carried over if the account has none). */
+function adopt(acc: AccountPublic) {
+  applying = true;
+  if (acc.name) settings.name = acc.name;
+  if (acc.color) settings.color = acc.color;
+  const s = acc.settings;
+  if (s && typeof s === 'object') {
+    const rec = settings as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(s)) if (!LOCAL_ONLY.has(k) && k in settings && typeof v === typeof rec[k]) rec[k] = v;
+    if (typeof s.lang === 'string') settings.langChosen = true;
+  }
+  const carry = acc.merit === 0 && settings.merit > 0;
+  if (!carry) settings.merit = acc.merit;
+  saveSettings();
+  applying = false;
+  if (carry) pending.merit = settings.merit, schedule(true);
+}
+
+let applying = false;
+let timer = 0;
+let pending: { merit?: number } = {};
+let lastSent = '';
+
+function snapshot() {
+  const rec = settings as unknown as Record<string, unknown>;
+  const prefs: Record<string, unknown> = {};
+  for (const k of Object.keys(rec)) if (!LOCAL_ONLY.has(k)) prefs[k] = rec[k];
+  const body: Record<string, unknown> = { settings: prefs, merit: settings.merit, color: settings.color };
+  if (settings.name.trim()) body.name = settings.name;
+  return body;
+}
+
+function schedule(force = false) {
+  if (!current) return;
+  clearTimeout(timer);
+  timer = window.setTimeout(() => void flush(force), 3000);
+}
+
+async function flush(force = false) {
+  if (!current) return;
+  const body = snapshot();
+  const key = JSON.stringify(body);
+  if (!force && key === lastSent) return;
+  lastSent = key;
+  const r = await api('PUT', '/api/account', body);
+  if (r.status === 401) {
+    current = null; // the session ended: carry on as a guest
+    emit('out');
+  } else if (r.data.account) current = r.data.account as AccountPublic;
+}
+
+onSettingsSaved(() => {
+  if (!applying && current) schedule();
+});
+addEventListener('pagehide', () => {
+  if (current && timer) void flush();
+});
+
+export const account = {
+  get current() { return current; },
+  onChange(fn: Listener) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  },
+  /** Ask the server who we are (once at the start). */
+  refresh() {
+    refreshing ??= (async () => {
+      const r = await api('GET', '/api/auth/me');
+      const acc = (r.data.account as AccountPublic | null | undefined) ?? null;
+      if (acc) {
+        current = acc;
+        adopt(acc);
+        lastSent = JSON.stringify(snapshot());
+        emit('init');
+      }
+    })();
+    return refreshing;
+  },
+  async signIn(email: string, password: string) {
+    return finish(await api('POST', '/api/auth/login', { email, password }));
+  },
+  async signUp(email: string, password: string, name: string) {
+    return finish(await api('POST', '/api/auth/signup', { email, password, name, lang: getLocale() }));
+  },
+  async google(credential: string) {
+    return finish(await api('POST', '/api/auth/google', { credential }));
+  },
+  /** Signed in with a password account whose email is not confirmed yet. */
+  get unverified() { return !!current && (current as AccountPublic & { verified?: boolean }).verified === false; },
+  /** Email the confirmation link again; shows the outcome as a notice. Returns an error code or null. */
+  async resend(): Promise<string | null> {
+    const r = await api('POST', '/api/auth/resend', { lang: getLocale() });
+    const code = r.status === 200 ? null : typeof r.data.error === 'string' ? r.data.error : r.status === 0 ? 'network' : 'generic';
+    notice(t(code ? (ERR[code] ?? 'account.err.generic') : 'account.resent'));
+    return code;
+  },
+  async forgot(email: string): Promise<string | null> {
+    const r = await api('POST', '/api/auth/forgot', { email, lang: getLocale() });
+    return r.status === 200 ? null : typeof r.data.error === 'string' ? r.data.error : r.status === 0 ? 'network' : 'generic';
+  },
+  /** Handle ?verify= / ?reset= in the address bar (once, on load). */
+  async handleLink() {
+    const q = new URLSearchParams(location.search);
+    const v = q.get('verify'), rs = q.get('reset');
+    if (!v && !rs) return;
+    q.delete('verify'); q.delete('reset');
+    history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash);
+    if (v) {
+      const r = await api('POST', '/api/auth/verify', { token: v });
+      const acc = r.data.account as AccountPublic | undefined;
+      if (r.status === 200 && acc) { current = acc; adopt(acc); emit('update'); }
+      // (a used link for an account that's confirmed by now — clicked twice, say — isn't 'expired' to its owner)
+      const confirmed = r.status === 200 || (await account.refresh().then(() => !!(account.current as { verified?: boolean } | null)?.verified, () => false));
+      notice(t(confirmed ? 'account.verified' : 'account.verifyExpired'), 9000);
+    } else if (rs) openReset(rs);
+  },
+  async signOut() {
+    await api('POST', '/api/auth/logout');
+    clearTimeout(timer);
+    current = null;
+    emit('out');
+  },
+  /** Merge fields into the account (debounced). Settings, name, robe and merit are picked up on their own from saveSettings. */
+  save() { schedule(); },
+  /** The sign-in card. `note`: a line above the form (e.g. "Sign in to hang a wish"). `onDone` runs once signed in. */
+  openPanel(opts: { note?: I18nKey; onDone?: () => void } = {}) {
+    openPanel(opts);
+  },
+};
+
+function finish(r: { status: number; data: Record<string, unknown> }): string | null {
+  const acc = r.data.account as AccountPublic | undefined;
+  if (r.status === 200 && acc) {
+    current = acc;
+    adopt(acc);
+    lastSent = JSON.stringify(snapshot());
+    emit('in');
+    return null;
+  }
+  return typeof r.data.error === 'string' ? r.data.error : r.status === 0 ? 'network' : 'generic';
+}
+
+const ERR: Record<string, I18nKey> = {
+  email: 'account.err.email', password: 'account.err.password', name: 'account.err.name', taken: 'account.err.taken',
+  slow: 'account.err.slow', expired: 'account.resetExpired', invalid: 'account.err.invalid', off: 'account.err.off', network: 'account.err.network', generic: 'account.err.generic',
+};
+
+async function googleConfig() {
+  if (googleId === undefined) {
+    const r = await api('GET', '/api/auth/config');
+    googleId = typeof r.data.google === 'string' ? r.data.google : null;
+  }
+  return googleId;
+}
+
+let gsi: Promise<void> | null = null;
+function loadGsi() {
+  gsi ??= new Promise<void>((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => res();
+    s.onerror = () => { gsi = null; rej(new Error('gsi')); };
+    document.head.append(s);
+  });
+  return gsi;
+}
+
+/** A small card in the middle of the screen that fades by itself. */
+function notice(msg: string, ms = 6000) {
+  const el = h('div', { class: 'account-notice', role: 'status' }, msg);
+  (document.getElementById('ui') ?? document.body).append(el);
+  setTimeout(() => el.remove(), ms);
+  el.addEventListener('click', () => el.remove());
+}
+
+function openReset(token: string) {
+  open?.remove();
+  const pw = h('input', { class: 'wish-input', type: 'password', placeholder: t('account.resetNew'), autocomplete: 'new-password' }) as HTMLInputElement;
+  const eye = h('button', { class: 'pill-btn account-eye', type: 'button', i18n: 'account.show' });
+  eye.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    eye.textContent = t(show ? 'account.hide' : 'account.show');
+    eye.dataset.i18n = show ? 'account.hide' : 'account.show';
+  });
+  const err = h('div', { class: 'account-err hidden', role: 'alert' });
+  const save = h('button', { class: 'primary-btn', type: 'button', i18n: 'account.resetSave' }) as HTMLButtonElement;
+  const close = () => { overlay.remove(); if (open === overlay) open = null; };
+  const go = async () => {
+    if (pw.value.length < 8) { err.textContent = t('account.err.password'); err.classList.remove('hidden'); return; }
+    save.disabled = true;
+    const r = await api('POST', '/api/auth/reset', { token, password: pw.value });
+    save.disabled = false;
+    const code = finish(r);
+    if (!code) { close(); notice(t('account.resetDone')); return; }
+    err.textContent = t(code === 'expired' ? 'account.resetExpired' : (ERR[code] ?? 'account.err.generic'));
+    err.classList.remove('hidden');
+  };
+  save.addEventListener('click', () => void go());
+  pw.addEventListener('keydown', (ev) => ev.key === 'Enter' && void go());
+  const card = h('div', { class: 'wish-card account-card' },
+    h('div', { class: 'wish-heading', i18n: 'account.resetTitle' }),
+    h('div', { class: 'account-pw' }, pw, eye), err,
+    h('div', { class: 'wish-actions' }, h('button', { class: 'pill-btn', type: 'button', i18n: 'wish.close', onclick: close }), save));
+  const overlay = h('div', { class: 'wish-overlay account-overlay' }, card);
+  open = overlay;
+  (document.getElementById('ui') ?? document.body).append(overlay);
+  pw.focus({ preventScroll: true });
+}
+
+let open: HTMLElement | null = null;
+
+function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
+  open?.remove();
+  let mode: 'in' | 'up' = 'in';
+  let busy = false;
+  const input = (type: string, key: I18nKey, ac: string) => {
+    const el = h('input', { class: 'wish-input', type, placeholder: t(key), autocomplete: ac, 'data-i18n-placeholder': key }) as HTMLInputElement;
+    return el;
+  };
+  const name = input('text', 'account.name', 'nickname');
+  name.maxLength = 20;
+  const email = input('email', 'account.email', 'email');
+  email.inputMode = 'email';
+  email.autocapitalize = 'off';
+  const pw = input('password', 'account.password', 'current-password');
+  const eye = h('button', { class: 'pill-btn account-eye', type: 'button', i18n: 'account.show' });
+  eye.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    eye.textContent = t(show ? 'account.hide' : 'account.show');
+    eye.dataset.i18n = show ? 'account.hide' : 'account.show';
+  });
+  const err = h('div', { class: 'account-err hidden', role: 'alert' });
+  const showErr = (code: string | null) => {
+    err.classList.toggle('hidden', !code);
+    err.textContent = code ? t(ERR[code] ?? 'account.err.generic') : '';
+  };
+  const forgot = h('div', { class: 'account-forgot' }, h('button', { class: 'account-link', type: 'button', i18n: 'account.forgot' }));
+  const msg = h('div', { class: 'account-msg hidden', role: 'status' });
+  const backBtn = h('button', { class: 'pill-btn hidden', type: 'button', i18n: 'account.back' });
+  let forgetting = false;
+  const setForgot = (on: boolean) => {
+    forgetting = on;
+    msg.classList.add('hidden');
+    for (const el of [pw.parentElement!, forgot, tabs]) el.classList.toggle('hidden', on);
+    name.classList.toggle('hidden', on || mode === 'in');
+    backBtn.classList.toggle('hidden', !on);
+    closeBtn.classList.toggle('hidden', on);
+    const k: I18nKey = on ? 'account.forgotTitle' : mode === 'in' ? 'account.signIn' : 'account.create';
+    const k2: I18nKey = on ? 'account.forgotSend' : k;
+    heading.dataset.i18n = k; heading.textContent = t(k);
+    submit.dataset.i18n = k2; submit.textContent = t(k2);
+    showErr(null);
+  };
+  forgot.firstElementChild!.addEventListener('click', () => setForgot(true));
+  backBtn.addEventListener('click', () => setForgot(false));
+  const tabIn = h('button', { class: 'seg-btn active', type: 'button', i18n: 'account.signIn' });
+  const tabUp = h('button', { class: 'seg-btn', type: 'button', i18n: 'account.create' });
+  const heading = h('div', { class: 'wish-heading', i18n: 'account.signIn' });
+  const submit = h('button', { class: 'primary-btn', type: 'button', i18n: 'account.signIn' });
+  const setMode = (m: 'in' | 'up') => {
+    mode = m;
+    tabIn.classList.toggle('active', m === 'in');
+    tabUp.classList.toggle('active', m === 'up');
+    name.classList.toggle('hidden', m === 'in');
+    forgot.classList.toggle('hidden', m === 'up');
+    pw.autocomplete = m === 'in' ? 'current-password' : 'new-password';
+    const k: I18nKey = m === 'in' ? 'account.signIn' : 'account.create';
+    for (const el of [heading, submit]) { el.dataset.i18n = k; el.textContent = t(k); }
+    showErr(null);
+  };
+  const tabs = h('div', { class: 'seg account-tabs' }, tabIn, tabUp);
+  tabIn.addEventListener('click', () => setMode('in'));
+  tabUp.addEventListener('click', () => setMode('up'));
+  setMode('in');
+
+  const close = () => { overlay.remove(); if (open === overlay) open = null; };
+  const closeBtn = h('button', { class: 'pill-btn', type: 'button', i18n: 'wish.close', onclick: close });
+  const resendBtn = h('button', { class: 'account-link hidden', type: 'button', i18n: 'account.resend', onclick: () => void account.resend() });
+  const done = () => { close(); opts.onDone?.(); };
+  const go = async () => {
+    if (busy) return;
+    const e = email.value.trim(), p = pw.value, n = name.value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(e)) return showErr('email');
+    if (forgetting) {
+      busy = true; submit.disabled = true; showErr(null);
+      const c = await account.forgot(e);
+      busy = false; submit.disabled = false;
+      if (c) return showErr(c);
+      msg.textContent = t('account.forgotSent'); msg.classList.remove('hidden');
+      return;
+    }
+    if (mode === 'up' && p.length < 8) return showErr('password');
+    if (mode === 'up' && !n) return showErr('name');
+    if (!p) return showErr('invalid');
+    busy = true;
+    submit.disabled = true;
+    showErr(null);
+    const code = mode === 'in' ? await account.signIn(e, p) : await account.signUp(e, p, n);
+    busy = false;
+    submit.disabled = false;
+    if (code) return showErr(code);
+    if (mode === 'up' && account.unverified) { // the link is on its way: say so, then on to the temple
+      for (const el of [pw.parentElement!, name, email, tabs, err, forgot, submit]) el.classList.add('hidden');
+      heading.classList.add('hidden');
+      msg.className = 'account-sent';
+      msg.textContent = t('account.sent', { email: e });
+      closeBtn.classList.remove('hidden');
+      closeBtn.dataset.i18n = 'account.ok'; closeBtn.textContent = t('account.ok');
+      closeBtn.onclick = done;
+      resendBtn.classList.remove('hidden');
+      return;
+    }
+    done();
+  };
+  submit.addEventListener('click', () => void go());
+  for (const el of [name, email, pw]) el.addEventListener('keydown', (ev) => ev.key === 'Enter' && void go());
+
+  const gbox = h('div', { class: 'account-google hidden' });
+  const or = h('div', { class: 'account-or hidden', i18n: 'account.or' });
+  const card = h('div', { class: 'wish-card account-card' },
+    heading,
+    opts.note ? h('div', { class: 'account-note', i18n: opts.note }) : h('div', { class: 'account-note', i18n: 'account.keep' }),
+    gbox, or,
+    tabs,
+    name, email, h('div', { class: 'account-pw' }, pw, eye),
+    err, msg, resendBtn, forgot,
+    h('div', { class: 'wish-actions' }, backBtn, closeBtn, submit),
+  );
+  const overlay = h('div', { class: 'wish-overlay account-overlay', onclick: (e: MouseEvent) => e.target === overlay && close() }, card);
+  open = overlay;
+  (document.getElementById('ui') ?? document.body).append(overlay);
+  email.focus({ preventScroll: true });
+
+  // Google's button only when the server has a client id, and the library is fetched only now.
+  void (async () => {
+    const id = await googleConfig();
+    if (!id) return;
+    try { await loadGsi(); } catch { return; }
+    const g = (window as unknown as { google?: { accounts: { id: { initialize(o: unknown): void; renderButton(el: HTMLElement, o: unknown): void } } } }).google;
+    if (!g || !overlay.isConnected) return;
+    g.accounts.id.initialize({
+      client_id: id,
+      callback: async (resp: { credential?: string }) => {
+        if (!resp.credential) return;
+        const code = await account.google(resp.credential);
+        if (code) showErr(code);
+        else done();
+      },
+    });
+    gbox.classList.remove('hidden');
+    or.classList.remove('hidden');
+    g.accounts.id.renderButton(gbox, { theme: 'filled_black', size: 'large', shape: 'pill', width: Math.min(300, innerWidth - 90), locale: document.documentElement.lang || undefined });
+  })();
+}

@@ -6,6 +6,7 @@ import { FRUIT_TYPES, type FruitType } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, pick, range, type Rng } from '../core/math';
 import { terrainHeight } from './terrain';
+import { buildOrchardGrounds } from './orchardGrounds';
 import { basinDist, inStreamVista, isReserved } from './zones';
 
 // ---------- Instancing helper ----------
@@ -241,10 +242,18 @@ export function buildVegetation(ctx: WorldContext) {
   return { orchard };
 }
 
+/** A pruned fruit tree's wood: a short trunk opening into three limbs up into the crown (an open-centre tree). */
+function fruitTreeWood() {
+  const limbs = [0, 1, 2].map((k) =>
+    new THREE.CylinderGeometry(0.05, 0.085, 0.8, 5, 1, true).translate(0, 0.4, 0).rotateZ(0.62).rotateY((k * Math.PI * 2) / 3 + 0.3).translate(0, 0.92, 0),
+  );
+  return merge([trunkGeo(1.0, 0.16), new THREE.IcosahedronGeometry(0.12, 0).scale(1, 0.8, 1).translate(0, 0.98, 0), ...limbs]); // (a knot where they part, over the trunk's open top)
+}
+
 function buildOrchard(ctx: WorldContext, rng: Rng): Orchard {
   const types = Object.keys(FRUIT_TYPES) as FruitType[];
   const trees = new Species([
-    { geo: trunkGeo(1.6, 0.16), mat: BARK },
+    { geo: fruitTreeWood(), mat: BARK },
     { geo: new THREE.IcosahedronGeometry(1.5, 1).scale(1, 0.85, 1).translate(0, 2.6, 0), mat: white(), tint: true },
   ]);
   const fruitPos: Record<FruitType, THREE.Vector3[]> = Object.fromEntries(types.map((t) => [t, []])) as never;
@@ -270,6 +279,7 @@ function buildOrchard(ctx: WorldContext, rng: Rng): Orchard {
     }
   }
   trees.build(ctx.scene);
+  buildOrchardGrounds(ctx, treeList); // (walls, walks, beds, borders: its own random numbers, so `rng` runs on as before)
 
   const fruitGeo = new THREE.SphereGeometry(0.13, 8, 6);
   const m = new THREE.Matrix4();

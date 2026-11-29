@@ -1,0 +1,305 @@
+import * as THREE from 'three';
+import type { Anim } from '../../../shared/protocol';
+import { box, mat } from '../buildings/materials';
+import { POND, WATER_TABLES } from '../config/layout';
+import { THEME } from '../config/theme';
+import type { WorldContext } from '../core/context';
+import { textTexture } from '../core/textures';
+import { onLocaleChange, t } from '../i18n';
+import type { NetClient } from '../net/netClient';
+import type { LocalPlayer } from '../player/localPlayer';
+import type { Hud } from '../ui/hud';
+import type { Offerings } from './offerings';
+
+/**
+ * The gilt water bowl (供水) — on the table by the release pond, in your hands, on a hall's rack — and the water in it.
+ * Made once: a shallow lathed bowl about 10 cm across on a foot (its foot at y = 0), and a disc of clear water just
+ * under its lip with a small bright glint on it.
+ */
+let kit: { bowl: THREE.BufferGeometry; water: THREE.BufferGeometry; gold: THREE.MeshStandardMaterial; waterMat: THREE.MeshStandardMaterial } | null = null;
+export function waterBowlKit() {
+  if (kit) return kit;
+  const profile = [[0, 0], [0.024, 0], [0.026, 0.006], [0.03, 0.009], [0.046, 0.022], [0.052, 0.033], [0.05, 0.035], [0.044, 0.026], [0.03, 0.014], [0, 0.011]];
+  const bowl = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 20);
+  bowl.deleteAttribute('uv');
+  // the water: a blue disc, and a glint (a small white spot off its middle, a hair above it), in vertex colours
+  const disc = new THREE.CircleGeometry(0.043, 18).rotateX(-Math.PI / 2).translate(0, 0.028, 0);
+  const glint = new THREE.CircleGeometry(0.009, 8).rotateX(-Math.PI / 2).scale(1.6, 1, 1).translate(0.014, 0.0285, -0.012);
+  const paint = (g: THREE.BufferGeometry, c: number) => {
+    g.deleteAttribute('uv');
+    const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g.index ? g.toNonIndexed() : g;
+  };
+  const water = mergeTwo(paint(disc, 0x5fa9cf), paint(glint, 0xffffff));
+  kit = {
+    bowl,
+    water,
+    gold: new THREE.MeshStandardMaterial({ color: THEME.goldLeaf, metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide }),
+    waterMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.1, emissive: 0x0c2a3a, emissiveIntensity: 0.6 }),
+  };
+  return kit;
+}
+
+/** Two non-indexed geometries with the same attributes, one after the other. */
+function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color']) {
+    const x = a.getAttribute(name) as THREE.BufferAttribute, y = b.getAttribute(name) as THREE.BufferAttribute;
+    const arr = new Float32Array(x.array.length + y.array.length);
+    arr.set(x.array as Float32Array, 0);
+    arr.set(y.array as Float32Array, x.array.length);
+    g.setAttribute(name, new THREE.BufferAttribute(arr, x.itemSize));
+  }
+  g.computeBoundingSphere();
+  return g;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 取水: the table by the release pond (WATER_TABLE), its row of empty gilt bowls
+
+const TABLE_LEN = 1.5, TABLE_DEPTH = 0.55, TABLE_H = 0.78, BOWLS = 7, BOWL_SCALE = 1.35;
+/** Where you stand to take a bowl: this far in front of the table (on its pond side). */
+const STAND = 0.8;
+
+/**
+ * The table: dark wood under a red cloth hanging down its front with a gilt hem, seven empty gilt bowls in a row on
+ * it and a big board on two posts behind it saying what it's for (in your language). Fixed scenery (build it in
+ * staticBuild): only the bowls (instanced) and the board's writing stay apart. Faces away from the pond.
+ */
+type TableDef = (typeof WATER_TABLES)[number];
+/** Every water table round the pond (fixed scenery: build inside staticBuild). */
+export const buildWaterTables = (ctx: WorldContext) => WATER_TABLES.map((def) => ({ ...buildWaterTable(ctx, def), def }));
+
+function buildWaterTable(ctx: WorldContext, def: TableDef) {
+  const { x, z, yaw } = def, y = ctx.ground.heightAt(x, z);
+  const g = new THREE.Group();
+  g.name = 'waterTable';
+  g.position.set(x, y, z);
+  g.rotation.y = yaw;
+  const wood = mat(0x4e2e1e, { roughness: 0.6 }), red = mat(0xa3211a, { roughness: 0.85 }), gold = mat(THEME.goldLeaf, { metalness: 0.85, roughness: 0.28 });
+  g.add(box(TABLE_LEN, 0.05, TABLE_DEPTH, wood, 0, TABLE_H - 0.05, 0));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.06, TABLE_H + 0.05, 0.06, wood, sx * (TABLE_LEN / 2 - 0.07), -0.1, sz * (TABLE_DEPTH / 2 - 0.06)));
+  g.add(
+    box(TABLE_LEN + 0.03, 0.012, TABLE_DEPTH + 0.03, red, 0, TABLE_H, 0, false), // the cloth over the top…
+    box(TABLE_LEN - 0.12, 0.46, 0.012, red, 0, TABLE_H - 0.45, TABLE_DEPTH / 2 + 0.012, false), // …hanging down the front
+    box(TABLE_LEN - 0.12, 0.03, 0.016, gold, 0, TABLE_H - 0.45, TABLE_DEPTH / 2 + 0.013, false), // its gilt hem
+  );
+  // the sign: a big board on two posts behind the table, high enough to read from the path: 取水 / "Draw water", bold, in
+  // your language (its writing redrawn when the language changes); the posts stand clear of the way round the table's ends
+  const SW = 2.4, SH = 0.8, SY = 2.45, PX = 1.1, PZ = -TABLE_DEPTH / 2 - 0.1;
+  for (const s of [-1, 1]) g.add(box(0.09, SY + SH / 2 + 0.08, 0.09, wood, s * PX, 0, PZ));
+  g.add(box(SW + 0.14, SH + 0.14, 0.06, wood, 0, SY - (SH + 0.14) / 2, PZ - 0.01)); // the board's frame
+  const sign = (text: string) => textTexture(text, { w: 1024, h: 340, bg: '#7a1c14', color: '#f3d58a', border: '#d4af37', font: '900 210px "Noto Serif TC", "Songti TC", serif' });
+  const signMat = new THREE.MeshStandardMaterial({ map: sign(t('water.sign')), roughness: 0.75 });
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), signMat);
+  plate.position.set(0, SY, PZ + 0.025);
+  plate.userData.dynamic = true; // (kept out of the merge: its writing changes)
+  g.add(plate);
+  onLocaleChange(() => {
+    const old = signMat.map;
+    signMat.map = sign(t('water.sign'));
+    old?.dispose();
+  });
+  // the bowls, in a row along the table (one goes with whoever is carrying water)
+  const kit = waterBowlKit(), bowls = new THREE.InstancedMesh(kit.bowl, kit.gold, BOWLS), at: THREE.Matrix4[] = [];
+  for (let i = 0; i < BOWLS; i++) {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3((i - (BOWLS - 1) / 2) * 0.2, TABLE_H + 0.012, 0.05), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 1.3), new THREE.Vector3().setScalar(BOWL_SCALE));
+    bowls.setMatrixAt(i, m);
+    at.push(m);
+  }
+  bowls.receiveShadow = true;
+  bowls.computeBoundingSphere();
+  g.add(bowls);
+  ctx.scene.add(g);
+  // in the way along its length (three circles: it's turned to face the pond)
+  const ax = Math.cos(yaw), az = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
+  for (const k of [-0.5, 0, 0.5]) ctx.collisions.addCircle(x + ax * k, z + az * k, 0.4);
+  for (const s of [-1, 1]) ctx.collisions.addCircle(x + ax * s * PX + fx * PZ, z + az * s * PX + fz * PZ, 0.12); // the sign's posts
+  return { bowls, at, stand: { x: x + fx * STAND, z: z + fz * STAND } };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Drawing water: take a bowl, fill it at the pond, walk away with it
+
+/** One step of it: a walk (from → to), or a pose held facing `yaw`; `mid` runs halfway (or at `at` of the way through). */
+interface Step { anim: Anim; seconds: number; from?: THREE.Vector3; to?: THREE.Vector3; yaw?: number; mid?: () => void; at?: number; low?: boolean; outro?: boolean }
+const WALK = 1.3, APPROACH = 2; // m/s: carefully with the bowl; to the table first
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** The yaw that faces `to` from `from` (the avatar looks along −z). */
+const face = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
+
+/**
+ * 取水 at the table by the release pond: you take up a bowl, carry it to the shore, kneel and lean down to fill it,
+ * rise, and turn back toward the table; then you're yours again, the bowl of water in your hands (and in your
+ * inventory, on the server: one at a time), to offer on a hall's water rack (offerings.ts) or pour out (its HUD chip).
+ * A short cinematic: the camera watches from the side while it runs (as Garuda's, see garudaFlags.ts).
+ */
+export class WaterTable {
+  private steps: Step[] = [];
+  private step = -1;
+  private t = 0;
+  private midDone = false;
+  private pos = new THREE.Vector3();
+  private yaw = 0;
+  /** What the hands hold during it: 0 nothing yet, 1 an empty bowl, 2 a bowl of water. */
+  private bowl: 0 | 1 | 2 = 0;
+  private tableBowlOut = false;
+  private camAt = new THREE.Vector3();
+  private camPos = new THREE.Vector3();
+  private camLook = new THREE.Vector3();
+  private shotLook = new THREE.Vector3();
+  private camFresh = false;
+  private hidden = new THREE.Matrix4();
+  /** Called as it starts (put away beads, stop circling…). */
+  onStart: () => void = () => {};
+
+  /** The table you drew water at last (its bowl is the one out while you carry it). */
+  private table: ReturnType<typeof buildWaterTables>[number];
+
+  constructor(private ctx: WorldContext, private net: NetClient, private player: LocalPlayer, private hud: Hud, private offerings: Offerings, private tables: ReturnType<typeof buildWaterTables>) {
+    this.table = tables[0];
+    tables.forEach((table, i) => ctx.interactions.add({
+      id: `water-table-${i}`, x: table.stand.x, z: table.stand.z, radius: 1.4,
+      prompt: () => (this.active ? null : this.offerings.water ? { text: t('prompt.carryingWater'), busy: true } : { text: t('prompt.drawWater') }),
+      onInteract: () => this.start(i),
+    }));
+    hud.onPourWater = () => {
+      net.pourWater();
+      hud.toast(t('water.poured'));
+    };
+    this.hidden.makeScale(0, 0, 0).copyPosition(this.table.at[Math.floor(BOWLS / 2)]);
+    // the bowl in your hands, made now (hidden) so its shaders compile with the rest at the start
+    player.avatar.holdBowl(1);
+    player.avatar.holdBowl(0);
+  }
+
+  get active() {
+    return this.step >= 0;
+  }
+
+  /** What your hands hold: 0 nothing, 1 an empty bowl, 2 a bowl of water (also when carrying it, after). */
+  get held(): 0 | 1 | 2 {
+    return this.active ? this.bowl : this.offerings.water ? 2 : 0;
+  }
+
+  private start(i: number) {
+    const p = this.player;
+    if (this.active || p.mode !== 'free' || this.offerings.water) return;
+    if (this.tableBowlOut) (this.table.bowls.setMatrixAt(Math.floor(BOWLS / 2), this.table.at[Math.floor(BOWLS / 2)]), (this.table.bowls.instanceMatrix.needsUpdate = true), (this.tableBowlOut = false));
+    this.table = this.tables[i];
+    this.hidden.makeScale(0, 0, 0).copyPosition(this.table.at[Math.floor(BOWLS / 2)]);
+    this.onStart();
+    const { x, z, yaw } = this.table.def;
+    const tablePos = new THREE.Vector3(x, 0, z), front = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const stand = tablePos.clone().addScaledVector(front, STAND), C = new THREE.Vector3(POND.x, 0, POND.z);
+    // the shore: the nearest of the pond's edge to where you take the bowl, just clear of its stones (and of anything there)
+    const out = stand.clone().sub(C).normalize(), q = { x: C.x + out.x * (POND.radius + 0.6), z: C.z + out.z * (POND.radius + 0.6) };
+    this.ctx.collisions.resolve(q, 0.32);
+    const shore = new THREE.Vector3(q.x, 0, q.z), here = new THREE.Vector3(p.pos.x, 0, p.pos.z);
+    const steps: Step[] = [];
+    if (here.distanceTo(stand) > 0.15) steps.push({ anim: 'walk', seconds: here.distanceTo(stand) / APPROACH, from: here, to: stand });
+    steps.push(
+      { anim: 'idle', seconds: 0.35, yaw: face(stand, tablePos) }, // to the table
+      { anim: 'reach', seconds: 1.1, yaw: face(stand, tablePos), mid: () => (this.bowl = 1) }, // take up a bowl
+    );
+    // to the shore: straight there if the pond is in front of the table, else round the nearer end of it (the table faces
+    // away from the pond: you come to it from the path, then walk round it to the water)
+    const route = [stand];
+    if (front.dot(C.clone().sub(tablePos)) < 0) {
+      const along = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), s = Math.sign(along.dot(shore.clone().sub(tablePos))) || 1, end = TABLE_LEN / 2 + 0.7;
+      route.push(tablePos.clone().addScaledVector(along, s * end).addScaledVector(front, STAND), tablePos.clone().addScaledVector(along, s * end).addScaledVector(front, -(TABLE_DEPTH / 2 + 0.6)));
+    }
+    route.push(shore);
+    steps.push({ anim: 'idle', seconds: 0.55, yaw: face(stand, route[1]) }); // turn to go
+    for (let i = 1; i < route.length; i++) steps.push({ anim: 'walk', seconds: Math.max(0.3, route[i - 1].distanceTo(route[i]) / WALK), from: route[i - 1], to: route[i] });
+    steps.push(
+      { anim: 'pKneelUp', seconds: 0.8, yaw: face(shore, C) }, // kneel at the edge
+      { anim: 'pRise', seconds: 1.6, yaw: face(shore, C), low: true, at: 0.55, mid: () => ((this.bowl = 2), this.net.drawWater()) }, // lean down and fill it
+      { anim: 'pKneelUp', seconds: 0.8, yaw: face(shore, C) },
+      { anim: 'idle', seconds: 0.6, yaw: face(shore, C) }, // stand
+      { anim: 'idle', seconds: 1.0, yaw: face(shore, tablePos), outro: true }, // and turn away, back toward the table
+    );
+    this.steps = steps;
+    this.step = 0;
+    this.t = 0;
+    this.midDone = false;
+    this.bowl = 0;
+    this.pos.copy(here);
+    this.yaw = p.yaw;
+    p.anchor(here.x, p.pos.y, here.z, p.yaw, 'ritual', 'idle'); // (its own steps from here: no walking off, nothing else started)
+    // the camera: off to one side of the way from the table to the water, whichever side is clear
+    const mid = stand.clone().lerp(shore, 0.5), along = shore.clone().sub(stand).normalize(), side = new THREE.Vector3(-along.z, 0, along.x);
+    const spots = [1, -1].map((s) => mid.clone().addScaledVector(side, 3.4 * s).addScaledVector(along, -0.9));
+    const blocked = (v: THREE.Vector3) => {
+      const c = { x: v.x, z: v.z };
+      this.ctx.collisions.resolve(c, 0.6);
+      return Math.hypot(c.x - v.x, c.z - v.z);
+    };
+    this.camAt.copy(blocked(spots[0]) <= blocked(spots[1]) ? spots[0] : spots[1]);
+    this.camAt.y = this.ctx.ground.heightAt(this.camAt.x, this.camAt.z) + 1.5;
+    this.camFresh = true;
+    this.ctx.interactions.enabled = false;
+  }
+
+  private finish() {
+    this.step = -1;
+    this.steps = [];
+    this.player.release();
+    this.ctx.interactions.enabled = true;
+    if (this.offerings.water) this.hud.toast(t('water.drawn'), 4000);
+  }
+
+  update(dt: number) {
+    // the table's bowls: one fewer while yours is out
+    const out = (this.active && this.bowl > 0) || this.offerings.water > 0;
+    if (out !== this.tableBowlOut) {
+      this.tableBowlOut = out;
+      const i = Math.floor(BOWLS / 2);
+      this.table.bowls.setMatrixAt(i, out ? this.hidden : this.table.at[i]);
+      this.table.bowls.instanceMatrix.needsUpdate = true;
+    }
+    if (!this.active) return;
+    const s = this.steps[this.step], p = this.player;
+    this.t += dt;
+    const k = Math.min(1, this.t / s.seconds);
+    let speed = 0;
+    if (s.from && s.to) {
+      this.pos.lerpVectors(s.from, s.to, k);
+      if (s.from.distanceTo(s.to) > 0.05) this.yaw += wrap(face(s.from, s.to) - this.yaw) * (1 - Math.exp(-dt * 10));
+      speed = k < 1 ? s.from.distanceTo(s.to) / s.seconds : 0;
+    } else if (s.yaw !== undefined) this.yaw += wrap(s.yaw - this.yaw) * (1 - Math.exp(-dt * 7));
+    if (!this.midDone && k >= (s.at ?? 0.5)) {
+      this.midDone = true;
+      s.mid?.();
+    }
+    p.puppet(dt, this.pos.x, this.ctx.ground.heightAt(this.pos.x, this.pos.z), this.pos.z, this.yaw, speed, false, s.anim === 'walk' ? 'idle' : s.anim);
+    if (k >= 1) {
+      this.t = 0;
+      this.midDone = false;
+      if (++this.step >= this.steps.length) this.finish();
+    }
+  }
+
+  /** After the camera rig has placed the camera: while it runs, the side shot instead (eased in, and back out at the end). */
+  applyCamera(camera: THREE.Camera, dt: number) {
+    if (!this.active) return;
+    if (this.camFresh) {
+      this.camFresh = false;
+      this.camPos.copy(camera.position);
+      this.camLook.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+    }
+    const s = this.steps[this.step], P = this.player.pos;
+    if (s.outro) { // (back to where the rig would have it, so letting go doesn't jump)
+      this.shotLook.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+      this.camPos.lerp(camera.position, 1 - Math.exp(-dt * 3));
+    } else {
+      this.shotLook.set(P.x, P.y + (s.low ? 0.45 : 1.0), P.z);
+      this.camPos.lerp(this.camAt, 1 - Math.exp(-dt * 2.5));
+    }
+    this.camLook.lerp(this.shotLook, 1 - Math.exp(-dt * 4));
+    camera.position.copy(this.camPos);
+    camera.lookAt(this.camLook);
+  }
+}

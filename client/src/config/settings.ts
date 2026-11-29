@@ -71,7 +71,13 @@ function load(): Settings {
 export const settings: Settings = load();
 
 let saveTimer = 0;
+const savedHooks: Array<() => void> = [];
+/** Told on every saveSettings (the account saves its copy from here). */
+export function onSettingsSaved(fn: () => void) {
+  savedHooks.push(fn);
+}
 export function saveSettings() {
+  savedHooks.forEach((fn) => fn());
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     try {

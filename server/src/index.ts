@@ -5,16 +5,26 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
+  FLAGS_PER_WEEK,
   COLOR_RE,
   DEFAULT_TEMPLE_TZ,
   ID_RE,
   PROTOCOL_VERSION,
   FRUIT_ID_RE,
   FRUIT_REGROW_MS,
-  INCENSE_BURN_MS,
+  FRUIT_PER_DAY_PER_HALL,
+  FLOWERS_PER_DAY_PER_HALL,
+  WATER_PER_DAY_PER_HALL,
+  FLOWER_ID_RE,
+  FLOWER_REGROW_MS,
   INVENTORY_MAX,
+  MAX_FLOWERS_PER_HALL,
   MAX_FRUIT_PER_HALL,
   MAX_INCENSE_PER_HALL,
+  MAX_WATER_PER_HALL,
+  isFlower,
+  offeringLive,
+  type Flower,
   SNAPSHOT_HZ,
   WHEEL_MAX,
   WHEEL_PUSH,
@@ -34,6 +44,7 @@ import {
   WISH_TEXT_MAX,
   WISH_TITLE_MAX,
   wishTtlMs,
+  isTestName,
   BLESS_SPOTS,
   type Wish,
   type ClientMsg,
@@ -45,6 +56,7 @@ import { GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } 
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
 import { isBlocked } from '../../shared/moderation';
 import { openStore } from './store';
+import { createAuth, type AuthSession } from './auth';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS ?? 150);
@@ -55,8 +67,10 @@ const MAX_CONN_PER_IP = 20;
 const MAX_SOCKETS = MAX_PLAYERS + 50;
 /** A socket has this long to say hello. */
 const HELLO_TIMEOUT_MS = 15_000;
-/** Lanterns: live ones per person on the hall wall, new ones per hour across the wall, reports that take one down. */
+/** Lanterns: live ones per person (one in each hall; this many in the outdoor wish garden), new ones per hour across the
+ * halls' walls, reports that take one down. */
 const WISHES_PER_PERSON = 4;
+const WISHES_PER_PERSON_HALL = 1;
 const HALL_WISHES_PER_HOUR = 20;
 const REPORTS_TO_REMOVE = 3;
 const REPORTS_PER_HOUR = 10;
@@ -99,13 +113,15 @@ const MIME: Record<string, string> = {
 const server = http.createServer((req, res) => {
   // Headcount only (no names), e.g. curl https://<host>/api/status
   res.setHeader('x-content-type-options', 'nosniff');
+  if (auth.owns(req)) return void auth.handle(req, res); // accounts: /api/auth/*, /api/account (auth.ts)
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
   if (req.url === '/api/status') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     // present: those actually in the temple (placed, so others can see them); the limit counts every joined connection
     const joined = [...clients.values()].filter((c) => c.info);
-    res.end(JSON.stringify({ present: joined.filter((c) => c.placed).length, max: MAX_PLAYERS, full: joined.length >= MAX_PLAYERS }));
+    res.end(JSON.stringify({ present: joined.filter((c) => c.placed && !isTestName(c.info!.name)).length, // (testers aren't counted: they go unseen)
+      max: MAX_PLAYERS, full: joined.length >= MAX_PLAYERS }));
     return;
   }
   if (!fs.existsSync(STATIC_DIR)) {
@@ -177,12 +193,24 @@ interface Client {
   lastFeed: number;
   /** Fruit this person picked and hasn't offered yet (server-authoritative). */
   inventory: Partial<Record<Fruit, number>>;
+  /** Flowers picked in the flower garden and not yet offered (their own bunch: up to INVENTORY_MAX, beside the fruit). */
+  flowers: Partial<Record<Flower, number>>;
+  /** Bowls of water from the release pond carried (0 or 1), not yet offered. */
+  water: number;
+  lastWater: number;
   alive: boolean;
   msgWindowStart: number;
   msgCount: number;
-  /** Who they are for limits and reports: a salted hash of their address, never the address itself. */
+  /** Who they are for wish ownership, limits and reports: `a:<account id>` when signed in, else a salted hash of their
+   * address (never the address itself). */
   who: string;
+  /** The address hash, also kept when signed in (one address can't report a lantern three times over three accounts). */
+  ipWho: string;
   ip: string;
+  /** The account the socket was opened with (its cookie at connect), and that session's hash (to drop it on logout).
+   * `verified`: its email is confirmed (needed to hang wishes and flags); kept current when it's confirmed meanwhile. */
+  account: { id: string; name: string; verified: boolean } | null;
+  sess: string | null;
 }
 
 const clients = new Map<string, Client>();
@@ -208,12 +236,15 @@ function turningWheels(now: number) {
 /** fruitId -> time picked (ms). Regrows after FRUIT_REGROW_MS. */
 const picked = new Map<string, number>();
 const MAX_TRACKED_FRUIT = 3000;
+/** Flower plant id (`<bed>:<plant>`) -> when its flowers were picked (ms). They bloom again after FLOWER_REGROW_MS. */
+const flowersPicked = new Map<string, number>();
+const MAX_TRACKED_FLOWERS = 5000;
 /** hallId -> today's offerings, with absolute timestamps. */
 const offerings = new Map<string, (Omit<Offering, 'ago'> & { at: number })[]>();
 const MAX_HALLS = 32;
 let offeringSeq = 0;
 
-/** Offerings (fruit, incense) are cleared every five hours: windows of 5 h on the clock. */
+/** Offerings are cleared every five hours: windows of 5 h on the clock (incense burns out sooner; fruit and water go after an hour). */
 const OFFERING_WINDOW_MS = 5 * 3600_000;
 const offeringWindow = () => Math.floor(Date.now() / OFFERING_WINDOW_MS);
 let currentWindow = offeringWindow();
@@ -273,17 +304,85 @@ try {
 } catch (e) {
   console.warn('[flags] load failed: new ones will not be saved', (e as Error).message);
 }
+// Who hung flags when (account 'a:<id>' or a guest's address hash → times), for FLAGS_PER_WEEK in any 7 days. Kept in
+// the store, so a restart or a deploy doesn't hand everyone a fresh week.
+const WEEK_MS = 7 * 24 * 3600_000;
+const flagGivers = new Map<string, number[]>();
+try {
+  const now = Date.now();
+  for (const [who, times] of Object.entries(JSON.parse((await store.load('flag-givers.json')) ?? '{}') as Record<string, number[]>)) {
+    const recent = (Array.isArray(times) ? times : []).filter((t) => Number.isFinite(t) && now - t < WEEK_MS);
+    if (recent.length) flagGivers.set(who, recent);
+  }
+} catch (e) {
+  console.warn('[flags] givers load failed: the weekly limit starts afresh', (e as Error).message);
+}
+/** Flags `who` may still hang now, and when the next frees up (0 if some are left). */
+function flagsLeft(who: string, now: number) {
+  const recent = (flagGivers.get(who) ?? []).filter((t) => now - t < WEEK_MS);
+  if (recent.length) flagGivers.set(who, recent);
+  else flagGivers.delete(who);
+  const left = Math.max(0, FLAGS_PER_WEEK - recent.length);
+  return { left, next: left > 0 ? 0 : Math.min(...recent) + WEEK_MS };
+}
 let flagSaveTimer: NodeJS.Timeout | null = null;
 function saveFlags() {
   if (!flagsLoaded) return;
   flagSaveTimer ??= setTimeout(() => {
     flagSaveTimer = null;
     store.save('flags.json', JSON.stringify(hungFlags)).catch((e) => console.warn('[flags] save failed', (e as Error).message));
+    const now = Date.now();
+    for (const who of [...flagGivers.keys()]) flagsLeft(who, now); // (drop what's older than a week)
+    store.save('flag-givers.json', JSON.stringify(Object.fromEntries(flagGivers))).catch((e) => console.warn('[flags] givers save failed', (e as Error).message));
   }, 2000);
 }
 /** Where the next flag goes: a line chosen at random among those with room (so they scatter round the ring), filled from its middle out. */
 function freeFlagSlot(): [number, number] | null {
   return FLAG_ORDER.find(([line, slot]) => !flagTaken.has(`${line}:${slot}`)) ?? null; // (nearest the table hut first, then further)
+}
+
+// ---------- Fruit offered today: FRUIT_PER_DAY_PER_HALL a person (`who`) a hall a temple day (midnight to midnight in
+// TEMPLE_TZ), counted as offered even once it's gone from the table. Kept in the store, so a restart or a deploy doesn't
+// hand out a fresh day; only today's counts are kept. ----------
+const dayFormat = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: TEMPLE_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  } catch {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }); // (a bad TEMPLE_TZ)
+  }
+})();
+/** The temple's date, 'YYYY-MM-DD'. */
+const templeDay = (now = Date.now()) => dayFormat.format(now);
+let fruitDay = templeDay();
+/** `${kind}|${who}|${hall}` -> fruit / flowers / water offered there today. */
+const fruitToday = new Map<string, number>();
+const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL } as const;
+try {
+  const saved = JSON.parse((await store.load('fruit-today.json')) ?? '{}') as { day?: string; counts?: Record<string, number> };
+  if (saved.day === fruitDay && saved.counts) for (const [k, n] of Object.entries(saved.counts)) if (Number.isFinite(n) && n > 0) fruitToday.set(k, n);
+} catch (e) {
+  console.warn('[fruit] daily counts load failed: today starts afresh', (e as Error).message);
+}
+let fruitSaveTimer: NodeJS.Timeout | null = null;
+function saveFruitToday() {
+  fruitSaveTimer ??= setTimeout(() => {
+    fruitSaveTimer = null;
+    store.save('fruit-today.json', JSON.stringify({ day: fruitDay, counts: Object.fromEntries(fruitToday) })).catch((e) => console.warn('[fruit] daily counts save failed', (e as Error).message));
+  }, 2000);
+}
+/** How many more of `kind` `who` may offer at `hall` today (a new temple day clears every count). */
+function leftToday(kind: keyof typeof PER_DAY, who: string, hall: string, now: number) {
+  const d = templeDay(now);
+  if (d !== fruitDay) {
+    fruitDay = d;
+    if (fruitToday.size) fruitToday.clear(), saveFruitToday();
+  }
+  return Math.max(0, PER_DAY[kind] - (fruitToday.get(`${kind}|${who}|${hall}`) ?? 0));
+}
+function countToday(kind: keyof typeof PER_DAY, who: string, hall: string, n: number) {
+  const key = `${kind}|${who}|${hall}`;
+  fruitToday.set(key, (fruitToday.get(key) ?? 0) + n);
+  saveFruitToday();
 }
 
 /** The salt that keeps the address hashes from being reversed; kept beside the lanterns so limits survive restarts. */
@@ -302,6 +401,25 @@ const hashWho = (ip: string) => createHash('sha256').update(SALT + ip).digest('h
 /** The visitor's address: the first X-Forwarded-For entry behind Render's proxy, else the socket's. */
 const ipOf = (req: http.IncomingMessage) => String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 const connsByIp = new Map<string, number>();
+
+// ---------- Accounts (optional; see auth.ts) ----------
+const auth = createAuth({
+  store,
+  ipOf,
+  // Logged out: that session's sockets carry on as guests (their own address again) until they reconnect.
+  onLogout: (sess) => {
+    for (const c of clients.values()) if (c.sess === sess) Object.assign(c, { account: null, sess: null, who: c.ipWho });
+  },
+  onAccountChange: (a) => {
+    for (const c of clients.values()) if (c.account?.id === a.id) Object.assign(c.account, { name: a.name, verified: a.verified });
+  },
+  // A password reset signed the account out everywhere: its sockets carry on as guests.
+  onSessionsEnded: (id) => {
+    for (const c of clients.values()) if (c.account?.id === id) Object.assign(c, { account: null, sess: null, who: c.ipWho });
+  },
+});
+/** Sockets' accounts, found from the cookie while the upgrade waits (see the 'upgrade' handler below). */
+const upgradeSessions = new WeakMap<http.IncomingMessage, AuthSession>();
 const lastWishBy = new Map<string, number>();
 /** Recent times, per key, for "n per hour" limits. */
 const recent = new Map<string, number[]>();
@@ -354,10 +472,11 @@ function removeWishByHand(req: http.IncomingMessage, res: http.ServerResponse) {
 
 const inventoryCount = (c: Client) => Object.values(c.inventory).reduce((a, b) => a + (b ?? 0), 0);
 
+/** What's still on the tables: burnt-out incense, and fruit and water past their hour, are gone. */
 function liveOfferings(now: number) {
   const out: Record<string, Offering[]> = {};
   for (const [hall, list] of offerings) {
-    const live = list.filter((o) => o.kind === 'fruit' || now - o.at < INCENSE_BURN_MS);
+    const live = list.filter((o) => offeringLive(o.kind, now - o.at));
     if (live.length) out[hall] = live.map(({ at, ...o }) => ({ ...o, ago: now - at }));
   }
   return out;
@@ -435,6 +554,8 @@ function handle(c: Client, msg: ClientMsg) {
     const now = Date.now();
     const pickedAgo: Record<string, number> = {};
     for (const [id, at] of picked) if (now - at < FRUIT_REGROW_MS) pickedAgo[id] = now - at;
+    const flowersAgo: Record<string, number> = {};
+    for (const [id, at] of flowersPicked) if (now - at < FLOWER_REGROW_MS) flowersAgo[id] = now - at;
     send(c, {
       t: 'welcome',
       id: c.id,
@@ -444,11 +565,14 @@ function handle(c: Client, msg: ClientMsg) {
       wheels: turningWheels(now),
       gw: greatWheelStates(),
       picked: pickedAgo,
+      flowers: flowersAgo,
       offerings: liveOfferings(now),
       wishes: [...wishes.values()].map(pub),
       myWishes: [...wishes.values()].filter((w) => w.owner === c.who).map((w) => w.id),
+      account: c.account && { id: c.account.id, name: c.account.name },
       blessings: Object.fromEntries([...blessings].map(([id, b]) => [id, { by: b.by, spot: b.spot }])),
       flags: hungFlags,
+      ...(({ left, next }) => ({ flagsLeft: left, flagsNext: next }))(flagsLeft(c.who, now)),
       notice: updateAt > now ? { kind: 'update', in: updateAt - now } : undefined,
       build: BUILD_ID,
     });
@@ -515,16 +639,26 @@ function handle(c: Client, msg: ClientMsg) {
     }
     case 'flagHang': {
       const now = Date.now();
-      if (!Number.isInteger(msg.color) || msg.color < 0 || msg.color >= FLAG_COLOURS.length || now - c.lastFlag < 20000) return;
+      if (!Number.isInteger(msg.color) || msg.color < 0 || msg.color >= FLAG_COLOURS.length) return;
+      if (!c.account) return send(c, { t: 'flagDenied', reason: 'login' }); // (prayer flags need an account, like wishes)
+      if (!c.account.verified) return send(c, { t: 'flagDenied', reason: 'verify' }); // (…whose email is confirmed)
+      if (now - c.lastFlag < 20000) return send(c, { t: 'flagDenied', reason: 'slow' });
+      const quota = flagsLeft(c.who, now); // (FLAGS_PER_WEEK a person in any 7 days: an account's on any device)
+      if (quota.left <= 0) return send(c, { t: 'flagDenied', reason: 'week', next: quota.next });
       const at = freeFlagSlot();
-      if (!at) return;
+      if (!at) return send(c, { t: 'flagDenied', reason: 'full' });
       c.lastFlag = now;
+      flagGivers.set(c.who, [...(flagGivers.get(c.who) ?? []), now]);
+      const after = flagsLeft(c.who, now);
+      send(c, { t: 'flagsLeft', left: after.left, next: after.next });
       hungFlags.push([at[0], at[1], msg.color]), flagTaken.add(`${at[0]}:${at[1]}`), flagsOn[at[0]]++;
       saveFlags();
       broadcast({ t: 'flag', line: at[0], slot: at[1], color: msg.color, by: c.id });
       break;
     }
     case 'wish': {
+      if (!c.account) return send(c, { t: 'wishDenied', reason: 'login' }); // hanging a wish needs an account (guests: sign in, then reconnect)
+      if (!c.account.verified) return send(c, { t: 'wishDenied', reason: 'verify' }); // …whose email is confirmed (Google's always is)
       const now = Date.now();
       const title = sanitizeText(msg.title, WISH_TITLE_MAX), text = sanitizeText(msg.text, WISH_TEXT_MAX);
       if (!title) return send(c, { t: 'wishDenied', reason: 'empty' });
@@ -545,10 +679,12 @@ function handle(c: Client, msg: ClientMsg) {
       let slot = asked ?? [...Array(hi - lo).keys()].map((s) => s + lo).find((s) => !used.has(s));
       // The hall's wall turns you away when every hook is taken.
       if (slot === undefined && isHall) return send(c, { t: 'wishDenied', reason: 'full' });
-      // The cooldown follows the person (their address), not the connection: reloading doesn't reset it.
-      if (now - Math.max(c.lastWish, lastWishBy.get(c.who) ?? 0) < WISH_COOLDOWN_MS) return send(c, { t: 'wishDenied', reason: 'slow' });
+      // The garden's cooldown follows the person (their address), not the connection: reloading doesn't reset it.
+      // (A hall has none: one lamp a person there is limit enough, with the hourly cap below.)
+      if (!isHall && now - Math.max(c.lastWish, lastWishBy.get(c.who) ?? 0) < WISH_COOLDOWN_MS) return send(c, { t: 'wishDenied', reason: 'slow' });
+      // One lantern a person in each hall (every hall's walls, the lamp hall's too), four in the garden; per account.
+      if (onBoard().filter((w) => w.owner === c.who).length >= (isHall ? WISHES_PER_PERSON_HALL : WISHES_PER_PERSON)) return send(c, { t: 'wishDenied', reason: 'limit' });
       if (isHall) {
-        if (onBoard().filter((w) => w.owner === c.who).length >= WISHES_PER_PERSON) return send(c, { t: 'wishDenied', reason: 'limit' });
         if (!underLimit('hall-wishes', HALL_WISHES_PER_HOUR, 3600_000, now)) return send(c, { t: 'wishDenied', reason: 'busy' });
         noteHit('hall-wishes', now);
       }
@@ -584,6 +720,14 @@ function handle(c: Client, msg: ClientMsg) {
       broadcast({ t: 'wishUpdated', wish: pub(w) });
       break;
     }
+    case 'wishDelete': {
+      const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
+      if (!w || w.owner !== c.who || blessings.has(w.id)) return; // (not while it's off the wall in someone's hands)
+      wishes.delete(w.id);
+      broadcast({ t: 'wishRemoved', id: w.id });
+      saveWishes();
+      break;
+    }
     case 'bless': {
       const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
       if (!w || w.board === 'garden') return;
@@ -598,10 +742,14 @@ function handle(c: Client, msg: ClientMsg) {
     }
     case 'report': {
       const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
-      if (!w || w.owner === c.who || w.reports?.includes(c.who)) return;
-      if (!underLimit(`report:${c.who}`, REPORTS_PER_HOUR, 3600_000)) return;
+      // A report is kept as who|address-hash: neither the same account (from anywhere) nor the same address (under
+      // several accounts) counts twice. (Older reports are a bare address hash.)
+      const mine = new Set([c.who, c.ipWho]);
+      if (!w || mine.has(w.owner ?? '') || w.reports?.some((r) => r.split('|').some((k) => mine.has(k)))) return;
+      if (!underLimit(`report:${c.who}`, REPORTS_PER_HOUR, 3600_000) || !underLimit(`report:${c.ipWho}`, REPORTS_PER_HOUR, 3600_000)) return;
       noteHit(`report:${c.who}`);
-      w.reports = [...(w.reports ?? []), c.who];
+      if (c.ipWho !== c.who) noteHit(`report:${c.ipWho}`);
+      w.reports = [...(w.reports ?? []), c.who === c.ipWho ? c.who : `${c.who}|${c.ipWho}`];
       if (w.reports.length >= REPORTS_TO_REMOVE) {
         wishes.delete(w.id);
         broadcast({ t: 'wishRemoved', id: w.id });
@@ -635,42 +783,109 @@ function handle(c: Client, msg: ClientMsg) {
       broadcast({ t: 'picked', fruit: msg.fruit, by: c.id });
       break;
     }
+    case 'pickFlower': {
+      if (typeof msg.plant !== 'string' || !FLOWER_ID_RE.test(msg.plant) || !isFlower(msg.flower)) return;
+      const now = Date.now();
+      const at = flowersPicked.get(msg.plant);
+      if (at !== undefined && now - at < FLOWER_REGROW_MS) return send(c, { t: 'flowerDenied', plant: msg.plant, reason: 'gone' });
+      if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= INVENTORY_MAX) return send(c, { t: 'flowerDenied', plant: msg.plant, reason: 'full' });
+      if (at === undefined && flowersPicked.size >= MAX_TRACKED_FLOWERS) return;
+      flowersPicked.set(msg.plant, now);
+      c.flowers[msg.flower] = (c.flowers[msg.flower] ?? 0) + 1;
+      broadcast({ t: 'flowerPicked', plant: msg.plant, flower: msg.flower, by: c.id });
+      break;
+    }
+    case 'drawWater': {
+      const now = Date.now();
+      if (now - c.lastWater < 500) return;
+      c.lastWater = now;
+      if (c.water >= 1) return send(c, { t: 'waterDenied', reason: 'carrying' }); // (one bowl at a time)
+      c.water = 1;
+      send(c, { t: 'water', n: c.water });
+      break;
+    }
+    case 'pourWater': {
+      c.water = 0;
+      send(c, { t: 'water', n: 0 });
+      break;
+    }
     case 'offer': {
       if (typeof msg.hall !== 'string' || !ID_RE.test(msg.hall)) return;
       const now = Date.now();
       if (now - c.lastOffer < 800) return;
       if (!offerings.has(msg.hall) && offerings.size >= MAX_HALLS) return;
-      // Drop burnt-out incense as we go so the list stays small.
-      const list = (offerings.get(msg.hall) ?? []).filter((o) => o.kind === 'fruit' || now - o.at < INCENSE_BURN_MS);
+      // Drop what's gone (burnt-out incense, fruit and water past their hour) as we go, so the list stays small and their places free up.
+      const list = (offerings.get(msg.hall) ?? []).filter((o) => offeringLive(o.kind, now - o.at));
       const added: Omit<Offering, 'ago'>[] = [];
+      const count = (kind: Offering['kind']) => list.filter((o) => o.kind === kind).length;
       if (msg.kind === 'incense') {
-        const burning = list.filter((o) => o.kind === 'incense').length;
-        if (burning >= MAX_INCENSE_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
+        if (count('incense') >= MAX_INCENSE_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
         added.push({ id: `o${++offeringSeq}`, kind: 'incense' });
       } else if (msg.kind === 'fruit' && Array.isArray(msg.fruits)) {
-        // The whole basket at once, as much as there's room for on the plates.
-        let room = MAX_FRUIT_PER_HALL - list.filter((o) => o.kind === 'fruit').length;
+        // The whole basket at once, as much as there's room for on the plates and as this person may still offer here today.
+        let room = MAX_FRUIT_PER_HALL - count('fruit');
+        const allowed = leftToday('fruit', c.who, msg.hall, now);
+        const have = { ...c.inventory };
+        let wanted = 0;
         for (const f of msg.fruits.slice(0, INVENTORY_MAX)) {
-          if (!isFruit(f) || !c.inventory[f]) continue;
-          if (room <= 0) break;
+          if (!isFruit(f) || !have[f]) continue;
+          have[f]!--;
+          wanted++;
+          if (room <= 0 || added.length >= allowed) continue;
           c.inventory[f]!--;
           room--;
           added.push({ id: `o${++offeringSeq}`, kind: 'fruit', fruit: f });
         }
-        if (!added.length) return send(c, { t: 'offerDenied', reason: room <= 0 ? 'full' : 'noFruit' });
+        if (!added.length) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFruit' : allowed <= 0 ? 'daily' : 'full' });
+        countToday('fruit', c.who, msg.hall, added.length);
+        if (added.length < wanted && added.length >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: added.length, kept: wanted - added.length }); // (the rest stays in the basket)
+      } else if (msg.kind === 'flower' && Array.isArray(msg.flowers)) {
+        // Into the vases, as many as there's room for and as this person may still offer here today (the rest stay in hand).
+        let room = MAX_FLOWERS_PER_HALL - count('flower'), wanted = 0;
+        const allowed = leftToday('flower', c.who, msg.hall, now), have = { ...c.flowers };
+        for (const f of msg.flowers.slice(0, INVENTORY_MAX)) {
+          if (!isFlower(f) || !have[f]) continue;
+          have[f]!--;
+          wanted++;
+          if (room <= 0 || added.length >= allowed) continue;
+          c.flowers[f]!--;
+          room--;
+          added.push({ id: `o${++offeringSeq}`, kind: 'flower', flower: f });
+        }
+        if (!added.length) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFlower' : allowed <= 0 ? 'daily' : 'full' });
+        countToday('flower', c.who, msg.hall, added.length);
+        if (added.length < wanted && added.length >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: added.length, kept: wanted - added.length });
+      } else if (msg.kind === 'water') {
+        if (c.water < 1) return send(c, { t: 'offerDenied', reason: 'noWater' });
+        if (leftToday('water', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
+        if (count('water') >= MAX_WATER_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
+        c.water = 0;
+        countToday('water', c.who, msg.hall, 1);
+        added.push({ id: `o${++offeringSeq}`, kind: 'water' });
       } else return;
       c.lastOffer = now;
       offerings.set(msg.hall, [...list, ...added.map((o) => ({ ...o, at: now }))]);
       for (const o of added) broadcast({ t: 'offered', hall: msg.hall, offering: { ...o, ago: 0 }, by: c.id });
+      if (msg.kind === 'water') send(c, { t: 'water', n: 0 });
       break;
     }
   }
 }
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG_BYTES });
+const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MSG_BYTES });
+// The upgrade waits for the cookie's account (only when there is a cookie), so it's known before the first message.
+server.on('upgrade', (req, socket, head) => {
+  if ((req.url ?? '').split('?')[0] !== '/ws') return void socket.destroy();
+  socket.on('error', () => {});
+  void auth.upgradeSession(req).then((s) => {
+    if (s) upgradeSessions.set(req, s);
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  });
+});
 
 wss.on('connection', (ws, req) => {
   const ip = ipOf(req);
+  const signedIn = upgradeSessions.get(req) ?? null;
   if ((connsByIp.get(ip) ?? 0) >= MAX_CONN_PER_IP || clients.size >= MAX_SOCKETS) return ws.close(1013, 'busy');
   connsByIp.set(ip, (connsByIp.get(ip) ?? 0) + 1);
   const c: Client = {
@@ -688,11 +903,17 @@ wss.on('connection', (ws, req) => {
     lastWish: 0,
     lastFeed: 0,
     inventory: {},
+    flowers: {},
+    water: 0,
+    lastWater: 0,
     alive: true,
     msgWindowStart: Date.now(),
     msgCount: 0,
-    who: hashWho(ip),
+    who: signedIn ? `a:${signedIn.account.id}` : hashWho(ip),
+    ipWho: hashWho(ip),
     ip,
+    account: signedIn && { id: signedIn.account.id, name: signedIn.account.name, verified: signedIn.account.verified },
+    sess: signedIn?.sessHash ?? null,
   };
   clients.set(c.id, c);
   setTimeout(() => !c.info && ws.close(4002, 'no hello'), HELLO_TIMEOUT_MS);
@@ -753,11 +974,17 @@ setInterval(() => {
   }
 }, 30_000);
 
-// Drop dead connections; forget wheels that have stopped and fruit that has regrown.
+// Drop dead connections; forget wheels that have stopped, fruit and flowers that have grown back, offerings that are gone.
 setInterval(() => {
   const now = Date.now();
   for (const id of wheels.keys()) if (wheelSpeedNow(id, now) === 0) wheels.delete(id);
   for (const [id, at] of picked) if (now - at >= FRUIT_REGROW_MS) picked.delete(id);
+  for (const [id, at] of flowersPicked) if (now - at >= FLOWER_REGROW_MS) flowersPicked.delete(id);
+  for (const [hall, list] of offerings) { // (fruit and water past their hour, burnt-out incense: off the tables)
+    const live = list.filter((o) => offeringLive(o.kind, now - o.at));
+    if (!live.length) offerings.delete(hall);
+    else if (live.length < list.length) offerings.set(hall, live);
+  }
   for (const [k, at] of lastWishBy) if (now - at >= WISH_COOLDOWN_MS) lastWishBy.delete(k);
   for (const [k, list] of recent) if (!list.some((t) => now - t < 3600_000)) recent.delete(k);
   for (const c of clients.values()) {

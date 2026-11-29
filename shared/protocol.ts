@@ -2,9 +2,13 @@
 import type { GreatWheelState } from './greatWheel';
 import { isBlocked } from './moderation';
 
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 export const SNAPSHOT_HZ = 10;
 export const MAX_NAME_LEN = 20;
+/** Prayer flags one account may hang in any 7 days (guests can't hang them). */
+export const FLAGS_PER_WEEK = 5;
+/** The testers' names: they go about unseen (no avatar, no name, no map dot, not counted as present). */
+export const isTestName = (name: string) => ['flytest', 'model'].includes(name.trim().toLowerCase());
 /** The temple's own clock: day/night and the midnight offering reset follow this time zone. */
 export const DEFAULT_TEMPLE_TZ = 'America/Los_Angeles';
 
@@ -41,6 +45,7 @@ export const FLAG_GLOW_SHIFT = 5; // …and how brightly it glows: 2 bits (0–3
 export const FLAG_WHEEL = 1024; // turning the great prayer wheel: right hand out on its rail
 export const FLAG_CIRCLE = 2048; // circling the great stupa on autopilot (its lane is told from where they stand)
 export const FLAG_TRAIL_SHIFT = 7; // the trail of light from walking round the stupa: 3 bits (0–4) from here
+export const FLAG_WATER = 4096; // carrying a bowl of water from the release pond (供水)
 /** Places before a hall's altar where people bless lanterns (more than this share). */
 export const BLESS_SPOTS = 6;
 
@@ -49,6 +54,37 @@ export interface PlayerInfo {
   name: string;
   color: string;
 }
+
+// ---- Accounts (optional: guests play with just a name; an account keeps merit, progress, settings, name and robe,
+// and a verified one may hang wishes and prayer flags). REST under /api/auth/* and /api/account, session in the
+// HttpOnly cookie temple_session. Email + password accounts confirm their address by a mailed link (/?verify=<token>);
+// a forgotten password is reset by another (/?reset=<token>). Google accounts count as verified.
+/** What an account pays for: only 'free' so far (add paid plans here). */
+export type AccountPlan = 'free';
+export interface AccountPublic {
+  id: string;
+  /** The account's address: the one signed up with, or the one Google gave (the same: one account per address). */
+  email: string | null;
+  /** A Google sign-in is linked to it (it may have a password too). */
+  google: boolean;
+  /** The address is confirmed (by the mailed link, or a password reset); always true for Google accounts. */
+  verified: boolean;
+  name: string;
+  color: string;
+  merit: number;
+  progress: Record<string, number>;
+  settings: Record<string, unknown> | null;
+  plan: AccountPlan;
+}
+/** The `error` of a refused auth / account request. 'expired': a verify / reset link that is unknown, used or too old. */
+export type AuthError = 'email' | 'password' | 'name' | 'taken' | 'slow' | 'invalid' | 'off' | 'auth' | 'color' | 'settings' | 'merit' | 'progress' | 'origin' | 'unavailable' | 'expired' | 'server';
+/** The languages verification and reset emails are written in (`lang` on signup, resend, forgot). */
+export type MailLang = 'zh-Hant' | 'zh-Hans' | 'en' | 'ja' | 'ko';
+export const PASSWORD_MIN_LEN = 8;
+export const PASSWORD_MAX_LEN = 200;
+export const EMAIL_MAX_LEN = 254;
+/** Largest `settings` (and `progress`) an account keeps, as JSON. */
+export const ACCOUNT_SETTINGS_MAX_BYTES = 8 * 1024;
 
 // ---- Prayer wheel physics (shared so server and clients agree) ----
 /** Speed (rev/s) added by each push. Mash to go faster. */
@@ -70,22 +106,53 @@ export const FRUITS = ['orange', 'apple', 'peach', 'pear', 'pomegranate', 'persi
 export type Fruit = (typeof FRUITS)[number];
 /** Picked fruit grows back after this long. */
 export const FRUIT_REGROW_MS = 10 * 60 * 1000;
-/** Most fruit one person can carry. */
-export const INVENTORY_MAX = 10;
+/** Most fruit one person can carry at once (and, separately, most flowers). */
+export const INVENTORY_MAX = 5;
 /** A stick of incense burns this long, then is gone. */
 export const INCENSE_BURN_MS = 30 * 60 * 1000;
+/** Offered fruit stays on the table this long, then is gone (its place frees up). */
+export const FRUIT_LAST_MS = 60 * 60 * 1000;
 export const MAX_INCENSE_PER_HALL = 40;
-export const MAX_FRUIT_PER_HALL = 330; // the longest table's ten three-tier stands of 33 (11 a tier); shorter tables show what fits
+export const MAX_FRUIT_PER_HALL = 240; // every table's four platters of 60 (20 a tier)
+/** Fruit one person may offer at one hall in a temple day (midnight to midnight, the temple's time zone); flowers aren't counted. */
+export const FRUIT_PER_DAY_PER_HALL = 5;
+/** Flowers, and bowls of water, one person may offer at one hall in a temple day. */
+export const FLOWERS_PER_DAY_PER_HALL = 5;
+export const WATER_PER_DAY_PER_HALL = 1;
 /** Fruit ids look like `fruit-orange-12`. */
 export const FRUIT_ID_RE = /^fruit-([a-z]+)-(\d{1,4})$/;
 
+// ---- Flowers (picked in the flower garden, offered in the halls' vases) ----
+/** What the flower garden grows that can be picked (its water lilies can't). */
+export const FLOWERS = ['peony', 'chrysanthemum', 'camellia', 'iris', 'hydrangea', 'azalea', 'cosmos', 'lavender', 'marigold'] as const;
+export type Flower = (typeof FLOWERS)[number];
+/** A plant whose flowers were picked blooms again after this long. */
+export const FLOWER_REGROW_MS = 15 * 60 * 1000;
+/** Each hall's table has eight vases: one offered flower in each (cleared with the rest every five hours). */
+/** Stems one vase holds: offered flowers fill the 8 vases evenly, a stem in each, then a second… (240 a hall) */
+export const FLOWERS_PER_VASE = 30;
+export const MAX_FLOWERS_PER_HALL = 8 * FLOWERS_PER_VASE;
+/** A plant's id: `<bed>:<plant>` (the flower garden's bed, and the plant's place in it). */
+export const FLOWER_ID_RE = /^(\d{1,2}):(\d{1,4})$/;
+
+// ---- Water (供水): a bowl drawn at the release pond, offered on a hall's water rack ----
+/** Each hall's rack: three tiers of seven bowls. */
+export const MAX_WATER_PER_HALL = 50; // (the 供水 rack: 5 steps of 10)
+/** An offered bowl of water stays this long, then is gone (its place frees up). */
+export const WATER_LAST_MS = 60 * 60 * 1000;
+
 export interface Offering {
   id: string;
-  kind: 'incense' | 'fruit';
+  kind: 'incense' | 'fruit' | 'flower' | 'water';
   fruit?: Fruit;
+  flower?: Flower;
   /** How long ago it was offered (ms), so clients don't depend on clock sync. */
   ago: number;
 }
+/** How long an offering stays: incense burns out, fruit and water are taken away after an hour, flowers stay till the tables are cleared. */
+export const offeringLasts = (kind: Offering['kind']) => (kind === 'incense' ? INCENSE_BURN_MS : kind === 'fruit' ? FRUIT_LAST_MS : kind === 'water' ? WATER_LAST_MS : Infinity);
+/** Still on the table, `ago` ms after it was offered. */
+export const offeringLive = (kind: Offering['kind'], ago: number) => ago < offeringLasts(kind);
 
 /**
  * Wish lanterns: anyone can hang one; they stay 30 days. Two walls: the garden racks on the plaza
@@ -122,8 +189,8 @@ export interface Wish {
   prayers?: number;
 }
 
-/** slow: your cooldown · busy: many lanterns just went up · limit: you have enough up already · blocked: the word filter · taken: someone just claimed that hook. */
-export type WishDenyReason = 'slow' | 'empty' | 'full' | 'blocked' | 'limit' | 'busy' | 'taken';
+/** slow: your cooldown · busy: many lanterns just went up · limit: you have enough up already · blocked: the word filter · taken: someone just claimed that hook · login: hanging a wish needs an account (sign in, then reconnect) · verify: the account's email isn't confirmed yet. */
+export type WishDenyReason = 'slow' | 'empty' | 'full' | 'blocked' | 'limit' | 'busy' | 'taken' | 'login' | 'verify';
 
 export type ClientMsg =
   | { t: 'hello'; v: number; name: string; color: string }
@@ -136,12 +203,19 @@ export type ClientMsg =
   /** A rider's press of E: all riders' presses are pooled to turn the wheel. */
   | { t: 'gw'; wheel: string; op: 'press' }
   | { t: 'pick'; fruit: string }
+  /** Pick a plant's flowers in the flower garden (`flower`: what it is; the server doesn't know the beds). */
+  | { t: 'pickFlower'; plant: string; flower: Flower }
+  /** Fill a bowl with water at the release pond (one bowl carried at a time), or pour it out. */
+  | { t: 'drawWater' }
+  | { t: 'pourWater' }
   /** Strike a hall instrument (bell, drum, singing bowl, wooden fish). */
   | { t: 'strike'; inst: string }
   /** `side`: the hall's left (0) or right (1) wall. */
   | { t: 'wish'; title: string; text: string; color: number; board?: WishBoard; side?: number; slot?: number }
   /** Change the title, wish text, or light colour of a lantern you hung. */
   | { t: 'wishEdit'; id: string; title: string; text: string; color: number }
+  /** Take down a lantern you hung, for good (its hook is free again). */
+  | { t: 'wishDelete'; id: string }
   /** Take a lantern down to bless it (and, done, hang it back: the blessing counts). */
   | { t: 'bless'; id: string; done?: boolean }
   /** Flag a lantern as unkind; enough different people and it comes down. */
@@ -152,12 +226,19 @@ export type ClientMsg =
   | { t: 'feed'; deer: string; fruit: Fruit }
   | { t: 'offer'; hall: string; kind: 'incense' }
   /** Offer everything in the basket at once. */
-  | { t: 'offer'; hall: string; kind: 'fruit'; fruits: Fruit[] };
+  | { t: 'offer'; hall: string; kind: 'fruit'; fruits: Fruit[] }
+  /** Flowers into the vases: one a vase, as many as there are free. */
+  | { t: 'offer'; hall: string; kind: 'flower'; flowers: Flower[] }
+  /** The bowl of water you carry, onto the hall's water rack. */
+  | { t: 'offer'; hall: string; kind: 'water' };
 
 export type ServerMsg =
   | {
       t: 'welcome';
       id: string;
+      /** Prayer flags you may still hang this week (FLAGS_PER_WEEK in any 7 days), and when the next frees up if none. */
+      flagsLeft: number;
+      flagsNext: number;
       /** The temple's time zone (sky and the midnight reset follow it). */
       tz: string;
       players: (PlayerInfo & { tr: Transform })[];
@@ -168,11 +249,15 @@ export type ServerMsg =
       gw?: Record<string, GreatWheelState>;
       /** fruitId -> ms since it was picked (still regrowing) */
       picked: Record<string, number>;
+      /** Flower plant id -> ms since its flowers were picked (still regrowing). */
+      flowers?: Record<string, number>;
       /** hallId -> today's offerings */
       offerings: Record<string, Offering[]>;
       wishes: Wish[];
-      /** Wish ids this connection owns (same address hash as when they were hung) — for Edit, not the display name. */
+      /** Wish ids this connection owns (its account's; a guest's: same address hash as when they were hung) — for Edit, not the display name. */
       myWishes: string[];
+      /** The account this socket was opened with (its cookie, read when it connected), or null for a guest. */
+      account: { id: string; name: string } | null;
       /** Lanterns off their walls being blessed: wish id → who has it, and at which spot. */
       blessings: Record<string, { by: string; spot: number }>;
       /** The prayer flags hung on the ring round the temples: [line, slot, colour]. */
@@ -184,6 +269,10 @@ export type ServerMsg =
     }
   /** A prayer flag given to Garuda: where it will hang (`by` gave it). */
   | { t: 'flag'; line: number; slot: number; color: number; by: string }
+  /** Your flag wasn't hung: 'login' (accounts only), 'verify' (the account's email isn't confirmed yet), 'week' (FLAGS_PER_WEEK already this week; `next`: when one frees up), 'slow' (one at a time), 'full' (no room). */
+  | { t: 'flagDenied'; reason: 'login' | 'verify' | 'week' | 'slow' | 'full'; next?: number }
+  /** How many prayer flags you may still hang this week (after each of yours), and when the next frees up if none. */
+  | { t: 'flagsLeft'; left: number; next: number }
   /** An announcement for everyone: the temple is about to be updated (in `in` ms; everyone reconnects by themselves). */
   | { t: 'notice'; kind: 'update'; in: number }
   | { t: 'join'; player: PlayerInfo & { tr: Transform } }
@@ -210,8 +299,17 @@ export type ServerMsg =
   | { t: 'wishDenied'; reason: WishDenyReason }
   | { t: 'fed'; deer: string; by: string; fruit: Fruit }
   | { t: 'pickDenied'; fruit: string; reason: 'gone' | 'full' }
+  /** A plant's flowers were picked (`by` has `flower` now). */
+  | { t: 'flowerPicked'; plant: string; flower: Flower; by: string }
+  | { t: 'flowerDenied'; plant: string; reason: 'gone' | 'full' }
+  /** To you only: the bowls of water you're carrying now (0 or 1); or none drawn, as you carry one already. */
+  | { t: 'water'; n: number }
+  | { t: 'waterDenied'; reason: 'carrying' }
   | { t: 'offered'; hall: string; offering: Offering; by: string }
-  | { t: 'offerDenied'; reason: 'noFruit' | 'full' }
+  /** 'daily': today's FRUIT_ / FLOWERS_ / WATER_PER_DAY_PER_HALL already offered at this hall; 'noFlower' / 'noWater': none carried. */
+  | { t: 'offerDenied'; reason: 'noFruit' | 'noFlower' | 'noWater' | 'full' | 'daily' }
+  /** To you only: part of your fruit was offered (`offered`), the rest (`kept`) stays with you: the hall's daily limit. */
+  | { t: 'offerPartial'; hall: string; offered: number; kept: number }
   /** Midnight in the temple's time zone: today's offerings are cleared. */
   | { t: 'newDay' }
   | { t: 'full' };
@@ -223,6 +321,7 @@ export const ID_RE = /^[a-z0-9-]{1,48}$/;
 export const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 export const isFruit = (v: unknown): v is Fruit => typeof v === 'string' && (FRUITS as readonly string[]).includes(v);
+export const isFlower = (v: unknown): v is Flower => typeof v === 'string' && (FLOWERS as readonly string[]).includes(v);
 
 /** Free text (wish titles and wishes): no control chars or angle brackets, trimmed, length-capped. */
 /** Zero-width and text-direction characters (used to fake names or hide words). */
@@ -253,6 +352,6 @@ export function isTransform(v: unknown): v is Transform {
     v[4] < ANIMS.length &&
     Number.isInteger(v[5]) &&
     v[5] >= 0 &&
-    v[5] < 4096
+    v[5] < 8192
   );
 }

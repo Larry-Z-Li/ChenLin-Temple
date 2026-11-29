@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { LightTrail } from '../world/lightTrail';
-import { ANIMS, FLAG_CIRCLE, FLAG_CLOUD, FLAG_GLOW_SHIFT, FLAG_TRAIL_SHIFT, FLAG_WHEEL, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LANTERN, FLAG_LISTENING, type PlayerInfo, type Transform } from '../../../shared/protocol';
+import { ANIMS, FLAG_CIRCLE, FLAG_CLOUD, FLAG_GLOW_SHIFT, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LANTERN, FLAG_LISTENING, isTestName, type PlayerInfo, type Transform } from '../../../shared/protocol';
 import { BLESS_GLOW } from '../activities/lanternBlessing';
 import { damp, dampAngle } from '../core/math';
 import { Avatar } from '../player/avatar';
 
 interface Remote {
+  /** A tester (see isTestName): kept track of, never shown. */
+  hidden: boolean;
   info: PlayerInfo;
   avatar: Avatar;
   target: Transform;
@@ -28,7 +30,7 @@ export class RemotePlayers {
   constructor(private scene: THREE.Scene, private groundAt: (x: number, z: number) => number = () => -Infinity) {}
 
   get count() {
-    return this.map.size;
+    return [...this.map.values()].filter((r) => !r.hidden).length;
   }
 
   reset(list: (PlayerInfo & { tr: Transform })[]) {
@@ -40,8 +42,9 @@ export class RemotePlayers {
     if (this.map.has(p.id)) this.remove(p.id);
     const avatar = new Avatar(p.color, p.name);
     avatar.root.position.set(p.tr[0], p.tr[1], p.tr[2]);
-    this.scene.add(avatar.root);
-    this.map.set(p.id, { info: p, avatar, target: p.tr, yaw: p.tr[3], speed: 0 });
+    const hidden = isTestName(p.name);
+    if (!hidden) this.scene.add(avatar.root); // (a tester flies about unseen)
+    this.map.set(p.id, { hidden, info: p, avatar, target: p.tr, yaw: p.tr[3], speed: 0 });
   }
 
   remove(id: string) {
@@ -68,6 +71,7 @@ export class RemotePlayers {
   update(dt: number, camera: THREE.Camera) {
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const [id, r] of this.map) {
+      if (r.hidden) continue;
       const p = r.avatar.root.position, [x, y, z, yaw, a] = r.target;
       const dist = Math.hypot(x - p.x, z - p.z);
       if (dist > 25) p.set(x, Math.max(y, this.groundAt(x, z)), z); // teleport (e.g. just sat down far away)
@@ -85,6 +89,7 @@ export class RemotePlayers {
       r.avatar.setListening((flags & FLAG_LISTENING) !== 0);
       r.avatar.setIncense(flags & FLAG_INCENSE ? (flags & FLAG_INCENSE_LIT ? 2 : 1) : 0);
       r.avatar.setCloud((flags & FLAG_CLOUD) !== 0);
+      r.avatar.holdBowl(flags & FLAG_WATER ? 2 : 0); // (a bowl of water from the pond, before them in both hands)
       r.avatar.wheelArm = (flags & FLAG_WHEEL) !== 0;
       r.circling = (flags & FLAG_CIRCLE) !== 0;
       r.avatar.holdLantern(flags & FLAG_LANTERN ? (this.lanternOf(id) ?? 0xffc46a) : null, 1 + ((flags >> FLAG_GLOW_SHIFT) & 3) * ((BLESS_GLOW - 1) / 3), undefined, flags & FLAG_LANTERN ? this.lampKindOf(id) : 'lantern');
@@ -109,10 +114,10 @@ export class RemotePlayers {
 
   /** Where the people circling the great stupa on autopilot are. */
   circlers() {
-    return [...this.map.values()].filter((r) => r.circling).map((r) => r.avatar.root.position);
+    return [...this.map.values()].filter((r) => r.circling && !r.hidden).map((r) => r.avatar.root.position);
   }
 
   positions() {
-    return [...this.map.values()].map((r) => r.avatar.root.position);
+    return [...this.map.values()].filter((r) => !r.hidden).map((r) => r.avatar.root.position);
   }
 }

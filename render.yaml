@@ -5,7 +5,7 @@ services:
     name: nine-palace-temple
     runtime: node
     # Free instances sleep after ~15 min idle (slow first load). Switch to "starter" to keep it always on.
-    plan: free
+    plan: starter # (paid since Nov 28 2026: no sleeping after 15 min, more CPU)
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /
@@ -26,4 +26,15 @@ services:
         sync: false
       # Optional: lets you take a lantern down by hand (see README). Render asks for the value.
       - key: ADMIN_KEY
+        sync: false
+      # Optional: Google sign-in. The Web client ID from Google Cloud (APIs & Services → Credentials); without it
+      # the Google button is hidden and email + password sign-in still works.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      # Optional: email for account confirmation and password reset (Resend, resend.com; chenlin9.com verified
+      # there, its DNS records in Cloudflare). Without it, sign-up works but no email is sent.
+      - key: RESEND_API_KEY
+        sync: false
+      # Optional: the sender (default: 辰霖學院 Chenlin Academy <no-reply@chenlin9.com>).
+      - key: MAIL_FROM
         sync: false

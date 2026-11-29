@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownServerUrl } from '../content/manifest';
 
 /**
  * What you see first (the Milky Way, the flags' print) comes down before the big downloads (the statues' models,
@@ -10,7 +11,13 @@ const firsts: Promise<void>[] = [];
 export function firstTexture(url: string): THREE.Texture {
   let done!: () => void;
   firsts.push(new Promise<void>((r) => (done = r)));
-  return new THREE.TextureLoader().load(url, () => done(), undefined, () => done());
+  const tex = new THREE.TextureLoader().load(url, () => done(), undefined, () => {
+    // (from the CDN and it failed: the same picture from our own server)
+    const own = ownServerUrl(url);
+    if (!own) return done();
+    new THREE.TextureLoader().load(own, (t) => ((tex.image = t.image), (tex.needsUpdate = true), done()), undefined, () => done());
+  });
+  return tex;
 }
 
 let gate: Promise<void> | null = null;

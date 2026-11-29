@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+// @ts-expect-error (a plain .mjs shared with scripts/upload-assets.mjs)
+import { assetHashes } from '../scripts/assetHashes.mjs';
 import { defineConfig, type Plugin } from 'vite';
 
 /** Write dist/build-id so the server can advertise the same id the client was built with. */
@@ -18,6 +20,11 @@ function emitBuildId(buildId: string): Plugin {
 export default defineConfig(({ command }) => {
   // Prefer Render's commit; on `vite build` without it, a timestamp so production always has a non-empty id.
   const buildId = process.env.RENDER_GIT_COMMIT || (command === 'build' ? `b${Date.now().toString(36)}` : '');
+  // On Render (or with ASSET_CDN set) every asset comes from Cloudflare R2 at assets.chenlin9.com, each linked by its
+  // content fingerprint (scripts/assetHashes.mjs; uploaded by scripts/upload-assets.mjs): not our server's bandwidth
+  // (~100 GB a month), and a link only changes when its file does, so browsers keep them from deploy to deploy.
+  // Elsewhere (npm run dev) it's empty and everything comes from our own server.
+  const cdn = process.env.ASSET_CDN ?? (process.env.RENDER_GIT_COMMIT ? 'https://assets.chenlin9.com' : '');
 
   return {
     server: {
@@ -35,11 +42,8 @@ export default defineConfig(({ command }) => {
     define: {
       // which build this is: a tab from an older one reloads itself (see game.ts); also used as ?v= on asset URLs
       __BUILD__: JSON.stringify(buildId),
-      __ASSET_CDN__: JSON.stringify(
-        process.env.RENDER_GIT_REPO_SLUG && process.env.RENDER_GIT_COMMIT
-          ? `https://cdn.jsdelivr.net/gh/${process.env.RENDER_GIT_REPO_SLUG}@${process.env.RENDER_GIT_COMMIT}/client/public/assets`
-          : '',
-      ),
+      __ASSET_CDN__: JSON.stringify(cdn),
+      __ASSET_HASHES__: JSON.stringify(cdn ? assetHashes(resolve(__dirname, 'public/assets')) : {}),
     },
   };
 });

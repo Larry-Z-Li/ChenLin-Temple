@@ -4,6 +4,7 @@ import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { lerp } from '../core/math';
 import { box, cylinder, mat } from './materials';
+import { surface } from './surfaces';
 import { smallStupa } from './stupas';
 
 /** Colours per pagoda: [walls, eaves]. */
@@ -30,7 +31,7 @@ function tieredPagoda(ctx: WorldContext, p: (typeof PAGODAS)[number]) {
   const gold = mat(THEME.goldLeaf, { metalness: 0.8, roughness: 0.3 });
   const n = p.stories, r0 = p.height * 0.15, r1 = r0 * 0.55, spire = 2.4, base = 1.0;
   const storyH = (p.height - base - spire) / n;
-  g.add(cylinder(r0 + 1.8, r0 + 2.1, base, mat(THEME.platformStone, { roughness: 0.95 }), 0, 0, 0, 8));
+  g.add(cylinder(r0 + 1.8, r0 + 2.1, base, surface('stone', THEME.platformStone), 0, 0, 0, 8));
   for (let i = 0; i < n; i++) {
     const r = lerp(r0, r1, i / Math.max(1, n - 1)), yb = base + i * storyH, wallH = storyH * 0.7;
     g.add(cylinder(r * 0.92, r, wallH, walls, 0, yb, 0, 8));
@@ -60,7 +61,7 @@ function tieredPagoda(ctx: WorldContext, p: (typeof PAGODAS)[number]) {
 /** 多寶塔: a whitewashed stupa raised on a two-step square platform. */
 function stupaTower(ctx: WorldContext, p: (typeof PAGODAS)[number]) {
   const y0 = ctx.ground.heightAt(p.x, p.z);
-  ctx.scene.add(box(14, 2.4, 14, mat(THEME.platformStone, { roughness: 0.95 }), p.x, y0, p.z));
+  ctx.scene.add(box(14, 2.4, 14, surface('stone', THEME.platformStone), p.x, y0, p.z));
   ctx.scene.add(box(10, 1.6, 10, mat(0xe9e4d8, { roughness: 0.9 }), p.x, y0 + 2.4, p.z));
   ctx.scene.add(box(10.4, 0.12, 10.4, mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.3 }), p.x, y0 + 4.0, p.z));
   const st = smallStupa(p.height - 4);

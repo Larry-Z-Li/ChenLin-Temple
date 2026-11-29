@@ -1,0 +1,187 @@
+/**
+ * Email (account verification, password reset), sent through Resend's HTTP API: plain fetch, no extra packages.
+ *
+ *   RESEND_API_KEY  the API key (Resend → API Keys; "sending access" is enough). Unset: nothing is sent.
+ *   MAIL_FROM       optional sender, default '辰霖學院 Chenlin Academy <no-reply@chenlin9.com>' (its domain must be
+ *                   verified in Resend).
+ *
+ * Without a key on this machine (not production, not on Render) the message's link is logged instead, so sign-up
+ * and reset can be tried locally. In production only the fact that it wasn't sent is logged: never the address or link.
+ */
+import type { MailLang } from '../../shared/protocol';
+
+const DEFAULT_FROM = '辰霖學院 Chenlin Academy <no-reply@chenlin9.com>';
+/** All mail, across the server, in any hour: a ceiling so abuse from many addresses can't run through the sending quota. */
+const MAX_PER_HOUR = 300;
+
+export const MAIL_LANGS: readonly MailLang[] = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'];
+export const mailLang = (v: unknown): MailLang => (MAIL_LANGS.includes(v as MailLang) ? (v as MailLang) : 'zh-Hant');
+
+/** Local development (never production, never Render): links may be logged when there is no key. */
+const isLocalDev = () => process.env.NODE_ENV !== 'production' && !process.env.RENDER;
+
+let sentTimes: number[] = [];
+
+/** Send one message. Resolves true if Resend took it; never throws (a failure is logged, without the address). */
+export async function sendMail(to: string, subject: string, html: string, text: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY?.trim();
+  if (!key) {
+    if (isLocalDev()) {
+      const link = /https?:\/\/\S+/.exec(text)?.[0] ?? '';
+      console.log(`[mail dev] to ${to}: ${subject} ${link}`);
+    } else console.warn('[mail] RESEND_API_KEY not set: not sent');
+    return false;
+  }
+  const now = Date.now();
+  sentTimes = sentTimes.filter((t) => now - t < 3600_000);
+  if (sentTimes.length >= MAX_PER_HOUR) {
+    console.warn('[mail] hourly ceiling reached: not sent');
+    return false;
+  }
+  sentTimes.push(now);
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: process.env.MAIL_FROM?.trim() || DEFAULT_FROM, to: [to], subject, html, text }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      console.warn(`[mail] Resend refused: ${res.status}`); // (not the body: it may echo the address)
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.warn('[mail] send failed:', (e as Error).name);
+    return false;
+  }
+}
+
+// ---------- the messages ----------
+
+interface Words {
+  subject: string;
+  lead: string;
+  button: string;
+  orOpen: string;
+  valid: string;
+  ignore: string;
+}
+
+const VERIFY: Record<MailLang, Words> = {
+  'zh-Hant': {
+    subject: '辰霖學院：請確認您的電子郵件',
+    lead: '歡迎來到辰霖學院。請按下方按鈕確認您的電子郵件，之後便可在寺中掛上祈願燈與經幡。',
+    button: '確認電子郵件',
+    orOpen: '或在瀏覽器中開啟這個連結：',
+    valid: '此連結 24 小時內有效。',
+    ignore: '如果您沒有註冊，請忽略這封郵件。',
+  },
+  'zh-Hans': {
+    subject: '辰霖學院：请确认您的电子邮件',
+    lead: '欢迎来到辰霖學院。请按下方按钮确认您的电子邮件，之后便可在寺中挂上祈愿灯与经幡。',
+    button: '确认电子邮件',
+    orOpen: '或在浏览器中打开这个链接：',
+    valid: '此链接 24 小时内有效。',
+    ignore: '如果您没有注册，请忽略这封邮件。',
+  },
+  en: {
+    subject: 'Confirm your email for 辰霖學院 Chenlin Academy',
+    lead: 'Welcome to 辰霖學院 Chenlin Academy. Please confirm your email address with the button below; then you can hang wish lanterns and prayer flags in the temple.',
+    button: 'Confirm your email',
+    orOpen: 'Or open this link in your browser:',
+    valid: 'This link is valid for 24 hours.',
+    ignore: "If you didn't sign up, you can simply ignore this email.",
+  },
+  ja: {
+    subject: '辰霖學院：メールアドレスの確認',
+    lead: '辰霖學院へようこそ。下のボタンからメールアドレスをご確認ください。確認後、お寺で願いの灯籠や祈りの旗を掛けられるようになります。',
+    button: 'メールアドレスを確認',
+    orOpen: 'またはこのリンクをブラウザで開いてください：',
+    valid: 'このリンクの有効期限は24時間です。',
+    ignore: 'お心当たりがない場合は、このメールを無視してください。',
+  },
+  ko: {
+    subject: '辰霖學院: 이메일 주소를 확인해 주세요',
+    lead: '辰霖學院에 오신 것을 환영합니다. 아래 버튼을 눌러 이메일 주소를 확인해 주세요. 확인 후에는 사찰에 소원등과 기도 깃발을 걸 수 있습니다.',
+    button: '이메일 확인',
+    orOpen: '또는 이 링크를 브라우저에서 열어 주세요:',
+    valid: '이 링크는 24시간 동안 유효합니다.',
+    ignore: '가입하신 적이 없다면 이 메일은 무시하셔도 됩니다.',
+  },
+};
+
+const RESET: Record<MailLang, Words> = {
+  'zh-Hant': {
+    subject: '辰霖學院：重設密碼',
+    lead: '我們收到了重設您辰霖學院帳戶密碼的請求。請按下方按鈕設定新密碼。',
+    button: '重設密碼',
+    orOpen: '或在瀏覽器中開啟這個連結：',
+    valid: '此連結 1 小時內有效，且只能使用一次。',
+    ignore: '如果這不是您提出的，請忽略這封郵件，您的密碼不會改變。',
+  },
+  'zh-Hans': {
+    subject: '辰霖學院：重设密码',
+    lead: '我们收到了重设您辰霖學院账户密码的请求。请按下方按钮设置新密码。',
+    button: '重设密码',
+    orOpen: '或在浏览器中打开这个链接：',
+    valid: '此链接 1 小时内有效，且只能使用一次。',
+    ignore: '如果这不是您提出的，请忽略这封邮件，您的密码不会改变。',
+  },
+  en: {
+    subject: 'Reset your password for 辰霖學院 Chenlin Academy',
+    lead: 'We received a request to reset the password of your 辰霖學院 Chenlin Academy account. Choose a new one with the button below.',
+    button: 'Reset your password',
+    orOpen: 'Or open this link in your browser:',
+    valid: 'This link is valid for 1 hour and works only once.',
+    ignore: "If you didn't ask for this, ignore this email: your password stays as it is.",
+  },
+  ja: {
+    subject: '辰霖學院：パスワードの再設定',
+    lead: '辰霖學院のアカウントのパスワード再設定のご依頼を受け付けました。下のボタンから新しいパスワードを設定してください。',
+    button: 'パスワードを再設定',
+    orOpen: 'またはこのリンクをブラウザで開いてください：',
+    valid: 'このリンクの有効期限は1時間で、一度だけ使えます。',
+    ignore: 'お心当たりがない場合は、このメールを無視してください。パスワードは変わりません。',
+  },
+  ko: {
+    subject: '辰霖學院: 비밀번호 재설정',
+    lead: '辰霖學院 계정의 비밀번호 재설정 요청을 받았습니다. 아래 버튼을 눌러 새 비밀번호를 설정해 주세요.',
+    button: '비밀번호 재설정',
+    orOpen: '또는 이 링크를 브라우저에서 열어 주세요:',
+    valid: '이 링크는 1시간 동안 유효하며 한 번만 사용할 수 있습니다.',
+    ignore: '요청하신 적이 없다면 이 메일은 무시하셔도 됩니다. 비밀번호는 바뀌지 않습니다.',
+  },
+};
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+/** Subject, HTML and plain text for one message. Only our own words and the link: nothing a visitor typed (e.g. a
+ * name) goes into mail, so sign-up can't be used to send someone else words of the sender's choosing. */
+function compose(w: Words, lang: MailLang, link: string) {
+  const L = esc(link);
+  const html = `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(w.subject)}</title></head>
+<body style="margin:0;padding:0;background:#f6f1e7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f1e7;padding:32px 16px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fffdf8;border:1px solid #e6dcc8;border-radius:12px;">
+<tr><td style="padding:28px 28px 8px;font-family:'Noto Serif TC','Songti TC',Georgia,serif;font-size:24px;color:#8e2b1f;text-align:center;letter-spacing:2px;">辰霖學院</td></tr>
+<tr><td style="padding:0 28px 6px;font-family:Georgia,serif;font-size:13px;color:#9a8a6e;text-align:center;letter-spacing:1px;">Chenlin Academy</td></tr>
+<tr><td style="padding:18px 28px 8px;font-family:-apple-system,'Segoe UI','PingFang TC','Hiragino Sans','Malgun Gothic',sans-serif;font-size:15px;line-height:1.6;color:#3b3226;">${esc(w.lead)}</td></tr>
+<tr><td align="center" style="padding:18px 28px;">
+<a href="${L}" style="display:inline-block;background:#8e2b1f;color:#fffdf8;text-decoration:none;font-family:-apple-system,'Segoe UI','PingFang TC','Hiragino Sans','Malgun Gothic',sans-serif;font-size:15px;font-weight:600;padding:12px 26px;border-radius:8px;">${esc(w.button)}</a>
+</td></tr>
+<tr><td style="padding:0 28px 8px;font-family:-apple-system,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;color:#6b5e4b;">${esc(w.orOpen)}<br><a href="${L}" style="color:#8e2b1f;word-break:break-all;">${L}</a></td></tr>
+<tr><td style="padding:8px 28px 4px;font-family:-apple-system,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;color:#6b5e4b;">${esc(w.valid)}</td></tr>
+<tr><td style="padding:4px 28px 26px;font-family:-apple-system,'Segoe UI',sans-serif;font-size:13px;line-height:1.5;color:#6b5e4b;">${esc(w.ignore)}</td></tr>
+</table>
+</td></tr>
+</table>
+</body></html>`;
+  const text = `辰霖學院 Chenlin Academy\n\n${w.lead}\n\n${w.button}: ${link}\n\n${w.valid}\n${w.ignore}\n`;
+  return { subject: w.subject, html, text };
+}
+
+export const verifyMail = (lang: MailLang, link: string) => compose(VERIFY[lang], lang, link);
+export const resetMail = (lang: MailLang, link: string) => compose(RESET[lang], lang, link);

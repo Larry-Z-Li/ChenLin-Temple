@@ -3,16 +3,31 @@ import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { glowTexture } from '../core/textures';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, cylinder, mat } from './materials';
+
+/** Every hall's table is this size (m). */
+export const TABLE_LENGTH = 6;
+/** The length its stands and vases were laid out for: a longer table spreads them out from the middle. */
+const LAID_OUT_FOR = 4.8;
+const VASE_H = 0.4;
+let vaseGeo: THREE.BufferGeometry | null = null;
+/** A celadon baluster vase (foot, round belly, narrow neck, flared lip), standing on y = 0. */
+function vaseGeometry() {
+  if (vaseGeo) return vaseGeo;
+  const pts = [[0.001, 0], [0.04, 0], [0.046, 0.02], [0.05, 0.035], [0.07, 0.08], [0.09, 0.15], [0.088, 0.21], [0.065, 0.28], [0.04, 0.33], [0.036, 0.36], [0.05, 0.4], [0.042, 0.4], [0.03, 0.36], [0.03, 0.3]].map(([r, y]) => new THREE.Vector2(r, y));
+  return (vaseGeo = new THREE.LatheGeometry(pts, 14));
+}
+
 
 /**
  * Long offering table: incense bowl + stack of incense, candles, and empty fruit plates.
  * The future incense / fruit-offering features attach to `ctx.offeringTables`.
  */
-export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number, floorY: number, z: number, length: number) {
+export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number, floorY: number, z: number, length = TABLE_LENGTH) {
   const g = new THREE.Group();
-  // (a hall's table is 20 cm deeper at the back, for its raised row of trays; the front, where people kneel, stays put)
-  const tiered = length >= 4.5, H = 0.85, D = tiered ? 1.1 : 0.9, zc = tiered ? z - 0.1 : z;
+  // (the table is 20 cm deeper at the back, for its raised row of racks and vases; the front, where people kneel, stays put)
+  const H = 0.85, D = 1.1, zc = z - 0.1;
   const wood = mat(THEME.table, { roughness: 0.55 });
   g.add(box(length, 0.08, D, wood, x, floorY + H - 0.08, zc));
   g.add(box(length - 0.3, H - 0.08, D - 0.25, mat(0x4a2214, { roughness: 0.6 }), x, floorY, zc));
@@ -22,9 +37,10 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
   const top = floorY + H;
   const bronze = mat(THEME.bronze, { metalness: 0.8, roughness: 0.35 });
 
-  // Incense bowl (centre) filled with ash: wide enough for many people's sticks
-  g.add(cylinder(0.42, 0.3, 0.3, bronze, x, top, z, 24));
-  g.add(cylinder(0.39, 0.39, 0.01, mat(0xb9b3a6, { roughness: 1 }), x, top + 0.26, z, 24));
+  // Incense bowl (front centre) filled with ash: wide enough for many people's sticks
+  const bz = z + 0.1;
+  g.add(cylinder(0.34, 0.25, 0.3, bronze, x, top, bz, 24));
+  g.add(cylinder(0.31, 0.31, 0.01, mat(0xb9b3a6, { roughness: 1 }), x, top + 0.26, bz, 24));
 
   // Stack of ready incense sticks in a holder, beside the bowl
   const stack = new THREE.Group();
@@ -36,14 +52,12 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
     s.castShadow = false;
     stack.add(s);
   }
-  stack.position.set(x + 0.62, top, z);
+  stack.position.set(x + 0.55, top, z + 0.2);
   g.add(stack);
 
-  // Altar candles at both ends, plus a small lighting candle right beside the incense.
+  // Altar candles at both ends
   const flames: THREE.Sprite[] = [];
-  const candleXs = [x - (length / 2 - 0.35), x + (length / 2 - 0.35)];
-  if (length >= 3) candleXs.push(x + 0.98); // short tables light from the end candle, already close by
-  for (const cx of candleXs) {
+  for (const cx of [x - (length / 2 - 0.2), x + (length / 2 - 0.2)]) {
     g.add(cylinder(0.12, 0.14, 0.06, bronze, cx, top, z, 12));
     g.add(cylinder(0.05, 0.05, 0.3, mat(0xf4ead2, { roughness: 0.6 }), cx, top + 0.06, z, 10));
     const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffb347, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -58,7 +72,8 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
   const slots: { x: number; y: number; z: number; pile?: number[][] }[] = [];
   const porcelain = mat(0xf4f1ea, { roughness: 0.22 }), gold = mat(THEME.goldLeaf, { metalness: 0.85, roughness: 0.28 });
   const ring = (r: number, y: number, n: number, a0 = 0) => Array.from({ length: n }, (_, i) => [Math.cos(a0 + (i / n) * Math.PI * 2) * r, y, Math.sin(a0 + (i / n) * Math.PI * 2) * r]);
-  const TIER_R = 0.24, TIER_PILE = [...ring(0.16, 0, 7), ...ring(0.095, 0.08, 4, 0.45)]; // (11 a tier, 33 a stand)
+  // (bigger plates: 20 a tier in three rings, 60 a stand, 240 a table = MAX_FRUIT_PER_HALL)
+  const TIER_R = 0.27, TIER_PILE = [...ring(0.205, 0, 11), ...ring(0.13, 0.07, 7, 0.3), ...ring(0.085, 0.135, 2, 1.0)];
   const stand = (tx: number, tz: number) => {
     g.add(cylinder(0.012, 0.012, 0.72, gold, tx, top, tz, 8)); // the rod
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 16), gold); // the ring on top
@@ -70,21 +85,43 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
       slots.push({ x: tx, y: top + ty + 0.035, z: tz, pile: TIER_PILE });
     }
   };
-  // along the front, as many as the table has room for: a stand every metre or so either side of the middle (the incense
-  // bowl, the incense and the lighting candle), the outermost clear of the end candles…
-  const s0 = 1.4, s1 = length / 2 - 0.78;
-  if (s1 >= s0 - 1e-6) {
-    const k = Math.floor((s1 - s0) / 1.2) + 1;
-    for (let i = 0; i < k; i++) {
-      const d = k === 1 ? s0 : s0 + ((s1 - s0) * i) / (k - 1);
-      stand(x - d, z + 0.08);
-      stand(x + d, z + 0.08);
-    }
-  }
-  // …and (a hall's) two more in a row behind, either side of the bowl, clear of the candles on the front line
-  if (tiered) for (const dx of [-0.95, 0.95]) stand(x + dx, z - 0.42);
+  // Left to right: [stand stand] [4 vases] [rack, bowl] [4 vases] [stand stand] (spread out on a longer table, for
+  // room between the fruit and the incense bowl)
+  const more = Math.max(0, length - LAID_OUT_FOR) / 2;
+  for (const s of [-1, 1]) for (const d of [1.25, 1.81]) stand(x + s * (d + more), z + 0.08); // (the wider plates clear the vases and the candles)
 
-  ctx.offeringTables.push({ hallId, x, y: top, z, length, slots, bowl: { x, y: top + 0.27, z, r: 0.36 } });
+  // Eight vases, two rows of two each side of the middle, empty (flowers come from the flower beds)
+  const vases: { x: number; y: number; z: number }[] = [];
+  const vg: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    const row: { x: number; y: number; z: number }[] = [];
+    for (const dz of [-0.42, -0.12]) for (const d of [0.68, 0.88]) row.push({ x: x + s * (d + more * 0.4), y: top + VASE_H, z: z + dz });
+    row.sort((a, b) => a.x - b.x);
+    for (const v of row) { vg.push(vaseGeometry().clone().translate(v.x, top, v.z)); vases.push(v); }
+  }
+  vases.sort((a, b) => a.x - b.x || a.z - b.z);
+  const vaseMesh = new THREE.Mesh(mergeGeometries(vg)!, mat(0x8fb8a4, { roughness: 0.22, metalness: 0.05 }));
+  vaseMesh.castShadow = false;
+  vaseMesh.receiveShadow = true;
+  g.add(vaseMesh);
+
+  // The 供水 rack: five red-lacquer steps rising to the back from just behind the incense bowl, gilt edges, 1.14 m wide
+  // (between the vases): a row of 10 small offering bowls a step, 50 in all (MAX_WATER_PER_HALL)
+  const lacquer = mat(0x9c1f17, { roughness: 0.35 });
+  const rackTiers: { y: number; z: number; x0: number; x1: number }[] = [];
+  const RW = 1.14, TD = 0.09, RZ = z - 0.2;
+  for (let i = 0; i < 5; i++) {
+    const h = 0.1 * (i + 1), tz = RZ - TD * (i + 0.5), ty = top + h;
+    g.add(box(RW, h, TD, lacquer, x, top, tz, false));
+    g.add(box(RW + 0.02, 0.012, TD + 0.01, gold, x, ty - 0.004, tz, false)); // gilt top edge
+    g.add(box(RW + 0.02, 0.025, 0.008, gold, x, ty - 0.03, tz + TD / 2, false)); // gilt band on the front
+    rackTiers.push({ y: ty, z: tz, x0: x - RW / 2 + 0.06, x1: x + RW / 2 - 0.06 });
+  }
+
+  ctx.offeringTables.push({
+    hallId, x, y: top, z, length, slots, bowl: { x, y: top + 0.27, z: bz, r: 0.28 }, vases,
+    waterRack: { x, y: top, z: RZ - TD * 2.5, tiers: rackTiers },
+  });
 
   let layer = -1;
   const at = new THREE.Vector3();

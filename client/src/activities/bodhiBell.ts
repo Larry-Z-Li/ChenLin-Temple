@@ -1,13 +1,20 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { assetUrl } from '../content/manifest';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { assetUrl, ownServerUrl } from '../content/manifest';
 import { templeBell } from '../audio/sfx';
 import { box, cylinder, mat } from '../buildings/materials';
 import { BODHI_BELL } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { Instrument, WorldContext } from '../core/context';
+import { surface } from '../buildings/surfaces';
 
 const IN = 1.6; // camera flies over
+/** The bell's height, rim to the top of its hook (m; it was 1.92), and how much wider than true to that it's drawn (a little, so its textures don't look stretched). */
+const BELL_H = 2.3, WIDER = 1.15;
+/** How high up the bell the log strikes it (where the lathe bell's boss is). */
+const STRIKE = BELL_H * (0.55 / 1.92);
+/** The lathe bell (made 1.92 m tall) scaled to that size. */
+const GROW = BELL_H / 1.92;
 const APPEAR = [1.2, 2.5] as const; // a bodhisattva rises on clouds above the bell…
 const RAISE = [2.5, 3.0] as const; // …lifts a hand toward the log…
 const PULL = [2.8, 3.9] as const; // …which draws back as if pulled…
@@ -71,7 +78,7 @@ export class BodhiBell {
 
     // ---- The frame: four red posts on stone bases, beams, a small hipped roof ----
     const red = mat(THEME.column, { roughness: 0.55 }), wood = mat(0x4a2c1a, { roughness: 0.7 });
-    const stone = mat(THEME.platformStone, { roughness: 0.95 });
+    const stone = surface('stone', THEME.platformStone);
     const W = 2.4, D = 1.9, H = 4.2;
     root.add(box(W * 2 + 1.2, 0.25, D * 2 + 1.2, stone, 0, 0, 0));
     for (const sx of [-1, 1])
@@ -101,22 +108,24 @@ export class BodhiBell {
     boss.position.set(-0.6, 0.55, 0);
     const hook = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 6, 14), dark);
     hook.position.y = 1.75;
-    const bellBody = new THREE.Group();
-    bellBody.add(bell, ...bands, boss, hook);
-    // Hung from the underside of the beam: rim at 1.55 m, a short iron rod up from the hook.
-    const P = H - 0.25, rim = 1.55, rod = P - (rim + 1.92);
+    const bellBody = new THREE.Group(), lathe = new THREE.Group();
+    lathe.add(bell, ...bands, boss, hook);
+    lathe.scale.set(GROW * WIDER, GROW, GROW * WIDER);
+    bellBody.add(lathe);
+    // Hung from the underside of the beam: rim at 1.5 m, a short iron rod up from the hook.
+    const P = H - 0.25, rim = 1.5, rod = P - (rim + BELL_H);
     bellBody.position.y = rim - P;
     this.bellPivot.position.set(0.3, P, 0);
     this.bellPivot.add(bellBody, box(0.06, rod, 0.06, dark, 0, -rod, 0));
     bellBody.traverse((o) => (o.castShadow = true));
     // The real model (bell.glb) replaces the procedural body once it arrives; until then (or if it fails) the lathe bell stays.
     const procedural = [bell, ...bands, boss, hook];
-    new GLTFLoader().load(
-      assetUrl('models', 'bell.glb'),
-      (gltf) => {
+    const bellUrl = assetUrl('models', 'bell.glb');
+    const onBell = (gltf: GLTF) => {
         const model = gltf.scene;
         const bb = new THREE.Box3().setFromObject(model);
-        model.scale.setScalar(1.92 / Math.max(bb.getSize(new THREE.Vector3()).y, 1e-3)); // rim to the top of the hook, like the lathe bell
+        const k = BELL_H / Math.max(bb.getSize(new THREE.Vector3()).y, 1e-3); // rim to the top of the hook, like the lathe bell
+        model.scale.set(k * WIDER, k, k * WIDER);
         bb.setFromObject(model);
         const c = bb.getCenter(new THREE.Vector3());
         model.position.set(-c.x, -bb.min.y, -c.z); // rim at the body's origin, centred on the hanging axis
@@ -141,22 +150,30 @@ export class BodhiBell {
         };
         const radiusNear = (y: number, band: number) => pts.reduce((r, p) => (Math.abs(p.y - y) < band ? Math.max(r, Math.hypot(p.x, p.z)) : r), 0);
         sample();
-        if (radiusNear(1.92 * 0.85, 0.15) > radiusNear(1.92 * 0.15, 0.15) * 1.1) {
+        if (radiusNear(BELL_H * 0.85, 0.15) > radiusNear(BELL_H * 0.15, 0.15) * 1.1) {
           model.rotateX(Math.PI); // (upside down: turn it over, mouth down, and sit it back on the rim)
           bb.setFromObject(model);
           model.position.y -= bb.min.y - bellBody.getWorldPosition(v).y;
           sample();
         }
-        const side = pts.reduce((x, p) => (Math.abs(p.y - 0.55) < 0.1 ? Math.min(x, p.x) : x), -0.63);
+        const side = pts.reduce((x, p) => (Math.abs(p.y - STRIKE) < 0.1 ? Math.min(x, p.x) : x), -0.63 * GROW * WIDER);
         this.logPivot.position.x = 0.3 + side - 1.12; // (the log's capped end just touching the bell's side, as at the boss)
-      },
+    };
+    new GLTFLoader().load(
+      bellUrl,
+      onBell,
       undefined,
-      (e) => console.warn('[bell] could not load bell.glb', e),
+      (e) => {
+        // (from the CDN and it failed: our own server, with the same handler)
+        const own = ownServerUrl(bellUrl);
+        if (own) new GLTFLoader().load(own, (g) => onBell(g), undefined, (e2) => console.warn('[bell] could not load bell.glb', e2));
+        else console.warn('[bell] could not load bell.glb', e);
+      },
     );
     root.add(this.bellPivot);
 
     // ---- The striking log (撞木), hung on two ropes, its end resting against the boss ----
-    const ropeLen = (this.ropeLen = P - (rim + 0.55)); // level with the boss
+    const ropeLen = (this.ropeLen = P - (rim + STRIKE)); // level with the boss
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 2.2, 12).rotateZ(Math.PI / 2), mat(0x7a5a3a, { roughness: 0.85 }));
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.08, 12).rotateZ(Math.PI / 2), mat(0x2a1a10));
     cap.position.x = 1.08;
@@ -170,7 +187,7 @@ export class BodhiBell {
       this.ropes.push(r);
     }
     this.logPivot.add(this.logBody, ...this.ropes);
-    this.logPivot.position.set(0.3 - 0.63 - 1.12, P, 0); // its capped end just touching the boss
+    this.logPivot.position.set(0.3 - 0.63 * GROW * WIDER - 1.12, P, 0); // its capped end just touching the boss
     root.add(this.logPivot);
 
     // ---- A ring of sound spreading from the bell when it's struck ----
@@ -178,7 +195,7 @@ export class BodhiBell {
       new THREE.TorusGeometry(1, 0.03, 6, 48).rotateX(Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
-    this.wave.position.set(0.3, rim + 0.8, 0);
+    this.wave.position.set(0.3, rim + BELL_H * (0.8 / 1.92), 0);
     this.wave.visible = false;
     root.add(this.wave);
 

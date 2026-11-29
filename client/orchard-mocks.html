@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orchard Mocks</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d9e4; font: 13px system-ui, sans-serif; color: #2c2418; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      .bar { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 24px); }
+      .bar span { padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.82); }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div class="bar"><span>果園 + 花園 · orchard grounds and the flower garden</span><span id="stats">building…</span></div>
+    <script type="module" src="/src/dev/orchardMocks.ts"></script>
+  </body>
+</html>

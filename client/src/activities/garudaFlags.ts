@@ -11,6 +11,8 @@ import type { Hud } from '../ui/hud';
 import type { FlagRing } from '../world/flagRing';
 import { buildGaruda, type Garuda } from '../world/garuda';
 import { isReserved } from '../world/zones';
+import { FLAGS_PER_WEEK } from '../../../shared/protocol';
+import { account } from '../ui/account';
 
 type Phase = 'light' | 'emerge' | 'fly' | 'descend' | 'snatch' | 'carry' | 'hang' | 'leave' | 'outro';
 const SECONDS: Record<Phase, number> = { light: 2.8, emerge: 1.8, fly: 4.6, descend: 3.0, snatch: 1.4, carry: 0, hang: 2.2, leave: 2.6, outro: 1.3 };
@@ -68,6 +70,13 @@ export class GarudaFlags {
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camFresh = false;
+  /** Prayer flags you may still hang this week, and when the next frees up (ms epoch) if none. */
+  private flagsLeft = FLAGS_PER_WEEK;
+  private flagsNext = 0;
+  private weekNote() {
+    const when = this.flagsNext ? new Date(this.flagsNext).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    return t('flag.week', { n: FLAGS_PER_WEEK, when });
+  }
   /** Called when a flag has been hung (for merit). */
   onHung: () => void = () => {};
 
@@ -82,6 +91,14 @@ export class GarudaFlags {
     const c = Math.round(Math.cos(TABLE_HUT.yaw)), s = Math.round(Math.sin(TABLE_HUT.yaw)), lz = 0.15;
     ctx.interactions.add({ id: 'garuda-flags', x: TABLE_HUT.x + lz * s, z: TABLE_HUT.z + lz * c, radius: 1.5, prompt: () => (this.active ? null : { text: t('flag.prompt') }), onInteract: () => this.open() });
     net.on('flag', (line, slot, color, by) => (by === net.id && this.phase ? (this.target = [line, slot]) : ring.hang(line, slot, color)));
+    // FLAGS_PER_WEEK a person in any 7 days (the server keeps count): how many are left, and when the next frees up
+    net.on('welcome', (msg) => ((this.flagsLeft = msg.flagsLeft ?? FLAGS_PER_WEEK), (this.flagsNext = msg.flagsNext ?? 0)));
+    net.on('flagsLeft', (left, next) => ((this.flagsLeft = left), (this.flagsNext = next)));
+    net.on('flagDenied', (reason, next) => {
+      if (reason === 'week') (this.flagsLeft = 0), (this.flagsNext = next ?? this.flagsNext);
+      if (this.phase !== null || this.target === null) this.finish(); // (Garuda turns back: the flag wasn't taken)
+      this.hud.toast(reason === 'week' ? this.weekNote() : (reason as string) === 'verify' ? t('account.verifyFirst') : t(reason === 'login' ? 'flag.login' : reason === 'full' ? 'flag.full' : 'flag.slow'), 5000);
+    });
   }
 
   get active() {
@@ -94,6 +111,9 @@ export class GarudaFlags {
 
   /** The form: the prayer (kept by no one), the flag's colour, and giving it to Garuda. */
   private open() {
+    if (!account.current) return this.hud.toast(t('flag.login'), 5000); // (prayer flags need an account: signing in is on the start screen)
+    if (account.unverified) return this.hud.toast(t('account.verifyFirst'), 5000);
+    if (this.flagsLeft <= 0) return this.hud.toast(this.weekNote(), 5000); // (this week's flags all given: say when the next one is)
     if (this.active) return;
     let color = 0;
     const text = h('textarea', { class: 'wish-input wish-text', maxlength: '200', placeholder: t('flag.text'), rows: '5' }) as HTMLTextAreaElement;
@@ -117,6 +137,7 @@ export class GarudaFlags {
       h('div', { class: 'wish-card' },
         h('div', { class: 'wish-heading', i18n: 'flag.heading' }),
         h('div', { class: 'wish-note', i18n: 'flag.note' }),
+        h('div', { class: 'wish-note flag-left' }, t('flag.left', { n: this.flagsLeft, max: FLAGS_PER_WEEK })),
         text,
         h('div', { class: 'wish-swatches' }, ...swatches),
         h('div', { class: 'wish-actions' },

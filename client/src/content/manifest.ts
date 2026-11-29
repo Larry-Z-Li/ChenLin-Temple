@@ -50,16 +50,29 @@ async function getJson<T>(url: string, fallback: T): Promise<T> {
 }
 
 const BASE = `${import.meta.env.BASE_URL}assets`;
-/** The heavy folders, fetched from the CDN when there is one (see vite.config.ts); the rest from our own server. */
-const CDN_FOLDERS = new Set(['models', 'chants']);
-export const assetUrl = (folder: string, file: string) =>
-  bust(__ASSET_CDN__ && CDN_FOLDERS.has(folder) ? `${__ASSET_CDN__}/${folder}/${file}` : `${BASE}/${folder}/${file}`);
-/** For a file that failed from the CDN: the same file from our own server (null if it wasn't a CDN one). */
-export const ownServerUrl = (url: string) => {
-  if (!__ASSET_CDN__ || !url.startsWith(__ASSET_CDN__)) return null;
-  const path = url.slice(__ASSET_CDN__.length).split('?')[0];
-  return bust(BASE + path);
+/**
+ * An asset's link: from the CDN when there is one (see vite.config.ts), by its content fingerprint, so the link only
+ * changes when the file does and browsers keep it between deploys; otherwise (or for a file the build didn't see) from
+ * our own server, with the build's ?v=. The lists (index.json) always come from our own server: small, and must be today's.
+ */
+export const assetUrl = (folder: string, file: string) => {
+  const key = `${folder}/${file}`, hash = __ASSET_HASHES__[key];
+  return __ASSET_CDN__ && hash && !file.endsWith('index.json') ? `${__ASSET_CDN__}/${hash}/${key}` : bust(`${BASE}/${key}`);
 };
+/** For a file that failed from the CDN (not uploaded yet, say): the same file from our own server (null if it wasn't a CDN one). */
+export const ownServerUrl = (url: string) => {
+  if (!__ASSET_CDN__ || !url.startsWith(`${__ASSET_CDN__}/`)) return null;
+  const rest = url.slice(__ASSET_CDN__.length + 1).split('?')[0]; // <hash>/<folder>/<file>
+  return bust(`${BASE}/${rest.slice(rest.indexOf('/') + 1)}`);
+};
+/** fetch() an asset, from our own server if the CDN fails. */
+export async function fetchAsset(url: string) {
+  const r = await fetch(url).catch(() => null);
+  if (r?.ok) return r;
+  const own = ownServerUrl(url);
+  if (!own) throw new Error(`could not load ${url}`);
+  return fetch(own);
+}
 
 export const loadSutras = () => getJson<{ items: SutraEntry[] }>(`${BASE}/sutras/index.json`, { items: [] }).then((m) => m.items ?? []);
 export const loadChants = () => getJson<{ items: AudioEntry[] }>(`${BASE}/chants/index.json`, { items: [] }).then((m) => m.items ?? []);

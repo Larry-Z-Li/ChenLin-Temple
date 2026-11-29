@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { box, cylinder, mat } from '../buildings/materials';
+import { surface } from '../buildings/surfaces';
 import { plaster } from '../buildings/plaster';
 import { DRAGON_POOL, DRAGON_SPRING, GREAT_STUPA, ORCHARD_SIGN, PICNIC_TABLES, POND_PAVILION, STUPA_COURT, STUPA_RING } from '../config/layout';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -73,7 +74,7 @@ function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       const px = cx + sx * half, pz = cz + sz * half;
-      ctx.scene.add(box(4.2, 0.4, 4.2, mat(THEME.platformStone, { roughness: 0.95 }), px, y, pz));
+      ctx.scene.add(box(4.2, 0.4, 4.2, surface('stone', THEME.platformStone), px, y, pz));
       for (const [ox, oz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) ctx.scene.add(cylinder(0.14, 0.15, 3.4, red, px + ox, y + 0.4, pz + oz, 8));
       const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.8, 4, 1).rotateY(Math.PI / 4), mat(THEME.roof, { roughness: 0.75, flatShading: true }));
       roof.position.set(px, y + 4.7, pz);
@@ -86,7 +87,7 @@ function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
 
   // The great stupa on its stepped platform
   const S = GREAT_STUPA, b = S.base;
-  ctx.scene.add(box(b, 1.2, b, mat(THEME.platformStone, { roughness: 0.95 }), S.x, y, S.z));
+  ctx.scene.add(box(b, 1.2, b, surface('stone', THEME.platformStone), S.x, y, S.z));
   ctx.scene.add(box(b - 5, 1.0, b - 5, mat(0xe9e4d8, { roughness: 0.9 }), S.x, y + 1.2, S.z));
   ctx.scene.add(box(b - 4.6, 0.12, b - 4.6, gold, S.x, y + 2.15, S.z));
   const st = smallStupa(S.height, { uplit: true });
@@ -343,7 +344,7 @@ function buildPavilion(ctx: WorldContext) {
   const P = POND_PAVILION, FLOOR = 0.2;
   const red = mat(THEME.column, { roughness: 0.55 });
   const deck = mat(0x7a5434, { roughness: 0.8 });
-  const stone = mat(THEME.platformStone, { roughness: 0.95 });
+  const stone = surface('stone', THEME.platformStone);
   const tiles = mat(THEME.roof, { roughness: 0.75, flatShading: true, side: THREE.DoubleSide });
   const gold = mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.3 });
 

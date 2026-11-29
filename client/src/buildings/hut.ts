@@ -9,6 +9,7 @@ import { buildRedLantern } from './hall';
 import { addLamp } from '../world/lightPool';
 import { box, cylinder, mat } from './materials';
 import { plaster } from './plaster';
+import { surface } from './surfaces';
 import { irimoyaRoof, roofTexture, shojiTexture } from './japaneseRoof';
 
 /** 方丈 style: natural wood, paper shōji, a curved roof of cypress bark (檜皮葺). */
@@ -25,6 +26,7 @@ function hojoRoof(g: THREE.Object3D, W: number, D: number, H: number, y: number,
   roof.castShadow = roof.receiveShadow = true;
   const xr = W / 2 - 0.3 * D;
   g.add(roof, gable, box(xr * 2 + 0.3, 0.22, 0.3, mat(HOJO_DARK, { roughness: 0.8 }), 0, y + r.ridge - 0.1, z));
+  return y + r.ridge + 0.12; // (the top of its ridge beam)
 }
 
 const W = 5.6, D = 4.2, H = 2.8, PL = 0.35;
@@ -70,7 +72,7 @@ function longHouse(ctx: WorldContext, x: number, z: number, L: number, Dp: numbe
   ctx.scene.add(g);
   const red = mat(HOJO_DARK, { roughness: 0.7 }); // (posts: dark wood now)
   const Hh = 3.2, ld = Dp - 1.6; // walls set back behind a front veranda
-  g.add(box(L, PL, Dp, mat(THEME.platformStone, { roughness: 0.95 }), 0, 0, 0));
+  g.add(box(L, PL, Dp, surface('stone', THEME.platformStone), 0, 0, 0));
   g.add(box(L - 0.4, Hh, ld, plaster(), 0, PL, -0.7));
   g.add(box(L - 0.34, 0.6, ld + 0.06, mat(HOJO_WOOD, { roughness: 0.8 }), 0, PL, -0.7));
   g.add(box(L, 0.3, Dp, mat(HOJO_DARK, { roughness: 0.7 }), 0, PL + Hh - 0.3, 0));
@@ -94,7 +96,7 @@ function buildHut(ctx: WorldContext, x: number, z: number, yaw: number, scale = 
   g.rotation.y = yaw;
   g.scale.setScalar(scale);
   ctx.scene.add(g);
-  const stone = mat(THEME.platformStone, { roughness: 0.95 });
+  const stone = surface('stone', THEME.platformStone);
   const red = mat(HOJO_DARK, { roughness: 0.7 }); // (posts: dark wood now)
 
   g.add(box(W + 1.2, PL, D + 2.2, stone, 0, 0, 0.5)); // platform with a porch in front
@@ -233,7 +235,7 @@ function buildTableHut(ctx: WorldContext) {
   g.position.set(x, hi, z);
   g.rotation.y = yaw;
   ctx.scene.add(g);
-  const stone = mat(THEME.platformStone, { roughness: 0.95 });
+  const stone = surface('stone', THEME.platformStone);
   const dark = mat(HOJO_DARK, { roughness: 0.7 });
   const furn = mat(0x8a6038, { roughness: 0.8 }); // the picnic tables' wood
   const Hh = 2.6, half = 2;
@@ -247,7 +249,7 @@ function buildTableHut(ctx: WorldContext) {
   g.add(box(0.3, 0.32, 4.3, dark, -half, PLH + Hh - 0.32, 0), box(0.3, 0.32, 4.3, dark, half, PLH + Hh - 0.32, 0));
   g.add(box(4.5, 0.32, 0.3, dark, 0, PLH + Hh - 0.32, half)); // the front lintel: open below it
   for (const [px, pz] of [[-half, -half], [half, -half], [-half, half], [half, half]]) g.add(cylinder(0.12, 0.14, Hh, dark, px, PLH, pz, 10));
-  hojoRoof(g, 6.4, 6.0, 1.9, PLH + Hh, 0);
+  const ridgeTop = hojoRoof(g, 6.4, 6.0, 1.9, PLH + Hh, 0);
   // red lanterns hung at the four corners of the eave, lighting the floor and the grass round it after dark
   for (const [lx, lz] of [[-2.55, 2.55], [2.55, 2.55], [-2.55, -2.55], [2.55, -2.55]]) {
     const l = buildRedLantern(0.3, false); // (no tassel: just the round lantern)
@@ -296,28 +298,36 @@ function buildTableHut(ctx: WorldContext) {
     pen.rotation.y = ry;
     g.add(pen);
   }
-  // A big signboard along the hut's left side (as you face it), post to post, hung just under the side beam and
-  // facing out: 掛風馬旗
+  // The signboard on a small pole standing on the roof's ridge beam (clear of the roof), facing the way in, lettered on
+  // both sides: 掛風馬旗, big and bold, so it reads from across the meadow
   const face = new THREE.MeshStandardMaterial({ roughness: 0.7 });
-  const bw = 2 * half - 0.3, bh = 0.8, cord = 0.06, by = PLH + Hh - 0.32 - cord - bh / 2, bx = -half - 0.2;
-  g.add(box(0.05, bh + 0.1, bw + 0.1, dark, bx + 0.03, by - (bh + 0.1) / 2, 0));
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh).rotateY(-Math.PI / 2), face);
-  board.position.set(bx, by, 0);
-  g.add(board);
-  for (const sz of [-1, 1]) g.add(cylinder(0.01, 0.01, cord + 0.05, mat(0x2a1a12, { roughness: 0.9 }), bx + 0.03, by + bh / 2 + 0.04, sz * bw * 0.4, 4));
+  const bw = 6.4, bh = 1.8, by = ridgeTop + 0.6 + bh / 2;
+  // two poles on the ridge beam (it runs about ±1.5 m), each up to the board's frame (not through it: they're thicker than the board)
+  for (const px of [-1.2, 1.2]) g.add(cylinder(0.07, 0.085, by - bh / 2 - 0.06 - ridgeTop + 0.05, dark, px, ridgeTop - 0.02, 0, 8));
+  g.add(box(bw + 0.12, bh + 0.12, 0.07, dark, 0, by - (bh + 0.12) / 2, 0)); // the board's frame
+  for (const side of [1, -1]) {
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), face);
+    board.position.set(0, by, side * 0.04);
+    if (side < 0) board.rotation.y = Math.PI; // (the back reads right way round too)
+    g.add(board);
+  }
   const draw = () => {
     face.map?.dispose();
-    face.map = canvasTexture(1024, 220, (c) => {
+    face.map = canvasTexture(1024, 288, (c) => { // (the board's own proportions, 6.4 × 1.8: the characters keep their shape)
       c.fillStyle = '#efe3c8';
-      c.fillRect(0, 0, 1024, 220);
+      c.fillRect(0, 0, 1024, 288);
       c.strokeStyle = '#7a1f16';
-      c.lineWidth = 12;
-      c.strokeRect(10, 10, 1004, 200);
+      c.lineWidth = 14;
+      c.strokeRect(10, 10, 1004, 268);
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillStyle = '#7a1f16';
-      c.font = '700 132px "Noto Serif TC", "Songti TC", serif';
-      c.fillText(inscription(t('sign.flagHut')), 512, 116, 940);
+      c.font = '900 176px "Noto Serif TC", "Songti TC", serif';
+      c.lineWidth = 7; // (stroked as well as filled: bolder than the font's heaviest weight)
+      c.lineJoin = 'round';
+      c.strokeStyle = '#7a1f16';
+      c.strokeText(inscription(t('sign.flagHut')), 512, 150, 940);
+      c.fillText(inscription(t('sign.flagHut')), 512, 150, 940);
     });
     face.needsUpdate = true;
   };

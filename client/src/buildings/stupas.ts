@@ -9,6 +9,8 @@ import { terrainHeight } from '../world/terrain';
 import { mat } from './materials';
 import { haloPoints, nightGlow } from '../world/nightGlow';
 import { addLampAt } from '../world/lightPool';
+import { assetUrl } from '../content/manifest';
+import { firstTexture } from '../core/loadQueue';
 
 export interface StupaSpot { x: number; z: number; y: number; yaw: number; s: number }
 
@@ -324,7 +326,7 @@ function stupaMaterials() {
   const map = stupaAtlas();
   // After dark the whitewash glows warm.
   const body = new THREE.MeshStandardMaterial({ map, roughness: 0.85, emissive: 0xffd9a0, emissiveMap: map, emissiveIntensity: 0 });
-  const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/stupa/kalachakra.png`);
+  const tex = firstTexture(assetUrl('stupa', 'kalachakra.png')) /* (falls back to our own server if the CDN fails) */;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const emblem = new THREE.MeshStandardMaterial({

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bridgeEndOf, bridgeDir, DRAGON_POOL, FOOTPATHS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, HALLS, hallHalf, PAGODAS, PAVED, POND, POND_PAVILION, type Rect } from '../config/layout';
+import { bridgeEndOf, bridgeDir, DRAGON_POOL, FOOTPATHS, GARDEN_ROUNDS, GARDEN_WALK_STOPS, GARDEN_WALKS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, HALLS, hallHalf, PAGODAS, PAVED, POND, POND_PAVILION, type Rect } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { mulberry32, type Rng } from '../core/math';
 import { canvasTexture } from '../core/textures';
@@ -18,8 +18,12 @@ import { coarseHeightAt } from './terrain';
  * all; slabs ~0.7 m across, so ~4 triangles a slab; one mesh per 160 m square (frustum- and distance-culled, and the
  * static merge's own square, so it leaves them be), stepping stones in the same meshes.
  *
- * FOOTPATH_HALF is half the paths' width; zones.ts keeps trees, flowers and grass tufts off them (and off the stepping
- * stones) through footpathDist and nearSteppingStone.
+ * The flower garden's and the orchard's walks (GARDEN_WALKS) are laid in the same mosaic, each its own width, with
+ * flagstone rounds on them (GARDEN_ROUNDS: slabs in rings, squared to the circle where no walk runs on out of it), and
+ * stop square at the garden pool's rim and the moon gate's panel (GARDEN_WALK_STOPS).
+ *
+ * FOOTPATH_HALF is half the footpaths' width; zones.ts keeps trees, flowers and grass tufts off them and the garden
+ * walks (and off the stepping stones) through their centre lines and nearSteppingStone.
  */
 export const FOOTPATH_HALF = 1.1;
 const H = FOOTPATH_HALF, STEP = 0.4;
@@ -29,6 +33,8 @@ type P2 = [number, number];
 interface Line {
   x: number[]; z: number[]; tx: number[]; tz: number[];
   len: number; ds: number;
+  /** Half its width. */
+  h: number;
   /** Samples on a bend tighter than 4 m. */
   tight: boolean[];
   /** At each end: the way into a structure the path ends against (a bridge, the pond's walkway), or null. */
@@ -54,9 +60,10 @@ const gkey = (ix: number, iz: number) => (ix + 4096) * 8192 + (iz + 4096);
 function lines(): Line[] {
   if (LINES) return LINES;
   const v = new THREE.Vector3(), t = new THREE.Vector3();
-  LINES = [...FOOTPATHS, ...bridgeSpurs().flag].filter((p) => p.length >= 2).map((p) => {
+  const defs = [...[...FOOTPATHS, ...bridgeSpurs().flag].map((pts) => ({ pts, half: H })), ...GARDEN_WALKS]; // (the garden's last: the rest laid as ever)
+  LINES = defs.filter((d) => d.pts.length >= 2).map(({ pts: p, half }) => {
     const curve = new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z))); // (as the path lights and the old ribbons)
-    const len = curve.getLength(), n = Math.max(2, Math.ceil(len / STEP) + 1), L: Line = { x: [], z: [], tx: [], tz: [], len, ds: len / (n - 1), tight: [], into: [null, null], free: [true, true] };
+    const len = curve.getLength(), n = Math.max(2, Math.ceil(len / STEP) + 1), L: Line = { x: [], z: [], tx: [], tz: [], len, ds: len / (n - 1), h: half, tight: [], into: [null, null], free: [true, true] };
     for (let i = 0; i < n; i++) {
       curve.getPointAt(i / (n - 1), v);
       curve.getTangentAt(i / (n - 1), t);
@@ -80,12 +87,15 @@ function lines(): Line[] {
       }
     }
   });
-  for (const [li, L] of LINES.entries()) [0, L.x.length - 1].forEach((i, k) => (L.free[k] = nearest(L.x[i], L.z[i], li).d > H));
+  for (const [li, L] of LINES.entries()) [0, L.x.length - 1].forEach((i, k) => {
+    const o = nearest(L.x[i], L.z[i], li);
+    L.free[k] = o.d > o.h && !inRound(L.x[i], L.z[i], 0); // (not on another path, nor in a round)
+  });
   return LINES;
 }
 
-interface Near { d: number; li: number; s: number; x: number; z: number; tx: number; tz: number }
-const NONE: Near = { d: Infinity, li: -1, s: 0, x: 0, z: 0, tx: 1, tz: 0 };
+interface Near { d: number; li: number; s: number; x: number; z: number; tx: number; tz: number; h: number }
+const NONE: Near = { d: Infinity, li: -1, s: 0, x: 0, z: 0, tx: 1, tz: 0, h: 0 };
 /** The nearest point on the paths' centre lines within PAD (`skip`: not on that path; `before`: only paths laid before it). */
 function nearest(x: number, z: number, skip = -1, before = Infinity): Near {
   const ls = lines(), list = segGrid.get(gkey(Math.floor(x / GC), Math.floor(z / GC)));
@@ -101,7 +111,7 @@ function nearest(x: number, z: number, skip = -1, before = Infinity): Near {
 function onSegment(L: Line, i: number, x: number, z: number): Near {
   const ax = L.x[i], az = L.z[i], dx = L.x[i + 1] - ax, dz = L.z[i + 1] - az, l2 = dx * dx + dz * dz || 1;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t;
-  return { d: Math.hypot(x - px, z - pz), li: LINES!.indexOf(L), s: (i + t) * L.ds, x: px, z: pz, tx: L.tx[i], tz: L.tz[i] };
+  return { d: Math.hypot(x - px, z - pz), li: LINES!.indexOf(L), s: (i + t) * L.ds, x: px, z: pz, tx: L.tx[i], tz: L.tz[i], h: L.h };
 }
 /** Distance from (x, z) to the nearest path's centre line (Infinity beyond 4.5 m). For zones.ts. */
 export function footpathDist(x: number, z: number) {
@@ -132,11 +142,16 @@ const HALL_RECTS: Rect[] = HALLS.flatMap((h) => {
 });
 // (the pagodas' bases too: 多寶塔's square platform, 14 m, and the storied ones' octagonal bases, see buildings/pagodas.ts)
 const PAGODA_SQUARES: Rect[] = PAGODAS.filter((p) => !p.stories).map((p) => ({ minX: p.x - 7.3, maxX: p.x + 7.3, minZ: p.z - 7.3, maxZ: p.z + 7.3 }));
-const RECTS: Rect[] = [...PAVED, ...HALL_RECTS, ...PAGODA_SQUARES];
+const RECTS: Rect[] = [...PAVED, ...HALL_RECTS, ...PAGODA_SQUARES, ...GARDEN_WALK_STOPS.rects];
 const POOLS = [
   { x: POND.x, z: POND.z, r: POND.radius + 0.6 }, { x: DRAGON_POOL.x, z: DRAGON_POOL.z, r: DRAGON_POOL.r + 1 },
   ...PAGODAS.filter((p) => p.stories).map((p) => ({ x: p.x, z: p.z, r: p.height * 0.15 + 2.1 + 0.3 })),
 ];
+/** The garden's rounds; and the solid round things its slabs run right up to: the pool's rim, the gate tree's bed (a round's hole). */
+const ROUNDS = GARDEN_ROUNDS;
+const DISCS = [...GARDEN_WALK_STOPS.discs, ...ROUNDS.filter((r) => r.hole > 0).map((r) => ({ x: r.x, z: r.z, r: r.hole }))];
+const inRound = (x: number, z: number, m: number) => ROUNDS.some((r) => Math.hypot(x - r.x, z - r.z) < r.r + m);
+const inDisc = (x: number, z: number, m: number) => DISCS.some((d) => Math.hypot(x - d.x, z - d.z) < d.r + m);
 const inRect = (x: number, z: number, r: Rect, m: number) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m;
 const blocked = (x: number, z: number, m: number) => RECTS.some((r) => inRect(x, z, r, m));
 function inWater(x: number, z: number, m: number) {
@@ -164,9 +179,23 @@ function clip(poly: P2[], a: number, b: number, c: number): P2[] {
   }
   return out;
 }
+/** Kept inside a circle (or outside it, `out`): cut along its tangents where the polygon crosses it furthest, a few times over. */
+function toCircle(poly: P2[], cx: number, cz: number, r: number, out = false): P2[] {
+  for (let pass = 0; pass < 4 && poly.length >= 3; pass++) {
+    let k = -1, worst = 0.005;
+    poly.forEach(([x, z], i) => {
+      const over = out ? r - Math.hypot(x - cx, z - cz) : Math.hypot(x - cx, z - cz) - r;
+      if (over > worst) (worst = over), (k = i);
+    });
+    if (k < 0) break;
+    const d = Math.hypot(poly[k][0] - cx, poly[k][1] - cz) || 1, nx = (poly[k][0] - cx) / d, nz = (poly[k][1] - cz) / d, c = nx * cx + nz * cz + r;
+    poly = out ? clip(poly, -nx, -nz, -c) : clip(poly, nx, nz, c);
+  }
+  return poly;
+}
 const signedArea = (poly: P2[]) => poly.reduce((a, p, i) => { const q = poly[(i + 1) % poly.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 const centroid = (poly: P2[]): P2 => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
-/** Clear of the paving, halls and pools: gone if mostly on them, else cut along the edge it's beside. */
+/** Clear of the paving, halls, pools and the garden's stops: gone if mostly on them, else cut along the edge it's beside. */
 function clearOf(poly: P2[]): P2[] | null {
   const G = 0.03;
   for (const r of RECTS) {
@@ -186,11 +215,19 @@ function clearOf(poly: P2[]): P2[] | null {
     poly = clip(poly, -nx, -nz, -(nx * p.x + nz * p.z + p.r));
     if (poly.length < 3) return null;
   }
+  for (const c of DISCS) {
+    const [cx, cz] = centroid(poly), d = Math.hypot(cx - c.x, cz - c.z);
+    if (d < c.r) return null;
+    if (d > c.r + 1.5) continue;
+    poly = toCircle(poly, c.x, c.z, c.r + 0.02, true);
+    if (poly.length < 3) return null;
+  }
   return poly;
 }
 
 // ---------------------------------------------------------------- the flagstones
-interface Seed { x: number; z: number; li: number; s: number; ghost: boolean }
+/** A slab's seed: on path `li`, `s` along it, or (li -1) in round `ri`. */
+interface Seed { x: number; z: number; li: number; s: number; ghost: boolean; ri?: number }
 const SG = 2; // (seed grid: a slab is never more than R0 from its seed, so only seeds within 2·R0 shape it)
 const R0 = 0.95, GAP = 0.055;
 
@@ -214,9 +251,9 @@ function flagstones(rng: Rng): P2[][] {
     for (let row = 0, s = 0.25; s < L.len - 0.1; row++, s += 0.56 + rng() * 0.14) {
       const n = row % 2 ? 2 : 3;
       for (let k = 0; k < n; k++) {
-        const ss = Math.min(L.len - 0.05, Math.max(0.05, s + (rng() - 0.5) * 0.2)), u = -H + (2 * H * (k + 0.5)) / n + (rng() - 0.5) * (0.5 / n);
-        const f = frame(L, ss), x = f.x - f.tz * u, z = f.z + f.tx * u;
-        if (blocked(x, z, 0.05) || nearest(x, z, -1, li).d < H - 0.08 || crowded(x, z, 0.36)) continue; // (paving, halls, or an earlier path laid there)
+        const ss = Math.min(L.len - 0.05, Math.max(0.05, s + (rng() - 0.5) * 0.2)), u = -L.h + (2 * L.h * (k + 0.5)) / n + (rng() - 0.5) * (0.5 / n);
+        const f = frame(L, ss), x = f.x - f.tz * u, z = f.z + f.tx * u, o = nearest(x, z, -1, li);
+        if (blocked(x, z, 0.05) || o.d < o.h - 0.08 || crowded(x, z, 0.36) || inRound(x, z, -0.08) || inDisc(x, z, 0.05)) continue; // (paving, halls, an earlier path or a round laid there)
         put({ x, z, li, s: ss, ghost: inWater(x, z, 0.8) }); // (in the water: none, but it bounds its neighbours)
       }
     }
@@ -227,14 +264,40 @@ function flagstones(rng: Rng): P2[][] {
     for (const side of [-1, 1]) {
       let acc = 0, px = 0, pz = 0;
       for (let i = 0; i < L.x.length; i++) {
-        const u = side * (H + 0.3), x = L.x[i] - L.tz[i] * u, z = L.z[i] + L.tx[i] * u;
+        const u = side * (L.h + 0.3), x = L.x[i] - L.tz[i] * u, z = L.z[i] + L.tx[i] * u;
         if (i) acc += Math.hypot(x - px, z - pz);
         (px = x), (pz = z);
         if (i && acc < 0.5) continue;
         acc = 0;
-        if (nearest(x, z).d < H + 0.12 || crowded(x, z, 0.3)) continue;
+        const o = nearest(x, z);
+        if (o.d < o.h + 0.12 || crowded(x, z, 0.3) || inRound(x, z, 0.12) || inDisc(x, z, 0)) continue;
         put({ x, z, li, s: i * L.ds, ghost: true });
       }
+    }
+  });
+  // the garden's rounds: rings of seeds out from the middle (or its hole), each ring turned at random; ghosts round the
+  // rim where no walk runs on out of it (their own random numbers: the paths' slabs come out as before)
+  const rr = mulberry32(5813);
+  ROUNDS.forEach((R, ri) => {
+    const r0 = R.hole ? R.hole + 0.32 : 0, r1 = R.r - 0.3, n = Math.max(1, Math.round((r1 - r0) / 0.62));
+    const radii = Array.from({ length: n + (R.hole ? 1 : 0) }, (_, k) => r0 + ((r1 - r0) * (R.hole ? k : k + 1)) / n);
+    if (!R.hole) radii.unshift(0);
+    for (const rho of radii) {
+      const m = rho < 0.01 ? 1 : Math.max(5, Math.round((2 * Math.PI * rho) / 0.68)), ph = rr() * Math.PI * 2;
+      for (let k = 0; k < m; k++) {
+        const a = ph + ((k + (rr() - 0.5) * 0.3) * Math.PI * 2) / m, d = rho + (m > 1 ? (rr() - 0.5) * 0.08 : 0);
+        const x = R.x + Math.cos(a) * d, z = R.z + Math.sin(a) * d;
+        if (blocked(x, z, 0.05) || inDisc(x, z, 0.05) || crowded(x, z, 0.3)) continue;
+        put({ x, z, li: -1, ri, s: 0, ghost: false });
+      }
+    }
+  });
+  ROUNDS.forEach((R) => {
+    const rho = R.r + 0.3, m = Math.ceil((2 * Math.PI * rho) / 0.5);
+    for (let k = 0; k < m; k++) {
+      const a = (k / m) * Math.PI * 2, x = R.x + Math.cos(a) * rho, z = R.z + Math.sin(a) * rho, o = nearest(x, z);
+      if (o.d < o.h + 0.12 || inRound(x, z, 0.12) || inDisc(x, z, 0) || crowded(x, z, 0.3)) continue;
+      put({ x, z, li: -1, s: 0, ghost: true });
     }
   });
 
@@ -250,17 +313,23 @@ function flagstones(rng: Rng): P2[][] {
       if (poly.length < 3) break;
     }
     if (poly.length < 3) continue;
-    const L = ls[a.li], f = frame(L, a.s);
-    // away from junctions and tight bends: squared to the path's own edges (a little uneven)
-    if (nearest(a.x, a.z, a.li).d > H + 1.6 && !nearTight(L, a.s)) {
-      const e = H - rng() * 0.05, nx = -f.tz, nz = f.tx, c = nx * f.x + nz * f.z;
-      poly = clip(clip(poly, nx, nz, c + e), -nx, -nz, -c + e);
-    }
-    // a free end: squared off across the path (or along the end of the bridge or walkway it meets)
-    for (const k of [0, 1]) {
-      if (!L.free[k] || (k ? L.len - a.s : a.s) > 1.8 || poly.length < 3) continue;
-      const i = k ? L.x.length - 1 : 0, o = L.into[k] ?? (k ? [L.tx[i], L.tz[i]] : [-L.tx[i], -L.tz[i]]);
-      poly = clip(poly, o[0], o[1], o[0] * L.x[i] + o[1] * L.z[i] - 0.02);
+    if (a.li < 0) {
+      // a round's: squared to its circle, but where a walk runs on out of it
+      const R = ROUNDS[a.ri!], o = nearest(a.x, a.z);
+      if (o.d > o.h + 0.15) poly = toCircle(poly, R.x, R.z, R.r - rr() * 0.03);
+    } else {
+      const L = ls[a.li], f = frame(L, a.s), o = nearest(a.x, a.z, a.li);
+      // away from junctions, rounds and tight bends: squared to the path's own edges (a little uneven)
+      if (o.d > o.h + 1.6 && !nearTight(L, a.s) && !inRound(a.x, a.z, 0.3)) {
+        const e = L.h - rng() * 0.05, nx = -f.tz, nz = f.tx, c = nx * f.x + nz * f.z;
+        poly = clip(clip(poly, nx, nz, c + e), -nx, -nz, -c + e);
+      }
+      // a free end: squared off across the path (or along the end of the bridge or walkway it meets)
+      for (const k of [0, 1]) {
+        if (!L.free[k] || (k ? L.len - a.s : a.s) > 1.8 || poly.length < 3) continue;
+        const i = k ? L.x.length - 1 : 0, e = L.into[k] ?? (k ? [L.tx[i], L.tz[i]] : [-L.tx[i], -L.tz[i]]);
+        poly = clip(poly, e[0], e[1], e[0] * L.x[i] + e[1] * L.z[i] - 0.02);
+      }
     }
     const kept = poly.length >= 3 ? clearOf(poly) : null;
     if (!kept || Math.abs(signedArea(kept)) < 0.045) continue;
@@ -290,10 +359,10 @@ export function steppingStones(): SteppingStone[] {
     ls.forEach((L) => {
       for (let i = 0; i + 1 < L.x.length; i++) {
         const q = onSegment(L, i, px, pz);
-        if (q.d > bd + H + 0.3) continue;
+        if (q.d > bd + L.h + 0.3) continue;
         const lo = L.free[0] ? 0.9 : 0, hi = L.free[1] ? L.len - 0.9 : L.len; // (not round a free end: that's the steps or a bridge)
         const f = frame(L, Math.min(hi, Math.max(lo, q.s))), nx = -f.tz, nz = f.tx, side = (px - f.x) * nx + (pz - f.z) * nz >= 0 ? 1 : -1;
-        const S: P2 = [f.x + nx * side * (H + 0.22), f.z + nz * side * (H + 0.22)], d = Math.hypot(S[0] - px, S[1] - pz);
+        const S: P2 = [f.x + nx * side * (L.h + 0.22), f.z + nz * side * (L.h + 0.22)], d = Math.hypot(S[0] - px, S[1] - pz);
         if (d < bd) (bd = d), (best = S);
       }
     });
@@ -325,10 +394,12 @@ export function steppingStones(): SteppingStone[] {
   for (const sp of bridgeSpurs().stones) trails.push(sp); // (and the longer bridge spurs, from the path's edge out to the bridge's end)
 
   const wheelBases = HALL_WHEELS.map((w) => ({ x: w.x, z: w.z })), lecterns = [...HALL_LECTERNS, ...GREAT_LECTERNS];
-  const ok = (x: number, z: number) =>
-    nearest(x, z).d > H + 0.3 && !blocked(x, z, 0.2) && !onGreatWheel(x, z) && !inWater(x, z, 0.6) &&
-    wheelBases.every((w) => Math.hypot(x - w.x, z - w.z) > 1.05) && lecterns.every((l) => Math.hypot(x - l.x, z - l.z) > 0.8) &&
-    stones.every((o) => Math.hypot(x - o.x, z - o.z) > 0.5);
+  const ok = (x: number, z: number) => {
+    const p = nearest(x, z);
+    return p.d > p.h + 0.3 && !inRound(x, z, 0.3) && !inDisc(x, z, 0.2) && !blocked(x, z, 0.2) && !onGreatWheel(x, z) && !inWater(x, z, 0.6) &&
+      wheelBases.every((w) => Math.hypot(x - w.x, z - w.z) > 1.05) && lecterns.every((l) => Math.hypot(x - l.x, z - l.z) > 0.8) &&
+      stones.every((o) => Math.hypot(x - o.x, z - o.z) > 0.5);
+  };
   for (const { S, C, E } of trails) {
     // the curve, measured along
     const pts: P2[] = [], acc: number[] = [0];

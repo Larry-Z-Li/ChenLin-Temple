@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
-import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX } from '../../shared/protocol';
+import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX } from '../../shared/protocol';
 import { Circumambulation } from './activities/circumambulation';
 import { CircleWalk } from './activities/circleWalk';
 import { LightTrail } from './world/lightTrail';
@@ -14,6 +14,7 @@ import { BodhiBell } from './activities/bodhiBell';
 import { HallLanterns } from './activities/hallLanterns';
 import { LanternBlessing } from './activities/lanternBlessing';
 import { Offerings } from './activities/offerings';
+import { buildWaterTables, WaterTable } from './activities/waterTable';
 import { SeatSession } from './activities/seatSession';
 import { SutraReader } from './activities/sutraReader';
 import { Ambient } from './audio/ambient';
@@ -33,6 +34,7 @@ import { PrayerWheels } from './buildings/prayerWheels';
 import { GreatWheels } from './buildings/greatWheel';
 import { buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
+import { saveResume, type Resume } from './ui/resume';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { beginHighProbe, endHighProbe, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
 import { loadModelMap, loadThangkas } from './content/manifest';
@@ -45,8 +47,9 @@ import type { WorldContext } from './core/context';
 import { Ground } from './core/ground';
 import { Input } from './core/input';
 import { InteractionSystem } from './core/interaction';
-import { onLocaleChange, t, type I18nKey } from './i18n';
+import { getLocale, onLocaleChange, setLocale, t, type I18nKey } from './i18n';
 import { NetClient } from './net/netClient';
+import { account } from './ui/account';
 import { RemotePlayers } from './net/remotePlayers';
 import { CameraRig } from './player/cameraRig';
 import { LocalPlayer } from './player/localPlayer';
@@ -54,6 +57,7 @@ import { Hud } from './ui/hud';
 import { BigMap, Minimap } from './ui/minimap';
 import { mountJoystick } from './ui/touch';
 import { buildGardens, buildRidgePath } from './world/gardens';
+import { buildFlowerGarden } from './world/flowerGarden';
 import { Intro } from './world/intro';
 import { buildKoi } from './world/koi';
 import { buildLanterns } from './world/lanterns';
@@ -81,6 +85,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   let landing = false;
   /** Name and robe to join with — held back until the cloud lands at the gate, so nobody sees the walk or the flight. */
   let joinAs: { name: string; color: string } | null = null;
+  let me: { name: string; color: string } | null = null; // (who you went in as: kept, with where you stand, across an update's reload)
   document.body.classList.add('intro');
 
   // ---------- Renderer / scene ----------
@@ -166,6 +171,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   staticBuild(() => buildDecorations(ctx, stupas));
   staticBuild(() => buildLanterns(ctx));
   staticBuild(() => buildGardens(ctx, models));
+  const flowerGarden = staticBuild(() => buildFlowerGarden(ctx)); // (walls, paths, edging and lights merge; the beds' instanced flowers stay as they are)
+  const waterTableBuilt = staticBuild(() => buildWaterTables(ctx)); // 取水 round the release pond (their bowls stay instanced)
   buildCourtLights(ctx); // (the stupa court's ground lights: on its paving, which the gardens lay)
   const ridge = staticBuild(() => buildRidgePath(ctx));
   staticBuild(() => buildPagodas(ctx));
@@ -241,6 +248,11 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     onBeadStep: (dir) => mala.step(dir),
     onGraphics: () => applyGraphics(),
   });
+  // an update's reload: keep where you stand (in the temple, not in the model gallery) to come straight back to it
+  hud.beforeReload = () => {
+    if (phase !== 'play' || !me || tester === 'model') return;
+    saveResume({ name: me.name, color: me.color, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw });
+  };
   onLocaleChange(() => hud.refreshText());
   // Start page: how many are in the temple right now (you only join once you land at the gate).
   const inIntro = () => document.body.classList.contains('intro');
@@ -300,6 +312,17 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     saveSettings();
     hud.meritPop(n, settings.merit); // "+n" floats over to the 功德 drawer
   };
+  // Account: signing in or out re-opens the socket (it reads the cookie when it connects); signing in brings the
+  // account's merit and settings (the language too, if it has one).
+  account.onChange((acc, kind) => {
+    if (acc && kind !== 'update') {
+      hud.setMerit(settings.merit);
+      hud.syncSettings();
+      if (settings.langChosen && settings.lang !== getLocale()) void setLocale(settings.lang);
+    }
+    if (kind === 'in' || kind === 'out') net.reconnect();
+  });
+  if (account.current) { hud.setMerit(settings.merit); hud.syncSettings(); } // (it answered before the world was built)
   let wheelTurns = 0;
   // 繞塔: each clockwise lap of the stupa circled on autopilot (press Q there), 20 and, from the first on, a trail of
   // light; laps walked on foot count for nothing
@@ -347,12 +370,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   circle.onStart = () => seat.endStanding();
   circle.onPress = () => hud.bumpMash();
   const startCircle = () => {
-    if (phase !== 'play' || landing || bodhiBell.active || cloud.riding || gw.controlling || seat.seated || offerings.busy || blessing.active) return;
+    if (phase !== 'play' || landing || bodhiBell.active || cloud.riding || gw.controlling || seat.seated || offerings.busy || blessing.active || waterTable.active) return;
     circle.canStart && circle.start();
   };
   sutra.onClose = () => seat.setFocus('sutra'); // the reader's ✕: put the sutra away (seated or standing; beads stay)
-  const offerings = new Offerings(ctx, net, hud, orchard, player);
-  offerings.onOffered = (kind, n) => addMerit(kind === 'incense' ? 5 : n); // a fruit: 1 each (a basketful: one "+n")
+  const offerings = new Offerings(ctx, net, hud, orchard, player, flowerGarden.plants);
+  // incense 5, a fruit 1 each (a basketful: one "+n"), a flower 3 each, a bowl of water 5
+  offerings.onOffered = (kind, n) => addMerit(kind === 'incense' || kind === 'water' ? 5 : 3 * n); // (flowers and fruit: 3 each)
+  const waterTable = new WaterTable(ctx, net, player, hud, offerings, waterTableBuilt);
+  waterTable.onStart = () => (circle.stop(), seat.endStanding());
   const cloud = new CloudRide(ctx, player, rig, hud);
   bigMap.onTravel = (spot) => {
     if (insideHall()) return hud.toast(t('travel.inside'));
@@ -727,7 +753,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
     if (cloud.riding || bodhiBell.active || gw.controlling || seat.seated) circle.stop();
     circle.update(dt, input);
-    if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
+    if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active && !waterTable.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
     if (devXYZ) devXYZ.textContent = `x ${player.pos.x.toFixed(1)}  y ${player.pos.y.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
     // 千燈殿: every time you walk in, a card over the screen (its name, and that it’s kept for urgent wishes)
     if (lampHall) {
@@ -740,11 +766,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       inLampHall = inside;
     }
 
-    document.body.classList.toggle('cinematic', bodhiBell.active || garudaFlags.active); // the bell's camera: bottom buttons out of the way
+    document.body.classList.toggle('cinematic', bodhiBell.active || garudaFlags.active || waterTable.active); // the bell's camera: bottom buttons out of the way
     hud.setWheelOff(gw.canLeave || circle.active, circle.active ? 'prompt.circleOff' : 'prompt.gwOff');
-    hud.setCircleHint(phase === 'play' && !landing && !circle.active && !gw.controlling && !seat.seated && !cloud.riding && !bodhiBell.active && !offerings.busy && !blessing.active && circle.canStart);
+    hud.setCircleHint(phase === 'play' && !landing && !circle.active && !gw.controlling && !seat.seated && !cloud.riding && !bodhiBell.active && !offerings.busy && !blessing.active && !waterTable.active && circle.canStart);
     garudaFlags.update(dt);
-    if (bodhiBell.active || garudaFlags.active) hud.setPrompt(null);
+    waterTable.update(dt);
+    if (bodhiBell.active || garudaFlags.active || waterTable.active) hud.setPrompt(null);
     else if (circle.active) {
       const p = circle.prompt();
       hud.setPrompt(p.text, p.busy, true);
@@ -773,6 +800,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     ambient.duck = soundscape.duck = duck;
     player.avatar.setListening(chants.playing);
     player.avatar.setIncense(offerings.incense);
+    player.avatar.holdBowl(waterTable.held); // (a bowl from the water table, empty or filled)
     mala.update(dt);
     ambient.update(dt);
     chants.update(dt);
@@ -785,6 +813,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     rig.update(dt, player.pos, seat.seated ? 1.0 : 1.55, ctx.cameraBlockers, ctx.ground);
     bodhiBell.applyCamera(camera);
     garudaFlags.applyCamera(camera, dt); // (Garuda's cinematic, when one is running)
+    waterTable.applyCamera(camera, dt); // (drawing water at the pond, likewise)
     sky.update(dt);
     sky.follow(player.pos, camera.getWorldDirection(lookDir));
     lap('camera + sky');
@@ -792,7 +821,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     sendAcc += dt;
     if (sendAcc >= 1 / SNAPSHOT_HZ) {
       sendAcc = 0;
-      const flags = (chants.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT);
+      const flags = (chants.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0);
       const tr = player.transform(flags), key = tr.join(',');
       if (key !== lastSent && net.sendMove(tr)) lastSent = key; // (not before the server's welcome: it would be lost)
     }
@@ -828,7 +857,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // For poking at from the console, and for `npm run tour` (scripts/tour.mjs).
   // 九字: on the gate halls' roofs, and 前 under the great incense burner
   void buildNineSyllables(scene, (x, z) => ctx.ground.heightAt(x, z));
-  (window as unknown as Record<string, unknown>).temple = { scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ };
+  (window as unknown as Record<string, unknown>).temple = { scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ };
 
   return {
     /** The start page's headcount, now and as it changes (with the temple's limit). */
@@ -840,6 +869,29 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     preview: (color: string) => player.avatar.setColor(color),
     /** The click that enters: ready the first chant (六字大明咒) to play when you land (see `landed`). */
     startChant: () => chants.prime(0),
+    /** Back after an update's reload (see ui/resume.ts): no start menu, no flight, straight to where you stood. */
+    resume(r: Resume) {
+      camera.near = 0.15;
+      camera.updateProjectionMatrix();
+      ambient.setOn(settings.musicOn);
+      for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => unlockAudio(), { once: true }); // (sound needs a touch first)
+      player.avatar.setColor(r.color);
+      player.avatar.clasp = false;
+      player.avatar.root.name = r.name;
+      for (const w of lanternWalls) w.myName = r.name;
+      joinAs = { name: r.name, color: r.color };
+      me = { name: r.name, color: r.color };
+      phase = 'play';
+      tester = r.name.trim().toLowerCase() === 'flytest' ? 'fly' : null;
+      if (tester) devXYZ ??= makeXYZ();
+      player.pos.set(r.x, Math.max(r.y, ctx.ground.heightAt(r.x, r.z)), r.z);
+      player.yaw = r.yaw;
+      rig.setYaw(r.yaw);
+      landing = false;
+      document.body.classList.remove('intro');
+      skirt.visible = false;
+      join();
+    },
     /** Enter: fly the monk down from the mountain to the gate (or a hall) by cloud, then go online. */
     enter(name: string, color: string, hallId?: string) {
       unlockAudio();
@@ -851,6 +903,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       player.avatar.root.name = name;
       for (const w of lanternWalls) w.myName = name;
       joinAs = { name, color };
+      me = { name, color };
       phase = 'play';
       const test = name.trim().toLowerCase(); // the test names (see makeXYZ)
       tester = test === 'flytest' ? 'fly' : test === 'model' ? 'model' : null;

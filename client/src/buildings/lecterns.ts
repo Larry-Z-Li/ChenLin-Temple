@@ -6,6 +6,7 @@ import { canvasTexture, glowTexture, stoneTexture } from '../core/textures';
 import { onLocaleChange, t, type I18nKey } from '../i18n';
 import { h } from '../ui/dom';
 import { glowQuads } from './greatWheelModel';
+import { assetUrl, ownServerUrl } from '../content/manifest';
 
 type Kind = 'wheel' | 'stupa' | 'hall' | 'lamps' | 'flags';
 const PAVING_TOP = 0.071; // (the paving slabs' tops: see decor.ts)
@@ -128,7 +129,7 @@ export function buildLecterns(ctx: WorldContext) {
     panel.replaceChildren(
       h('div', { class: 'wish-card lectern-card' },
         h('div', { class: 'wish-heading' }, nameKey ? `${t(nameKey as I18nKey)} · ${t(`lectern.${kind}.title` as I18nKey)}` : t(`lectern.${kind}.title` as I18nKey)),
-        ...(PHOTO[kind] ? [h('img', { class: 'lectern-photo', src: `${import.meta.env.BASE_URL}assets/lectern/${PHOTO[kind]}`, alt: t(`lectern.${kind}.l3` as I18nKey) })] : []),
+        ...(PHOTO[kind] ? [h('img', { class: 'lectern-photo', src: assetUrl('lectern', PHOTO[kind]!), onerror: (e: Event) => { const im = e.target as HTMLImageElement, own = ownServerUrl(im.src); if (own && im.src !== own) im.src = own; }, alt: t(`lectern.${kind}.l3` as I18nKey) })] : []),
         ...body,
         h('div', { class: 'lectern-keys' }, h('div', { class: 'lectern-keys-title' }, t('help.title')), ...keys),
         // a hall's: who is enshrined in it, a few words on each
