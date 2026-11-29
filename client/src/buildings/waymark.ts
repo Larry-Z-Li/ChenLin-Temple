@@ -54,12 +54,12 @@ function plateTex(label: string) {
     c.fillStyle = glyph;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.font = '700 50px "Noto Serif TC", "Songti TC", Georgia, serif';
+    c.font = '700 78px "Noto Serif TC", "Songti TC", Georgia, serif';
     c.shadowColor = 'rgba(0,0,0,0.45)';
     c.shadowBlur = 0;
     c.shadowOffsetX = 1;
     c.shadowOffsetY = 2;
-    c.fillText(label, 256, 82, 450);
+    c.fillText(label, 256, 84, 460);
   });
 }
 
