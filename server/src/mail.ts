@@ -22,6 +22,9 @@ const isLocalDev = () => process.env.NODE_ENV !== 'production' && !process.env.R
 
 let sentTimes: number[] = [];
 
+/** Whether mail can go out at all (a key is set): shown in /api/auth/config as a yes/no, never the key. */
+export const mailConfigured = () => !!process.env.RESEND_API_KEY?.trim();
+
 /** Send one message. Resolves true if Resend took it; never throws (a failure is logged, without the address). */
 export async function sendMail(to: string, subject: string, html: string, text: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY?.trim();
@@ -47,7 +50,9 @@ export async function sendMail(to: string, subject: string, html: string, text: 
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
-      console.warn(`[mail] Resend refused: ${res.status}`); // (not the body: it may echo the address)
+      // Resend's reason ({ name, message }), any address in it blanked: e.g. a sender domain that isn't verified
+      const why = await res.json().then((j) => { const e = j as { name?: string; message?: string }; return `${e.name ?? ''}: ${e.message ?? ''}`; }, () => '');
+      console.warn(`[mail] Resend refused: ${res.status} ${why.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '<address>').slice(0, 200)}`);
       return false;
     }
     return true;

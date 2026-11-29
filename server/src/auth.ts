@@ -12,7 +12,7 @@ import {
   type AccountPublic,
 } from '../../shared/protocol';
 import type { Store } from './store';
-import { mailLang, resetMail, sendMail, verifyMail } from './mail';
+import { mailConfigured, mailLang, resetMail, sendMail, verifyMail } from './mail';
 
 /**
  * Optional accounts: email + password, or Google. Guests need none; an account keeps merit, progress, settings,
@@ -732,7 +732,7 @@ export function createAuth(opts: AuthOptions) {
 
   type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
   const routes = new Map<string, [method: string, fn: Handler]>([
-    ['/api/auth/config', ['GET', async (_req, res) => reply(res, 200, { google: GOOGLE_CLIENT_ID })]],
+    ['/api/auth/config', ['GET', async (_req, res) => reply(res, 200, { google: GOOGLE_CLIENT_ID, mail: mailConfigured() })]],
     ['/api/auth/me', ['GET', me]],
     ['/api/auth/signup', ['POST', signup]],
     ['/api/auth/login', ['POST', login]],
