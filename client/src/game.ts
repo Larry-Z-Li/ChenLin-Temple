@@ -654,7 +654,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (devXYZ) devXYZ.textContent = `x ${player.pos.x.toFixed(1)}  y ${player.pos.y.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
     // 千燈殿: every time you walk in, a card over the screen (its name, and that it’s kept for urgent wishes)
     if (lampHall) {
-      const [ex, ez] = hallHalf(lampHall), inside = Math.abs(player.pos.x - lampHall.x) < ex - 0.3 && Math.abs(player.pos.z - lampHall.z) < ez - 0.3;
+      // (on foot on its floor: not flying over it on a cloud, in the fly-in, or landing)
+      const onFoot = !cloud.riding && !player.flying && !landing && player.pos.y - ctx.ground.heightAt(player.pos.x, player.pos.z) < 1.2;
+      const [ex, ez] = hallHalf(lampHall), inside = onFoot && Math.abs(player.pos.x - lampHall.x) < ex - 0.3 && Math.abs(player.pos.z - lampHall.z) < ez - 0.3;
       if (inside && !inLampHall) {
         showCard(t(lampHall.nameKey as I18nKey), t('lampHall.entry' as I18nKey), t('notice.close'));
       }
