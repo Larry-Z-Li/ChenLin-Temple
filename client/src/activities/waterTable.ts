@@ -88,8 +88,8 @@ function buildWaterTable(ctx: WorldContext, def: TableDef) {
   );
   // the sign: a big board on two posts behind the table, high enough to read from the path: 取水 / "Draw water", bold, in
   // your language (its writing redrawn when the language changes); the posts stand clear of the way round the table's ends
-  const SW = 2.4, SH = 0.8, SY = 2.45, PX = 1.1, PZ = -TABLE_DEPTH / 2 - 0.1;
-  for (const s of [-1, 1]) g.add(box(0.09, SY + SH / 2 + 0.08, 0.09, wood, s * PX, 0, PZ));
+  const SW = 2.4, SH = 0.8, SY = 2.45, PX = 1.1, PZ = -TABLE_DEPTH / 2 - 0.1, POST_Z = PZ - 0.09; // (posts behind the board, not through it)
+  for (const s of [-1, 1]) g.add(box(0.09, SY + SH / 2 + 0.08, 0.09, wood, s * PX, 0, POST_Z));
   g.add(box(SW + 0.14, SH + 0.14, 0.06, wood, 0, SY - (SH + 0.14) / 2, PZ - 0.01)); // the board's frame
   const sign = (text: string) => textTexture(text, { w: 1024, h: 340, bg: '#7a1c14', color: '#f3d58a', border: '#d4af37', font: '900 210px "Noto Serif TC", "Songti TC", serif' });
   const signMat = new THREE.MeshStandardMaterial({ map: sign(t('water.sign')), roughness: 0.75 });
@@ -116,7 +116,7 @@ function buildWaterTable(ctx: WorldContext, def: TableDef) {
   // in the way along its length (three circles: it's turned to face the pond)
   const ax = Math.cos(yaw), az = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
   for (const k of [-0.5, 0, 0.5]) ctx.collisions.addCircle(x + ax * k, z + az * k, 0.4);
-  for (const s of [-1, 1]) ctx.collisions.addCircle(x + ax * s * PX + fx * PZ, z + az * s * PX + fz * PZ, 0.12); // the sign's posts
+  for (const s of [-1, 1]) ctx.collisions.addCircle(x + ax * s * PX + fx * POST_Z, z + az * s * PX + fz * POST_Z, 0.12); // the sign's posts
   return { bowls, at, stand: { x: x + fx * STAND, z: z + fz * STAND } };
 }
 
