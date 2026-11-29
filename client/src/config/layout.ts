@@ -714,59 +714,6 @@ export const PICNIC_TABLES = [
   { x: 52, z: 132, yaw: 0.15 }, { x: -80, z: -76, yaw: -0.3 }, { x: 8, z: 100, yaw: Math.PI / 2 }, { x: 48, z: -136, yaw: 0.5 },
 ];
 
-// Benches along the footpaths (2.2 m wide: world/paths.ts FOOTPATH_HALF): any within 6 m of one (not on a paved plaza) is
-// set beside it, parallel, 2.3 m from its middle, on its OUTER side (away from the temple's middle) and facing across it,
-// toward the temple. Never in a hall's forecourt or among its wheels and lectern, by a stone lantern, a great wheel, a
-// pagoda, a bridge or on paving, nor within 3 m of another bench: if its spot is taken it slides along the path (up to
-// 12 m either way), the inner side only as a last resort. Further off (the pond, the Bodhi tree) they keep their own view.
-{
-  const SET = 2.3, NEAR = 6;
-  type Near = { d: number; px: number; pz: number; tx: number; tz: number };
-  const nearest = (x: number, z: number): Near => {
-    let best: Near = { d: Infinity, px: x, pz: z, tx: 1, tz: 0 };
-    for (const p of FOOTPATHS)
-      for (let k = 1; k < p.length; k++) {
-        const [ax, az] = p[k - 1], [bx, bz] = p[k], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
-        if (d < best.d) best = { d, px, pz, tx: dx / L, tz: dz / L };
-      }
-    return best;
-  };
-  const onPaving = (x: number, z: number, m: number) => PAVED.some((r) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m);
-  const taken = (x: number, z: number) =>
-    HALLS.some((h) => { const [ex, ez] = hallHalf(h); return Math.abs(x - h.x) < ex + 4 && Math.abs(z - h.z) < ez + 9; }) || // (and its steps and forecourt)
-    [...HALL_WHEELS, ...HALL_LECTERNS].some((w) => Math.hypot(x - w.x, z - w.z) < 3.5) ||
-    STONE_LANTERNS.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 2) ||
-    GREAT_WHEELS.some((w) => Math.max(Math.abs(x - w.x), Math.abs(z - w.z)) < w.reach + 2) ||
-    PAGODAS.some((p) => Math.hypot(x - p.x, z - p.z) < 10) ||
-    FOOT_BRIDGES.some((b) => Math.hypot(x - b.x, z - b.z) < b.length / 2 + 3) ||
-    onPaving(x, z, 1);
-  const placed: { x: number; z: number }[] = [];
-  for (const b of BENCHES) {
-    const n = nearest(b.x, b.z);
-    if (n.d >= NEAR || onPaving(b.x, b.z, 0)) { placed.push(b); continue; }
-    // the path's outer side: away from the temple's middle
-    let ox = -n.tz, oz = n.tx;
-    if (ox * (n.px - MID.x) + oz * (n.pz - MID.z) < 0) (ox = -ox), (oz = -oz);
-    let spot: { x: number; z: number; nx: number; nz: number } | null = null;
-    for (const side of [1, -1]) {
-      for (const s of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
-        const x = n.px + n.tx * s + ox * side * SET, z = n.pz + n.tz * s + oz * side * SET;
-        if (taken(x, z) || nearest(x, z).d < SET - 0.1 || placed.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
-        spot = { x, z, nx: ox * side, nz: oz * side };
-        break;
-      }
-      if (spot) break;
-    }
-    if (spot) {
-      b.x = spot.x;
-      b.z = spot.z;
-      b.face = Math.atan2(-spot.nx, -spot.nz); // (across the path: toward the temple, from the outer side)
-    }
-    placed.push(b);
-  }
-}
-
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */
 export const TABLE_HUT = { x: -8.5, z: 152, yaw: Math.PI / 2, reach: 4.2 };
 
@@ -860,6 +807,60 @@ export const WAYMARKS: WaymarkDef[] = [
     ],
   },
 ];
+
+// Benches along the footpaths (2.2 m wide: world/paths.ts FOOTPATH_HALF): any within 6 m of one (not on a paved plaza) is
+// set beside it, parallel, 2.3 m from its middle, on its OUTER side (away from the temple's middle) and facing across it,
+// toward the temple. Never in a hall's forecourt or among its wheels and lectern, by a stone lantern, a great wheel, a
+// pagoda, a bridge, a signpost (路標) or on paving, nor within 3 m of another bench: if its spot is taken it slides along the path (up to
+// 12 m either way), the inner side only as a last resort. Further off (the pond, the Bodhi tree) they keep their own view.
+{
+  const SET = 2.3, NEAR = 6;
+  type Near = { d: number; px: number; pz: number; tx: number; tz: number };
+  const nearest = (x: number, z: number): Near => {
+    let best: Near = { d: Infinity, px: x, pz: z, tx: 1, tz: 0 };
+    for (const p of FOOTPATHS)
+      for (let k = 1; k < p.length; k++) {
+        const [ax, az] = p[k - 1], [bx, bz] = p[k], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+        if (d < best.d) best = { d, px, pz, tx: dx / L, tz: dz / L };
+      }
+    return best;
+  };
+  const onPaving = (x: number, z: number, m: number) => PAVED.some((r) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m);
+  const taken = (x: number, z: number) =>
+    HALLS.some((h) => { const [ex, ez] = hallHalf(h); return Math.abs(x - h.x) < ex + 4 && Math.abs(z - h.z) < ez + 9; }) || // (and its steps and forecourt)
+    [...HALL_WHEELS, ...HALL_LECTERNS].some((w) => Math.hypot(x - w.x, z - w.z) < 3.5) ||
+    STONE_LANTERNS.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 2) ||
+    WAYMARKS.some((w) => Math.hypot(x - w.x, z - w.z) < 5) || // (clear of its post and fingers)
+    GREAT_WHEELS.some((w) => Math.max(Math.abs(x - w.x), Math.abs(z - w.z)) < w.reach + 2) ||
+    PAGODAS.some((p) => Math.hypot(x - p.x, z - p.z) < 10) ||
+    FOOT_BRIDGES.some((b) => Math.hypot(x - b.x, z - b.z) < b.length / 2 + 3) ||
+    onPaving(x, z, 1);
+  const placed: { x: number; z: number }[] = [];
+  for (const b of BENCHES) {
+    const n = nearest(b.x, b.z);
+    if (n.d >= NEAR || onPaving(b.x, b.z, 0)) { placed.push(b); continue; }
+    // the path's outer side: away from the temple's middle
+    let ox = -n.tz, oz = n.tx;
+    if (ox * (n.px - MID.x) + oz * (n.pz - MID.z) < 0) (ox = -ox), (oz = -oz);
+    let spot: { x: number; z: number; nx: number; nz: number } | null = null;
+    for (const side of [1, -1]) {
+      for (const s of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
+        const x = n.px + n.tx * s + ox * side * SET, z = n.pz + n.tz * s + oz * side * SET;
+        if (taken(x, z) || nearest(x, z).d < SET - 0.1 || placed.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
+        spot = { x, z, nx: ox * side, nz: oz * side };
+        break;
+      }
+      if (spot) break;
+    }
+    if (spot) {
+      b.x = spot.x;
+      b.z = spot.z;
+      b.face = Math.atan2(-spot.nx, -spot.nz); // (across the path: toward the temple, from the outer side)
+    }
+    placed.push(b);
+  }
+}
 
 /** Fast travel: every place you can fly to by cloud — where it is on the map, and where (and which way) you land. */
 export interface TravelSpot { key: string; nameKey: string; at: { x: number; z: number }; arrive: { x: number; z: number; yaw: number } }
