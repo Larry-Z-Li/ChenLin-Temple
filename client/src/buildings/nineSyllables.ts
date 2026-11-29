@@ -11,7 +11,7 @@ export const NINE_SYLLABLE_ON_HALL: Record<string, string> = {
   guoxue: '前', // 景門
   dizang: '兵', // 死門
   zangmi: '列', // 驚門
-  dongmi: '鬪', // 傷門
+  dongmi: '鬥', // 傷門
   caishen: '在', // 生門
   yangsheng: '臨', // 休門
   guanyin: '陣', // 開門
@@ -25,7 +25,7 @@ export const NINE_SYLLABLE_MIDDLE = '皆';
 export const NINE_SYLLABLE_ARTICLE: Record<string, string> = {
   yangsheng: '01.lin', // 臨
   dizang: '02.bin', // 兵
-  dongmi: '03.dou', // 鬪
+  dongmi: '03.dou', // 鬥
   wenshu: '04.Zhe', // 者
   guanyin: '06.Zhen', // 陣
   zangmi: '07.lie', // 列
