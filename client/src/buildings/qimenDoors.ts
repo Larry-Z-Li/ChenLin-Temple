@@ -101,7 +101,7 @@ export function buildQimenDoors(ctx: WorldContext) {
     const lx = -(h.width / 2 - 2.4), lz = h.depth / 2 - 2.0;
     const x = h.x + lx * c + lz * s;
     const z = h.z - lx * s + lz * c;
-    const y = ctx.ground.heightAt(x, z) + PLATFORM_H;
+    const y = PLATFORM_H + 0.04; // (on the hall's floor boards: the ground's height here already counts the platform)
     // Face the aisle (from the left wall toward centre).
     placeDoor(ctx, h.id, ch, article, x, z, yaw + Math.PI / 2, y);
   }
