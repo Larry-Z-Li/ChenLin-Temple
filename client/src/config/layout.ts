@@ -666,6 +666,63 @@ export const TABLE_HUT = { x: -8.5, z: 152, yaw: Math.PI / 2, reach: 4.2 };
 /** Sign at the orchard's entrance from the bridge: the fruit is for offering. */
 export const ORCHARD_SIGN = { x: 169, z: -5 };
 
+/**
+ * 路標 at real FOOTPATHS forks. Finger along local +X after yaw θ → 東/北/西/南 at 0, π/2, π, −π/2.
+ * `labelKeys` are i18n keys (joined with ／ on the plate).
+ */
+export type WaymarkArm = { labelKeys: string[]; yaw: number };
+export type WaymarkDef = { id: string; x: number; z: number; arms: WaymarkArm[] };
+/** Finger bearings (not hall `face`): 0 east, π/2 north, π west, −π/2 south. */
+const YE = 0, YN = Math.PI / 2, YW = Math.PI, YS = -Math.PI / 2;
+export const WAYMARKS: WaymarkDef[] = [
+  {
+    id: 'wenshu-fork', x: 56.3, z: 98.1,
+    arms: [
+      // North along the east loop: past 虛空藏 (already here) → 東密 → 萬佛塔 side.
+      { labelKeys: ['waymark.stupa'], yaw: YN },
+      { labelKeys: ['waymark.wenchang'], yaw: YE },
+      { labelKeys: ['waymark.plaza'], yaw: YS },
+      { labelKeys: ['waymark.guoxue'], yaw: YW },
+    ],
+  },
+  {
+    // West mirror of wenshu-fork: past 地藏 (already here) → 藏密 → 萬佛塔; SW spur → 靈骨塔.
+    id: 'dizang-fork', x: -55.7, z: 99.1,
+    arms: [
+      { labelKeys: ['waymark.stupa'], yaw: YN },
+      { labelKeys: ['waymark.linggu'], yaw: YW },
+      { labelKeys: ['waymark.plaza'], yaw: YS },
+      { labelKeys: ['waymark.guoxue'], yaw: YE },
+    ],
+  },
+  {
+    // NE corner by 財神殿: spur → 多寶塔; south loop → 萬佛塔; west along north front → 準提殿.
+    id: 'caishen-fork', x: 55.9, z: -36.7,
+    arms: [
+      { labelKeys: ['waymark.duobao'], yaw: YE },
+      { labelKeys: ['waymark.stupa'], yaw: YS },
+      { labelKeys: ['waymark.yangsheng'], yaw: YW },
+    ],
+  },
+  {
+    // NW corner by 觀音殿: spur → 放生池／如意塔; south loop → 萬佛塔; east → 準提殿.
+    id: 'guanyin-fork', x: -55.7, z: -36.2,
+    arms: [
+      { labelKeys: ['waymark.pond', 'waymark.ruyi'], yaw: YW },
+      { labelKeys: ['waymark.stupa'], yaw: YS },
+      { labelKeys: ['waymark.yangsheng'], yaw: YE },
+    ],
+  },
+  {
+    // North of stupa court: east/west only along the north front (labels on both faces of each finger).
+    id: 'court-n', x: 5, z: -35.4,
+    arms: [
+      { labelKeys: ['waymark.caishen'], yaw: YE },
+      { labelKeys: ['waymark.guanyin'], yaw: YW },
+    ],
+  },
+];
+
 /** Fast travel: every place you can fly to by cloud — where it is on the map, and where (and which way) you land. */
 export interface TravelSpot { key: string; nameKey: string; at: { x: number; z: number }; arrive: { x: number; z: number; yaw: number } }
 const frontOf = (h: HallDef) => {
