@@ -13,6 +13,7 @@ import {
 } from '../../shared/protocol';
 import type { Store } from './store';
 import { mailConfigured, mailLang, resetMail, sendMail, verifyMail } from './mail';
+import { mailable } from './mailable';
 
 /**
  * Optional accounts: email + password, or Google. Guests need none; an account keeps merit, progress, settings,
@@ -140,6 +141,10 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v ===
 export function createAuth(opts: AuthOptions) {
   const { store } = opts;
   const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID?.trim() || null;
+  // Cloudflare Turnstile (the "are you a person" check) on sign-up and "forgot my password": on when its secret is set
+  // (Render: TURNSTILE_SECRET); the site key is public. Off on this machine, or anywhere without the secret.
+  const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET?.trim() || null;
+  const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY?.trim() || '0x4AAAAAAGYq9zGEN7g3Mujy';
 
   // ---------- small helpers ----------
   const loadJson = async <T>(key: string): Promise<T | null> => {
@@ -185,6 +190,59 @@ export function createAuth(opts: AuthOptions) {
     if (hits.size > 200_000) hits.clear(); // (a flood of addresses: forget them all rather than grow without end)
     for (const [k, h] of hits) if (!h.t.some((t) => now - t < h.win)) hits.delete(k); // (each kept as long as its own window: a day for daily limits)
   }, 60_000).unref();
+
+  /** Turnstile's answer for this request's token. Cloudflare out of reach (not the token's fault): let it through. */
+  async function human(req: http.IncomingMessage, token: unknown): Promise<boolean> {
+    if (!TURNSTILE_SECRET) return true;
+    if (typeof token !== 'string' || !token || token.length > 2048) return false;
+    try {
+      const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: token, remoteip: opts.ipOf(req) }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return res.status < 500;
+      return ((await res.json()) as { success?: boolean }).success === true;
+    } catch {
+      return true;
+    }
+  }
+
+  // ---------- unconfirmed accounts: gone after a week ----------
+  // A password account whose address isn't confirmed within UNCONFIRMED_MS is deleted (its address free again: also for
+  // its real owner, if someone else signed up with it). Sign-ups are listed under 'acct-pending' ([id, created]) and
+  // looked over every hour.
+  const UNCONFIRMED_MS = 7 * 24 * 3600_000, PENDING = 'acct-pending';
+  async function notePending(id: string, at: number) {
+    await withLock(PENDING, async () => {
+      const list = (await loadJson<[string, number][]>(PENDING)) ?? [];
+      list.push([id, at]);
+      await saveJson(PENDING, list);
+    });
+  }
+  async function sweepPending() {
+    await withLock(PENDING, async () => {
+      const list = (await loadJson<[string, number][]>(PENDING)) ?? [];
+      const now = Date.now(), keep: [string, number][] = [];
+      let gone = 0;
+      for (const [id, at] of list) {
+        if (now - at < UNCONFIRMED_MS) { keep.push([id, at]); continue; }
+        await withLock(`acct:${id}`, async () => {
+          const a = await loadAccount(id);
+          if (!a || a.verified || a.google) return; // (confirmed since, or linked to Google: it stays)
+          await store.save(`acct:${id}`, '');
+          if (a.email && (await store.load(`acct-email:${a.email}`)) === id) await store.save(`acct-email:${a.email}`, '');
+          opts.onSessionsEnded?.(id);
+          gone++;
+        });
+      }
+      if (keep.length !== list.length) await saveJson(PENDING, keep);
+      if (gone) console.log(`[auth] deleted ${gone} account(s) left unconfirmed for a week`);
+    });
+  }
+  const sweep = () => void sweepPending().catch((e) => console.warn('[auth] unconfirmed sweep failed:', (e as Error).message));
+  setTimeout(sweep, 60_000).unref();
+  setInterval(sweep, 3600_000).unref();
 
   // ---------- passwords ----------
   const scryptKey = (pw: string, salt: Buffer, N: number, r: number, p: number, len: number) =>
@@ -430,6 +488,9 @@ export function createAuth(opts: AuthOptions) {
     const name = strictName(body.name);
     if (!name) throw new HttpError(400, 'name');
     if (!allow(`signup-email:${email}`, 5)) throw new HttpError(429, 'slow');
+    if (!(await human(req, body.turnstile))) throw new HttpError(400, 'bot');
+    if (!(await mailable(email))) throw new HttpError(400, 'email'); // (a domain that takes no mail, or a throwaway inbox)
+    if (!allow(`signup-ip-day:${ip}`, 5, 24 * 3600_000)) throw new HttpError(429, 'slow'); // (accounts made, an address a day)
     const password = body.password;
     const account = await withLock(`email:${email}`, async () => {
       if (await store.load(`acct-email:${email}`)) throw new HttpError(400, 'taken'); // (any account's: a password one, or Google's)
@@ -438,6 +499,7 @@ export function createAuth(opts: AuthOptions) {
       await store.save(`acct-email:${email}`, a.id);
       return a;
     });
+    await notePending(account.id, account.created).catch(() => {}); // (deleted in a week unless its address is confirmed)
     await startSession(req, res, account);
     if (mailAllowed(account.id)) await mailVerify(req, account, body.lang);
     reply(res, 200, { account: toPublic(account) });
@@ -682,6 +744,7 @@ export function createAuth(opts: AuthOptions) {
   async function forgot(req: http.IncomingMessage, res: http.ServerResponse) {
     const ip = opts.ipOf(req);
     const body = await readJson(req);
+    if (!(await human(req, body.turnstile))) throw new HttpError(400, 'bot'); // (says nothing about the address)
     reply(res, 200, {}); // (before any lookup: neither the answer nor its timing tells whether the address has an account)
     const email = cleanEmail(body.email);
     if (!email || !allow(`forgot-ip:${ip}`, 10, 3600_000)) return;
@@ -739,7 +802,7 @@ export function createAuth(opts: AuthOptions) {
 
   type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
   const routes = new Map<string, [method: string, fn: Handler]>([
-    ['/api/auth/config', ['GET', async (_req, res) => reply(res, 200, { google: GOOGLE_CLIENT_ID, mail: mailConfigured() })]],
+    ['/api/auth/config', ['GET', async (_req, res) => reply(res, 200, { google: GOOGLE_CLIENT_ID, mail: mailConfigured(), turnstile: TURNSTILE_SECRET ? TURNSTILE_SITE_KEY : null })]],
     ['/api/auth/me', ['GET', me]],
     ['/api/auth/signup', ['POST', signup]],
     ['/api/auth/login', ['POST', login]],

@@ -392,6 +392,8 @@ body.touch .bead-btns { gap: 10px; }
 .account-pw { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .account-eye { height: auto; padding: 0 12px; font-size: 13px; }
 .account-err { padding: 8px 10px; border-radius: 10px; font-size: 13px; color: #ffb4a6; background: rgba(160, 40, 30, 0.25); }
+.account-turnstile { display: flex; justify-content: center; max-width: 100%; overflow: hidden; }
+.account-turnstile:empty { display: none; }
 .account-forgot { font-size: 12px; opacity: 0.6; text-align: center; }
 .account-card .wish-actions { position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 16px 18px 18px; background: linear-gradient(to bottom, rgba(22, 24, 30, 0), rgba(22, 24, 30, 0.94) 45%); border-radius: 0 0 16px 16px; }
 .account-card .wish-input { font-size: 16px; }

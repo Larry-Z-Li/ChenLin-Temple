@@ -14,6 +14,7 @@ type Listener = (acc: AccountPublic | null, kind: AuthChange) => void;
 const listeners = new Set<Listener>();
 let current: AccountPublic | null = null;
 let googleId: string | null | undefined; // undefined: not asked yet
+let turnstileKey: string | null = null; // Cloudflare Turnstile's site key, when the server checks it (sign-up, forgot)
 let refreshing: Promise<void> | null = null;
 
 const emit = (kind: AuthChange) => listeners.forEach((fn) => fn(current, kind));
@@ -117,8 +118,8 @@ export const account = {
   async signIn(email: string, password: string) {
     return finish(await api('POST', '/api/auth/login', { email, password }));
   },
-  async signUp(email: string, password: string, name: string) {
-    return finish(await api('POST', '/api/auth/signup', { email, password, name, lang: getLocale() }));
+  async signUp(email: string, password: string, name: string, turnstile?: string) {
+    return finish(await api('POST', '/api/auth/signup', { email, password, name, lang: getLocale(), turnstile }));
   },
   async google(credential: string) {
     return finish(await api('POST', '/api/auth/google', { credential }));
@@ -132,8 +133,8 @@ export const account = {
     notice(t(code ? (ERR[code] ?? 'account.err.generic') : 'account.resent'));
     return code;
   },
-  async forgot(email: string): Promise<string | null> {
-    const r = await api('POST', '/api/auth/forgot', { email, lang: getLocale() });
+  async forgot(email: string, turnstile?: string): Promise<string | null> {
+    const r = await api('POST', '/api/auth/forgot', { email, lang: getLocale(), turnstile });
     return r.status === 200 ? null : typeof r.data.error === 'string' ? r.data.error : r.status === 0 ? 'network' : 'generic';
   },
   /** Handle ?verify= / ?reset= in the address bar (once, on load). */
@@ -181,13 +182,14 @@ function finish(r: { status: number; data: Record<string, unknown> }): string | 
 
 const ERR: Record<string, I18nKey> = {
   email: 'account.err.email', password: 'account.err.password', name: 'account.err.name', taken: 'account.err.taken',
-  slow: 'account.err.slow', expired: 'account.resetExpired', invalid: 'account.err.invalid', off: 'account.err.off', network: 'account.err.network', generic: 'account.err.generic',
+  slow: 'account.err.slow', bot: 'account.err.generic', expired: 'account.resetExpired', invalid: 'account.err.invalid', off: 'account.err.off', network: 'account.err.network', generic: 'account.err.generic',
 };
 
 async function googleConfig() {
   if (googleId === undefined) {
     const r = await api('GET', '/api/auth/config');
     googleId = typeof r.data.google === 'string' ? r.data.google : null;
+    turnstileKey = typeof r.data.turnstile === 'string' ? r.data.turnstile : null;
   }
   return googleId;
 }
@@ -203,6 +205,20 @@ function loadGsi() {
     document.head.append(s);
   });
   return gsi;
+}
+
+type Turnstile = { render(el: HTMLElement, o: Record<string, unknown>): string; getResponse(id: string): string | undefined; reset(id: string): void };
+let tsLib: Promise<Turnstile> | null = null;
+function loadTurnstile() {
+  tsLib ??= new Promise<Turnstile>((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true;
+    s.onload = () => { const ts = (window as unknown as { turnstile?: Turnstile }).turnstile; if (ts) res(ts); else rej(new Error('turnstile')); };
+    s.onerror = () => { tsLib = null; rej(new Error('turnstile')); };
+    document.head.append(s);
+  });
+  return tsLib;
 }
 
 /** A small card in the middle of the screen that fades by itself. */
@@ -276,6 +292,20 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
     err.classList.toggle('hidden', !code);
     err.textContent = code ? t(ERR[code] ?? 'account.err.generic') : '';
   };
+  // Turnstile (when the server asks for it): unseen unless it wants a click; its token goes with sign-up and "forgot"
+  const tbox = h('div', { class: 'account-turnstile' });
+  let tsWidget: { ts: Turnstile; id: string } | null = null;
+  /** A fresh token (waiting a few seconds for one), or '' when there's no check or none came. */
+  const humanToken = async () => {
+    if (!tsWidget) return '';
+    for (let i = 0; i < 40; i++) {
+      const tok = tsWidget.ts.getResponse(tsWidget.id);
+      if (tok) return tok;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return '';
+  };
+  const freshToken = () => { if (tsWidget) tsWidget.ts.reset(tsWidget.id); }; // (each token is good once)
   const forgot = h('div', { class: 'account-forgot' }, h('button', { class: 'account-link', type: 'button', i18n: 'account.forgot' }));
   const msg = h('div', { class: 'account-msg hidden', role: 'status' });
   const backBtn = h('button', { class: 'pill-btn hidden', type: 'button', i18n: 'account.back' });
@@ -325,7 +355,8 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
     if (!/^\S+@\S+\.\S+$/.test(e)) return showErr('email');
     if (forgetting) {
       busy = true; submit.disabled = true; showErr(null);
-      const c = await account.forgot(e);
+      const c = await account.forgot(e, await humanToken());
+      freshToken();
       busy = false; submit.disabled = false;
       if (c) return showErr(c);
       msg.textContent = t('account.forgotSent'); msg.classList.remove('hidden');
@@ -337,7 +368,8 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
     busy = true;
     submit.disabled = true;
     showErr(null);
-    const code = mode === 'in' ? await account.signIn(e, p) : await account.signUp(e, p, n);
+    const code = mode === 'in' ? await account.signIn(e, p) : await account.signUp(e, p, n, await humanToken());
+    if (mode === 'up') freshToken();
     busy = false;
     submit.disabled = false;
     if (code) return showErr(code);
@@ -365,7 +397,7 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
     gbox, or,
     tabs,
     name, email, h('div', { class: 'account-pw' }, pw, eye),
-    err, msg, resendBtn, forgot,
+    tbox, err, msg, resendBtn, forgot,
     h('div', { class: 'wish-actions' }, backBtn, closeBtn, submit),
   );
   const overlay = h('div', { class: 'wish-overlay account-overlay', onclick: (e: MouseEvent) => e.target === overlay && close() }, card);
@@ -373,9 +405,16 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
   (document.getElementById('ui') ?? document.body).append(overlay);
   email.focus({ preventScroll: true });
 
-  // Google's button only when the server has a client id, and the library is fetched only now.
+  // Google's button only when the server has a client id, and the library is fetched only now; Turnstile likewise.
   void (async () => {
     const id = await googleConfig();
+    if (turnstileKey) {
+      const key = turnstileKey;
+      void loadTurnstile().then((ts) => {
+        if (!overlay.isConnected || tsWidget) return;
+        tsWidget = { ts, id: ts.render(tbox, { sitekey: key, appearance: 'interaction-only', theme: 'dark', language: document.documentElement.lang || 'auto', 'refresh-expired': 'auto' }) };
+      }, () => {});
+    }
     if (!id) return;
     try { await loadGsi(); } catch { return; }
     const g = (window as unknown as { google?: { accounts: { id: { initialize(o: unknown): void; renderButton(el: HTMLElement, o: unknown): void } } } }).google;

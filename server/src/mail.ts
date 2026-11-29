@@ -11,8 +11,9 @@
 import type { MailLang } from '../../shared/protocol';
 
 const DEFAULT_FROM = '辰霖學院 Chenlin Academy <no-reply@chenlin9.com>';
-/** All mail, across the server, in any hour: a ceiling so abuse from many addresses can't run through the sending quota. */
-const MAX_PER_HOUR = 300;
+/** All mail, across the server: a ceiling a day (the sending plan's: Resend's free plan allows 100), and an hour (so a
+ * burst can't spend the whole day's) — abuse from many addresses runs into these, not through the plan or our name. */
+const MAX_PER_DAY = Math.max(1, Number(process.env.MAIL_PER_DAY) || 100), MAX_PER_HOUR = Math.max(1, Math.min(40, MAX_PER_DAY));
 
 export const MAIL_LANGS: readonly MailLang[] = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'];
 export const mailLang = (v: unknown): MailLang => (MAIL_LANGS.includes(v as MailLang) ? (v as MailLang) : 'zh-Hant');
@@ -36,9 +37,9 @@ export async function sendMail(to: string, subject: string, html: string, text: 
     return false;
   }
   const now = Date.now();
-  sentTimes = sentTimes.filter((t) => now - t < 3600_000);
-  if (sentTimes.length >= MAX_PER_HOUR) {
-    console.warn('[mail] hourly ceiling reached: not sent');
+  sentTimes = sentTimes.filter((t) => now - t < 24 * 3600_000);
+  if (sentTimes.length >= MAX_PER_DAY || sentTimes.filter((t) => now - t < 3600_000).length >= MAX_PER_HOUR) {
+    console.warn(`[mail] ${sentTimes.length >= MAX_PER_DAY ? 'daily' : 'hourly'} ceiling reached: not sent`);
     return false;
   }
   sentTimes.push(now);
@@ -79,7 +80,7 @@ const VERIFY: Record<MailLang, Words> = {
     lead: '歡迎來到辰霖學院。請按下方按鈕確認您的電子郵件，之後便可在寺中掛上祈願燈與經幡。',
     button: '確認電子郵件',
     orOpen: '或在瀏覽器中開啟這個連結：',
-    valid: '此連結 24 小時內有效。',
+    valid: '此連結 24 小時內有效。七天內未確認的帳號將會刪除。',
     ignore: '如果您沒有註冊，請忽略這封郵件。',
   },
   'zh-Hans': {
@@ -87,7 +88,7 @@ const VERIFY: Record<MailLang, Words> = {
     lead: '欢迎来到辰霖學院。请按下方按钮确认您的电子邮件，之后便可在寺中挂上祈愿灯与经幡。',
     button: '确认电子邮件',
     orOpen: '或在浏览器中打开这个链接：',
-    valid: '此链接 24 小时内有效。',
+    valid: '此链接 24 小时内有效。七天内未确认的账号将会删除。',
     ignore: '如果您没有注册，请忽略这封邮件。',
   },
   en: {
@@ -95,7 +96,7 @@ const VERIFY: Record<MailLang, Words> = {
     lead: 'Welcome to 辰霖學院 Chenlin Academy. Please confirm your email address with the button below; then you can hang wish lanterns and prayer flags in the temple.',
     button: 'Confirm your email',
     orOpen: 'Or open this link in your browser:',
-    valid: 'This link is valid for 24 hours.',
+    valid: 'This link is valid for 24 hours. Accounts not confirmed within 7 days are deleted.',
     ignore: "If you didn't sign up, you can simply ignore this email.",
   },
   ja: {
@@ -103,7 +104,7 @@ const VERIFY: Record<MailLang, Words> = {
     lead: '辰霖學院へようこそ。下のボタンからメールアドレスをご確認ください。確認後、お寺で願いの灯籠や祈りの旗を掛けられるようになります。',
     button: 'メールアドレスを確認',
     orOpen: 'またはこのリンクをブラウザで開いてください：',
-    valid: 'このリンクの有効期限は24時間です。',
+    valid: 'このリンクの有効期限は24時間です。7日以内に確認されなかったアカウントは削除されます。',
     ignore: 'お心当たりがない場合は、このメールを無視してください。',
   },
   ko: {
@@ -111,7 +112,7 @@ const VERIFY: Record<MailLang, Words> = {
     lead: '辰霖學院에 오신 것을 환영합니다. 아래 버튼을 눌러 이메일 주소를 확인해 주세요. 확인 후에는 사찰에 소원등과 기도 깃발을 걸 수 있습니다.',
     button: '이메일 확인',
     orOpen: '또는 이 링크를 브라우저에서 열어 주세요:',
-    valid: '이 링크는 24시간 동안 유효합니다.',
+    valid: '이 링크는 24시간 동안 유효합니다. 7일 이내에 확인되지 않은 계정은 삭제됩니다.',
     ignore: '가입하신 적이 없다면 이 메일은 무시하셔도 됩니다.',
   },
 };
