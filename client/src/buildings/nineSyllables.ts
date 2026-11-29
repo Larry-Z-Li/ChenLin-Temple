@@ -37,44 +37,6 @@ export const NINE_SYLLABLE_MIDDLE_ARTICLE = '05.Jie'; // 皆
 export const QIMEN_FROM = 'chenlin9';
 export const kujiArticleUrl = (article: string) =>
   `https://qimen.one/fo-qimen-kuji/?article=${encodeURIComponent(article)}&from=${QIMEN_FROM}`;
-
-/**
- * qimen.one `?article=` → travel spot key (hall id, or `stupa` for 皆).
- * So `?from=qimen.one&article=02.bin` lands at 地藏殿 as if that temple was chosen on the start page.
- */
-export function travelKeyForArticle(article: string): string | null {
-  const raw = article.trim();
-  if (!raw) return null;
-  if (raw === NINE_SYLLABLE_MIDDLE_ARTICLE) return 'stupa';
-  for (const [hall, a] of Object.entries(NINE_SYLLABLE_ARTICLE)) {
-    if (a === raw) return hall;
-  }
-  const lower = raw.toLowerCase();
-  if (NINE_SYLLABLE_MIDDLE_ARTICLE.toLowerCase() === lower) return 'stupa';
-  for (const [hall, a] of Object.entries(NINE_SYLLABLE_ARTICLE)) {
-    if (a.toLowerCase() === lower) return hall;
-  }
-  return null;
-}
-
-/** Read `?article=` once (and clear it from the address), returning the travel key to land at. */
-export function takeArticleTravel(): string | null {
-  try {
-    const q = new URLSearchParams(location.search);
-    const article = q.get('article');
-    if (!article) return null;
-    const key = travelKeyForArticle(article);
-    q.delete('article');
-    // inbound from qimen: drop the referrer once consumed (outbound uses `chenlin9`)
-    if (q.get('from') === 'qimen.one') q.delete('from');
-    const next = location.pathname + (q.toString() ? `?${q}` : '') + location.hash;
-    history.replaceState(null, '', next);
-    return key;
-  } catch {
-    return null;
-  }
-}
-
 const ON_HALL = NINE_SYLLABLE_ON_HALL, MIDDLE = NINE_SYLLABLE_MIDDLE;
 
 /** A character in gold leaf with a dark edge, on a transparent ground. */

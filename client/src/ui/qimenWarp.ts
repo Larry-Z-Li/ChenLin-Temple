@@ -103,14 +103,17 @@ export function playQimenWarp(): Promise<void> {
   };
   // Back from qimen.one, the browser may restore this page as it was left (all white): clear it away
   addEventListener('pageshow', cleanup, { once: true });
-  // Always draw the 九字 tunnel: Windows "reduce motion" / animation-off otherwise only faded to white,
-  // so PC looked broken while phones (usually without that flag) still showed the effect. Shorter if calm.
+  // with reduced motion, just a short fade to white
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const t0 = performance.now(), length = calm ? 1.4 : DURATION;
+  const t0 = performance.now(), length = calm ? 0.6 : DURATION;
   return new Promise((resolve) => {
     const frame = (now: number) => {
       const k = Math.min(1, (now - t0) / 1000 / length);
-      drawQimenWarp(g, innerWidth, innerHeight, k);
+      if (calm) {
+        g.fillStyle = `rgba(255,253,246,${k})`;
+        g.clearRect(0, 0, innerWidth, innerHeight);
+        g.fillRect(0, 0, innerWidth, innerHeight);
+      } else drawQimenWarp(g, innerWidth, innerHeight, k);
       if (k < 1) requestAnimationFrame(frame);
       else resolve();
     };
