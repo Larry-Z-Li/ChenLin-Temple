@@ -403,11 +403,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const bodhiBell = staticBuild(() => new BodhiBell(ctx));
   instruments.register(bodhiBell.instrument); // walk up to the great bell and ring it
   for (const w of lanternWalls) w.onHung = (shot) =>
-      bodhiBell.ring(shot, () => { // once the bell's sequence is over: the note, and the +100
-        hud.toast(t(HALLS.find((h) => h.id === w.hallId)?.lamps ? 'wish.hungLong' : 'wish.hung')); // (a month on a hall's wall; six in the lamp hall)
-        addMerit(100);
-      });
-  blessing.onBlessed = () => addMerit(20);
+      bodhiBell.ring(shot, () => // once the bell's sequence is over: the note (lighting a lamp earns no merit: blessing does)
+        hud.toast(t(HALLS.find((h) => h.id === w.hallId)?.lamps ? 'wish.hungLong' : 'wish.hung'))); // (a month on a hall's wall; six in the lamp hall)
+  blessing.onBlessed = () => addMerit(10); // (any wish, your own too)
   buildNightLights(); // every lamp is registered by now
   buildFloodlights(ctx);
   // Thousands of small static meshes → a few hundred (draw calls are what phones struggle with).

@@ -30,10 +30,10 @@ const PILE = ([[0.21, 0, 10], [0.14, 0.09, 7], [0.075, 0.18, 4], [0.03, 0.26, 2]
 );
 /** How near a plant in flower you must be to pick it (m), and the grid its plants are sorted into for finding the nearest. */
 const PICK_REACH = 1.6, CELL = 2;
-/** Bowls of water a tier of the 供水 rack holds. */
-const RACK_ROW = 10; // (bowls a step on the 供水 rack: 5 steps, 50 a hall)
-/** The bowls on the rack, about the size you carried yours in (avatar.ts's BOWL_HELD), a little smaller to fit 7 a row. */
-const RACK_BOWL = new THREE.Vector3().setScalar(0.55); // (small offering bowls: ten to a step of the rack)
+/** Bowls of water a tier of the 供水 stands holds (two stands of five steps: 50 a hall). */
+const RACK_ROW = 5;
+/** The bowls on the stands: a little smaller than the one you carried yours in (avatar.ts's BOWL_HELD), 11 cm across. */
+const RACK_BOWL = new THREE.Vector3().setScalar(1.1);
 
 interface Stick { mesh: THREE.Mesh; tip: THREE.Sprite; at: number; emit: number }
 
