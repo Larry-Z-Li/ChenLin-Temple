@@ -27,11 +27,11 @@ const SEAT_KINDS: Record<Seat['kind'], { focuses: Focus[]; anim: Record<Focus, A
 /**
  * One full prostration (大禮拜): palms joined at the heart, raised to the crown, the forehead, the mouth, back to the heart;
  * kneel, lie full length face down with the arms stretched ahead, bend the arms back to join the palms above the head,
- * push up to kneeling, stand. Done three times; seated, the practitioner then sits again.
+ * push up to kneeling, stand (three poses back up). Done three times; seated, the practitioner then sits again.
  */
 const PROSTRATION: [Anim, number][] = [
   ['pHeart', 1.0], ['pCrown', 1.0], ['pForehead', 1.0], ['pMouth', 1.0], ['pHeart', 1.0],
-  ['pKneelUp', 1.4], ['pFlat', 2.2], ['pFlatHands', 1.8], ['pPush', 1.3], ['pRise', 1.3], ['pKneelUp', 1.4], ['idle', 1.2],
+  ['pKneelUp', 1.4], ['pFlat', 2.2], ['pFlatHands', 1.8], ['pPush', 1.3], ['pKneelUp', 1.3], ['idle', 1.2], // (up as down: push up to kneeling, stand)
 ];
 const PROSTRATION_REPS = 3;
 

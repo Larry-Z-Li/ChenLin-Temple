@@ -36,7 +36,7 @@ import { GreatWheels } from './buildings/greatWheel';
 import { buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
 import { saveResume, type Resume } from './ui/resume';
-import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
+import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { beginHighProbe, endHighProbe, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
 import { loadModelMap, loadThangkas } from './content/manifest';
 import { buildModelGallery } from './world/modelGallery';
@@ -348,7 +348,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
 
   const seat: SeatSession = new SeatSession({ ctx, net, player, rig, hud, mala, sutra });
   // 大禮拜 earns 功德 only toward the holy: facing (within 30°) a buddha's or bodhisattva's statue in the hall you're in,
-  // or out of doors within a little way of one, of the great stupa or of a pagoda
+  // or out of doors within a little way of one, of the great stupa or of a pagoda; and (within 45°) facing forward
+  // anywhere in a hall with an altar, or facing a hall from before its entrance, or the Mountain Gate from before it
   let holy: { x: number; z: number; hall: number; reach: number }[] | null = null;
   const facingHoly = () => {
     if (!holy) {
@@ -359,6 +360,16 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       for (const pg of PAGODAS) holy.push({ x: pg.x, z: pg.z, hall: 0, reach: 22 });
     }
     const p = player.pos, fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), here = hallAt(p.x, p.z);
+    const FORWARD = Math.cos(Math.PI / 4);
+    for (const h of HALLS) {
+      if (h.lamps) continue; // (the lamp hall has no altar)
+      const yw = hallYaw(h), s = Math.sin(yw), c = Math.cos(yw), dx = p.x - h.x, dz = p.z - h.z;
+      const lx = dx * c - dz * s, lz = dx * s + dz * c; // (where you are in the hall's own frame: its front toward +z)
+      const inside = Math.abs(lx) < h.width / 2 && Math.abs(lz) < h.depth / 2;
+      const beforeDoor = Math.abs(lx) < h.width / 2 + 2 && lz > h.depth / 2 && lz < h.depth / 2 + 14;
+      if ((inside || beforeDoor) && fx * -s + fz * -c > FORWARD) return true; // facing in, toward the altar
+    }
+    if (p.z > MOUNTAIN_GATE.z && p.z < MOUNTAIN_GATE.z + 14 && Math.abs(p.x - MOUNTAIN_GATE.x) < MOUNTAIN_GATE.width / 2 + 4 && -fz > FORWARD) return true;
     return holy.some((h) => {
       const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
       if (d < 0.3 || (h.hall ? h.hall !== here : d > h.reach)) return false;
