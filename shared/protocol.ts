@@ -116,10 +116,11 @@ export const MAX_INCENSE_PER_HALL = 40;
 export const MAX_FRUIT_PER_HALL = 240; // every table's four platters of 60 (20 a tier)
 /** Fruit one person may offer at one hall in a temple day (midnight to midnight, the temple's time zone); flowers aren't counted. */
 export const FRUIT_PER_DAY_PER_HALL = 5;
-/** Flowers, and bowls of water, one person may offer at one hall in a temple day. */
+/** Flowers, bowls of water and sticks of incense one person may offer at one hall in a temple day. */
 export const FLOWERS_PER_DAY_PER_HALL = 5;
 export const WATER_PER_DAY_PER_HALL = 1;
-/** Fruit ids look like `fruit-orange-12`. */
+export const INCENSE_PER_DAY_PER_HALL = 3;
+/** Fruit ids look like `fruit-orange-12` (shared/ids.ts isFruitId: the orchard's own). */
 export const FRUIT_ID_RE = /^fruit-([a-z]+)-(\d{1,4})$/;
 
 // ---- Flowers (picked in the flower garden, offered in the halls' vases) ----
@@ -306,7 +307,7 @@ export type ServerMsg =
   | { t: 'water'; n: number }
   | { t: 'waterDenied'; reason: 'carrying' }
   | { t: 'offered'; hall: string; offering: Offering; by: string }
-  /** 'daily': today's FRUIT_ / FLOWERS_ / WATER_PER_DAY_PER_HALL already offered at this hall; 'noFlower' / 'noWater': none carried. */
+  /** 'daily': today's FRUIT_ / FLOWERS_ / WATER_ / INCENSE_PER_DAY_PER_HALL already offered at this hall; 'noFlower' / 'noWater': none carried. */
   | { t: 'offerDenied'; reason: 'noFruit' | 'noFlower' | 'noWater' | 'full' | 'daily' }
   /** To you only: part of your fruit was offered (`offered`), the rest (`kept`) stays with you: the hall's daily limit. */
   | { t: 'offerPartial'; hall: string; offered: number; kept: number }

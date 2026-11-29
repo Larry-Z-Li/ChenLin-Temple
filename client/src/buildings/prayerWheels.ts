@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WHEEL_MAX, WHEEL_PUSH, WHEEL_PUSH_COOLDOWN_MS, wheelSpeedAfter } from '../../../shared/protocol';
+import { galleryWheelId } from '../../../shared/ids';
 import { HALL_WHEELS, PLATFORM_H, WHEEL_ROWS } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
@@ -149,7 +150,7 @@ export class PrayerWheels {
         const z = row.zStart + i * row.spacing;
         ctx.scene.add(cylinder(0.025, 0.025, 1.4, mat(0x3a2a1a), row.x, y0 + 0.55, z, 6));
 
-        const wheel: Wheel = { id: `wheel-${row.id}-${i}`, x: row.x, z, pos: new THREE.Vector3(row.x, y0 + DRUM_Y, z), rot: 0, set: 0, idx: small.length, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0 };
+        const wheel: Wheel = { id: galleryWheelId(row.id, i), x: row.x, z, pos: new THREE.Vector3(row.x, y0 + DRUM_Y, z), rot: 0, set: 0, idx: small.length, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0 };
         small.push(wheel);
         this.wheels.set(wheel.id, wheel);
         ctx.interactions.add({
@@ -182,7 +183,7 @@ export class PrayerWheels {
       g.traverse((o) => (o.castShadow = o.receiveShadow = true));
       ctx.scene.add(g);
       ctx.collisions.addCircle(hw.x, hw.z, MR + 0.12);
-      const wheel: Wheel = { id: `wheel-${hw.id}`, x: hw.x, z: hw.z, pos: new THREE.Vector3(hw.x, y0 + 0.42 + MH / 2, hw.z), rot: 0, set: 1, idx: medium.length, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0, size: M };
+      const wheel: Wheel = { id: hw.id, x: hw.x, z: hw.z, pos: new THREE.Vector3(hw.x, y0 + 0.42 + MH / 2, hw.z), rot: 0, set: 1, idx: medium.length, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0, size: M };
       medium.push(wheel);
       this.wheels.set(wheel.id, wheel);
       ctx.interactions.add({ id: wheel.id, x: hw.x, z: hw.z, radius: MR + 1.5, // (from any side: the drum's collider keeps you at arm's length)

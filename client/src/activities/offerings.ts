@@ -75,8 +75,8 @@ export class Offerings {
   inventory: Fruit[] = [];
   /** Flowers carried (a bunch of their own, beside the fruit). */
   flowers: Flower[] = [];
-  /** What was last offered here (fruit, flowers or water), so a 'daily' or partial answer names it. */
-  private lastKind: 'fruit' | 'flower' | 'water' = 'fruit';
+  /** What was last offered here (fruit, flowers, water or incense), so a 'daily' or partial answer names it. */
+  private lastKind: 'fruit' | 'flower' | 'water' | 'incense' = 'fruit';
   /** Bowls of water carried (0 or 1): drawn at the release pond (waterTable.ts), offered on a hall's rack. */
   water = 0;
   incense: IncenseState = 0;
@@ -282,7 +282,7 @@ export class Offerings {
     net.on('offerDenied', (reason) => {
       this.together = false;
       const full = this.lastOffer === 'flower' ? 'offer.vasesFull' : this.lastOffer === 'water' ? 'offer.rackFull' : 'offer.full';
-      this.hud.toast(t(({ noFruit: 'offer.noFruit', noFlower: 'offer.noFlower', noWater: 'offer.noWater', daily: this.lastKind === 'flower' ? 'offer.dailyFlower' : this.lastKind === 'water' ? 'offer.dailyWater' : 'offer.daily', full } as const)[reason] ?? full), reason === 'daily' ? 5000 : 2800);
+      this.hud.toast(t(({ noFruit: 'offer.noFruit', noFlower: 'offer.noFlower', noWater: 'offer.noWater', daily: this.lastKind === 'flower' ? 'offer.dailyFlower' : this.lastKind === 'water' ? 'offer.dailyWater' : this.lastKind === 'incense' ? 'offer.dailyIncense' : 'offer.daily', full } as const)[reason] ?? full), reason === 'daily' ? 5000 : 2800);
     });
     net.on('offerPartial', (_hall, offered, kept) => {
       if (this.batches.fruit.timer) this.batches.fruit.quiet = true; // (instead of "Offered n fruit")
@@ -433,7 +433,7 @@ export class Offerings {
     if (r.t >= RITUAL[r.step].seconds) {
       r.t = 0;
       if (RITUAL[r.step].incense === 2 && RITUAL[r.step + 1]?.incense === 0) {
-        this.lastOffer = 'incense';
+        this.lastOffer = this.lastKind = 'incense';
         this.net.offerIncense(r.table.hallId); // planted
       }
       if (++r.step >= RITUAL.length) {

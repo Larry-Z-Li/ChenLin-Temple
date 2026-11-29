@@ -14,6 +14,7 @@
  * SPREAD× apart around the great stupa (sizes stay the same) so the grounds have room to breathe.
  */
 import type { GreatWheelId } from '../../../shared/greatWheel';
+import { hallWheelId, ORCHARD_COLS, ORCHARD_ROWS, WHEELS_PER_ROW, type HallId, type WheelRowId } from '../../../shared/ids';
 import type { DeityId } from './deities';
 import type { CatCoat, CatPose } from '../world/cat';
 
@@ -52,7 +53,8 @@ export const SPAWN = { x: 0, z: 114.5 + DZ, yaw: 0 }; // yaw 0 = facing north
 export const PLATFORM_H = 0.6;
 
 export interface HallDef {
-  id: string;
+  /** One of shared/ids.ts HALL_IDS (the server takes only those). */
+  id: HallId;
   kind: 'hall' | 'shrine';
   nameKey: string;
   x: number;
@@ -99,7 +101,7 @@ export const hallBay = (h: HallDef) => {
 };
 
 /** An inner-ring hall on one of the eight gates. */
-const gateHall = (id: string, px: number, pz: number, deities: DeityId[], extra: Partial<HallDef> = {}): HallDef => ({
+const gateHall = (id: HallId, px: number, pz: number, deities: DeityId[], extra: Partial<HallDef> = {}): HallDef => ({
   id, kind: 'hall', nameKey: `hall.${id}`, ...at(px, pz), width: 24, depth: 19, wallHeight: 6.2,
   deities, frontDoor: true, backDoor: false, seats: 18, thangkas: 2, roofTiers: 1, ...extra,
 });
@@ -190,7 +192,8 @@ export const WATER_TABLES = [
   ...[60, 120, -150, -105].map((deg) => waterTableAt(POND.x + Math.cos((deg * Math.PI) / 180) * (POND.radius + 2.5), POND.z + Math.sin((deg * Math.PI) / 180) * (POND.radius + 2.5))),
 ];
 
-export const ORCHARD: Rect & { spacing: number } = { ...moved({ minX: 88, maxX: 110.5, minZ: -8, maxZ: 29.5 }), spacing: 7.5 };
+/** ORCHARD_COLS × ORCHARD_ROWS trees 7.5 m apart (4 × 6: shared/ids.ts, so the server knows their fruit's ids). */
+export const ORCHARD: Rect & { spacing: number } = { ...moved({ minX: 88, maxX: 88 + (ORCHARD_COLS - 1) * 7.5, minZ: -8, maxZ: -8 + (ORCHARD_ROWS - 1) * 7.5 }), spacing: 7.5 };
 
 /**
  * 花園, the flower garden: a walled 28 × 24.5 m garden just north of the orchard (3 m between), beyond the east river's
@@ -301,7 +304,7 @@ export const RIVERS: RiverDef[] = [
 ];
 
 export interface WheelRowDef {
-  id: string;
+  id: WheelRowId;
   /** x of the wheel axles */
   x: number;
   zStart: number;
@@ -313,10 +316,10 @@ export interface WheelRowDef {
 
 /** Prayer-wheel galleries inside the stupa court's east and west walls, for walking round the stupa. */
 export const WHEEL_ROWS: WheelRowDef[] = [
-  { id: 'nw', x: -(CH - 2.7), zStart: MID.z - (CH - 3), count: 19, spacing: 1.3, side: 'east' },
-  { id: 'sw', x: -(CH - 2.7), zStart: MID.z + 7.6, count: 19, spacing: 1.3, side: 'east' },
-  { id: 'ne', x: CH - 2.7, zStart: MID.z - (CH - 3), count: 19, spacing: 1.3, side: 'west' },
-  { id: 'se', x: CH - 2.7, zStart: MID.z + 7.6, count: 19, spacing: 1.3, side: 'west' },
+  { id: 'nw', x: -(CH - 2.7), zStart: MID.z - (CH - 3), count: WHEELS_PER_ROW, spacing: 1.3, side: 'east' }, // (19 a gallery: shared/ids.ts, as the server knows them)
+  { id: 'sw', x: -(CH - 2.7), zStart: MID.z + 7.6, count: WHEELS_PER_ROW, spacing: 1.3, side: 'east' },
+  { id: 'ne', x: CH - 2.7, zStart: MID.z - (CH - 3), count: WHEELS_PER_ROW, spacing: 1.3, side: 'west' },
+  { id: 'se', x: CH - 2.7, zStart: MID.z + 7.6, count: WHEELS_PER_ROW, spacing: 1.3, side: 'west' },
 ];
 
 /**
@@ -418,7 +421,7 @@ const stairLanterns = (h: HallDef, back = false): [number, number][] => (back ? 
 export const HALL_WHEELS = HALLS.flatMap((h) =>
   ([-1, 1] as const).map((k) => {
     const [x, z] = stairSpot(h, k);
-    return { id: `hall-${h.id}-${k < 0 ? 'w' : 'e'}`, x, z };
+    return { id: hallWheelId(h.id, k < 0 ? 'w' : 'e'), x, z };
   }),
 );
 /** 說明台 before every hall: on your right as you come up to its door, just past its right-hand prayer wheel (生門's at (81, -45)), facing you. */

@@ -14,8 +14,8 @@ import {
   FRUIT_REGROW_MS,
   FRUIT_PER_DAY_PER_HALL,
   FLOWERS_PER_DAY_PER_HALL,
+  INCENSE_PER_DAY_PER_HALL,
   WATER_PER_DAY_PER_HALL,
-  FLOWER_ID_RE,
   FLOWER_REGROW_MS,
   INVENTORY_MAX,
   MAX_FLOWERS_PER_HALL,
@@ -55,6 +55,7 @@ import {
 import { GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
 import { isBlocked } from '../../shared/moderation';
+import { FLOWER_BEDS, OFFERING_HALL_IDS, PLANTS_PER_BED_MAX, WISH_BOARDS, isFlowerId, isFruitId, isWheelId } from '../../shared/ids';
 import { openStore } from './store';
 import { createAuth, type AuthSession } from './auth';
 
@@ -67,14 +68,17 @@ const MAX_CONN_PER_IP = 20;
 const MAX_SOCKETS = MAX_PLAYERS + 50;
 /** A socket has this long to say hello. */
 const HELLO_TIMEOUT_MS = 15_000;
-/** Lanterns: live ones per person (one in each hall; this many in the outdoor wish garden), new ones per hour across the
- * halls' walls, reports that take one down. */
+/** Lanterns: live ones per person (one in each hall; this many in the outdoor wish garden), new ones per hour on the
+ * halls' walls (a person's, enough for one in every hall; and all of them, a backstop), lanterns a person takes down an
+ * hour, reports that take one down. */
 const WISHES_PER_PERSON = 4;
 const WISHES_PER_PERSON_HALL = 1;
-const HALL_WISHES_PER_HOUR = 20;
+const HALL_WISHES_PER_PERSON_HOUR = 12;
+const HALL_WISHES_PER_HOUR = 300;
+const WISH_DELETES_PER_HOUR = 10;
 const REPORTS_TO_REMOVE = 3;
 const REPORTS_PER_HOUR = 10;
-/** Set ADMIN_KEY to take a lantern down by hand: POST /api/remove-wish?id=…&key=… */
+/** Set ADMIN_KEY to take a lantern down by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/remove-wish?id=…" */
 const ADMIN_KEY = process.env.ADMIN_KEY ?? '';
 /** The temple's time zone (day and night). */
 const TEMPLE_TZ = process.env.TEMPLE_TZ ?? DEFAULT_TEMPLE_TZ;
@@ -246,10 +250,9 @@ const picked = new Map<string, number>();
 const MAX_TRACKED_FRUIT = 3000;
 /** Flower plant id (`<bed>:<plant>`) -> when its flowers were picked (ms). They bloom again after FLOWER_REGROW_MS. */
 const flowersPicked = new Map<string, number>();
-const MAX_TRACKED_FLOWERS = 5000;
-/** hallId -> today's offerings, with absolute timestamps. */
+const MAX_TRACKED_FLOWERS = FLOWER_BEDS * PLANTS_PER_BED_MAX; // (room for every id isFlowerId takes)
+/** hallId (OFFERING_HALL_IDS) -> today's offerings, with absolute timestamps. */
 const offerings = new Map<string, (Omit<Offering, 'ago'> & { at: number })[]>();
-const MAX_HALLS = 32;
 let offeringSeq = 0;
 
 /** Offerings are cleared every five hours: windows of 5 h on the clock (incense burns out sooner; fruit and water go after an hour). */
@@ -362,9 +365,9 @@ const dayFormat = (() => {
 /** The temple's date, 'YYYY-MM-DD'. */
 const templeDay = (now = Date.now()) => dayFormat.format(now);
 let fruitDay = templeDay();
-/** `${kind}|${who}|${hall}` -> fruit / flowers / water offered there today. */
+/** `${kind}|${who}|${hall}` -> fruit / flowers / water / incense offered there today. */
 const fruitToday = new Map<string, number>();
-const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL } as const;
+const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL } as const;
 try {
   const saved = JSON.parse((await store.load('fruit-today.json')) ?? '{}') as { day?: string; counts?: Record<string, number> };
   if (saved.day === fruitDay && saved.counts) for (const [k, n] of Object.entries(saved.counts)) if (Number.isFinite(n) && n > 0) fruitToday.set(k, n);
@@ -465,13 +468,18 @@ function endBlessing(id: string, counted: boolean) {
   broadcast({ t: 'blessing', id, by: null, spot: b.spot, prayers: w?.prayers ?? 0 });
 }
 
-const onBoardExists = (board: string) => [...wishes.values()].some((w) => w.board === board);
+/** The admin key, from `authorization: Bearer <key>` only (one in the URL ends up in shell history and request logs). */
+function isAdmin(req: http.IncomingMessage) {
+  const key = Buffer.from(/^Bearer (.+)$/i.exec(String(req.headers.authorization ?? ''))?.[1].trim() ?? ''), want = Buffer.from(ADMIN_KEY);
+  return !!ADMIN_KEY && key.length === want.length && timingSafeEqual(key, want);
+}
 
-/** An update announced to everyone (POST /api/notice?minutes=10&key=…; minutes=0 takes it back): when it's due. */
+/** An update announced to everyone (curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/notice?minutes=10";
+ * minutes=0 takes it back): when it's due. */
 let updateAt = 0;
 function announce(req: http.IncomingMessage, res: http.ServerResponse) {
-  const q = new URL(req.url ?? '', 'http://x').searchParams, key = Buffer.from(q.get('key') ?? ''), want = Buffer.from(ADMIN_KEY);
-  if (!ADMIN_KEY || key.length !== want.length || !timingSafeEqual(key, want)) return res.writeHead(403).end();
+  if (!isAdmin(req)) return res.writeHead(403).end();
+  const q = new URL(req.url ?? '', 'http://x').searchParams;
   const minutes = Math.min(120, Math.max(0, Number(q.get('minutes') ?? 10) || 0));
   updateAt = minutes ? Date.now() + minutes * 60_000 : 0;
   broadcast({ t: 'notice', kind: 'update', in: minutes * 60_000 });
@@ -479,8 +487,8 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
 }
 
 function removeWishByHand(req: http.IncomingMessage, res: http.ServerResponse) {
-  const q = new URL(req.url ?? '', 'http://x').searchParams, key = Buffer.from(q.get('key') ?? ''), want = Buffer.from(ADMIN_KEY);
-  if (!ADMIN_KEY || key.length !== want.length || !timingSafeEqual(key, want)) return res.writeHead(403).end();
+  if (!isAdmin(req)) return res.writeHead(403).end();
+  const q = new URL(req.url ?? '', 'http://x').searchParams;
   const w = wishes.get(q.get('id') ?? '');
   if (!w) return res.writeHead(404).end();
   wishes.delete(w.id);
@@ -630,7 +638,7 @@ function handle(c: Client, msg: ClientMsg) {
       break;
     }
     case 'push': {
-      if (typeof msg.wheel !== 'string' || !ID_RE.test(msg.wheel)) return;
+      if (!isWheelId(msg.wheel)) return; // (only the temple's own wheels: made-up ones would fill the table)
       const now = Date.now();
       if (now - c.lastPush < WHEEL_PUSH_COOLDOWN_MS) return;
       if (!wheels.has(msg.wheel) && wheels.size >= MAX_TRACKED_WHEELS) return;
@@ -691,10 +699,10 @@ function handle(c: Client, msg: ClientMsg) {
       const title = sanitizeText(msg.title, WISH_TITLE_MAX), text = sanitizeText(msg.text, WISH_TEXT_MAX);
       if (!title) return send(c, { t: 'wishDenied', reason: 'empty' });
       if (isBlocked(`${title} ${text}`)) return send(c, { t: 'wishDenied', reason: 'blocked' });
-      // every hall has its own lantern wall (board = the hall's id; 'hall' from older clients = baosheng)
-      const board = typeof msg.board === 'string' && msg.board !== 'garden' && ID_RE.test(msg.board) ? (msg.board === 'hall' ? 'baosheng' : msg.board) : 'garden';
+      // every hall has its own lantern wall (board = the hall's id; 'hall' from older clients = baosheng, none = the garden)
+      const board = msg.board === undefined ? 'garden' : msg.board === 'hall' ? 'baosheng' : msg.board;
+      if (typeof board !== 'string' || !WISH_BOARDS.has(board)) return; // (only real walls: made-up ones would be kept a month)
       const isHall = board !== 'garden';
-      if (isHall && !onBoardExists(board) && new Set([...wishes.values()].map((w) => w.board)).size >= MAX_HALLS) return;
       const onBoard = () => [...wishes.values()].filter((w) => (w.board ?? 'garden') === board);
       pruneWishes(now);
       const used = new Set(onBoard().map((w) => w.slot));
@@ -712,8 +720,9 @@ function handle(c: Client, msg: ClientMsg) {
       if (!isHall && now - Math.max(c.lastWish, lastWishBy.get(c.who) ?? 0) < WISH_COOLDOWN_MS) return send(c, { t: 'wishDenied', reason: 'slow' });
       // One lantern a person in each hall (every hall's walls, the lamp hall's too), four in the garden; per account.
       if (onBoard().filter((w) => w.owner === c.who).length >= (isHall ? WISHES_PER_PERSON_HALL : WISHES_PER_PERSON)) return send(c, { t: 'wishDenied', reason: 'limit' });
-      if (isHall) {
-        if (!underLimit('hall-wishes', HALL_WISHES_PER_HOUR, 3600_000, now)) return send(c, { t: 'wishDenied', reason: 'busy' });
+      if (isHall) { // (a person's hour, so one account hanging and taking down over and over doesn't stop everyone else's)
+        if (!underLimit(`hall-wishes:${c.who}`, HALL_WISHES_PER_PERSON_HOUR, 3600_000, now) || !underLimit('hall-wishes', HALL_WISHES_PER_HOUR, 3600_000, now)) return send(c, { t: 'wishDenied', reason: 'busy' });
+        noteHit(`hall-wishes:${c.who}`, now);
         noteHit('hall-wishes', now);
       }
       c.lastWish = now;
@@ -751,6 +760,8 @@ function handle(c: Client, msg: ClientMsg) {
     case 'wishDelete': {
       const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
       if (!w || w.owner !== c.who || blessings.has(w.id)) return; // (not while it's off the wall in someone's hands)
+      if (!underLimit(`wish-delete:${c.who}`, WISH_DELETES_PER_HOUR, 3600_000)) return;
+      noteHit(`wish-delete:${c.who}`);
       wishes.delete(w.id);
       broadcast({ t: 'wishRemoved', id: w.id });
       saveWishes();
@@ -802,20 +813,20 @@ function handle(c: Client, msg: ClientMsg) {
       break;
     }
     case 'pick': {
-      const m = typeof msg.fruit === 'string' ? FRUIT_ID_RE.exec(msg.fruit) : null;
-      if (!m || !isFruit(m[1])) return;
+      if (!isFruitId(msg.fruit)) return; // (only fruit growing in the orchard, each its own kind)
+      const kind = FRUIT_ID_RE.exec(msg.fruit)![1] as Fruit;
       const now = Date.now();
       const at = picked.get(msg.fruit);
       if (at !== undefined && now - at < FRUIT_REGROW_MS) return send(c, { t: 'pickDenied', fruit: msg.fruit, reason: 'gone' });
       if (inventoryCount(c) >= INVENTORY_MAX) return send(c, { t: 'pickDenied', fruit: msg.fruit, reason: 'full' });
       if (at === undefined && picked.size >= MAX_TRACKED_FRUIT) return;
       picked.set(msg.fruit, now);
-      c.inventory[m[1]] = (c.inventory[m[1]] ?? 0) + 1;
+      c.inventory[kind] = (c.inventory[kind] ?? 0) + 1;
       broadcast({ t: 'picked', fruit: msg.fruit, by: c.id });
       break;
     }
     case 'pickFlower': {
-      if (typeof msg.plant !== 'string' || !FLOWER_ID_RE.test(msg.plant) || !isFlower(msg.flower)) return;
+      if (!isFlowerId(msg.plant) || !isFlower(msg.flower)) return; // (a bed in the flower garden, a plant within its count)
       const now = Date.now();
       const at = flowersPicked.get(msg.plant);
       if (at !== undefined && now - at < FLOWER_REGROW_MS) return send(c, { t: 'flowerDenied', plant: msg.plant, reason: 'gone' });
@@ -841,16 +852,17 @@ function handle(c: Client, msg: ClientMsg) {
       break;
     }
     case 'offer': {
-      if (typeof msg.hall !== 'string' || !ID_RE.test(msg.hall)) return;
+      if (typeof msg.hall !== 'string' || !OFFERING_HALL_IDS.has(msg.hall)) return; // (a real hall's table, or the stupa court's burner)
       const now = Date.now();
       if (now - c.lastOffer < 800) return;
-      if (!offerings.has(msg.hall) && offerings.size >= MAX_HALLS) return;
       // Drop what's gone (burnt-out incense, fruit and water past their hour) as we go, so the list stays small and their places free up.
       const list = (offerings.get(msg.hall) ?? []).filter((o) => offeringLive(o.kind, now - o.at));
       const added: Omit<Offering, 'ago'>[] = [];
       const count = (kind: Offering['kind']) => list.filter((o) => o.kind === kind).length;
-      if (msg.kind === 'incense') {
+      if (msg.kind === 'incense') { // (INCENSE_PER_DAY_PER_HALL a person: one alone can't keep every hall's bowl full)
+        if (leftToday('incense', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
         if (count('incense') >= MAX_INCENSE_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
+        countToday('incense', c.who, msg.hall, 1);
         added.push({ id: `o${++offeringSeq}`, kind: 'incense' });
       } else if (msg.kind === 'fruit' && Array.isArray(msg.fruits)) {
         // The whole basket at once, as much as there's room for on the plates and as this person may still offer here today.
