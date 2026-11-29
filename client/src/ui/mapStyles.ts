@@ -191,7 +191,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
       drawLabel(g, S, style, key, x, z, big, false, syllable);
     };
     const wheelLogo = (x: number, z: number) => {
-      const px = X(x), py = Y(z), r = 2.35 * k;
+      const px = X(x), py = Y(z), r = 2.82 * k;
       g.save();
       const rim = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8a6a4a' : '#8a6a4a';
       const spoke = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8e2b1f' : '#a3291f';
@@ -234,8 +234,8 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
       label(p.nameKey as I18nKey, p.x + (dx / l) * 10, p.z + (dz / l) * 10);
     }
     label('map.plaza', PLAZA.x, PLAZA.z);
-    wheelLogo(-34, 76);
-    wheelLogo(34, 76);
+    wheelLogo(-37, 76);
+    wheelLogo(37, 76);
     label('map.pond', POND.x, POND.z);
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2);
   }

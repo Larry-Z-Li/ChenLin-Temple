@@ -872,9 +872,11 @@ const frontOf = (h: HallDef) => {
   return { x: h.x + Math.sin(yw) * d, z: h.z + Math.cos(yw) * d, yaw: yw }; // standing in front, facing the door
 };
 const centre = (r: Rect) => ({ x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2 });
+const SOUTH_WHEELS = GREAT_WHEELS.filter((w) => w.z > GREAT_STUPA.z);
 export const TRAVEL_SPOTS: TravelSpot[] = [
   { key: 'plaza', nameKey: 'map.plaza', at: PLAZA, arrive: { x: SPAWN.x, z: SPAWN.z, yaw: 0 } },
   { key: 'stupa', nameKey: 'map.stupa', at: GREAT_STUPA, arrive: { x: STUPA_COURT.x, z: STUPA_COURT.z + STUPA_COURT.half + 2.5, yaw: 0 } },
+  ...SOUTH_WHEELS.map((w) => ({ key: `great-wheel-${w.id}`, nameKey: 'map.greatWheel', at: { x: w.x, z: w.z }, arrive: { x: w.x, z: w.z + w.half + 3, yaw: 0 } })),
   ...HALLS.filter((h) => !h.lamps).map((h) => ({ key: h.id, nameKey: h.nameKey, at: { x: h.x, z: h.z }, arrive: frontOf(h) })), // (not the lamp hall: walk there)
   ...PAGODAS.map((p) => ({ key: p.id, nameKey: p.nameKey, at: { x: p.x, z: p.z }, arrive: { x: p.x, z: p.z + 9, yaw: 0 } })),
   { key: 'pond', nameKey: 'map.pond', at: POND, arrive: { x: POND_PAVILION.walkX1 + 1.5, z: POND.z, yaw: Math.PI / 2 } },
