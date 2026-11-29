@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURT_CARPET, HALLS, PLATFORM_H, hallYaw } from '../config/layout';
+import { HALLS, PLATFORM_H, hallYaw } from '../config/layout';
 import { THEME } from '../config/theme';
 import { unlockAudio } from '../audio/sfx';
 import type { WorldContext } from '../core/context';
@@ -20,6 +20,9 @@ import {
  * E plays the same 佛家奇門 tunnel as the start page, then opens that syllable's article on qimen.one.
  */
 let warping = false;
+/** Whether a door takes you through to its article. Off for now (the articles aren't up yet): the doors stand, with no
+ * prompt; set true to open them. */
+const LINKED = false;
 
 function goKuji(article: string) {
   if (warping) return;
@@ -76,6 +79,7 @@ function placeDoor(ctx: WorldContext, id: string, ch: string, article: string, x
   g.rotation.y = yaw;
   ctx.scene.add(g);
   ctx.collisions.addCircle(x, z, 0.55);
+  if (!LINKED) return;
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   ctx.interactions.add({
     id: `qimen-door-${id}`,
@@ -101,7 +105,7 @@ export function buildQimenDoors(ctx: WorldContext) {
     // Face the aisle (from the left wall toward centre).
     placeDoor(ctx, h.id, ch, article, x, z, yaw + Math.PI / 2, y);
   }
-  // 皆: south of the carpet / incense stand, on the walk in from the south gate.
-  const cx = COURT_CARPET.x, cz = COURT_CARPET.z + 5.2;
-  placeDoor(ctx, 'middle', NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_MIDDLE_ARTICLE, cx, cz, 0, ctx.ground.heightAt(cx, cz));
+  // 皆: south of the carpet / incense stand, beside the walk in from the south gate (on the grass west of it, facing it)
+  const cx = -9, cz = 42;
+  placeDoor(ctx, 'middle', NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_MIDDLE_ARTICLE, cx, cz, Math.PI / 2, ctx.ground.heightAt(cx, cz));
 }
