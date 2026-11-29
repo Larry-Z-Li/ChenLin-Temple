@@ -194,6 +194,7 @@ const en = {
   'map.tea': 'Tea Hut',
   'map.pavilion': 'Pavilion',
   'map.wishes': 'Wish Lanterns',
+  'map.greatWheel': 'Prayer Wheels',
 
   'seat.beads': 'Prayer beads',
   'seat.sutras': 'Sutras',
@@ -458,3 +459,5 @@ const en = {
 
 export type I18nKey = keyof typeof en;
 export default en as Record<I18nKey, string>;
+
+

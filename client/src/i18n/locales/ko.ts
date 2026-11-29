@@ -196,6 +196,7 @@ const ko: Record<I18nKey, string> = {
   'map.tea': '찻집',
   'map.pavilion': '정자',
   'map.wishes': '소원등',
+  'map.greatWheel': '전경륜',
 
   'seat.beads': '염주',
   'seat.sutras': '경전',
@@ -459,3 +460,5 @@ const ko: Record<I18nKey, string> = {
 };
 
 export default ko;
+
+

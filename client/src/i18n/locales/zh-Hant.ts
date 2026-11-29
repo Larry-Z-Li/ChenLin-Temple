@@ -196,6 +196,7 @@ const zhHant: Record<I18nKey, string> = {
   'map.tea': '茶室',
   'map.pavilion': '湖心亭',
   'map.wishes': '許願燈園',
+  'map.greatWheel': '轉經輪',
 
   'seat.beads': '念珠',
   'seat.sutras': '經文',
@@ -459,3 +460,5 @@ const zhHant: Record<I18nKey, string> = {
 };
 
 export default zhHant;
+
+

@@ -190,7 +190,43 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
       labelSpots.set(key, { x, z, big });
       drawLabel(g, S, style, key, x, z, big, false, syllable);
     };
-    for (const h of HALLS) if (!h.lamps) label(h.nameKey as I18nKey, h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]); // (not the lamp hall, nor the flower garden: not places to fly to)
+    const wheelLogo = (x: number, z: number) => {
+      const px = X(x), py = Y(z), r = 2.35 * k;
+      g.save();
+      const rim = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8a6a4a' : '#8a6a4a';
+      const spoke = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8e2b1f' : '#a3291f';
+      g.fillStyle = style === 'garden' ? 'rgba(244,236,220,0.96)' : L.paper;
+      g.strokeStyle = rim;
+      g.lineWidth = 0.65 * k;
+      g.beginPath();
+      g.arc(px, py, r, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.arc(px, py, r * 0.74, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = spoke;
+      g.lineWidth = 0.5 * k;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(px + Math.cos(a) * r * 0.22, py + Math.sin(a) * r * 0.22);
+        g.lineTo(px + Math.cos(a) * r * 0.68, py + Math.sin(a) * r * 0.68);
+        g.stroke();
+        g.beginPath();
+        g.arc(px + Math.cos(a) * r * 0.82, py + Math.sin(a) * r * 0.82, 0.42 * k, 0, Math.PI * 2);
+        g.fillStyle = spoke;
+        g.fill();
+      }
+      g.beginPath();
+      g.strokeStyle = rim;
+      g.arc(px, py, r * 0.22, 0, Math.PI * 2);
+      g.fillStyle = style === 'garden' ? '#f4ecdc' : L.paper;
+      g.fill();
+      g.stroke();
+      g.restore();
+    };
+    for (const h of HALLS) if (!h.lamps) label(h.nameKey as I18nKey, h.id === 'wenshu' ? h.x + 8 : h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]); // (not the lamp hall, nor the flower garden: not places to fly to)
     // 皆 with 萬佛塔: ◯皆 / 萬佛塔 (same pattern as gate halls)
     label('map.stupa', GREAT_STUPA.x, GREAT_STUPA.z, true, NINE_SYLLABLE_MIDDLE);
     for (const p of PAGODAS) {
@@ -198,6 +234,8 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
       label(p.nameKey as I18nKey, p.x + (dx / l) * 10, p.z + (dz / l) * 10);
     }
     label('map.plaza', PLAZA.x, PLAZA.z);
+    wheelLogo(-34, 76);
+    wheelLogo(34, 76);
     label('map.pond', POND.x, POND.z);
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2);
   }
@@ -249,6 +287,7 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
   const circR = (i: number) => sizeOf(i) * 0.58;
   const plaqueFill = lit ? '#ffe7a6' : 'rgba(255,250,240,0.92)';
   const plaqueStroke = lit ? '#c98a16' : 'rgba(138,106,74,0.9)';
+  const stackedVertical = !syllable && lines.length >= 3 && lines.every((l) => l.length === 1);
   // Syllable alone (皆): one circular badge — no oval plaque under a second circle.
   const circleOnly = !!syllable && lines.every((l) => !l);
   const lineW = (i: number) => {
@@ -307,8 +346,9 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
     g.fillStyle = plaqueFill;
     g.strokeStyle = plaqueStroke;
     g.lineWidth = (lit ? 1.2 : 0.6) * k;
+    const padX = stackedVertical ? 0.45 * k : 2.6 * k;
     g.beginPath();
-    g.roundRect(px - w / 2 - 2.6 * k, top - size * 0.6, w + 5.2 * k, size * 1.2 + (lines.length - 1) * lh, 2.5 * k);
+    g.roundRect(px - w / 2 - padX, top - size * 0.6, w + padX * 2, size * 1.2 + (lines.length - 1) * lh, 2.5 * k);
     g.fill();
     g.shadowBlur = 0;
     g.stroke();
@@ -362,3 +402,4 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
     g.fillRect(px + w / 2 + 1.5 * k, py - 2.2 * k, 3.6 * k, 4.4 * k);
   }
 }
+

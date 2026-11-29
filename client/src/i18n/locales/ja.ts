@@ -196,6 +196,7 @@ const ja: Record<I18nKey, string> = {
   'map.tea': '茶室',
   'map.pavilion': '東屋',
   'map.wishes': '願い灯籠の園',
+  'map.greatWheel': '転経輪',
 
   'seat.beads': '数珠',
   'seat.sutras': '経典',
@@ -459,3 +460,5 @@ const ja: Record<I18nKey, string> = {
 };
 
 export default ja;
+
+
