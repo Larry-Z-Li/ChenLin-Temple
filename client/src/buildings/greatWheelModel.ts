@@ -36,15 +36,87 @@ class Parts {
     this.add(material, new THREE.BoxGeometry(w, h, d), x, y + h / 2, z, ry);
   }
 
-  flush(into: THREE.Group, shadow = true) {
+  /**
+   * `noShadow`: materials whose parts are too fine to show in a shadow (gold lines, rails, trims) and don't cast one.
+   * Plain flat-coloured materials with the same finish (roughness, metalness, sides, shadow) share one mesh, their colours
+   * baked into the vertices (exactly as before: the finish is not quantised).
+   */
+  flush(into: THREE.Group, noShadow: THREE.Material[] = []) {
+    const plain = new Map<string, { m: THREE.MeshStandardMaterial; shadow: boolean; list: THREE.BufferGeometry[] }>();
     for (const [m, list] of this.by) {
+      const sm = m as THREE.MeshStandardMaterial, shadow = !noShadow.includes(m);
+      if (sm.type === 'MeshStandardMaterial' && !sm.map && !sm.emissiveMap && sm.emissive.getHex() === 0 && sm.opacity === 1 && !sm.polygonOffset && !Object.prototype.hasOwnProperty.call(sm, 'onBeforeCompile')) {
+        const key = `${sm.roughness}:${sm.metalness}:${sm.side}:${shadow ? 1 : 0}`;
+        let e = plain.get(key);
+        if (!e) plain.set(key, (e = { m: finishMaterial(sm), shadow, list: [] }));
+        for (const g of list) {
+          const n = g.getAttribute('position').count, c = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) c.set([sm.color.r, sm.color.g, sm.color.b], i * 3);
+          const gg = g.clone();
+          gg.setAttribute('color', new THREE.BufferAttribute(c, 3));
+          e.list.push(gg);
+        }
+        continue;
+      }
       const mesh = new THREE.Mesh(mergeGeometries(list, false), m);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
       into.add(mesh);
     }
+    for (const e of plain.values()) {
+      const mesh = new THREE.Mesh(mergeGeometries(e.list, false), e.m);
+      mesh.castShadow = e.shadow;
+      mesh.receiveShadow = true;
+      into.add(mesh);
+    }
     this.by.clear();
   }
+}
+
+const finishes = new Map<string, THREE.MeshStandardMaterial>();
+/** A vertex-coloured copy of a plain material's finish (shared by every wheel). */
+function finishMaterial(like: THREE.MeshStandardMaterial) {
+  const k = `${like.roughness}:${like.metalness}:${like.side}`;
+  let m = finishes.get(k);
+  if (!m) finishes.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: like.roughness, metalness: like.metalness, side: like.side })));
+  return m;
+}
+
+/**
+ * Soft glows (what a Sprite is) as one draw: a camera-facing quad per point, `size` metres across (so they shrink with
+ * distance like sprites), additive, fogged like a sprite unless `fog` is false. Points are given in `parent`'s space.
+ * `material.uniforms.opacity` is the one thing to drive; the mesh is never culled or hidden by distance.
+ */
+export function glowQuads(map: THREE.Texture, color: number, size: number, opacity: number, points: THREE.Vector3[], fog = true) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: map }, color: { value: new THREE.Color(color) }, opacity: { value: opacity }, size: { value: size } }]),
+    vertexShader: `uniform float size; varying vec2 vUv;
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv;
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        mvPosition.xy += position.xy * size;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 color; uniform float opacity; varying vec2 vUv;
+      #include <fog_pars_fragment>
+      void main() {
+        vec4 t = texture2D(map, vUv);
+        gl_FragColor = vec4(color * t.rgb, opacity * t.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog,
+  });
+  const mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial> = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, points.length);
+  const m = new THREE.Matrix4();
+  points.forEach((p, i) => mesh.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+  mesh.frustumCulled = false;
+  mesh.userData.dynamic = true; // (never merged, never culled by distance: lights are seen from anywhere)
+  mesh.name = 'glows';
+  return mesh;
 }
 
 /** Cut-stone blocks in pale tones that differ a little from block to block (1 tile = 4 m × 2 m: blocks 1 m × 0.5 m, joints staggered). */
@@ -136,22 +208,24 @@ export function buildGreatWheelModel(root: THREE.Group, wheel: THREE.Group, half
   }
   // red lanterns hung under the corners of both roofs, glowing after dark and lighting the floor below
   const cord = mat(0x2a1a12, { roughness: 0.9 });
+  const halos: THREE.Vector3[] = [];
   const eaveLo = top + 1.0, eaveHi = eaveLo + 3.2 + 1.4, cornerLo = (PX * 2 + 4.6) / 2 - 0.45, cornerHi = 9.2 / 2 - 0.4;
   for (const [c, eave] of [[cornerLo, eaveLo], [cornerHi, eaveHi]] as const) for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     const lx = sx * c, lz = sz * c, ly = eave - 1.3, cl = eave - (ly + 0.58);
-    s.add(nightGlow.lanternBody, new THREE.SphereGeometry(0.42, 14, 10).scale(1, 1.25, 1), lx, ly, lz);
+    s.add(nightGlow.lanternBody, new THREE.SphereGeometry(0.42, 8, 6).scale(1, 1.25, 1), lx, ly, lz);
     s.add(goldLine, new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12), lx, ly + 0.53, lz);
     s.add(goldLine, new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12), lx, ly - 0.53, lz);
     s.add(cord, new THREE.CylinderGeometry(0.02, 0.02, cl, 4), lx, ly + 0.58 + cl / 2, lz);
     s.add(red, new THREE.CylinderGeometry(0.05, 0.02, 0.5, 6), lx, ly - 0.83, lz);
-    const halo = new THREE.Sprite(nightGlow.lanternHalo);
-    halo.position.set(lx, ly, lz);
-    halo.scale.setScalar(2.4);
-    root.add(halo);
+    halos.push(new THREE.Vector3(lx, ly, lz));
     root.updateMatrixWorld(true);
     const at = root.localToWorld(new THREE.Vector3(lx, ly, lz));
     addLamp({ x: at.x, y: at.y, z: at.z, color: 0xff8a50, intensity: 3, range: 15, decay: 1.1 });
   }
+  const haloMesh = glowQuads(nightGlow.lanternHalo.map!, 0xff7a40, 2.4, 0, halos);
+  nightGlow.track((n) => { haloMesh.material.uniforms.opacity.value = 0.55 * n; haloMesh.visible = n > 0.01; });
+  haloMesh.visible = false;
+  root.add(haloMesh);
   // the uplights: a spotlight on the floor between each pair of the riders' places, out past their circle, its
   // bronze barrel on a yoke aimed up at the drum, its lens glowing after dark, and a real light
   // (the lens a few millimetres proud of the barrel's end, and drawn a step nearer, so the two never flicker)
@@ -189,7 +263,7 @@ export function buildGreatWheelModel(root: THREE.Group, wheel: THREE.Group, half
   s.box(blue, 5.9, 0.4, 5.9, 0, y2 + 1.0);
   roof(9.2, 2.0, y2 + 1.4);
   s.add(goldDark, new THREE.CylinderGeometry(0.45, 0.45, y2 + 1.0 - P, 12), 0, P + (y2 + 1.0 - P) / 2, 0); // the axle
-  s.flush(root);
+  s.flush(root, [goldLine, goldDark, corbelMat, fascia, lensMat]); // (the plinth, columns, roofs and axle cast)
 
   // ---- The wheel (turns as one group) ----
   const w = new Parts(), R = GW_WHEEL_R, WH = PH;
@@ -223,7 +297,7 @@ export function buildGreatWheelModel(root: THREE.Group, wheel: THREE.Group, half
     const a = (i * Math.PI) / 8, r = (R + GW_RAIL_R) / 2;
     w.add(brass, new THREE.BoxGeometry(0.06, 0.06, GW_RAIL_R - R + 0.1), Math.sin(a) * r, 1.07, -Math.cos(a) * r, -a);
   }
-  w.flush(wheel);
+  w.flush(wheel, [goldLine, brass, green, fascia]); // (the drum, its band and the red rings cast; the gold tori and rail don't)
   wheel.position.y = P;
 }
 

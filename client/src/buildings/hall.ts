@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEITIES } from '../config/deities';
-import { hallYaw, PLATFORM_H, type HallDef } from '../config/layout';
+import { hallBay, hallYaw, PLATFORM_H, type HallDef } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/context';
 import { ceilingTexture, textTexture, verticalTextTexture } from '../core/textures';
 import type { ThangkaEntry } from '../content/manifest';
 import { inscription, onLocaleChange, t, type I18nKey } from '../i18n';
 import { clamp } from '../core/math';
-import { furnishHall, type CushionBlock } from './hallFurnishings';
+import { hallAt, nearHall } from '../core/interiorCull';
+import { furnishHall, hangPalaceLanterns, type CushionBlock } from './hallFurnishings';
 import { box, cylinder, mat } from './materials';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { buildOfferingTable } from './offeringTable';
@@ -28,34 +29,75 @@ const ZEN_WOOD = 0x5a3b26, ZEN_WOOD_DARK = 0x3f2a1c, ZEN_ROOF = 0x5a5752;
  * group, and everything they register with the world (collisions, floors, steps, seats, offering
  * tables, instruments) is turned into place on the way through.
  */
-/** Where the lanterns round every hall's eaves hang (world), gathered as the halls are built. */
-const eaveLanterns: THREE.Vector3[] = [];
+/** Every hall's hanging lanterns (front and all round the eaves) and wind bells, gathered as the halls are built. */
+interface Hang { p: THREE.Vector3; q: THREE.Quaternion; hall: { x: number; z: number; layer: number } | null; amp: number; speed: number; phase: number }
+const frontLanterns: Hang[] = [], eaveLanterns: Hang[] = [], windBells: Hang[] = [];
 
 /**
- * The lanterns hung all round the halls' eaves, for every hall at once in a handful of draws: red lanterns like the
- * front ones (no tassels), glowing after dark and lighting the ground round the hall (the night light map: they
- * never go off), their glow seen from anywhere. Call after the halls, before the night lights are built.
+ * All the halls' lanterns and wind bells, one InstancedMesh per part (cord, body, caps, tassel; bell cords, bronze) for
+ * all halls together, and the lanterns' glow as one set of points seen from anywhere. The front lanterns and the bells
+ * sway: their instance matrices are rewritten each frame while a hall is near. Call after the halls, before the night
+ * lights are built.
  */
 export function buildEaveLanterns(ctx: WorldContext) {
-  if (!eaveLanterns.length) return;
-  const cord = 0.55, bodies: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [], cords: THREE.BufferGeometry[] = [], glow: number[] = [], glowCol: number[] = [];
-  eaveLanterns.forEach((p, i) => {
-    const by = p.y - cord - 0.38;
-    bodies.push(new THREE.SphereGeometry(0.32, 14, 10).scale(1, 1.12, 1).translate(p.x, by, p.z));
-    caps.push(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 12).translate(p.x, p.y - cord - 0.015, p.z), new THREE.CylinderGeometry(0.15, 0.15, 0.07, 12).translate(p.x, p.y - cord - 0.745, p.z));
-    cords.push(new THREE.CylinderGeometry(0.012, 0.012, cord, 5).translate(p.x, p.y - cord / 2, p.z));
-    glow.push(p.x, by, p.z);
-    glowCol.push(1, 0.5, 0.26);
-    if (i % 2 === 0) addLamp({ x: p.x, y: by, z: p.z, color: 0xff7a40, intensity: 3, range: 8, decay: 1.4 });
-  });
+  const lanterns = [...frontLanterns, ...eaveLanterns];
+  if (!lanterns.length && !windBells.length) return;
+  const cord = 0.55, glow: number[] = [], glowCol: number[] = [];
   const gold = mat(THEME.goldLeaf, { metalness: 0.7, roughness: 0.35 });
-  ctx.scene.add(
-    new THREE.Mesh(mergeGeometries(bodies), nightGlow.lanternBody),
-    new THREE.Mesh(mergeGeometries(caps), gold),
-    new THREE.Mesh(mergeGeometries(cords), mat(0x2a1a10)),
-    haloPoints(glow, glowCol, 1.9, 0.55),
-  );
-  eaveLanterns.length = 0;
+  const cordMat = mat(0x2a1a10), tasselMat = mat(0xb81d18, { roughness: 0.9 });
+  const bronze = mat(0x5f7a5a, { metalness: 0.6, roughness: 0.45, side: THREE.DoubleSide });
+  const cyl = (rt: number, rb: number, h: number, y: number, seg: number) => new THREE.CylinderGeometry(rt, rb, h, seg).translate(0, y + h / 2, 0);
+  const lanternParts: [THREE.BufferGeometry, THREE.Material, number][] = [
+    [cyl(0.012, 0.012, cord, -cord, 4), cordMat, lanterns.length],
+    [new THREE.SphereGeometry(0.32, 8, 6).scale(1, 1.12, 1).translate(0, -cord - 0.38, 0), nightGlow.lanternBody, lanterns.length],
+    [mergeGeometries([cyl(0.15, 0.15, 0.07, -cord - 0.05, 14), cyl(0.15, 0.15, 0.07, -cord - 0.78, 14)])!, gold, lanterns.length],
+    [cyl(0.025, 0.05, 0.32, -cord - 1.12, 8), tasselMat, frontLanterns.length],
+  ];
+  const bellParts: [THREE.BufferGeometry, THREE.Material][] = [
+    [mergeGeometries([cyl(0.008, 0.008, 0.22, -0.22, 4), cyl(0.005, 0.005, 0.2, -0.5, 4)])!, cordMat],
+    [mergeGeometries([
+      new THREE.LatheGeometry([[0.001, 0], [0.05, -0.01], [0.075, -0.06], [0.1, -0.16], [0.12, -0.22]].map(([r, y]) => new THREE.Vector2(r, y)), 16).translate(0, -0.22, 0).toNonIndexed(),
+      new THREE.BoxGeometry(0.11, 0.17, 0.008).translate(0, -0.58, 0).toNonIndexed(),
+    ])!, bronze],
+  ];
+  const meshes: { im: THREE.InstancedMesh; hangs: Hang[] }[] = [];
+  for (const [geo, m, n] of lanternParts) if (n) meshes.push({ im: new THREE.InstancedMesh(geo, m, n), hangs: lanterns });
+  for (const [geo, m] of bellParts) if (windBells.length) meshes.push({ im: new THREE.InstancedMesh(geo, m, windBells.length), hangs: windBells });
+  const mx = new THREE.Matrix4(), qs = new THREE.Quaternion(), eu = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  const place = (h: Hang, time: number) => {
+    if (h.amp) { eu.set(Math.sin(time * h.speed * 0.7 + h.phase * 1.3) * h.amp * 0.6, 0, Math.sin(time * h.speed + h.phase) * h.amp); qs.setFromEuler(eu).premultiply(h.q); } else qs.copy(h.q);
+    mx.compose(h.p, qs, one);
+  };
+  for (const { im, hangs } of meshes) {
+    hangs.forEach((h, i) => { place(h, 0); im.setMatrixAt(i, mx); });
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.computeBoundingSphere();
+    im.boundingSphere!.radius += 2; // (room for the sway)
+    ctx.scene.add(im);
+  }
+  let i = 0;
+  for (const h of lanterns) {
+    const by = h.p.y - cord - 0.38;
+    glow.push(h.p.x, by, h.p.z);
+    glowCol.push(1, 0.5, 0.26);
+    if (!h.amp && i++ % 2 === 0) addLamp({ x: h.p.x, y: by, z: h.p.z, color: 0xff7a40, intensity: 3, range: 8, decay: 1.4 });
+  }
+  ctx.scene.add(haloPoints(glow, glowCol, 1.9, 0.55));
+  const swayers = [...frontLanterns, ...windBells];
+  ctx.updaters.push((_dt, time) => {
+    for (const h of swayers) if (h.hall && h.hall.layer < 0) h.hall.layer = hallAt(h.hall.x, h.hall.z);
+    for (const { im, hangs } of meshes) {
+      let touched = false;
+      hangs.forEach((h, k) => {
+        if (!h.amp || !h.hall || !nearHall(h.hall.layer, 60)) return; // (too far to see it sway)
+        place(h, time);
+        im.setMatrixAt(k, mx);
+        touched = true;
+      });
+      if (touched) im.instanceMatrix.needsUpdate = true;
+    }
+  });
+  frontLanterns.length = eaveLanterns.length = windBells.length = 0;
 }
 
 export function buildHall(ctx: WorldContext, def: HallDef, models: Record<string, string>, thangkas: ThangkaEntry[]) {
@@ -114,6 +156,9 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   ctx.scene.add(g);
 
   const { x: hx, z: hz, width, depth, wallHeight: H } = def;
+  // a low hall (the lamp hall, 4.5 m walls) has a lower door, so its name plaque fits in the band above it (and no 裳階
+  // skirt where there's no room for both)
+  const doorH = Math.min(DOOR_H, H - 1.4), skirt = H - doorH >= 2;
   const hw = width / 2, hd = depth / 2;
   const F = PLATFORM_H;
   const front = hz + hd, back = hz - hd;
@@ -155,7 +200,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     g.add(box(T + 0.06, 1.0, d + 0.06, baseMat, x, F, cz));
     ctx.collisions.addBox(x - T / 2, x + T / 2, z0, z1);
   };
-  const lintel = (dw: number, z: number) => g.add(blocker(box(dw, H - DOOR_H, T, wallMat, hx, F + DOOR_H, z)));
+  const lintel = (dw: number, z: number) => g.add(blocker(box(dw, H - doorH, T, wallMat, hx, F + doorH, z)));
 
   const fd = width > 40 ? 7 : 5; // front door width
   if (!isShrine) {
@@ -183,7 +228,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     };
     if (def.roofTiers === 2) {
       // keep the bay under the lower roof and below the clerestory
-      const rw = width * 0.5, rd = depth * 0.4, RC = Math.max(1.2, Math.min(2.6, (depth + 4.8) * 0.38 * 0.3 - 0.9)), y = F + H - 0.02;
+      const rw = width * 0.5, rd = depth * 0.4, RC = hallBay(def)!.rise, y = F + H - 0.02;
       ceilPlane(width, (depth - rd) / 2, hx, hz + (rd + depth) / 4, y);
       ceilPlane(width, (depth - rd) / 2, hx, hz - (rd + depth) / 4, y);
       ceilPlane((width - rw) / 2, rd, hx + (rw + width) / 4, hz, y);
@@ -297,44 +342,35 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     g.add(box(width * 0.74 + 0.3, 0.6, depth * 0.62 + 0.3, beamMat, hx, cy + 1.2, hz));
     addRoof(width * 0.74 + eave * 2, depth * 0.62 + eave * 2, RH * 0.7, cy + 1.8, { gable: 0.55, curve: 1.7, upturn: 0.5 });
   } else {
-    if (!isShrine) addRoof(width + 2.6, depth + 2.6, 1.3, F + DOOR_H + 0.25, { gable: 0.999, curve: 1.2, upturn: 0.35 }, true); // 裳階, above the door
+    if (!isShrine && skirt) addRoof(width + 2.6, depth + 2.6, 1.3, F + doorH + 0.25, { gable: 0.999, curve: 1.2, upturn: 0.35 }, true); // 裳階, above the door
     lift = addRoof(W, D, D * 0.36, F + H, { gable: 0.55, curve: 1.7, upturn: 0.5 });
   }
 
   // ---- Red lanterns under the front eave, wind bells at the eave corners (gently swaying) ----
-  const swaying: { obj: THREE.Object3D; amp: number; speed: number; phase: number }[] = [];
-  const lanternXs = isShrine ? [-2.4, 2.4] : width > 40 ? [-20, -12, -4, 4, 12, 20] : [-8.6, -4.2, 4.2, 8.6];
+  // Gathered here and built for every hall at once (see buildEaveLanterns): front and eave lanterns, bells.
+  const lanternXs = isShrine ? [-2.4, 2.4] : width > 40 ? [-20, -12, -4, 4, 12, 20] : width < 20 ? [-5.4, 5.4] : [-8.6, -4.2, 4.2, 8.6];
+  const hroot = ctx.scene as unknown as THREE.Object3D, hq = new THREE.Quaternion(), hcenter = new THREE.Vector3(hx, 0, hz);
+  hroot.updateWorldMatrix(true, false);
+  hroot.getWorldQuaternion(hq);
+  hroot.localToWorld(hcenter);
+  const hallPos = { x: hcenter.x, z: hcenter.z, layer: -1 };
+  const hang = (list: Hang[], x: number, y: number, z: number, amp = 0, speed = 0, phase = 0) => list.push({ p: hroot.localToWorld(new THREE.Vector3(x, y, z)), q: hq.clone(), hall: hallPos, amp, speed, phase });
   for (const lx of lanternXs) {
-    const l = buildRedLantern();
-    l.userData.dynamic = l.userData.rigid = true; // sways as one piece
-    l.position.set(hx + lx, F + H - 0.1, isShrine ? front + 0.9 : front + 1.85);
-    g.add(l);
-    addLampAt(l, { color: 0xff7a40, intensity: 20, range: 11, decay: 1.5 }, new THREE.Vector3(0, -0.93, 0));
-    swaying.push({ obj: l, amp: 0.04, speed: 1.1, phase: lx });
+    hang(frontLanterns, hx + lx, F + H - 0.1, isShrine ? front + 0.9 : front + 1.85, 0.04, 1.1, lx);
+    const f = frontLanterns[frontLanterns.length - 1];
+    addLamp({ x: f.p.x, y: f.p.y - 0.93, z: f.p.z, color: 0xff7a40, intensity: 20, range: 11, decay: 1.5 });
   }
-  // ...and lanterns all round under the eaves, every 4 m or so (clear of the front ones, the door and the corner bells):
-  // gathered here and built for every hall at once (see buildEaveLanterns)
+  // ...and lanterns all round under the eaves, every 4 m or so (clear of the front ones, the door and the corner bells)
   if (!isShrine) {
-    const ox = hw + eave - 0.55, oz = hd + eave - 0.55, y = F + H - 0.1, root = ctx.scene as unknown as THREE.Object3D;
-    root.updateMatrixWorld();
-    const put = (lx: number, lz: number) => eaveLanterns.push(root.localToWorld(new THREE.Vector3(hx + lx, y, hz + lz)));
+    const ox = hw + eave - 0.55, oz = hd + eave - 0.55, y = F + H - 0.1;
+    const put = (lx: number, lz: number) => hang(eaveLanterns, hx + lx, y, hz + lz);
     const along = (len: number, at: (t: number) => void) => { const n = Math.max(2, Math.round((len * 2) / 4)); for (let i = 1; i < n; i++) at(-len + (i * 2 * len) / n); };
     along(ox, (t) => { put(t, -oz); if (Math.abs(t) > 3 && lanternXs.every((lx) => Math.abs(lx - t) > 2)) put(t, oz); }); // back, and front
     along(oz, (t) => { put(-ox, t); put(ox, t); }); // the sides
   }
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const b = buildWindBell();
-    b.userData.dynamic = b.userData.rigid = true;
-    b.position.set(hx + sx * (hw + eave - 0.3), F + H + lift * 0.8 - 0.05, hz + sz * (hd + eave - 0.3)); // under the up-turned corner
-    g.add(b);
-    swaying.push({ obj: b, amp: 0.14, speed: 2.3, phase: sx * 3 + sz });
+    hang(windBells, hx + sx * (hw + eave - 0.3), F + H + lift * 0.8 - 0.05, hz + sz * (hd + eave - 0.3), 0.14, 2.3, sx * 3 + sz); // under the up-turned corner
   }
-  ctx.updaters.push((_dt, time) => {
-    for (const s of swaying) {
-      s.obj.rotation.z = Math.sin(time * s.speed + s.phase) * s.amp;
-      s.obj.rotation.x = Math.sin(time * s.speed * 0.7 + s.phase * 1.3) * s.amp * 0.6;
-    }
-  });
 
   // ---- Name plaque over the door (re-rendered on language change) ----
   const plaqueMat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
@@ -345,12 +381,16 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   };
   drawPlaque();
   onLocaleChange(drawPlaque);
-  const plaqueW = Math.min(width * 0.6, 7);
-  const plaque = new THREE.Mesh(new THREE.BoxGeometry(plaqueW, plaqueW * 0.1875, 0.12), [mat(0x1d2b4a), mat(0x1d2b4a), mat(0x1d2b4a), mat(0x1d2b4a), plaqueMat, mat(0x1d2b4a)]);
-  plaque.position.set(hx, isShrine ? F + H - 0.25 : F + DOOR_H + (H - DOOR_H) / 2 - 0.2, (isShrine ? front - 0.2 : front) + T / 2 + 0.2);
+  const plaqueW = Math.min(width * 0.6, 7, isShrine ? 7 : (H - doorH - 0.35) / 0.1875); // (fits between the door and the eaves)
+  const plaque = new THREE.Group(); // (a plain box and one lettered plane: two draws, not six)
+  plaque.add(new THREE.Mesh(new THREE.BoxGeometry(plaqueW, plaqueW * 0.1875, 0.12), mat(0x1d2b4a)));
+  const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueW * 0.1875), plaqueMat);
+  plaqueFace.position.z = 0.061;
+  plaque.add(plaqueFace);
+  plaque.position.set(hx, isShrine ? F + H - 0.25 : F + doorH + (H - doorH) / 2 - (skirt ? 0.2 : 0), (isShrine ? front - 0.2 : front) + T / 2 + 0.2);
   g.add(plaque);
 
-  // ---- Altar + statue slots ----
+  // ---- Altar + statue slots (none in a lamp hall: only its terraces of chalices, built by HallLanterns) ----
   const n = def.deities.length;
   const altarW = isShrine ? 3 : Math.max(5, n * 4.4);
   const altarD = isShrine ? 2 : 2.6;
@@ -360,9 +400,11 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   const wideAltar = altarW / 2 > (2 + hw) / 2 - 3.2;
   const walkway = def.backDoor ? 3.2 : wideAltar ? 2.6 : 0.8;
   const altarZ = back + T / 2 + walkway + altarD / 2 + (isShrine ? 0.6 : 0);
-  g.add(box(altarW, altarH, altarD, mat(THEME.altar, { roughness: 0.55 }), hx, F, altarZ));
-  g.add(box(altarW + 0.2, 0.1, altarD + 0.2, mat(THEME.altarTrim, { metalness: 0.7, roughness: 0.35 }), hx, F + altarH, altarZ));
-  ctx.collisions.addBoxCentered(hx, altarZ, altarW + 0.2, altarD + 0.2);
+  if (!def.lamps) {
+    g.add(box(altarW, altarH, altarD, mat(THEME.altar, { roughness: 0.55 }), hx, F, altarZ));
+    g.add(box(altarW + 0.2, 0.1, altarD + 0.2, mat(THEME.altarTrim, { metalness: 0.7, roughness: 0.35 }), hx, F + altarH, altarZ));
+    ctx.collisions.addBoxCentered(hx, altarZ, altarW + 0.2, altarD + 0.2);
+  }
 
   // Offering water bowls: seven in a row before each statue.
   const bowlMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.075, 0.055, 0.07, 14).translate(0, 0.035, 0), mat(0xc9a24a, { metalness: 0.8, roughness: 0.3 }), n * 7);
@@ -394,18 +436,20 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     drawPlate();
     onLocaleChange(drawPlate);
     const frame = mat(0x3a120c, { roughness: 0.6 }), pz = altarZ + 0.68, py = F + altarH + 0.1 + 0.08;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.04).translate(0, 0.15, 0), [frame, frame, frame, frame, plateMat, frame]);
+    const plate = new THREE.Group(); // (box + lettered plane: two draws, not six)
+    plate.add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.04).translate(0, 0.15, 0), frame));
+    const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3).translate(0, 0.15, 0.021), plateMat);
+    plate.add(plateFace);
     plate.position.set(sx, py, pz);
     g.add(plate, box(0.9, 0.08, 0.14, frame, sx, py - 0.08, pz)); // (on a low stand)
   });
 
-  g.add(bowlMesh, waterMesh);
+  if (!def.lamps) g.add(bowlMesh, waterMesh);
 
   // ---- Offering table ----
-  const tableZ = altarZ + altarD / 2 + (isShrine ? 0.9 : 1.4);
+  const tableZ = def.lamps ? back + 3 : altarZ + altarD / 2 + (isShrine ? 0.9 : 1.4);
   const tableLen = isShrine ? 2.2 : n > 1 ? Math.min(altarW - 1, 19) : 5;
-  const table = buildOfferingTable(ctx, def.id, hx, F, tableZ, tableLen, n);
-  g.add(table);
+  if (!def.lamps) g.add(buildOfferingTable(ctx, def.id, hx, F, tableZ, tableLen));
 
   // ---- Interior light ----
   // One of the pooled real lights (see lightPool): lit day and night, carrying further after dark.
@@ -425,6 +469,9 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   spill.position.set(hx, F + 2.2, front + (isShrine ? 1.2 : 2.4));
   g.add(spill);
   addLampAt(spill, { color: 0xffc887, intensity: isShrine ? 4 : 11, range: isShrine ? 8 : Math.min(18, hw + 4), decay: 1.2 });
+
+  // ---- The lamp hall: no cushions or furnishings, but palace lanterns along its walk-through, so its light has a source ----
+  if (def.lamps) hangPalaceLanterns(g, [[hx - 2.2, hz - 1.8], [hx + 2.2, hz - 1.8], [hx - 2.2, hz + 1.8], [hx + 2.2, hz + 1.8]], F, H, [hx, hz]);
 
   // ---- Kneeling cushions, then the furnishings around them ----
   const thangkaZs = Array.from({ length: def.thangkas }, (_, i) => back + 4 + (i * (depth - 8)) / Math.max(1, def.thangkas - 1));
@@ -505,7 +552,7 @@ export function buildRedLantern(cord = 0.55, tassel = true) {
   const g = new THREE.Group();
   const gold = mat(THEME.goldLeaf, { metalness: 0.7, roughness: 0.35 });
   g.add(cylinder(0.012, 0.012, cord, mat(0x2a1a10), 0, -cord, 0, 5));
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12).scale(1, 1.12, 1), nightGlow.lanternBody);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6).scale(1, 1.12, 1), nightGlow.lanternBody);
   body.position.y = -cord - 0.38;
   g.add(body);
   const halo = new THREE.Sprite(nightGlow.lanternHalo); // glows after dark
@@ -515,25 +562,6 @@ export function buildRedLantern(cord = 0.55, tassel = true) {
   g.add(cylinder(0.15, 0.15, 0.07, gold, 0, -cord - 0.05, 0, 14));
   g.add(cylinder(0.15, 0.15, 0.07, gold, 0, -cord - 0.78, 0, 14));
   if (tassel) g.add(cylinder(0.025, 0.05, 0.32, mat(0xb81d18, { roughness: 0.9 }), 0, -cord - 1.12, 0, 8));
-  return g;
-}
-
-/** Bronze wind bell (風鈴) with a clapper and wind-catcher plate; origin at the hook. */
-function buildWindBell() {
-  const g = new THREE.Group();
-  const bronze = mat(0x5f7a5a, { metalness: 0.6, roughness: 0.45 });
-  g.add(cylinder(0.008, 0.008, 0.22, mat(0x2a1a10), 0, -0.22, 0, 4));
-  const bell = new THREE.Mesh(
-    new THREE.LatheGeometry([[0.001, 0], [0.05, -0.01], [0.075, -0.06], [0.1, -0.16], [0.12, -0.22]].map(([r, y]) => new THREE.Vector2(r, y)), 16),
-    bronze,
-  );
-  (bell.material as THREE.Material).side = THREE.DoubleSide;
-  bell.position.y = -0.22;
-  g.add(bell);
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.17, 0.008), bronze);
-  plate.position.y = -0.58;
-  g.add(plate);
-  g.add(cylinder(0.005, 0.005, 0.2, mat(0x2a1a10), 0, -0.5, 0, 4));
   return g;
 }
 

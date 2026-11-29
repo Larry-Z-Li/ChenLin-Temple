@@ -1,6 +1,7 @@
-import { ABBOT, DORM, FOOT_BRIDGES, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
+import { ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
+import { allBridges, bridgePoint } from '../world/bridgePlan';
 
 /**
  * Mock map styles (dev: /mocks.html), drawn from the same layout as the real map:
@@ -105,9 +106,14 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
   g.fillStyle = L.paved;
   for (const p of PAVED) g.fillRect(X(p.maxX), Y(p.maxZ), (p.maxX - p.minX) * s, (p.maxZ - p.minZ) * s);
   g.fillStyle = L.seal;
-  for (const b of FOOT_BRIDGES) {
-    const [w, d] = b.axis === 'x' ? [b.length, 2.4] : [2.4, b.length];
-    g.fillRect(X(b.x + w / 2), Y(b.z + d / 2), w * s, d * s);
+  for (const b of allBridges()) {
+    g.beginPath();
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c], i) => {
+      const [px, pz] = bridgePoint(b, (a * b.length) / 2, c * 1.2);
+      i ? g.lineTo(X(px), Y(pz)) : g.moveTo(X(px), Y(pz));
+    });
+    g.closePath();
+    g.fill();
   }
 
   // ---- buildings: halls with their roofs (a ridge and four hips), the stupa court, pagodas
@@ -213,9 +219,9 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
 }
 
 /** A place name: calligraphy with a red seal (ink), gold (lacquer), a little wooden plaque (garden; `lit` when hovered). */
-/** A long name on two lines: a gate hall's gate over its name (生門 / 財富苑), English at its last space. */
+/** A long name on two lines: a gate hall's gate (or court) over its name (生門 / 財神殿, 寶光明 / 摩利支天殿), English at its last space. */
 function labelLines(text: string) {
-  const gate = /^(.門)(.{3,})$/.exec(text);
+  const gate = /^(.[門门]|成就|[寶宝]光明)(.{3,})$/.exec(text);
   if (gate) return [gate[1], gate[2]];
   const sp = text.lastIndexOf(' ');
   return sp > 0 && text.length > 10 ? [text.slice(0, sp), text.slice(sp + 1)] : [text];

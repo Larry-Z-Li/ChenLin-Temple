@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { box, cylinder, mat } from '../buildings/materials';
-import { DRAGON_POOL, DRAGON_SPRING, FOOT_BRIDGES, FOOTPATHS, GREAT_STUPA, ORCHARD_SIGN, PICNIC_TABLES, POND_PAVILION, STUPA_COURT } from '../config/layout';
+import { DRAGON_POOL, DRAGON_SPRING, GREAT_STUPA, ORCHARD_SIGN, PICNIC_TABLES, POND_PAVILION, STUPA_COURT, STUPA_RING } from '../config/layout';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { lanePoint } from '../activities/circleWalk';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range } from '../core/math';
@@ -11,6 +13,8 @@ import { addLamp } from './lightPool';
 import { buildStatueSlot } from '../buildings/statue';
 import { ridgePlan } from './ridgeWalk';
 import { DRAGON_LEVEL } from './terrain';
+import { buildPaths } from './paths';
+import { buildFootBridges } from '../buildings/footBridge';
 
 const ROCK = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 1, flatShading: true });
 
@@ -91,6 +95,7 @@ function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
   ctx.scene.add(...stupaHalo(st, S.height)); // it glows
   addLamp({ x: S.x, y: y + 4.5, z: S.z, color: 0xffd9a8, intensity: 0, range: 26 }); // and gives off light: a wide warm wash over the court round it (painted: free)
   ctx.collisions.addBoxCentered(S.x, S.z, b + 0.4, b + 0.4);
+  buildStupaRing(ctx, S.x, S.z, y + 0.071); // (on the court's paving: its slabs' tops, see decor.ts)
   // The four Buddhas of the directions on the ledge round the stupa, each before the middle window of its own side and
   // facing out that way (Vairocana, the fifth, is the stupa itself, at the centre): Akshobhya east, Ratnasambhava south,
   // Amitabha west, Amoghasiddhi north
@@ -100,6 +105,78 @@ function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
     st.rotation.y = yaw;
     ctx.scene.add(st);
   }
+}
+
+/**
+ * 欄柱 and the red carpet: brass stanchions with yellow silk ropes round the stupa (STUPA_RING), an opening in the
+ * middle of each side, and the walk inside them carpeted red (edged in gold) up to the platform. The posts and ropes
+ * are solid, so you go in and out by the openings.
+ */
+function buildStupaRing(ctx: WorldContext, cx: number, cz: number, y: number) {
+  const R = STUPA_RING, h = R.half, a = h - R.corner, arc = (Math.PI / 2) * R.corner, side = 2 * a + arc;
+  // the posts: each quarter runs from one side's opening, round the corner, to the next side's
+  const posts: THREE.Vector3[][] = [];
+  for (let q = 0; q < 4; q++) {
+    const s0 = q * side + a + R.opening / 2, s1 = (q + 1) * side + a - R.opening / 2, n = Math.max(1, Math.round((s1 - s0) / R.spacing));
+    posts.push(Array.from({ length: n + 1 }, (_, i) => {
+      const p = lanePoint(h, s0 + ((s1 - s0) * i) / n);
+      return new THREE.Vector3(cx + p.x, y, cz + p.z);
+    }));
+  }
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.8, roughness: 0.32 });
+  const rope = new THREE.MeshStandardMaterial({ color: 0xe8b830, roughness: 0.55, metalness: 0.1 }); // (yellow silk)
+  const post = mergeGeometries([
+    new THREE.CylinderGeometry(0.16, 0.18, 0.04, 14).translate(0, 0.02, 0), // weighted foot
+    new THREE.CylinderGeometry(0.026, 0.026, 0.86, 10).translate(0, 0.47, 0),
+    new THREE.CylinderGeometry(0.05, 0.035, 0.04, 10).translate(0, 0.9, 0), // the rope's cup
+    new THREE.SphereGeometry(0.05, 10, 8).translate(0, 0.95, 0),
+  ]);
+  const postGeos: THREE.BufferGeometry[] = [], ropeGeos: THREE.BufferGeometry[] = [];
+  for (const run of posts) {
+    run.forEach((p, i) => {
+      postGeos.push(post.clone().translate(p.x, p.y, p.z));
+      ctx.collisions.addCircle(p.x, p.z, 0.2);
+      const n = run[i + 1];
+      if (!n) return;
+      // the rope between this post and the next: hung from the cups, sagging in the middle
+      const pts = Array.from({ length: 7 }, (_, k) => {
+        const u = k / 6;
+        return new THREE.Vector3().lerpVectors(p, n, u).setY(y + 0.88 - 0.16 * 4 * u * (1 - u));
+      });
+      ropeGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.02, 5));
+      const len = p.distanceTo(n), steps = Math.ceil(len / 0.45);
+      for (let k = 1; k < steps; k++) ctx.collisions.addCircle(p.x + ((n.x - p.x) * k) / steps, p.z + ((n.z - p.z) * k) / steps, 0.13);
+    });
+  }
+  const postMesh = new THREE.Mesh(mergeGeometries(postGeos), brass), ropeMesh = new THREE.Mesh(mergeGeometries(ropeGeos), rope);
+  postMesh.castShadow = ropeMesh.castShadow = true;
+  postMesh.receiveShadow = ropeMesh.receiveShadow = true;
+  ctx.scene.add(postMesh, ropeMesh);
+
+  // the red carpet from the platform's foot out to just inside the posts, gold at both edges
+  const ring = (out: number, inn: number) => {
+    const shape = new THREE.Shape(), N = 160;
+    for (let i = 0; i <= N; i++) {
+      const p = lanePoint(out, (i / N) * (8 * (out - R.corner) + 2 * Math.PI * R.corner));
+      if (i === 0) shape.moveTo(p.x, p.z);
+      else shape.lineTo(p.x, p.z);
+    }
+    const hole = new THREE.Path();
+    hole.moveTo(-inn, -inn);
+    hole.lineTo(-inn, inn);
+    hole.lineTo(inn, inn);
+    hole.lineTo(inn, -inn);
+    hole.closePath();
+    shape.holes.push(hole);
+    return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2); // (lying flat, facing up; the shape is symmetric, so its y → −z doesn't matter)
+  };
+  const platformHalf = GREAT_STUPA.base / 2;
+  const gold = new THREE.Mesh(ring(h - 0.3, platformHalf - 0.02), new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+  const red = new THREE.Mesh(ring(h - 0.5, platformHalf + 0.15), new THREE.MeshStandardMaterial({ color: 0x8a1c1c, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  gold.position.set(cx, y + 0.008, cz);
+  red.position.set(cx, y + 0.014, cz);
+  gold.receiveShadow = red.receiveShadow = true;
+  ctx.scene.add(gold, red);
 }
 
 /** 泰山龍池: a small round pool with a stone rim and a tall Taishan rock rising from the back. */
@@ -140,43 +217,6 @@ function buildDragonSpring(ctx: WorldContext) {
   spout.position.set(x, y + 1.0, z - 1.1);
   ctx.scene.add(spout);
   ctx.collisions.addBoxCentered(x, z, 2.7, 2.7);
-}
-
-/** Flat wooden footbridges with red rails; the deck is a walkable pad with short ramps at each end. */
-function buildFootBridges(ctx: WorldContext) {
-  const deck = mat(0x7a5434, { roughness: 0.8 }), red = mat(THEME.column, { roughness: 0.55 }), gold = mat(THEME.goldLeaf, { metalness: 0.7, roughness: 0.35 });
-  const WIDTH = 2.4, H = 0.45;
-  for (const b of FOOT_BRIDGES) {
-    const g = new THREE.Group();
-    const y0 = Math.max(ctx.ground.heightAt(b.x, b.z), ctx.ground.heightAt(b.x + (b.axis === 'x' ? b.length / 2 : 0), b.z + (b.axis === 'z' ? b.length / 2 : 0)), 0);
-    g.position.set(b.x, 0, b.z);
-    if (b.axis === 'z') g.rotation.y = Math.PI / 2; // built along X
-    ctx.scene.add(g);
-    g.add(box(b.length, 0.14, WIDTH, deck, 0, y0 + H - 0.14, 0));
-    for (const s of [-1, 1]) {
-      g.add(box(b.length, 0.2, 0.16, deck, 0, y0 + H - 0.3, s * (WIDTH / 2 - 0.08))); // side stringers
-      for (let t = -b.length / 2 + 0.15; t <= b.length / 2; t += (b.length - 0.3) / 4) {
-        g.add(cylinder(0.06, 0.07, 1.0, red, t, y0 + H - 0.4, s * (WIDTH / 2 - 0.05), 8));
-        g.add(cylinder(0.08, 0.08, 0.06, gold, t, y0 + H + 0.6, s * (WIDTH / 2 - 0.05), 8));
-      }
-      g.add(box(b.length, 0.08, 0.1, red, 0, y0 + H + 0.5, s * (WIDTH / 2 - 0.05)));
-      g.add(box(b.length, 0.05, 0.06, red, 0, y0 + H + 0.22, s * (WIDTH / 2 - 0.05)));
-    }
-    for (const s of [-1, 1]) g.add(box(0.5, 0.9, WIDTH - 0.2, mat(0x8d8a80, { roughness: 1 }), s * (b.length / 2 - 0.27), y0 - 0.5, 0)); // stone abutments (just inside the deck's ends)
-    // walkable deck + ramps, and rails you can't step through
-    const half = b.length / 2, hw = WIDTH / 2 - 0.15, top = y0 + H;
-    if (b.axis === 'x') {
-      ctx.ground.addPad(b.x - half + 0.8, b.x + half - 0.8, b.z - hw, b.z + hw, top);
-      ctx.ground.addRampX(b.z - hw, b.z + hw, b.x - half - 0.4, b.x - half + 0.8, y0, top);
-      ctx.ground.addRampX(b.z - hw, b.z + hw, b.x + half + 0.4, b.x + half - 0.8, y0, top);
-      for (const s of [-1, 1]) ctx.collisions.addBox(b.x - half, b.x + half, b.z + s * (WIDTH / 2) - 0.08, b.z + s * (WIDTH / 2) + 0.08);
-    } else {
-      ctx.ground.addPad(b.x - hw, b.x + hw, b.z - half + 0.8, b.z + half - 0.8, top);
-      ctx.ground.addRamp(b.x - hw, b.x + hw, b.z - half - 0.4, b.z - half + 0.8, y0, top);
-      ctx.ground.addRamp(b.x - hw, b.x + hw, b.z + half + 0.4, b.z + half - 0.8, y0, top);
-      for (const s of [-1, 1]) ctx.collisions.addBox(b.x + s * (WIDTH / 2) - 0.08, b.x + s * (WIDTH / 2) + 0.08, b.z - half, b.z + half);
-    }
-  }
 }
 
 /** Wooden picnic tables with a bench each side; each bench seats two. */
@@ -271,7 +311,7 @@ function rock(ctx: WorldContext, x: number, z: number, s: number, rng: () => num
 
 /** Gravel ribbons: the path winding through the bamboo, and the footpaths between places. */
 function buildFootpaths(ctx: WorldContext) {
-  for (const p of FOOTPATHS) gravelRibbon(ctx, p, 0.7);
+  buildPaths(ctx); // flagstones along FOOTPATHS and stepping stones to the prayer wheels (paths.ts)
 }
 
 function gravelRibbon(ctx: WorldContext, points: [number, number][], w: number) {

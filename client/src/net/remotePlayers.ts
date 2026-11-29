@@ -13,7 +13,11 @@ interface Remote {
   speed: number;
   trail?: LightTrail;
   circling?: boolean;
+  /** Time not yet fed to the avatar's animation (it animates at ~10 Hz when far or off-screen). */
+  accDt?: number;
 }
+
+const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sph = new THREE.Sphere(new THREE.Vector3(), 1.6);
 
 /** Other players: smooth toward the latest snapshot. */
 export class RemotePlayers {
@@ -62,6 +66,7 @@ export class RemotePlayers {
   lampKindOf: (id: string) => 'lantern' | 'chalice' = () => 'lantern';
 
   update(dt: number, camera: THREE.Camera) {
+    _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const [id, r] of this.map) {
       const p = r.avatar.root.position, [x, y, z, yaw, a] = r.target;
       const dist = Math.hypot(x - p.x, z - p.z);
@@ -87,8 +92,18 @@ export class RemotePlayers {
       if (trail && !r.trail) r.trail = new LightTrail(this.scene);
       r.trail?.update(dt, p, trail);
       r.avatar.setGlow((r.trail?.glow ?? 0) * 0.8);
-      r.avatar.setTagVisible(camera.position.distanceTo(p) < 28);
-      r.avatar.update(dt, r.speed);
+      const cd = camera.position.distanceTo(p);
+      r.avatar.setTagVisible(cd < 28);
+      r.avatar.setFar(cd > (r.avatar.far ? 32 : 35)); // far: no shadows, small parts hidden
+      _sph.center.set(p.x, p.y + 0.9, p.z);
+      if (cd > 40 || !_frustum.intersectsSphere(_sph)) {
+        // far or off-screen: animate at ~10 Hz with the time that has passed
+        const acc = (r.accDt ?? 0) + dt;
+        if (acc >= 0.1) { r.avatar.update(acc, r.speed); r.accDt = 0; } else r.accDt = acc;
+      } else {
+        r.avatar.update(dt + (r.accDt ?? 0), r.speed);
+        r.accDt = 0;
+      }
     }
   }
 

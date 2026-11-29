@@ -349,3 +349,71 @@ export function buildTerrain(scene: THREE.Scene) {
   scene.add(mesh);
   return mesh;
 }
+
+/**
+ * The skirt: a coarse ring of the same ground round the terrain's edge, so the flight in (the start screen's high
+ * camera, the cloud ride down) never sees where the world ends. Purely visual: not a collision, not a raycast
+ * target, and the game hides it once the player has landed. It runs out to SKIRT_HALF, past where the fog has
+ * swallowed everything (FogExp2 0.0019 leaves ~0.5% of the ground at 1200 m, and the farthest edge of the ring
+ * is >1100 m from the start camera on the ridge at its nearest, with the far plane at 3000).
+ */
+const SKIRT_HALF = 1950, SKIRT_RINGS = [540, 600, 700, 850, 1050, 1300, 1600, SKIRT_HALF], SKIRT_FINE = 240, SKIRT_COARSE = 40;
+function skirtHeight(x: number, z: number) {
+  const E = TERRAIN_SIZE / 2, cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z));
+  const d = Math.max(Math.abs(x), Math.abs(z)) - E, edge = terrainHeight(cx, cz), s = smoothstep(0, 260, d);
+  // the edge's own height eased out into gently rolling hills that rise a little with distance
+  const hills = 25 + 70 * fbm(x * 0.004 + 11.3, z * 0.004 - 4.1, 4) + d * 0.05;
+  return edge * (1 - 0.5 * s) + hills * s * 0.9;
+}
+export function buildTerrainSkirt(scene: THREE.Scene) {
+  const pos: number[] = [], idx: number[] = [], starts: number[] = [];
+  const ringN = (k: number) => (k === 0 ? SKIRT_FINE : SKIRT_COARSE);
+  SKIRT_RINGS.forEach((s, k) => {
+    const n = ringN(k);
+    starts.push(pos.length / 3);
+    for (let p = 0; p < 4 * n; p++) {
+      const side = Math.floor(p / n), t = ((p % n) / n) * 2 - 1;
+      const x = side === 0 ? t * s : side === 1 ? s : side === 2 ? -t * s : -s, z = side === 0 ? -s : side === 1 ? t * s : side === 2 ? s : -t * s;
+      pos.push(x, k === 0 ? terrainHeight(x, z) : skirtHeight(x, z), z);
+    }
+  });
+  for (let k = 0; k + 1 < SKIRT_RINGS.length; k++) {
+    const na = 4 * ringN(k), nb = 4 * ringN(k + 1), a0 = starts[k], b0 = starts[k + 1];
+    const A = (i: number) => a0 + (((i % na) + na) % na), B = (j: number) => b0 + (j % nb);
+    if (na === nb) {
+      for (let i = 0; i < na; i++) idx.push(A(i), A(i + 1), B(i), A(i + 1), B(i + 1), B(i));
+    } else {
+      const m = na / nb, h = m >> 1; // each outer segment fans to m inner ones
+      for (let j = 0; j < nb; j++) {
+        for (let i = 0; i < m; i++) idx.push(A(j * m + i), A(j * m + i + 1), i < h ? B(j) : B(j + 1));
+        idx.push(B(j), A(j * m + h), B(j + 1));
+      }
+    }
+  }
+  // face every triangle up
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+    const ny = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]);
+    if (ny < 0) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const n = pos.length / 3, colors = new Float32Array(n * 3), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], e = 6;
+    const hf = i < SKIRT_FINE * 4 ? terrainHeight : skirtHeight;
+    const gx = (hf(x + e, z) - hf(x - e, z)) / (2 * e), gz = (hf(x, z + e) - hf(x, z - e)) / (2 * e);
+    groundColour(x, y, z, 1 - 1 / Math.sqrt(1 + gx * gx + gz * gz), c);
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })));
+  mesh.name = 'terrainSkirt';
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  return mesh;
+}

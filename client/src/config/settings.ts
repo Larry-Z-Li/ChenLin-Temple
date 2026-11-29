@@ -18,6 +18,8 @@ export interface Settings {
   autoHigh: boolean;
   /** Frame rate and draw calls under the headcount (also `?fps` in the address). */
   showFps: boolean;
+  /** Most frames a second (0: as many as the screen shows). 60 by default: a 120 Hz screen otherwise does twice the work. */
+  fpsCap: number;
   /** 'temple' = sky follows the temple's clock (day and night); 'day' = always daytime. */
   timeOfDay: 'temple' | 'day' | 'night';
   musicOn: boolean;
@@ -42,6 +44,7 @@ const DEFAULTS: Settings = {
   autoLow: false,
   autoHigh: false,
   showFps: false,
+  fpsCap: 60,
   timeOfDay: 'temple',
   musicOn: true,
   musicVolume: 0.5,

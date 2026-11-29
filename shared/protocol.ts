@@ -75,7 +75,7 @@ export const INVENTORY_MAX = 10;
 /** A stick of incense burns this long, then is gone. */
 export const INCENSE_BURN_MS = 30 * 60 * 1000;
 export const MAX_INCENSE_PER_HALL = 40;
-export const MAX_FRUIT_PER_HALL = 96; // four offering bowls × 24
+export const MAX_FRUIT_PER_HALL = 330; // the longest table's ten three-tier stands of 33 (11 a tier); shorter tables show what fits
 /** Fruit ids look like `fruit-orange-12`. */
 export const FRUIT_ID_RE = /^fruit-([a-z]+)-(\d{1,4})$/;
 
@@ -96,7 +96,11 @@ export type WishBoard = string;
 export const WISH_SLOTS = 90;
 /** The hall's lantern wall: two 7×7 grids either side of the back door. */
 export const HALL_WISH_SLOTS = 98;
-export const WISH_TTL_MS = 182 * 24 * 3600 * 1000; // six months
+export const WISH_TTL_MS = 182 * 24 * 3600 * 1000; // six months: the wish garden's lanterns and the lamp hall's (千燈殿) lamps
+/** A month: every other hall's lamp walls. */
+export const HALL_WISH_TTL_MS = 30 * 24 * 3600 * 1000;
+/** How long a wish stays, by where it hangs (board: 'garden', a hall id, or 'hall' from older saves = baosheng). */
+export const wishTtlMs = (board?: string) => (!board || board === 'garden' || board === 'qiandeng' ? WISH_TTL_MS : HALL_WISH_TTL_MS);
 export const WISH_TITLE_MAX = 24;
 export const WISH_TEXT_MAX = 140;
 export const WISH_COLOURS = 8;

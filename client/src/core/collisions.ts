@@ -2,8 +2,8 @@
 
 // (`sky`: up on the model gallery's platform, far above the valley; there, only these count, and down here, only the rest)
 // (`plant`: a tree's trunk: solid, but not a structure; see `away`)
-interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean; plant?: boolean }
-interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean; plant?: boolean }
+interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean; plant?: boolean; stamp?: number }
+interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean; plant?: boolean; stamp?: number }
 const SKY_Y = 200;
 type Collider = Box | Circle;
 
@@ -11,6 +11,8 @@ const CELL = 8;
 
 export class CollisionWorld {
   private grid = new Map<number, Collider[]>();
+  /** Per-query stamp: a collider spanning several cells is visited once, without a Set per query. */
+  private query = 0;
 
   private key(cx: number, cz: number) {
     return (cx + 1000) * 4096 + (cz + 1000);
@@ -45,12 +47,12 @@ export class CollisionWorld {
    */
   away(x: number, z: number, radius: number): [number, number] | null {
     let ax = 0, az = 0, hit = false;
-    const seen = new Set<Collider>(), gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+    const q = ++this.query, gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
         for (const c of this.grid.get(this.key(gx + dx, gz + dz)) ?? []) {
-          if (seen.has(c) || c.sky || c.plant) continue;
-          seen.add(c);
+          if (c.stamp === q || c.sky || c.plant) continue;
+          c.stamp = q;
           let px: number, pz: number, reach: number;
           if (c.kind === 'circle') [px, pz, reach] = [c.x, c.z, c.r + radius];
           else [px, pz, reach] = [Math.max(c.minX, Math.min(x, c.maxX)), Math.max(c.minZ, Math.min(z, c.maxZ)), radius];
@@ -73,7 +75,7 @@ export class CollisionWorld {
     const sky = Math.abs(p.y ?? 0) > SKY_Y; // (the model gallery: far above, or below, the valley)
     for (let iter = 0; iter < 3; iter++) {
       const list = this.grid.get(this.key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
-      const seen = new Set<Collider>();
+      const q = ++this.query;
       let moved = false;
       // Check the 3x3 neighbourhood
       for (let dx = -1; dx <= 1; dx++)
@@ -81,8 +83,8 @@ export class CollisionWorld {
           const cell = dx === 0 && dz === 0 ? list : this.grid.get(this.key(Math.floor(p.x / CELL) + dx, Math.floor(p.z / CELL) + dz));
           if (!cell) continue;
           for (const c of cell) {
-            if (seen.has(c)) continue;
-            seen.add(c);
+            if (c.stamp === q) continue;
+            c.stamp = q;
             if (!!c.sky !== sky) continue;
             if (c.kind === 'circle') {
               const ddx = p.x - c.x, ddz = p.z - c.z;

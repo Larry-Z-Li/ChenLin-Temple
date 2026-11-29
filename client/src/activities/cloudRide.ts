@@ -45,6 +45,7 @@ export class CloudRide {
     geo.setAttribute('color', new THREE.BufferAttribute(this.tCol, 3));
     this.trail = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.35, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.trail.frustumCulled = false;
+    this.trail.visible = false; // (shown only while there are motes)
     ctx.scene.add(this.trail);
   }
 
@@ -119,11 +120,14 @@ export class CloudRide {
       this.tPos[j + 1] = p.y - CLOUD_TOP + (Math.random() - 0.5) * 0.4;
       this.tPos[j + 2] = p.z - fz * 1.4 + (Math.random() - 0.5) * 0.8;
       this.tLife[i] = 1.2;
+      this.trail.visible = true;
     }
     if (k >= 1) this.arrive();
   }
 
   private updateTrail(dt: number) {
+    if (!this.trail.visible) return; // nothing alive: no loop, no upload
+    let live = 0;
     for (let i = 0; i < this.tLife.length; i++) {
       if (this.tLife[i] <= 0) continue;
       this.tLife[i] -= dt;
@@ -132,6 +136,7 @@ export class CloudRide {
         this.tPos[j + 1] = -9999;
         continue;
       }
+      live++;
       this.tPos[j + 1] -= dt * 0.4;
       const a = this.tLife[i] / 1.2;
       this.tCol[j] = a;
@@ -140,5 +145,6 @@ export class CloudRide {
     }
     this.trail.geometry.attributes.position.needsUpdate = true;
     this.trail.geometry.attributes.color.needsUpdate = true;
+    if (!live) this.trail.visible = false; // (this last upload cleared the final motes)
   }
 }

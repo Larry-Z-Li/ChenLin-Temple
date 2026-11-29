@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { assetUrl } from '../content/manifest';
 import { templeBell } from '../audio/sfx';
 import { box, cylinder, mat } from '../buildings/materials';
 import { BODHI_BELL } from '../config/layout';
 import { THEME } from '../config/theme';
-import type { WorldContext } from '../core/context';
+import type { Instrument, WorldContext } from '../core/context';
 
 const IN = 1.6; // camera flies over
 const APPEAR = [1.2, 2.5] as const; // a bodhisattva rises on clouds above the bell…
@@ -21,6 +23,9 @@ export interface LanternShot {
   view: THREE.Vector3;
   shake: () => void;
 }
+/** Rung by walking up to it: the log is drawn back for CHARGE_S, then swings in and strikes at BELL_HIT_S (s). */
+const CHARGE_S = 0.75;
+export const BELL_HIT_S = CHARGE_S + 0.3;
 const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /**
@@ -32,6 +37,10 @@ const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
  */
 export class BodhiBell {
   private t = -1;
+  /** Rung by someone who walked up to it (not the cinematic): how long ago (s), or −1. */
+  private tapT = -1;
+  /** Walk up to the end of its log and press E to ring it (registered with the instruments: everyone nearby hears it). */
+  readonly instrument: Instrument;
   private rang = false;
   /** The log's hanging point on the beam; the log itself swings level on its two ropes. */
   private logPivot = new THREE.Group();
@@ -100,6 +109,50 @@ export class BodhiBell {
     this.bellPivot.position.set(0.3, P, 0);
     this.bellPivot.add(bellBody, box(0.06, rod, 0.06, dark, 0, -rod, 0));
     bellBody.traverse((o) => (o.castShadow = true));
+    // The real model (bell.glb) replaces the procedural body once it arrives; until then (or if it fails) the lathe bell stays.
+    const procedural = [bell, ...bands, boss, hook];
+    new GLTFLoader().load(
+      assetUrl('models', 'bell.glb'),
+      (gltf) => {
+        const model = gltf.scene;
+        const bb = new THREE.Box3().setFromObject(model);
+        model.scale.setScalar(1.92 / Math.max(bb.getSize(new THREE.Vector3()).y, 1e-3)); // rim to the top of the hook, like the lathe bell
+        bb.setFromObject(model);
+        const c = bb.getCenter(new THREE.Vector3());
+        model.position.set(-c.x, -bb.min.y, -c.z); // rim at the body's origin, centred on the hanging axis
+        model.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+        });
+        for (const o of procedural) o.visible = false;
+        bellBody.add(model);
+        // Measure the model as it hangs (in the bell body's frame): a bell is widest at its mouth, so if it's widest at the
+        // top it came in upside down; and set the log's end against its side at the boss's height.
+        const pts: THREE.Vector3[] = [], inv = new THREE.Matrix4(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+        const sample = () => {
+          pts.length = 0;
+          bellBody.updateWorldMatrix(true, true);
+          inv.copy(bellBody.matrixWorld).invert();
+          model.traverse((o) => {
+            const pos = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.attributes.position : null;
+            if (!pos) return;
+            m.multiplyMatrices(inv, o.matrixWorld);
+            for (let i = 0; i < pos.count; i += 3) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(m).clone());
+          });
+        };
+        const radiusNear = (y: number, band: number) => pts.reduce((r, p) => (Math.abs(p.y - y) < band ? Math.max(r, Math.hypot(p.x, p.z)) : r), 0);
+        sample();
+        if (radiusNear(1.92 * 0.85, 0.15) > radiusNear(1.92 * 0.15, 0.15) * 1.1) {
+          model.rotateX(Math.PI); // (upside down: turn it over, mouth down, and sit it back on the rim)
+          bb.setFromObject(model);
+          model.position.y -= bb.min.y - bellBody.getWorldPosition(v).y;
+          sample();
+        }
+        const side = pts.reduce((x, p) => (Math.abs(p.y - 0.55) < 0.1 ? Math.min(x, p.x) : x), -0.63);
+        this.logPivot.position.x = 0.3 + side - 1.12; // (the log's capped end just touching the bell's side, as at the boss)
+      },
+      undefined,
+      (e) => console.warn('[bell] could not load bell.glb', e),
+    );
     root.add(this.bellPivot);
 
     // ---- The striking log (撞木), hung on two ropes, its end resting against the boss ----
@@ -142,6 +195,8 @@ export class BodhiBell {
 
     for (const o of [this.bellPivot, this.logPivot, this.wave, this.apparition]) o.userData.dynamic = true; // they move
     ctx.updaters.push((dt) => this.animate(dt));
+    // rung from any side: walk up to it (within a few metres of the bell itself) and E
+    this.instrument = { id: 'bodhi-bell', kind: 'greatBell', x, z, onStrike: () => this.strike() };
   }
 
   /** A cinematic is running (input and prompts wait). */
@@ -154,6 +209,7 @@ export class BodhiBell {
     if (this.t >= 0) return void done?.();
     this.done = done ?? null;
     this.t = 0;
+    this.tapT = -1;
     this.rang = this.shook = false;
     this.shot = shot;
     if (shot) this.shotQuat.setFromRotationMatrix(new THREE.Matrix4().lookAt(shot.view, shot.at, new THREE.Vector3(0, 1, 0)));
@@ -251,7 +307,7 @@ export class BodhiBell {
   }
 
   private animate(dt: number) {
-    if (this.t < 0) return;
+    if (this.t < 0) return void this.tapped(dt);
     this.t += dt;
     const t = this.t;
     // Log: drawn back, swung in, rebounds.
@@ -293,6 +349,34 @@ export class BodhiBell {
       const done = this.done;
       this.done = null;
       done?.();
+    }
+  }
+
+  /**
+   * Someone rang it: the log draws back (the charge), swings in and strikes at BELL_HIT_S, when the bell sounds (see
+   * instruments.ts), rebounds; the bell sways and its ring goes out. False while it's busy (the cinematic, or this
+   * swing until a little after its strike): no second boom on top.
+   */
+  strike() {
+    if (this.t >= 0 || (this.tapT >= 0 && this.tapT < BELL_HIT_S + 1.5)) return false;
+    this.tapT = 0;
+    return true;
+  }
+
+  private tapped(dt: number) {
+    if (this.tapT < 0) return;
+    const s = (this.tapT += dt), h = s - BELL_HIT_S;
+    this.swing(s < CHARGE_S ? -0.55 * ease(s / CHARGE_S) : h < 0 ? -0.55 * (1 - ((s - CHARGE_S) / (BELL_HIT_S - CHARGE_S)) ** 2) : -0.17 * Math.exp(-h * 1.8) * Math.abs(Math.sin(h * 4.2)));
+    this.bellPivot.rotation.z = h > 0 ? 0.05 * Math.exp(-h * 0.7) * Math.sin(h * 3.1) : 0;
+    this.wave.visible = h > 0 && h < 1.8;
+    if (this.wave.visible) {
+      this.wave.scale.setScalar(0.8 + h * 4);
+      (this.wave.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - h / 1.8);
+    }
+    if (h >= 6) {
+      this.tapT = -1;
+      this.swing(0);
+      this.bellPivot.rotation.z = 0;
     }
   }
 

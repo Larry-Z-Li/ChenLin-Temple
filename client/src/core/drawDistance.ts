@@ -5,39 +5,50 @@ import * as THREE from 'three';
  * lights (glows: sprites and points) aren't things and stay drawn from anywhere, so far off the temple is its lamps,
  * like a city at night. Each thing's world bounds are measured once; checked a few times a second.
  */
-const items: { obj: THREE.Object3D; c: THREE.Vector3; r: number; max: number }[] = [];
+const items: { objs: THREE.Object3D[]; c: THREE.Vector3; r: number; max: number }[] = [];
 let acc = 1;
 
 /**
  * Take on everything already in the scene that stays put: meshes (instanced too) whose bounds are known, that aren't
  * huge (the ground, water and sky go on regardless), that manage their own visibility (frustumCulled off: things that
- * follow you about), that move (`userData.dynamic`) or that are culled elsewhere (`skip`: deer, cats).
+ * follow you about), that move (`userData.dynamic`) or that are culled elsewhere (`skip`: deer, cats). Things that only
+ * turn or sway where they stand (`userData.inPlace`: prayer-wheel drums, hanging lanterns, wind bells, the help
+ * badges) are taken on whole, by where they stand: their meshes hide together, their glows (sprites, points) never.
  */
 export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3D>, roots: THREE.Object3D[]) {
   scene.updateMatrixWorld(true);
-  const s = new THREE.Sphere();
+  const s = new THREE.Sphere(), box = new THREE.Box3();
+  const add = (objs: THREE.Object3D[], sphere: THREE.Sphere, max: number) => {
+    if (!(sphere.radius < 160) || !objs.length) return;
+    items.push({ objs, c: sphere.center.clone(), r: sphere.radius, max });
+  };
+  const visit = (o: THREE.Object3D, moving: boolean) => {
+    if (skip.has(o)) return;
+    if (o.userData.inPlace) {
+      const meshes: THREE.Object3D[] = [];
+      o.traverse((c) => (c as THREE.Mesh).isMesh && meshes.push(c));
+      box.setFromObject(o);
+      if (!box.isEmpty()) add(meshes, box.getBoundingSphere(s), o.userData.drawDist ?? Infinity);
+      return;
+    }
+    if (o.userData.dynamic) moving = true;
+    const m = o as THREE.Mesh;
+    if (!moving && m.isMesh && m.frustumCulled) {
+      if ((m as THREE.InstancedMesh).isInstancedMesh) {
+        const im = m as THREE.InstancedMesh;
+        if (!im.boundingSphere) im.computeBoundingSphere();
+        if (im.boundingSphere && im.count > 0) add([m], s.copy(im.boundingSphere).applyMatrix4(m.matrixWorld), m.userData.drawDist ?? Infinity);
+      } else {
+        const g = m.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        if (g.boundingSphere) add([m], s.copy(g.boundingSphere).applyMatrix4(m.matrixWorld), m.userData.drawDist ?? Infinity); // (`userData.drawDist`: its own nearer limit)
+      }
+    }
+    for (const c of o.children) visit(c, moving);
+  };
   // only the fixed world: what was built as scenery (`roots`) and the merged pieces made of it; never anything that
   // moves (you, other people, the cloud, the animals), whose bounds measured now would be wrong once it had moved
-  const fixed = [...roots.filter((r) => r.parent === scene), ...scene.children.filter((c) => c.name === 'merged')];
-  for (const root of fixed) root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh || !m.frustumCulled || m.userData.dynamic || skip.has(m)) return;
-    for (let a: THREE.Object3D | null = m; a; a = a.parent) if (skip.has(a) || a.userData.dynamic) return;
-    if ((m as THREE.InstancedMesh).isInstancedMesh) {
-      const im = m as THREE.InstancedMesh;
-      if (!im.boundingSphere) im.computeBoundingSphere();
-      if (!im.boundingSphere || im.count === 0) return;
-      s.copy(im.boundingSphere);
-    } else {
-      const g = m.geometry;
-      if (!g.boundingSphere) g.computeBoundingSphere();
-      if (!g.boundingSphere) return;
-      s.copy(g.boundingSphere);
-    }
-    s.applyMatrix4(m.matrixWorld);
-    if (!(s.radius < 160)) return;
-    items.push({ obj: m, c: s.center.clone(), r: s.radius, max: m.userData.drawDist ?? Infinity }); // (`userData.drawDist`: its own nearer limit)
-  });
+  for (const root of [...roots.filter((r) => r.parent === scene), ...scene.children.filter((c) => c.name === 'merged')]) visit(root, false);
   return items.length;
 }
 
@@ -52,6 +63,7 @@ export function updateDrawDistance(dt: number, eye: THREE.Vector3, dist: number)
   acc = 0;
   for (const it of items) {
     const d = Math.hypot(it.c.x - eye.x, it.c.y - eye.y, it.c.z - eye.z) - it.r;
-    it.obj.visible = d < Math.min(it.max, dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1));
+    const show = d < Math.min(it.max, dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1));
+    for (const o of it.objs) o.visible = show;
   }
 }

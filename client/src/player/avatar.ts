@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Anim } from '../../../shared/protocol';
 import { damp } from '../core/math';
 import { glowTexture, textTexture } from '../core/textures';
@@ -145,7 +146,27 @@ function chestZ(x: number, y: number) {
 /** How big a carried lantern is by default (world scale): a wall lantern's size, so it doesn't change in your hands. */
 export const LANTERN_HELD = 0.9;
 const heldScale = new THREE.Vector3(), qHand = new THREE.Quaternion(), qRoot = new THREE.Quaternion();
+/** The incense's lean: up, a little toward where the body faces (−z). */
+const INCENSE_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.35);
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _m = new THREE.Matrix4();
+
+/** Geometries every avatar shares (built once, never disposed with one avatar). */
+const SHARED = new Map<string, THREE.BufferGeometry>();
+function shared(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = SHARED.get(key);
+  if (!g) { g = make(); g.userData.shared = true; SHARED.set(key, g); }
+  return g;
+}
+/** Paint a whole geometry one colour (vertex colours), for merging. */
+function tinted(g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+const PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 });
+let bookGeo: THREE.BufferGeometry | null = null, malaGeo: THREE.BufferGeometry | null = null;
+const _rotZ = new THREE.Matrix4();
 
 /** The colour someone glows after walking round the stupa (see setGlow). */
 const GLOW = new THREE.Color(1, 0.78, 0.45);
@@ -160,6 +181,10 @@ export class Avatar {
   private joints: Record<'lThigh' | 'rThigh' | 'lShin' | 'rShin' | 'lArm' | 'rArm' | 'lFore' | 'rFore' | 'lHand' | 'rHand', THREE.Group>;
   private incense: { stick: THREE.Mesh; tip: THREE.Sprite } | null = null;
   private pose: Pose = { ...STAND };
+  private meshes: THREE.Mesh[] = [];
+  private smallParts: THREE.Mesh[] = [];
+  /** Far from the camera: no shadows, small parts hidden (set by RemotePlayers). */
+  far = false;
   private phase = 0;
   private tag: THREE.Sprite | null = null;
   private phones: THREE.Group | null = null;
@@ -189,12 +214,16 @@ export class Avatar {
     const robe = (this.robeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.85 }));
     const under = (this.underMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.6), roughness: 0.9 }));
     const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.7 });
-    const mk = (geo: THREE.BufferGeometry, m: THREE.Material | THREE.Material[]) => {
+    // Only the big parts (body, head, legs, sleeves) cast shadows; the small ones (collar, band, neck, hands, feet) don't.
+    const mk = (geo: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], shadow = true, small = false) => {
       const mesh = new THREE.Mesh(geo, m);
-      mesh.castShadow = true;
+      mesh.castShadow = shadow;
+      this.meshes.push(mesh);
+      if (shadow) this.shadowMeshes.add(mesh);
+      if (small) this.smallParts.push(mesh);
       return mesh;
     };
-    const limb = (len: number, r: number, m: THREE.Material) => mk(new THREE.CapsuleGeometry(r, len - r * 2, 3, 8).translate(0, -len / 2, 0), m);
+    const limb = (len: number, r: number, m: THREE.Material) => mk(shared(`limb${len}/${r}`, () => new THREE.CapsuleGeometry(r, len - r * 2, 3, 8).translate(0, -len / 2, 0)), m);
     const joint = (x: number, y: number, z: number) => {
       const j = new THREE.Group();
       j.position.set(x, y, z);
@@ -205,14 +234,17 @@ export class Avatar {
     this.hips.add(this.torso);
 
     // Torso: a koromo — broad, soft shoulders, a little flattened front to back. Origin at the hips, shoulders at ~0.55.
-    const body = new THREE.LatheGeometry([...ROBE].reverse().map(([r, y]) => new THREE.Vector2(r, y)), 20).scale(1, 1, 0.74); // bottom → top, so its faces point out
+    const body = shared('body', () => new THREE.LatheGeometry([...ROBE].reverse().map(([r, y]) => new THREE.Vector2(r, y)), 20).scale(1, 1, 0.74)); // bottom → top, so its faces point out
     this.torso.add(mk(body, robe));
     // a dark band at the waist, where the hakama is tied over the robe
-    this.torso.add(mk(new THREE.CylinderGeometry(0.242, 0.244, 0.07, 20).scale(1, 1, 0.76).translate(0, -0.02, 0), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 })));
+    this.torso.add(mk(shared('band', () => new THREE.CylinderGeometry(0.242, 0.244, 0.07, 20).scale(1, 1, 0.76).translate(0, -0.02, 0)), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 }), false, true));
     // collar (the front is −Z): a white under-collar edging the robe's collar band, crossed left over right on the chest
     const white = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.7 });
     // each band a ribbon lying on the chest (it follows the robe's curve), from beside the neck down to where they cross
     const ribbon = (x0: number, y0: number, x1: number, y1: number, w: number, off: number, m: THREE.Material) => {
+      this.torso.add(mk(shared(`rib${x0},${y0},${x1},${y1},${w},${off}`, () => ribbonGeo(x0, y0, x1, y1, w, off)), m, false, true));
+    };
+    const ribbonGeo = (x0: number, y0: number, x1: number, y1: number, w: number, off: number) => {
       const N = 8, pos: number[] = [], idx: number[] = [];
       const len = Math.hypot(x1 - x0, y1 - y0), nx = (-(y1 - y0) / len) * (w / 2), ny = ((x1 - x0) / len) * (w / 2);
       for (let i = 0; i <= N; i++) {
@@ -225,7 +257,7 @@ export class Avatar {
       g.setIndex(idx);
       g.computeVertexNormals();
       if ((g.attributes.normal as THREE.BufferAttribute).getZ(0) > 0) g.setIndex(idx.reverse()), g.computeVertexNormals(); // face out (−Z)
-      this.torso.add(mk(g, m));
+      return g;
     };
     // A V from the sides of the neck to where the collars cross (low on the chest). The wearer's right collar tucks
     // under there; the left one, on top, carries on down toward the right hip. The white under-collar edges the V.
@@ -237,21 +269,23 @@ export class Avatar {
       const on = side < 0, k = on ? 1.87 : 1.04; // the left goes on past the crossing; the right just reaches it
       ribbon(x0, y0, x0 + (cx - x0) * k, y0 + (cy - y0) * k, 0.07, on ? 0.018 : 0.014, robe);
     }
-    this.torso.add(mk(new THREE.TorusGeometry(0.078, 0.02, 6, 16, Math.PI).rotateX(-Math.PI / 2).rotateY(Math.PI).scale(1, 1, 0.8).translate(0, 0.625, 0.01), white)); // round the back of the neck
+    this.torso.add(mk(shared('neck', () => new THREE.TorusGeometry(0.078, 0.02, 6, 16, Math.PI).rotateX(-Math.PI / 2).rotateY(Math.PI).scale(1, 1, 0.8).translate(0, 0.625, 0.01)), white, false, true)); // round the back of the neck
 
     this.head.position.set(0, 0.62, 0);
-    this.head.add(mk(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8).translate(0, 0.04, 0), skin));
-    this.head.add(mk(new THREE.SphereGeometry(0.115, 16, 12).translate(0, 0.19, 0), skin));
+    this.head.add(mk(shared('neckCyl', () => new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8).translate(0, 0.04, 0)), skin, false, true));
+    this.head.add(mk(shared('skull', () => new THREE.SphereGeometry(0.115, 16, 12).translate(0, 0.19, 0)), skin));
     this.torso.add(this.head);
 
     const lThigh = joint(-0.1, 0, 0), rThigh = joint(0.1, 0, 0);
     const lShin = joint(0, -0.45, 0), rShin = joint(0, -0.45, 0);
     // hakama: wide pleated legs to the ankle, in a darker shade of the robe
-    lThigh.add(mk(pleatedLeg(0.125, 0.15, 0.5, 6).translate(0, 0.04, 0), under), lShin);
-    rThigh.add(mk(pleatedLeg(0.125, 0.15, 0.5, 6).translate(0, 0.04, 0), under), rShin);
-    lShin.add(mk(pleatedLeg(0.15, 0.18, 0.45, 6), under));
-    rShin.add(mk(pleatedLeg(0.15, 0.18, 0.45, 6), under));
-    const foot = () => mk(new THREE.BoxGeometry(0.09, 0.06, 0.2).translate(0, -0.45, -0.05), new THREE.MeshStandardMaterial({ color: 0x2a2018 }));
+    const thighGeo = shared('thigh', () => pleatedLeg(0.125, 0.15, 0.5, 6).translate(0, 0.04, 0)), shinGeo = shared('shin', () => pleatedLeg(0.15, 0.18, 0.45, 6));
+    lThigh.add(mk(thighGeo, under), lShin);
+    rThigh.add(mk(thighGeo, under), rShin);
+    lShin.add(mk(shinGeo, under));
+    rShin.add(mk(shinGeo, under));
+    const shoe = new THREE.MeshStandardMaterial({ color: 0x2a2018 }); // (one material for both feet)
+    const foot = () => mk(shared('foot', () => new THREE.BoxGeometry(0.09, 0.06, 0.2).translate(0, -0.45, -0.05)), shoe, false, true);
     lShin.add(foot());
     rShin.add(foot());
     this.hips.add(lThigh, rThigh);
@@ -261,15 +295,15 @@ export class Avatar {
     // loose robe sleeves, widening a little toward the cuff
     lArm.add(limb(0.31, 0.085, robe), lFore);
     rArm.add(limb(0.31, 0.085, robe), rFore);
-    const sleeve = () => mk(new THREE.CylinderGeometry(0.075, 0.1, 0.27, 12).translate(0, -0.135, 0), robe);
+    const sleeve = () => mk(shared('sleeve', () => new THREE.CylinderGeometry(0.075, 0.1, 0.27, 12).translate(0, -0.135, 0)), robe);
     lFore.add(sleeve());
     rFore.add(sleeve());
     // Flat hands with a lighter palm, so turning the palms up/down reads clearly.
     const palm = new THREE.MeshStandardMaterial({ color: 0xffe6d4, roughness: 0.75 });
-    const handGeo = new THREE.BoxGeometry(0.035, 0.1, 0.075).translate(0, -0.05, 0);
+    const handGeo = shared('hand', () => new THREE.BoxGeometry(0.035, 0.1, 0.075).translate(0, -0.05, 0));
     const lHand = joint(0, -0.27, 0), rHand = joint(0, -0.27, 0);
-    lHand.add(mk(handGeo, [palm, skin, skin, skin, skin, skin])); // palm faces +X (toward the body)
-    rHand.add(mk(handGeo, [skin, palm, skin, skin, skin, skin])); // palm faces −X
+    lHand.add(mk(handGeo, [palm, skin, skin, skin, skin, skin], false, true)); // palm faces +X (toward the body)
+    rHand.add(mk(handGeo, [skin, palm, skin, skin, skin, skin], false, true)); // palm faces −X
     lFore.add(lHand);
     rFore.add(rHand);
     this.torso.add(lArm, rArm);
@@ -417,43 +451,47 @@ export class Avatar {
   }
 
   private makeProps() {
-    const mk = (geo: THREE.BufferGeometry, m: THREE.Material | THREE.Material[]) => {
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.castShadow = true;
-      return mesh;
-    };
-    // a sutra lying open: two halves (dark blue cover, cream leaves) opening upward in a shallow V from the spine; it
-    // rests on the palm and faces the eyes (see placeProps)
-    const cover = new THREE.MeshStandardMaterial({ color: 0x24305a, roughness: 0.8 }), leaf = new THREE.MeshStandardMaterial({ color: 0xf0e6c8, roughness: 0.9 });
-    const book = new THREE.Group();
-    for (const side of [-1, 1]) {
-      const half = new THREE.Group();
-      half.add(mk(new THREE.BoxGeometry(0.2, 0.012, 0.16).translate(side * 0.1, 0.006, 0), cover), mk(new THREE.BoxGeometry(0.19, 0.016, 0.148).translate(side * 0.097, 0.02, 0), leaf));
-      half.rotation.z = side * 0.2;
-      book.add(half);
+    if (!bookGeo) {
+      // a sutra lying open: two halves (dark blue cover, cream leaves) opening upward in a shallow V from the spine; it
+      // rests on the palm and faces the eyes (see placeProps). One merged mesh, painted with vertex colours.
+      const parts: THREE.BufferGeometry[] = [];
+      for (const side of [-1, 1]) {
+        _rotZ.makeRotationZ(side * 0.2);
+        parts.push(
+          tinted(new THREE.BoxGeometry(0.2, 0.012, 0.16).translate(side * 0.1, 0.006, 0), 0x24305a).applyMatrix4(_rotZ),
+          tinted(new THREE.BoxGeometry(0.19, 0.016, 0.148).translate(side * 0.097, 0.02, 0), 0xf0e6c8).applyMatrix4(_rotZ),
+        );
+      }
+      bookGeo = mergeGeometries(parts)!;
+      bookGeo.userData.shared = true;
+      // a mala: a long loop of wooden beads from round the fingers, hanging down (whatever the hand does), a gold
+      // marker every so often, and at the bottom the guru bead and a red tassel
+      const L = 0.24, W = 0.042, loop: THREE.Vector3[] = [], beads: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 240; i++) { // (a teardrop: narrow round the fingers, widest a third of the way down, closing at the bottom)
+        const u = (i / 240) * Math.PI * 2, d = (1 - Math.cos(u)) / 2;
+        loop.push(new THREE.Vector3(Math.sin(u) * W * (0.55 + 0.9 * d) * (1 - 0.75 * d * d), -L * d, 0));
+      }
+      const curve = new THREE.CatmullRomCurve3(loop, true), N = 30;
+      for (let i = 0; i < N; i++) {
+        if (i === N / 2) continue; // (the guru bead's place, at the bottom)
+        const mark = i % 7 === 3, c = curve.getPointAt(i / N);
+        beads.push(tinted(new THREE.SphereGeometry(mark ? 0.013 : 0.0105, 8, 6).translate(c.x, c.y, c.z), mark ? 0xd9b45a : 0x6b2f1a));
+      }
+      beads.push(tinted(new THREE.SphereGeometry(0.017, 10, 8).translate(0, -L - 0.008, 0), 0x6b2f1a));
+      beads.push(tinted(new THREE.ConeGeometry(0.012, 0.08, 6).translate(0, -0.04 - L - 0.022, 0), 0x9e1b1b));
+      malaGeo = mergeGeometries(beads)!;
+      malaGeo.userData.shared = true;
     }
+    const book = new THREE.Group();
+    const bookMesh = new THREE.Mesh(bookGeo, PROP_MAT);
+    book.add(bookMesh);
+    this.smallParts.push(bookMesh); // (hidden when far)
     book.visible = false;
     this.torso.add(book);
-    // a mala: a long loop of wooden beads from round the fingers, hanging down (whatever the hand does), a gold
-    // marker every so often, and at the bottom the guru bead and a red tassel
-    const wood = new THREE.MeshStandardMaterial({ color: 0x6b2f1a, roughness: 0.45 }), gold = new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.4, metalness: 0.4 });
-    const mala = new THREE.Group(), L = 0.24, W = 0.042, loop: THREE.Vector3[] = [];
-    for (let i = 0; i < 240; i++) { // (a teardrop: narrow round the fingers, widest a third of the way down, closing at the bottom)
-      const u = (i / 240) * Math.PI * 2, d = (1 - Math.cos(u)) / 2;
-      loop.push(new THREE.Vector3(Math.sin(u) * W * (0.55 + 0.9 * d) * (1 - 0.75 * d * d), -L * d, 0));
-    }
-    const curve = new THREE.CatmullRomCurve3(loop, true), N = 30, beadGeo = new THREE.SphereGeometry(0.0105, 8, 6), markGeo = new THREE.SphereGeometry(0.013, 8, 6);
-    for (let i = 0; i < N; i++) {
-      if (i === N / 2) continue; // (the guru bead's place, at the bottom)
-      const b = mk(i % 7 === 3 ? markGeo : beadGeo, i % 7 === 3 ? gold : wood);
-      b.position.copy(curve.getPointAt(i / N));
-      mala.add(b);
-    }
-    const guru = mk(new THREE.SphereGeometry(0.017, 10, 8), wood);
-    guru.position.set(0, -L - 0.008, 0);
-    const tassel = mk(new THREE.ConeGeometry(0.012, 0.08, 6).translate(0, -0.04, 0), new THREE.MeshStandardMaterial({ color: 0x9e1b1b, roughness: 0.9 }));
-    tassel.position.set(0, -L - 0.022, 0);
-    mala.add(guru, tassel);
+    const mala = new THREE.Group();
+    const malaMesh = new THREE.Mesh(malaGeo!, PROP_MAT);
+    mala.add(malaMesh);
+    this.smallParts.push(malaMesh);
     mala.position.set(0, -0.085, 0); // round the fingers
     mala.visible = false;
     this.joints.rHand.add(mala);
@@ -465,8 +503,9 @@ export class Avatar {
     if (!this.props) return;
     const { book, mala } = this.props, j = this.joints;
     if (!book.visible && !mala.visible) return;
-    this.root.updateMatrixWorld(true);
+    j.rHand.updateWorldMatrix(true, false); // (only the chain we read: torso → arm → hand)
     if (book.visible) {
+      if (!this.bookOnRight) j.lHand.updateWorldMatrix(true, false);
       const r = j.rHand.localToWorld(_v1.set(0, -0.05, 0)), at = this.bookOnRight ? r : r.add(j.lHand.localToWorld(_v2.set(0, -0.05, 0))).multiplyScalar(0.5);
       this.torso.worldToLocal(at);
       const eye = this.torso.worldToLocal(this.head.getWorldPosition(_v2)).sub(at).normalize();
@@ -476,6 +515,15 @@ export class Avatar {
     }
     if (mala.visible) mala.quaternion.copy(mala.parent!.getWorldQuaternion(qHand).invert().multiply(this.root.getWorldQuaternion(qRoot)));
   }
+
+  /** Far from the camera: stop casting shadows and drop the small parts (collar, neck, hands, beads…). */
+  setFar(far: boolean) {
+    if (far === this.far) return;
+    this.far = far;
+    for (const m of this.meshes) m.castShadow = !far && this.shadowMeshes.has(m);
+    for (const m of this.smallParts) m.visible = !far;
+  }
+  private shadowMeshes = new Set<THREE.Mesh>();
 
   /** Hide name tags beyond a distance to reduce clutter. */
   setTagVisible(v: boolean) {
@@ -537,12 +585,21 @@ export class Avatar {
       j.rHand.updateWorldMatrix(true, false);
       this.lantern!.g.quaternion.copy(j.rHand.getWorldQuaternion(qHand).invert().multiply(this.root.getWorldQuaternion(qRoot)));
     }
+    if (this.incense?.stick.visible) {
+      // the incense stays upright (tipped a little forward, off the face) however the hand is turned, rising from the grip:
+      // fixed in the hand it pointed where the palm did, into the chest when bowing with the palms joined
+      const stick = this.incense.stick;
+      j.rHand.updateWorldMatrix(true, false);
+      this.root.getWorldQuaternion(qRoot);
+      stick.quaternion.copy(j.rHand.getWorldQuaternion(qHand).invert().multiply(qRoot).multiply(INCENSE_TILT));
+      stick.position.copy(j.rHand.worldToLocal(_v1.set(0, 0.11, -0.05).applyQuaternion(qRoot).add(j.rHand.getWorldPosition(_v2))));
+    }
   }
 
   dispose() {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
+      if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
     });
     this.tag?.material.map?.dispose();
   }

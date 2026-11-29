@@ -33,7 +33,7 @@ import {
   HALL_WISH_SLOTS,
   WISH_TEXT_MAX,
   WISH_TITLE_MAX,
-  WISH_TTL_MS,
+  wishTtlMs,
   BLESS_SPOTS,
   type Wish,
   type ClientMsg,
@@ -62,7 +62,7 @@ const REPORTS_TO_REMOVE = 3;
 const REPORTS_PER_HOUR = 10;
 /** Set ADMIN_KEY to take a lantern down by hand: POST /api/remove-wish?id=…&key=… */
 const ADMIN_KEY = process.env.ADMIN_KEY ?? '';
-/** Offerings last until midnight in this time zone. */
+/** The temple's time zone (day and night). */
 const TEMPLE_TZ = process.env.TEMPLE_TZ ?? DEFAULT_TEMPLE_TZ;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -213,9 +213,10 @@ const offerings = new Map<string, (Omit<Offering, 'ago'> & { at: number })[]>();
 const MAX_HALLS = 32;
 let offeringSeq = 0;
 
-const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TEMPLE_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-const dayKey = () => dayFormat.format(new Date());
-let currentDay = dayKey();
+/** Offerings (fruit, incense) are cleared every five hours: windows of 5 h on the clock. */
+const OFFERING_WINDOW_MS = 5 * 3600_000;
+const offeringWindow = () => Math.floor(Date.now() / OFFERING_WINDOW_MS);
+let currentWindow = offeringWindow();
 
 // ---------- Wish lanterns (kept in the store: Upstash Redis when configured, else a JSON file; see store.ts) ----------
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(here, '../data');
@@ -229,7 +230,7 @@ let wishesLoaded = false;
 for (let attempt = 1; attempt <= 5 && !wishesLoaded; attempt++) {
   try {
     const list = JSON.parse((await store.load('wishes.json')) ?? '[]') as StoredWish[];
-    for (const w of list) if (w && typeof w.id === 'string' && Date.now() - w.at < WISH_TTL_MS) wishes.set(w.id, w.board === 'hall' ? { ...w, board: 'baosheng' } : w); // the first wall was baosheng's
+    for (const w of list) if (w && typeof w.id === 'string' && Date.now() - w.at < wishTtlMs(w.board === 'hall' ? 'baosheng' : w.board)) wishes.set(w.id, w.board === 'hall' ? { ...w, board: 'baosheng' } : w); // the first wall was baosheng's
     wishesLoaded = true;
     console.log(`Loaded ${wishes.size} wish lanterns from ${store.kind}`);
   } catch (e) {
@@ -248,7 +249,7 @@ function saveWishes() {
 }
 function pruneWishes(now = Date.now()) {
   for (const w of wishes.values()) {
-    if (now - w.at >= WISH_TTL_MS) {
+    if (now - w.at >= wishTtlMs(w.board)) { // (a month on a hall's wall; six on the lamp hall's or in the garden)
       wishes.delete(w.id);
       broadcast({ t: 'wishRemoved', id: w.id });
       saveWishes();
@@ -491,6 +492,8 @@ function handle(c: Client, msg: ClientMsg) {
       if (!isGwId(msg.wheel)) return;
       const w = greatWheels.get(msg.wheel)!;
       if (msg.op === 'join') {
+        // (still walking off a wheel, this or another: free to queue again; that refusal sent people straight back off)
+        for (const o of greatWheels.values()) if (o.sim.exiting(c.id)) o.sim.remove(c.id);
         if (!c.placed || wheelOf(c.id) || !w.sim.join(c.id, msg.stair)) send(c, { t: 'gwDo', wheel: msg.wheel, ev: 'denied' });
       } else if (msg.op === 'leave') w.sim.leave(c.id);
       else if (msg.op === 'press') {
@@ -740,11 +743,11 @@ setInterval(() => {
   for (const [id, b] of blessings) if (now - b.since > BLESS_MAX_MS || !wishes.has(id)) endBlessing(id, false);
 }, 3000);
 
-// New day in the temple's time zone: clear offerings.
+// Every five hours: clear the offering tables (clients clear theirs on 'newDay').
 setInterval(() => {
-  const today = dayKey();
-  if (today !== currentDay) {
-    currentDay = today;
+  const w = offeringWindow();
+  if (w !== currentWindow) {
+    currentWindow = w;
     offerings.clear();
     broadcast({ t: 'newDay' });
   }
@@ -767,4 +770,4 @@ setInterval(() => {
   }
 }, 30_000);
 
-server.listen(PORT, () => console.log(`Temple server listening on http://localhost:${PORT} (ws: /ws, day resets at midnight ${TEMPLE_TZ})`));
+server.listen(PORT, () => console.log(`Temple server listening on http://localhost:${PORT} (ws: /ws, offerings cleared every 5 h; temple time ${TEMPLE_TZ})`));

@@ -6,6 +6,8 @@ import { clamp, damp, dampAngle } from '../core/math';
 /** How far up you can tilt (radians below the horizontal for the camera, i.e. looking up). */
 const MIN_PITCH = -1.25;
 
+const _dir = new THREE.Vector3(), _pos = new THREE.Vector3(), _over = new THREE.Vector3(), _look = new THREE.Vector3();
+
 export class CameraRig {
   yaw = 0; // 0 = camera south of the player, looking north
   pitch = 0.3;
@@ -105,7 +107,7 @@ export class CameraRig {
     this.focus.set(target.x, target.y + headHeight, target.z);
 
     const cp = Math.cos(this.pitch);
-    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    const dir = _dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
 
     // Pull in if a wall/roof is between the player and the camera.
     let allowed = this.dist;
@@ -114,22 +116,24 @@ export class CameraRig {
     const hit = this.ray.intersectObjects(blockers, false)[0];
     if (hit) allowed = Math.max(0.4, hit.distance - 0.3);
     // …and where the ground rises steeply across the way (a cliff), rather than lifting the camera up over it
-    for (let s = 0.6; s < allowed; s += 0.3) {
+    for (let s = 0.6; s < allowed; s += 1.0) {
       const px = this.focus.x + dir.x * s, pz = this.focus.z + dir.z * s;
       if (ground.heightAt(px, pz) + 0.3 > this.focus.y + dir.y * s + 1.2) { allowed = Math.max(0.4, s - 0.4); break; }
     }
     this.curDist = allowed < this.curDist ? allowed : damp(this.curDist, allowed, 5, dt);
 
-    const pos = this.focus.clone().addScaledVector(dir, this.curDist);
+    const pos = _pos.copy(this.focus).addScaledVector(dir, this.curDist);
     pos.y = Math.max(pos.y, ground.heightAt(pos.x, pos.z) + 0.3);
     // Tilting up past the horizon: glide in to just above the head and look up the same way (at the sky,
     // not the back of your own head); tilting back down returns to the usual view from behind.
     const up = clamp((-0.1 - this.pitch) / 0.75, 0, 1), k = up * up * (3 - 2 * up);
     if (k > 0) {
-      const over = this.focus.clone().add(new THREE.Vector3(0, 0.38, 0)).addScaledVector(dir, 0.15);
+      const over = _over.copy(this.focus);
+      over.y += 0.38;
+      over.addScaledVector(dir, 0.15);
       pos.lerp(over, k);
       this.camera.position.copy(pos);
-      this.camera.lookAt(pos.clone().sub(dir)); // along the view direction, from wherever the camera now is
+      this.camera.lookAt(_look.copy(pos).sub(dir)); // along the view direction, from wherever the camera now is
       return;
     }
     this.camera.position.copy(pos);

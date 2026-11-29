@@ -69,11 +69,17 @@ export class LightTrail {
       const i = this.next, j = i * 3;
       this.next = (this.next + 1) % N;
       const a = Math.random() * Math.PI * 2, r = 0.2 + Math.random() * 0.3;
-      this.pos.set([at.x + Math.cos(a) * r, at.y + 0.15 + Math.random() * 1.5, at.z + Math.sin(a) * r], j);
-      this.vel.set([(Math.random() - 0.5) * 0.15, 0.12 + Math.random() * 0.3, (Math.random() - 0.5) * 0.15], j);
+      this.pos[j] = at.x + Math.cos(a) * r;
+      this.pos[j + 1] = at.y + 0.15 + Math.random() * 1.5;
+      this.pos[j + 2] = at.z + Math.sin(a) * r;
+      this.vel[j] = (Math.random() - 0.5) * 0.15;
+      this.vel[j + 1] = 0.12 + Math.random() * 0.3;
+      this.vel[j + 2] = (Math.random() - 0.5) * 0.15;
       const c = strength >= 3 && Math.random() < (strength === 4 ? 0.55 : 0.3) ? FIVE[Math.floor(Math.random() * 5)] : GOLD;
       const k = 0.55 + 0.15 * strength;
-      this.base.set([c.r * k, c.g * k, c.b * k], j);
+      this.base[j] = c.r * k;
+      this.base[j + 1] = c.g * k;
+      this.base[j + 2] = c.b * k;
       this.life[i] = this.max[i] = LIFE[strength] * (0.7 + Math.random() * 0.6);
     }
     this.live = 0;

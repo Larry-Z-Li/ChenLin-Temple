@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { WISH_COOLDOWN_MS, WISH_TEXT_MAX, WISH_TITLE_MAX, WISH_TTL_MS, type Wish } from '../../../shared/protocol';
+import { WISH_COOLDOWN_MS, WISH_TEXT_MAX, WISH_TITLE_MAX, wishTtlMs, type Wish } from '../../../shared/protocol';
 import { isBlocked } from '../../../shared/moderation';
 import { THEME } from '../config/theme';
 import { t, type I18nKey } from '../i18n';
@@ -36,19 +36,19 @@ export function lanternGeometries() {
  * (trim); and its flame (body: tinted per instance, lit in the wish's colour, hidden while unlit).
  */
 export function chaliceGeometries() {
-  // (98 on every hall's wall: kept light, about 700 triangles; at 20 cm across, 12 sides read as round)
-  const lathe = (pts: [number, number][]) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 12);
-  const stones = Array.from({ length: 6 }, (_, i) => {
-    const a = (i / 6) * Math.PI * 2;
-    return paint(new THREE.SphereGeometry(0.014, 4, 3).translate(Math.cos(a) * 0.064, 0.215, Math.sin(a) * 0.064), i % 2 ? 0xb5452f : 0x2aa79b);
+  // (98 on every hall's wall: kept light, about 230 triangles; at 20 cm across, 8 sides read as round from a few metres)
+  const lathe = (pts: [number, number][]) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 8);
+  const stones = Array.from({ length: 4 }, (_, i) => {
+    const a = (i / 4) * Math.PI * 2;
+    return paint(new THREE.OctahedronGeometry(0.016, 0).translate(Math.cos(a) * 0.066, 0.215, Math.sin(a) * 0.066), i % 2 ? 0xb5452f : 0x2aa79b);
   });
   return {
-    body: whiteColors(new THREE.SphereGeometry(0.03, 10, 8).scale(1, 2.6, 1).translate(0, 0.47, 0)),
+    body: whiteColors(new THREE.SphereGeometry(0.03, 6, 4).scale(1, 2.6, 1).translate(0, 0.47, 0)),
     trim: mergeGeometries([
-      paint(lathe([[0.001, 0], [0.16, 0], [0.165, 0.03], [0.13, 0.05], [0.14, 0.08], [0.1, 0.13], [0.06, 0.15], [0.045, 0.19], [0.068, 0.215], [0.045, 0.24], [0.04, 0.265], [0.075, 0.285], [0.16, 0.34], [0.19, 0.385], [0.196, 0.405], [0.172, 0.405], [0.168, 0.385], [0.001, 0.385]]), THEME.goldLeaf),
-      paint(new THREE.TorusGeometry(0.176, 0.011, 4, 12).rotateX(Math.PI / 2).translate(0, 0.35, 0), 0xc9ccd2), // silver band
-      paint(new THREE.CylinderGeometry(0.166, 0.166, 0.01, 12).translate(0, 0.39, 0), 0xf0dc9a), // the butter
-      paint(new THREE.CylinderGeometry(0.004, 0.004, 0.04, 4).translate(0, 0.41, 0), 0x2a1a10), // wick
+      paint(lathe([[0.16, 0], [0.165, 0.03], [0.13, 0.06], [0.1, 0.13], [0.045, 0.19], [0.068, 0.215], [0.04, 0.265], [0.16, 0.34], [0.196, 0.405], [0.172, 0.405]]), THEME.goldLeaf),
+      paint(new THREE.CylinderGeometry(0.18, 0.18, 0.02, 8, 1, true).translate(0, 0.35, 0), 0xc9ccd2), // silver band
+      paint(new THREE.CylinderGeometry(0.166, 0.166, 0.01, 8, 1, false).translate(0, 0.39, 0), 0xf0dc9a), // the butter
+      paint(new THREE.CylinderGeometry(0.004, 0.004, 0.04, 3, 1, true).translate(0, 0.41, 0), 0x2a1a10), // wick
       ...stones,
     ]),
   };
@@ -106,7 +106,7 @@ export function showWishForm(
 
 /** "— name · date · N days left" for a wish. */
 export function wishMeta(w: Wish) {
-  const days = Math.max(0, Math.ceil((w.at + WISH_TTL_MS - Date.now()) / 86400000));
+  const days = Math.max(0, Math.ceil((w.at + wishTtlMs(w.board) - Date.now()) / 86400000));
   return t('wish.by', { name: w.name, date: new Date(w.at).toLocaleDateString(), days });
 }
 

@@ -2,15 +2,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, cylinder, mat } from '../buildings/materials';
 import {
-  BENCHES, BODHI_TREE, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT,
+  BENCHES, BODHI_TREE, BRIDGE_APPROACH, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT,
 } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32 } from '../core/math';
 import { colourGlowMaterial, haloPoints, nightGlow, whiteColors } from './nightGlow';
 import { addLamp } from './lightPool';
+import { bridgePoint } from './bridgePlan';
 import { ridgePlan } from './ridgeWalk';
 import { nearestRiver } from './stream';
+import { scattered } from './vegetation';
 
 /** Lotus-lantern colours: pink, red, orange, yellow, green, blue, violet, white. */
 export const LOTUS_COLOURS = [0xff6fa5, 0xe8343a, 0xff8a2a, 0xffd23f, 0x5ccf6a, 0x4a8cff, 0xa066e0, 0xfff1e0];
@@ -28,13 +30,13 @@ function paint(geo: THREE.BufferGeometry, hex: number) {
 
 /** Round lotus lantern: a paper globe covered in upturned petals (tinted per instance). Origin at the hook. */
 function lotusBodyGeometry() {
-  const parts: THREE.BufferGeometry[] = [new THREE.SphereGeometry(0.19, 12, 8).scale(1, 0.85, 1).translate(0, BODY_Y, 0)];
+  const parts: THREE.BufferGeometry[] = [new THREE.SphereGeometry(0.19, 10, 6).scale(1, 0.85, 1).translate(0, BODY_Y, 0)];
   const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), d = new THREE.Vector3();
   for (const [el, n, off] of [[-0.45, 10, 0], [0.05, 11, 0.3], [0.55, 8, 0.1]]) {
     for (let k = 0; k < n; k++) {
       const az = (k / n) * Math.PI * 2 + off, tilt = el + 0.5;
       d.set(Math.cos(tilt) * Math.cos(az), Math.sin(tilt), Math.cos(tilt) * Math.sin(az));
-      const petal = new THREE.ConeGeometry(0.05, 0.13, 5).translate(0, 0.065, 0).applyQuaternion(q.setFromUnitVectors(up, d));
+      const petal = new THREE.ConeGeometry(0.05, 0.13, 5, 1, true).translate(0, 0.065, 0).applyQuaternion(q.setFromUnitVectors(up, d));
       parts.push(petal.translate(0.19 * Math.cos(el) * Math.cos(az), BODY_Y + 0.16 * Math.sin(el), 0.19 * Math.cos(el) * Math.sin(az)));
     }
   }
@@ -45,7 +47,7 @@ function lotusBodyGeometry() {
 function lotusTrimGeometry() {
   const parts = [paint(new THREE.CylinderGeometry(0.006, 0.006, 0.26, 4).translate(0, -0.13, 0), 0x2a1a10)];
   for (let k = 0; k < 6; k++) {
-    const leaf = new THREE.SphereGeometry(0.08, 6, 4).scale(1, 0.22, 0.55).translate(0.13, 0, 0).rotateZ(-0.4).rotateY((k / 6) * Math.PI * 2).translate(0, BODY_Y - 0.12, 0);
+    const leaf = new THREE.SphereGeometry(0.08, 5, 3).scale(1, 0.22, 0.55).translate(0.13, 0, 0).rotateZ(-0.4).rotateY((k / 6) * Math.PI * 2).translate(0, BODY_Y - 0.12, 0);
     parts.push(paint(leaf, 0x3f8a3a));
   }
   parts.push(paint(new THREE.CylinderGeometry(0.004, 0.004, 0.12, 3).translate(0, BODY_Y - 0.22, 0), 0x2a1a10));
@@ -116,41 +118,65 @@ export function buildLanterns(ctx: WorldContext) {
   ctx.scene.add(wires);
 
   // ---- The lanterns themselves ----
-  const n = hooks.length;
-  const bodies = new THREE.InstancedMesh(lotusBodyGeometry(), colourGlowMaterial({ roughness: 0.65 }, (k) => 0.14 + 1.15 * k), n);
-  const trims = new THREE.InstancedMesh(lotusTrimGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), n);
-  bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  trims.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  bodies.frustumCulled = trims.frustumCulled = false;
+  const bodyGeo = lotusBodyGeometry(), trimGeo = lotusTrimGeometry();
+  const bodyMat = colourGlowMaterial({ roughness: 0.65 }, (k) => 0.14 + 1.15 * k), trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
+  // one pair of meshes per 64 m square (real bounds, so those behind you aren't drawn); the halos below stay in one
+  // Points that is never culled, so every lantern still glows from anywhere
+  const SQUARE = 64, squares = new Map<string, number[]>();
+  hooks.forEach((h, i) => {
+    const k = `${Math.floor(h.x / SQUARE)},${Math.floor(h.z / SQUARE)}`;
+    (squares.get(k) ?? squares.set(k, []).get(k)!).push(i);
+  });
+  const sets = [...squares.values()].map((list) => {
+    const bodies = new THREE.InstancedMesh(bodyGeo, bodyMat, list.length), trims = new THREE.InstancedMesh(trimGeo, trimMat, list.length);
+    bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    trims.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bodies.userData.drawDist = trims.userData.drawDist = 150;
+    return { list, bodies, trims };
+  });
   const haloPos: number[] = [], haloCol: number[] = [];
   const col = new THREE.Color(), white = new THREE.Color(1, 1, 1);
   let last = -1;
+  const slot: [number, number][] = []; // (set, index within it) of each hook
+  sets.forEach((st, si) => st.list.forEach((h, k) => (slot[h] = [si, k])));
   const phases = hooks.map((h, i) => {
     let pick = Math.floor(rng() * LOTUS_COLOURS.length);
     if (pick === last) pick = (pick + 1 + Math.floor(rng() * 3)) % LOTUS_COLOURS.length;
     last = pick;
-    bodies.setColorAt(i, col.setHex(LOTUS_COLOURS[pick]));
+    sets[slot[i][0]].bodies.setColorAt(slot[i][1], col.setHex(LOTUS_COLOURS[pick]));
     if (i % 3 === 0) addLamp({ x: h.x, y: h.y + BODY_Y, z: h.z, color: LOTUS_COLOURS[pick], intensity: 8, range: 10, decay: 1.5 });
     haloPos.push(h.x, h.y + BODY_Y, h.z);
     col.lerp(white, 0.25);
     haloCol.push(col.r, col.g, col.b);
     return rng() * Math.PI * 2;
   });
-  ctx.scene.add(bodies, trims, haloPoints(haloPos, haloCol, 1.5, 0.6));
-
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  const place = (time: number) => {
+    for (const st of sets) {
+      st.list.forEach((i, k) => {
+        const ph = phases[i];
+        q.setFromEuler(e.set(Math.sin(time * 1.3 + ph) * 0.05, ph, Math.sin(time * 1.05 + ph * 1.7) * 0.06));
+        m.compose(hooks[i], q, one);
+        st.bodies.setMatrixAt(k, m);
+        st.trims.setMatrixAt(k, m);
+      });
+      st.bodies.instanceMatrix.needsUpdate = st.trims.instanceMatrix.needsUpdate = true;
+    }
+  };
+  place(0);
+  for (const st of sets) {
+    st.bodies.computeBoundingSphere();
+    st.trims.computeBoundingSphere(); // (hangs a metre or so below its hook; the sway is a few centimetres)
+    for (const im of [st.bodies, st.trims]) im.boundingSphere!.radius += 0.3;
+    ctx.scene.add(st.bodies, st.trims);
+  }
+  ctx.scene.add(haloPoints(haloPos, haloCol, 1.5, 0.6));
+
   let lastSway = -1;
   ctx.updaters.push((_dt, time) => {
     if (time - lastSway < 1 / 30) return; // (a gentle sway: 30 times a second is plenty)
     lastSway = time;
-    for (let i = 0; i < n; i++) {
-      const ph = phases[i];
-      q.setFromEuler(e.set(Math.sin(time * 1.3 + ph) * 0.05, ph, Math.sin(time * 1.05 + ph * 1.7) * 0.06));
-      m.compose(hooks[i], q, one);
-      bodies.setMatrixAt(i, m);
-      trims.setMatrixAt(i, m);
-    }
-    bodies.instanceMatrix.needsUpdate = trims.instanceMatrix.needsUpdate = true;
+    place(time);
   });
 
   buildPathLights(ctx);
@@ -201,10 +227,7 @@ function pathLightSpots() {
   const ridge = ridgePlan().samples;
   for (let i = 2; i < ridge.length - 2; i += 5) spots.push([ridge[i].x + ridge[i].nx * 1.5, ridge[i].z + ridge[i].nz * 1.5]);
   for (const b of FOOT_BRIDGES)
-    for (const e of [-1, 1]) {
-      const along = e * (b.length / 2 + 0.9);
-      spots.push(b.axis === 'x' ? [b.x + along, b.z + e * 1.7] : [b.x + e * 1.7, b.z + along]);
-    }
+    for (const e of [-1, 1] as const) spots.push(bridgePoint(b, e * (b.length / 2 + BRIDGE_APPROACH + 0.9), e * 1.7));
   for (const pg of PAGODAS) {
     const dx = STUPA_COURT.x - pg.x, dz = STUPA_COURT.z - pg.z, l = Math.hypot(dx, dz) || 1, r = pg.stories ? 8.5 : 10;
     for (const s of [-1, 1]) spots.push([pg.x + (dx / l) * r - (dz / l) * 2.6 * s, pg.z + (dz / l) * r + (dx / l) * 2.6 * s]);
@@ -241,20 +264,17 @@ function buildPathLights(ctx: WorldContext) {
     paint(new THREE.SphereGeometry(0.03, 6, 4).translate(0, 1.11, 0), THEME.goldLeaf),
   ]);
   const paperGeo = new THREE.BoxGeometry(0.24, 0.38, 0.24).translate(0, 0.74, 0);
-  const frames = new THREE.InstancedMesh(frameGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), spots.length);
-  const papers = new THREE.InstancedMesh(paperGeo, nightGlow.paper, spots.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-  const haloPos: number[] = [], haloCol: number[] = [];
-  spots.forEach(([x, z], i) => {
+  const haloPos: number[] = [], haloCol: number[] = [], mats: THREE.Matrix4[] = [];
+  spots.forEach(([x, z]) => {
     const yy = ctx.ground.heightAt(x, z);
     m.compose(p.set(x, yy, z), q.setFromAxisAngle(up, (x * 7 + z * 3) % 1.5), one);
-    frames.setMatrixAt(i, m);
-    papers.setMatrixAt(i, m);
+    mats.push(m.clone());
     haloPos.push(x, yy + 0.74, z);
     haloCol.push(1, 0.78, 0.5);
     addLamp({ x, y: yy + 0.74, z, color: 0xffc48a, intensity: 4, range: 6.5, decay: 1.6, ground: true });
     ctx.collisions.addCircle(x, z, 0.22);
   });
-  frames.castShadow = true;
-  ctx.scene.add(frames, papers, haloPoints(haloPos, haloCol, 1.9, 0.6));
+  // (squares of 64 m, no shadows; the halos are one Points, drawn from anywhere, so each lamp still glows from afar)
+  ctx.scene.add(scattered(frameGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), mats, null, 150), scattered(paperGeo, nightGlow.paper, mats, null, 150), haloPoints(haloPos, haloCol, 1.9, 0.6));
 }

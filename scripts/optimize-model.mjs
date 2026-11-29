@@ -46,8 +46,44 @@ for (const mesh of json.meshes) for (const prim of mesh.primitives) {
   const uv = prim.attributes.TEXCOORD_0 !== undefined ? readAccessor(prim.attributes.TEXCOORD_0) : null;
   const vcount = pos.length / 3, idx = prim.indices !== undefined ? Uint32Array.from(readAccessor(prim.indices)) : Uint32Array.from({ length: vcount }, (_, i) => i);
   const before = idx.length / 3;
-  let [simple, err] = MeshoptSimplifier.simplify(idx, pos, 3, Math.min(idx.length, targetTris * 3), 0.01, ['LockBorder']);
-  if (simple.length / 3 > targetTris * 1.5) [simple, err] = MeshoptSimplifier.simplify(idx, pos, 3, targetTris * 3, 0.01); // (seams held it back: let them move a little)
+  // A scan has a vertex per (position, texture seam): ~20% of the vertices are copies at the same spot, and the simplifier
+  // treats every such seam as a border it may barely touch, so it stalls far short of the target (e.g. 77k of 25k).
+  // So simplify the welded mesh (one vertex per position), then give each corner of what is left the copy (wedge) whose
+  // texture coordinates fit its triangle's other corners.
+  const welded = new Uint32Array(vcount), seen = new Map();
+  for (let v = 0; v < vcount; v++) {
+    const k = `${pos[v * 3]},${pos[v * 3 + 1]},${pos[v * 3 + 2]}`;
+    let id = seen.get(k);
+    if (id === undefined) seen.set(k, (id = seen.size));
+    welded[v] = id;
+  }
+  const nw = seen.size, wpos = new Float32Array(nw * 3), start = new Uint32Array(nw + 1);
+  for (let v = vcount - 1; v >= 0; v--) wpos.set(pos.subarray(v * 3, v * 3 + 3), welded[v] * 3), start[welded[v] + 1]++;
+  for (let i = 0; i < nw; i++) start[i + 1] += start[i];
+  const fill = start.slice(0, nw), wedges = new Uint32Array(vcount);
+  for (let v = 0; v < vcount; v++) wedges[fill[welded[v]]++] = v;
+  const widx = idx.map((i) => welded[i]);
+  // (the error allowed is relative to the model's size: let it grow step by step until the target is met)
+  let simple = widx, err = 0;
+  for (const maxErr of [0.01, 0.02, 0.04, 0.08, 0.16]) {
+    [simple, err] = MeshoptSimplifier.simplify(widx, wpos, 3, Math.min(widx.length, targetTris * 3), maxErr, ['LockBorder']);
+    if (simple.length / 3 > targetTris * 1.5) [simple, err] = MeshoptSimplifier.simplify(widx, wpos, 3, targetTris * 3, maxErr); // (the border held it back: let it move a little)
+    if (simple.length / 3 <= targetTris * 1.15) break;
+  }
+  {
+    const out = new Uint32Array(simple.length), cand = [[], [], []], d2 = (a, b) => (uv[a * 2] - uv[b * 2]) ** 2 + (uv[a * 2 + 1] - uv[b * 2 + 1]) ** 2;
+    for (let t = 0; t < simple.length; t += 3) {
+      for (let c = 0; c < 3; c++) cand[c] = Array.from(wedges.subarray(start[simple[t + c]], start[simple[t + c] + 1])).slice(0, 8);
+      let best = Infinity, pick = [cand[0][0], cand[1][0], cand[2][0]];
+      if (uv && (cand[0].length > 1 || cand[1].length > 1 || cand[2].length > 1))
+        for (const a of cand[0]) for (const b of cand[1]) for (const c of cand[2]) {
+          const cost = d2(a, b) + d2(b, c) + d2(a, c);
+          if (cost < best) (best = cost), (pick = [a, b, c]);
+        }
+      out.set(pick, t);
+    }
+    simple = out;
+  }
   // keep only the vertices still used
   const remap = new Int32Array(vcount).fill(-1);
   let used = 0;

@@ -6,6 +6,7 @@ import type { Instrument, WorldContext } from '../core/context';
 import { mulberry32 } from '../core/math';
 import { canvasTexture, glowTexture } from '../core/textures';
 import { haloPoints, nightGlow } from '../world/nightGlow';
+import { hallAt, interiorShown } from '../core/interiorCull';
 import { box, cylinder, mat } from './materials';
 
 /** Where things already stand in a hall, so the furnishings can fit around them. */
@@ -46,6 +47,8 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
   const { def, hx, F, tableZ, tableLen } = f;
   const items = new THREE.Group();
   g.add(items);
+  g.updateWorldMatrix(true, false); // (the hall may be turned: its world position, for the interior layer)
+  const wp = g.localToWorld(new THREE.Vector3(hx, 0, f.hz)), wx = wp.x, wz = wp.z;
   const big = def.width > 40;
 
   // ---- Rugs + aisle runner ----
@@ -91,11 +94,14 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
       haloPos.push(x, F + f.H - 0.02 - drop - 0.33, z);
       haloCol.push(1, 0.72, 0.42);
     });
-    items.add(frame, panels, haloPoints(haloPos, haloCol, 2.6, 0.55, 0.22));
+    const halos = haloPoints(haloPos, haloCol, 2.6, 0.55, 0.22);
+    // (the palace lanterns' glow is a lamp's: seen through the doors from anywhere, like every light; not on the hall layer)
+    frame.userData.interiorAt = [wx, wz]; // (its rods poke above the wall top: still part of this hall's inside)
+    items.add(frame, panels, halos);
   }
 
   // ---- Standing lotus lamps at the ends of the offering table ----
-  const flames: THREE.Sprite[] = [];
+  const flames: Flame[] = [];
   for (const s of [-1, 1]) {
     const lx = hx + s * (tableLen / 2 + 0.75);
     items.add(lotusLamp(lx, F + FLOOR_TOP, tableZ, flames));
@@ -121,7 +127,7 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
     obj.userData.dynamic = true; // struck and shaken (kept out of static merging)
     const k = { obj, kind, t: 99, glow };
     kicks.push(k);
-    ctx.instruments.push({ id: `${def.id}-${kind}`, kind, x, z, onStrike: () => (k.t = 0) });
+    ctx.instruments.push({ id: `${def.id}-${kind}`, kind, x, z, onStrike: () => void (k.t = 0) });
   };
   {
     const { group, bowl, glow } = bowlBell();
@@ -152,17 +158,18 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
     addInstrument('bell', bell, hx + dx, dz);
   }
 
+  const flameCloud = flamePoints(flames);
+  items.add(flameCloud.points);
   items.traverse((o) => (o.castShadow = false));
 
+  const layer = hallAt(wx, wz);
   ctx.updaters.push((dt, time) => {
+    if (!interiorShown(layer)) return; // (nobody sees the inside: skip the sway, flicker and kicks; kicks resume on return)
     banners.forEach((b, i) => {
       b.rotation.z = Math.sin(time * 0.6 + i * 1.7) * 0.012;
       b.rotation.x = Math.sin(time * 0.45 + i * 2.3) * 0.01;
     });
-    flames.forEach((fl, i) => {
-      const k = (1 + 0.12 * Math.sin(time * 12 + i * 2.3) + 0.06 * Math.sin(time * 27 + i)) * fl.userData.size;
-      fl.scale.set(0.11 * k, 0.2 * k, 1);
-    });
+    flameCloud.time.value = time; // (the flicker runs on the GPU)
     for (const k of kicks) {
       if (k.t > 6) continue;
       k.t += dt;
@@ -170,6 +177,7 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
       switch (k.kind) {
         case 'bowl':
           k.glow!.material.opacity = Math.max(0, 0.7 * Math.exp(-t * 1.2));
+          k.glow!.visible = k.glow!.material.opacity > 0.004 && t < 6;
           k.glow!.scale.setScalar(0.9 + t * 0.4);
           break;
         case 'woodfish':
@@ -189,6 +197,28 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
 // ---------------------------------------------------------------------------------------------
 
 let paper: THREE.MeshStandardMaterial | null = null;
+/**
+ * Palace lanterns (宮燈) hung from a hall's ceiling at `spots` (hall-local x, z), for a hall without cushions to hang them
+ * over (the lamp hall): the same frames, silk panels and glow as furnishHall's, the drop kept above head height.
+ */
+export function hangPalaceLanterns(g: THREE.Group, spots: [number, number][], F: number, H: number, hallCentre: [number, number]) {
+  g.updateWorldMatrix(true, false);
+  const wp = g.localToWorld(new THREE.Vector3(hallCentre[0], 0, hallCentre[1]));
+  const drop = Math.max(0.05, Math.min(1.9, H - 4.4));
+  const frame = new THREE.InstancedMesh(palaceFrameGeometry(drop), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }), spots.length);
+  const panels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.33, 0.33, 0.58, 6).translate(0, -drop - 0.33, 0), palacePaper(), spots.length);
+  const m = new THREE.Matrix4(), haloPos: number[] = [], haloCol: number[] = [];
+  spots.forEach(([x, z], i) => {
+    m.makeTranslation(x, F + H - 0.02, z);
+    frame.setMatrixAt(i, m);
+    panels.setMatrixAt(i, m);
+    haloPos.push(x, F + H - 0.02 - drop - 0.33, z);
+    haloCol.push(1, 0.72, 0.42);
+  });
+  frame.userData.interiorAt = panels.userData.interiorAt = [wp.x, wp.z]; // (their rods may poke above the wall top: still this hall's inside)
+  g.add(frame, panels, haloPoints(haloPos, haloCol, 2.6, 0.55, 0.22)); // (the glow is a lamp's: seen from anywhere, not on the hall layer)
+}
+
 /** Painted silk panels of the palace lanterns: lit day and night, brighter after dark. */
 function palacePaper() {
   if (!paper) {
@@ -291,8 +321,63 @@ function bannerGeometry(len: number) {
   return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
 }
 
+/** A lamp's flame: where it burns (in the furnishings group's frame) and how big. */
+interface Flame { x: number; y: number; z: number; size: number }
+
+const FLAME_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uHalfH;
+attribute vec2 flame; // size, flicker phase
+varying float vAspect;
+void main() {
+  float k = (1.0 + 0.12 * sin(uTime * 12.0 + flame.y * 2.3) + 0.06 * sin(uTime * 27.0 + flame.y)) * flame.x;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = 0.2 * k * projectionMatrix[1][1] * uHalfH / -mv.z; // (a sprite 0.11 x 0.2 m at size 1, as tall on screen)
+  vAspect = 0.11 / 0.2;
+}`;
+const FLAME_FRAG = /* glsl */ `
+uniform sampler2D map;
+uniform vec3 color;
+varying float vAspect;
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  c.x /= vAspect; // (narrower than tall, like the sprite it replaces)
+  if (abs(c.x) > 0.5) discard;
+  vec4 t = texture2D(map, c + 0.5);
+  gl_FragColor = vec4(color * t.rgb, t.a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+let flameMat: THREE.ShaderMaterial | null = null;
+const flameHalfH = { value: 400 };
+const flameSize = new THREE.Vector2();
+/**
+ * All of a hall's lamp flames in one draw: additive points (so they count as glows and go on the hall's layer with
+ * `indoor`), each flickering as the separate flame sprites did, from the hall's clock.
+ */
+function flamePoints(flames: Flame[]) {
+  const time = { value: 0 };
+  flameMat ??= new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uHalfH: flameHalfH, map: { value: glowTexture() }, color: { value: new THREE.Color(0xffb347) } },
+    vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const mat = flameMat.clone();
+  mat.uniforms.uTime = time;
+  mat.uniforms.uHalfH = flameHalfH;
+  mat.uniforms.map = flameMat.uniforms.map;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(flames.flatMap((f) => [f.x, f.y, f.z]), 3));
+  geo.setAttribute('flame', new THREE.Float32BufferAttribute(flames.flatMap((f, i) => [f.size, i]), 2));
+  const points = new THREE.Points(geo, mat);
+  points.name = 'lamp-flames';
+  points.userData.indoor = true;
+  points.onBeforeRender = (renderer) => void (flameHalfH.value = renderer.getDrawingBufferSize(flameSize).y / 2);
+  return { points, time };
+}
+
 /** Bronze lotus lamp on a tall stand, lit. */
-function lotusLamp(x: number, y: number, z: number, flames: THREE.Sprite[]) {
+function lotusLamp(x: number, y: number, z: number, flames: Flame[]) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   const bronze = mat(THEME.bronze, { metalness: 0.8, roughness: 0.35 });
@@ -307,21 +392,17 @@ function lotusLamp(x: number, y: number, z: number, flames: THREE.Sprite[]) {
   }
   g.add(new THREE.Mesh(mergeGeometries(petals), mat(0xeab6aa, { roughness: 0.6 })));
   g.add(cylinder(0.045, 0.045, 0.14, mat(0xf4ead2, { roughness: 0.6 }), 0, 1.42, 0, 10));
-  const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffb347, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  flame.position.y = 1.66;
-  flame.scale.set(0.11, 0.2, 1);
-  flame.userData.size = 1;
-  g.add(flame);
-  flames.push(flame);
+  flames.push({ x, y: y + 1.66, z, size: 1 });
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc06a, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.position.y = 1.62;
   halo.scale.setScalar(0.9);
+  halo.userData.indoor = true;
   g.add(halo);
   return g;
 }
 
 /** Narrow lacquered table along a side wall with two butter lamps and a small incense bowl. */
-function sideTable(x: number, y: number, z: number, flames: THREE.Sprite[]) {
+function sideTable(x: number, y: number, z: number, flames: Flame[]) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   const H = 0.8;
@@ -334,11 +415,7 @@ function sideTable(x: number, y: number, z: number, flames: THREE.Sprite[]) {
     g.add(cylinder(0.05, 0.06, 0.03, gold, 0, H, lz, 12)); // foot
     g.add(cylinder(0.015, 0.015, 0.07, gold, 0, H + 0.03, lz, 6)); // stem
     g.add(cylinder(0.065, 0.03, 0.06, gold, 0, H + 0.1, lz, 14)); // cup
-    const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffb347, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    flame.position.set(0, H + 0.22, lz);
-    flame.userData.size = 0.6;
-    g.add(flame);
-    flames.push(flame);
+    flames.push({ x, y: y + H + 0.22, z: z + lz, size: 0.6 });
   }
   return g;
 }
@@ -414,6 +491,8 @@ function bowlBell() {
   mallet(group, -0.22, 0.53, 0.3, 0x2a1a10);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   glow.position.y = top + 0.25;
+  glow.userData.indoor = true;
+  glow.visible = false; // (shown only while ringing)
   group.add(glow);
   return { group, bowl, glow };
 }

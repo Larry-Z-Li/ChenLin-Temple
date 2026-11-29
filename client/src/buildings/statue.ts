@@ -67,7 +67,7 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       toHallLayer(model);
       if (!first) return;
       first = false;
-      addHeadGlow(g, model);
+      addAura(g, model, id);
       if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id]);
     };
     loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => {}); // (none for this one: the full model alone)
@@ -77,14 +77,23 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
 }
 
 /** Within this many metres a statue is its full model; further off, its light copy. */
-const LOD_NEAR = 12;
+const LOD_NEAR = 20;
 
 /** A soft gold glow at a statue's head (brighter after dark): a glow only, it lights nothing. */
 /**
  * Where a statue's head is, in its own frame (`g`'s): the highest point near its centre line (so a staff or a raised
  * hand held out to one side doesn't count, nor the lotus seat's width), and the head's middle front to back.
  */
-function headOf(g: THREE.Group, model: THREE.Object3D) {
+/**
+ * Where each deity's head is, its middle as a fraction of the statue's height, read off the models' silhouettes (their
+ * baked halo discs, body auras and tall crowns fool a search for the highest point: on most the glow sat ~10% high).
+ * One not listed (Ksitigarbha, whose halo was set by eye on that search) keeps the search.
+ */
+const HEAD_AT: Partial<Record<DeityId, number>> = {
+  akshobhya: 0.82, amitabha: 0.8, amoghasiddhi: 0.82, ratnasambhava: 0.83, vairocana: 0.81, samantabhadra: 0.8,
+  akashagarbha: 0.78, cintamanicakra: 0.68, avalokiteshvara: 0.86, cundi: 0.76, sarvanivarana: 0.78, manjushri: 0.8, daikokuten: 0.86,
+};
+function headOf(g: THREE.Group, model: THREE.Object3D, id?: DeityId) {
   g.updateMatrixWorld(true);
   const toG = new THREE.Matrix4(), inv = g.matrixWorld.clone().invert(), v = new THREE.Vector3(), pts: THREE.Vector3[] = [];
   const box = new THREE.Box3();
@@ -98,36 +107,123 @@ function headOf(g: THREE.Group, model: THREE.Object3D) {
   const H = box.max.y - box.min.y, cx = (box.min.x + box.max.x) / 2;
   let top = -Infinity;
   for (const q of pts) if (Math.abs(q.x - cx) < 0.06 * H && q.y > top) top = q.y;
+  const at = id ? HEAD_AT[id] : undefined;
+  if (at !== undefined) top = box.min.y + (at + 0.09) * H; // (so `top − 0.09 H`, the head's middle, falls where it is)
   let back = Infinity, front = -Infinity;
   for (const q of pts) if (Math.abs(q.x - cx) < 0.08 * H && q.y > top - 0.16 * H) (back = Math.min(back, q.z)), (front = Math.max(front, q.z));
   return { H, cx, top, back, z: (back + front) / 2 };
 }
 
 /**
- * A soft gold glow round a statue's head, breathing slowly (brighter after dark): a glow only, it lights nothing. It
- * sits just behind the head as you see it, from whichever side, so the head hides its middle and it shines out round
- * the head (in the head's middle, the head hid the bright part and only a faint rim showed).
+ * A deity's light, three parts together (chosen from dev/glowMocks.ts): 身光, a soft oval aura behind the whole figure;
+ * 放光, soft rays fanning from behind the head, turning once every two minutes; 光塵, golden motes drifting up round it.
+ * Faint by day, warmer after dark, breathing slowly. Cheap: one sprite, one quad and one Points each, the motes moved by
+ * the GPU from a shared clock (no per-frame work), on the statue's hall layer when it stands in a hall.
  */
-function addHeadGlow(g: THREE.Group, model: THREE.Object3D) {
-  const { H, cx, top, z } = headOf(g, model);
-  const head = new THREE.Vector3(cx, top - 0.09 * H, z), behind = 0.08 * H, size = H * 0.95;
-  let base = 0.18;
-  const mat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd98a, transparent: true, opacity: base, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
-  nightGlow.track((n) => (base = 0.18 + 0.22 * n));
-  const glow = new THREE.Sprite(mat), phase = Math.random() * Math.PI * 2, w = new THREE.Vector3(), toEye = new THREE.Vector3();
-  glow.position.copy(head);
-  glow.scale.setScalar(size);
-  glow.onBeforeRender = (_r, _s, camera) => {
-    w.copy(head);
-    g.localToWorld(w);
-    toEye.setFromMatrixPosition(camera.matrixWorld).sub(w).normalize();
-    glow.position.copy(g.worldToLocal(w.addScaledVector(toEye, -behind)));
-    const breath = Math.sin((performance.now() / 1000) * 1.25 + phase); // (about every 5 s)
-    mat.opacity = base * (0.72 + 0.28 * breath);
-    glow.scale.setScalar(size * (1 + 0.07 * breath));
-    glow.updateMatrixWorld();
+const AURA = { time: { value: 0 }, at: -1, breath: 1 };
+let auraMats: { aura: THREE.SpriteMaterial; rays: THREE.MeshBasicMaterial; motes: THREE.PointsMaterial } | null = null;
+/** Advance the shared clock and breath, once a frame (from whichever aura is drawn first). */
+const auraTick = () => {
+  const now = performance.now();
+  if (now === AURA.at) return;
+  AURA.at = now;
+  AURA.time.value = now / 1000;
+  AURA.breath = 0.85 + 0.15 * Math.sin(AURA.time.value * 0.8);
+  const n = nightLevel;
+  auraMats!.aura.opacity = (0.17 + 0.28 * n) * AURA.breath;
+  auraMats!.rays.opacity = (0.12 + 0.24 * n) * AURA.breath;
+  auraMats!.motes.opacity = 0.4 + 0.5 * n;
+};
+let nightLevel = 0;
+nightGlow.track((n) => (nightLevel = n));
+/** Soft rays: broad and blurred, fewer than a starburst, with a warm core (drawn once). */
+let softRays: THREE.Texture | null = null;
+function softRayTexture() {
+  if (softRays) return softRays;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.translate(128, 128);
+  g.filter = 'blur(5px)';
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const len = i % 2 ? 92 : 122, w = i % 2 ? 0.16 : 0.22;
+    g.save();
+    g.rotate((i / n) * Math.PI * 2 + 0.12 * (i % 3));
+    const grd = g.createLinearGradient(16, 0, len, 0);
+    grd.addColorStop(0, 'rgba(255,225,150,0.5)');
+    grd.addColorStop(1, 'rgba(255,200,110,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(16, -len * w * 0.5);
+    g.lineTo(len, 0);
+    g.lineTo(16, len * w * 0.5);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+  g.filter = 'none';
+  const core = g.createRadialGradient(0, 0, 0, 0, 0, 60);
+  core.addColorStop(0, 'rgba(255,225,150,0.4)');
+  core.addColorStop(1, 'rgba(255,200,110,0)');
+  g.fillStyle = core;
+  g.fillRect(-128, -128, 256, 256);
+  softRays = new THREE.CanvasTexture(c);
+  softRays.colorSpace = THREE.SRGBColorSpace;
+  return softRays;
+}
+function addAura(g: THREE.Group, model: THREE.Object3D, id: DeityId) {
+  const { H, cx, top, back } = headOf(g, model, id);
+  const bbox = new THREE.Box3().setFromObject(model).applyMatrix4(g.matrixWorld.clone().invert());
+  auraMats ??= {
+    aura: new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffcf80, transparent: true, opacity: 0.1, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }),
+    rays: new THREE.MeshBasicMaterial({ map: softRayTexture(), transparent: true, opacity: 0.12, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+    motes: (() => {
+      const m = new THREE.PointsMaterial({ map: glowTexture(), color: 0xffd27a, size: 0.12, sizeAttenuation: true, transparent: true, opacity: 0.3, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+      // each mote rises round the figure on its own slow spiral, fading in at the foot and out at the top
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uTime = AURA.time;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute vec4 seed;\nattribute float height;\nvarying float vFade;')
+          .replace('#include <begin_vertex>', `float u = fract(seed.z + uTime * seed.w / height * 1.2), ang = seed.x + uTime * 0.15;
+	vec3 transformed = vec3(position.x + cos(ang) * seed.y * height * 0.55 * (1.0 - 0.3 * u), position.y + u * height * 1.1, position.z + sin(ang) * seed.y * height * 0.4);
+	vFade = sin(u * 3.14159);`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vFade;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a *= vFade;');
+      };
+      m.customProgramCacheKey = () => 'deityMotes';
+      return m;
+    })(),
   };
+  const glow = new THREE.Group();
+  // 身光: the oval aura behind the whole figure
+  const aura = new THREE.Sprite(auraMats.aura);
+  aura.scale.set(H * 1.25, H * 1.5, 1); // (wide enough to stand well clear of the figure on either side)
+  aura.position.set(cx, bbox.min.y + H * 0.5, bbox.min.z - 0.15);
+  aura.onBeforeRender = auraTick;
+  // 放光: soft rays behind the head, turning slowly (once every two minutes)
+  const rays = new THREE.Mesh(new THREE.PlaneGeometry(H * 0.62, H * 0.62), auraMats.rays);
+  rays.position.set(cx, top - 0.09 * H, back - 0.08);
+  const spin = (Math.random() - 0.5) * 6;
+  rays.onBeforeRender = () => {
+    auraTick();
+    rays.rotation.z = spin - (AURA.time.value * Math.PI * 2) / 120;
+    rays.updateMatrixWorld();
+  };
+  // 光塵: golden motes drifting up round the figure (moved by the GPU)
+  const N = 96, geo = new THREE.BufferGeometry(), seeds = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) seeds.set([Math.random() * 6.28, 0.25 + Math.random() * 0.45, Math.random(), 0.04 + Math.random() * 0.05], i * 4);
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3).map((_, k) => (k % 3 === 0 ? cx : k % 3 === 1 ? bbox.min.y : (bbox.min.z + bbox.max.z) / 2)), 3));
+  geo.setAttribute('seed', new THREE.BufferAttribute(seeds, 4));
+  geo.setAttribute('height', new THREE.BufferAttribute(new Float32Array(N).fill(H), 1));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, bbox.min.y + H * 0.55, (bbox.min.z + bbox.max.z) / 2), H * 0.9);
+  const motes = new THREE.Points(geo, auraMats.motes);
+  motes.onBeforeRender = auraTick;
+  for (const o of [aura, rays, motes]) o.userData.indoor = true; // (in a hall: drawn with its inside, not from across the valley)
+  glow.add(aura, rays, motes);
   g.add(glow);
+  toHallLayer(glow);
 }
 
 /**
@@ -163,5 +259,6 @@ function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge:
  */
 function toHallLayer(o: THREE.Object3D) {
   o.updateWorldMatrix(true, true);
-  o.traverse((c) => { const k = interiorLayer(c); if (k) c.layers.set(k); });
+  // (inside a hall it casts no shadow either: the roof keeps the sun off it, so its shadow was drawn for nothing)
+  o.traverse((c) => { const k = interiorLayer(c); if (k) (c.layers.set(k), (c.castShadow = false)); });
 }

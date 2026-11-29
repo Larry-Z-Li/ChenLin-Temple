@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BRIDGE, INCENSE_BURNER, STELE, STONE_LANTERNS } from '../config/layout';
+import { INCENSE_BURNER, STELE, STONE_LANTERNS } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range } from '../core/math';
 import { glowTexture, verticalTextTexture } from '../core/textures';
 import zhHant from '../i18n/locales/zh-Hant';
-import { nightGlow } from '../world/nightGlow';
+import { haloPoints, nightGlow } from '../world/nightGlow';
+import { scattered } from '../world/vegetation';
 import { terrainHeight } from '../world/terrain';
 import type { StupaSpot } from './stupas';
 import { box, cylinder, hipRoofGeometry, mat } from './materials';
@@ -15,11 +16,10 @@ import { addLamp } from '../world/lightPool';
 const merge = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 const STONE = 0xa29d91;
 
-/** Courtyard and garden furnishings: stone lanterns, the bronze incense burner, the stream bridge, the gate stele, mani stones. */
+/** Courtyard and garden furnishings: stone lanterns, the bronze incense burner, the gate stele, mani stones. */
 export function buildDecorations(ctx: WorldContext, stupas: StupaSpot[]) {
   buildStoneLanterns(ctx);
   buildIncenseBurner(ctx);
-  buildBridge(ctx);
   buildStele(ctx);
   buildManiPiles(ctx, stupas);
 }
@@ -37,7 +37,7 @@ function buildStoneLanterns(ctx: WorldContext) {
   const windowGeo = new THREE.BoxGeometry(0.372, 0.2, 0.372).translate(0, 1.16, 0);
   const stones = new THREE.InstancedMesh(stoneGeo, mat(STONE, { roughness: 1, flatShading: true }), STONE_LANTERNS.length);
   const glow = new THREE.InstancedMesh(windowGeo, nightGlow.stoneWindow, STONE_LANTERNS.length);
-  const m = new THREE.Matrix4();
+  const m = new THREE.Matrix4(), haloPos: number[] = [], haloCol: number[] = [];
   STONE_LANTERNS.forEach(([x, z], i) => {
     m.makeTranslation(x, ctx.ground.heightAt(x, z), z);
     stones.setMatrixAt(i, m);
@@ -45,13 +45,11 @@ function buildStoneLanterns(ctx: WorldContext) {
     ctx.collisions.addCircle(x, z, 0.35);
     const gy = ctx.ground.heightAt(x, z);
     addLamp({ x, y: gy + 1.16, z, color: 0xffc070, intensity: 6, range: 8, decay: 1.6, ground: true });
-    const halo = new THREE.Sprite(nightGlow.stoneHalo); // pool of light after dark
-    halo.position.set(x, gy + 1.16, z);
-    halo.scale.setScalar(2.2);
-    ctx.scene.add(halo);
+    haloPos.push(x, gy + 1.16, z); // pool of light after dark
   });
   stones.castShadow = stones.receiveShadow = true;
-  ctx.scene.add(stones, glow);
+  for (let i = 0; i < haloPos.length / 3; i++) haloCol.push(1, 0.753, 0.439);
+  ctx.scene.add(stones, glow, ...(haloPos.length ? [haloPoints(haloPos, haloCol, 2.2, 0.6)] : []));
 }
 
 /** Large bronze incense burner (香爐) under a small roof, with a table of incense and a candle in front. */
@@ -127,65 +125,6 @@ function buildIncenseBurner(ctx: WorldContext) {
   });
 }
 
-/** Arched stone bridge across the stream; walkable, with low parapets. */
-function buildBridge(ctx: WorldContext) {
-  const { x, z0, z1, width: W, rise } = BRIDGE;
-  const L = z1 - z0, zc = (z0 + z1) / 2;
-  const base = Math.min(terrainHeight(x, z0), terrainHeight(x, z1));
-  const deck = (u: number) => base + 0.12 + rise * (1 - (2 * u / L) ** 2); // u ∈ [−L/2, L/2]
-  const stone = mat(0xb3ad9f, { roughness: 0.95, flatShading: true });
-
-  // Side profile: deck on top, an arch opening underneath.
-  const N = 24, a = L / 2 - 1.3, archTop = rise + 0.15;
-  const shape = new THREE.Shape();
-  shape.moveTo(-L / 2, base - 0.7);
-  for (let i = 0; i <= N; i++) {
-    const u = -L / 2 + (i / N) * L;
-    shape.lineTo(u, deck(u));
-  }
-  shape.lineTo(L / 2, base - 0.7);
-  shape.lineTo(a, base - 0.7);
-  for (let i = 0; i <= N; i++) {
-    const th = (i / N) * Math.PI;
-    shape.lineTo(a * Math.cos(th), base - 0.7 + archTop * Math.sin(th));
-  }
-  shape.lineTo(-L / 2, base - 0.7);
-  // Map shape (u, v) and extrusion depth (w) to world: u → z, v → y, w → −x (a proper rotation).
-  const toWorld = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0));
-  const body = new THREE.ExtrudeGeometry(shape, { depth: W, bevelEnabled: false }).translate(0, 0, -W / 2).applyMatrix4(toWorld);
-  const mesh = new THREE.Mesh(body, stone);
-  mesh.position.set(x, 0, zc);
-  mesh.castShadow = mesh.receiveShadow = true;
-  ctx.scene.add(mesh);
-
-  // Parapets following the deck.
-  const rail = new THREE.Shape();
-  rail.moveTo(-L / 2 + 0.3, deck(-L / 2 + 0.3));
-  for (let i = 0; i <= N; i++) {
-    const u = -L / 2 + 0.3 + (i / N) * (L - 0.6);
-    rail.lineTo(u, deck(u) + 0.55);
-  }
-  for (let i = N; i >= 0; i--) {
-    const u = -L / 2 + 0.3 + (i / N) * (L - 0.6);
-    rail.lineTo(u, deck(u));
-  }
-  for (const s of [-1, 1]) {
-    const g = new THREE.ExtrudeGeometry(rail, { depth: 0.18, bevelEnabled: false }).translate(0, 0, -0.09).applyMatrix4(toWorld);
-    const r = new THREE.Mesh(g, stone);
-    r.position.set(x + s * (W / 2 - 0.09), 0, zc);
-    r.castShadow = true;
-    ctx.scene.add(r);
-    ctx.collisions.addBox(x + s * (W / 2 - 0.09) - 0.1, x + s * (W / 2 - 0.09) + 0.1, z0 + 0.4, z1 - 0.4);
-  }
-
-  // Walkable deck: piecewise ramps tracing the arch.
-  const S = 10;
-  for (let i = 0; i < S; i++) {
-    const ua = -L / 2 + (i / S) * L, ub = -L / 2 + ((i + 1) / S) * L;
-    ctx.ground.addRamp(x - W / 2 + 0.2, x + W / 2 - 0.2, zc + ua, zc + ub, deck(ua), deck(ub));
-  }
-}
-
 /** 石碑 at the gate: plinth, slab with a rounded crown, the temple's name carved down the face. */
 function buildStele(ctx: WorldContext) {
   const { x, z } = STELE;
@@ -221,10 +160,9 @@ function buildManiPiles(ctx: WorldContext, stupas: StupaSpot[]) {
     if (n && Math.hypot(n.x - s.x, n.z - s.z) < 45) piles.push({ x: (s.x + n.x) / 2 + range(rng, -2, 2), z: (s.z + n.z) / 2 + range(rng, -2, 2) });
   });
   const per = 12;
-  const mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), piles.length * per);
+  const at: THREE.Matrix4[] = [], cols: THREE.Color[] = [];
   const colors = [0xe9e5dc, 0xd8d3c8, 0xbfb9ad, 0xf2efe8, 0xa83a2a, 0x2f5f9e, 0xd9b23a, 0x3f8a55].map((c) => new THREE.Color(c));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  let k = 0;
   for (const p of piles) {
     const gy = terrainHeight(p.x, p.z);
     for (let j = 0; j < per; j++) {
@@ -235,10 +173,9 @@ function buildManiPiles(ctx: WorldContext, stupas: StupaSpot[]) {
         q.setFromEuler(e.set(range(rng, -0.15, 0.15), rng() * 6, range(rng, -0.15, 0.15))),
         new THREE.Vector3(s, s * 0.35, s * 0.8),
       );
-      mesh.setMatrixAt(k, m);
-      mesh.setColorAt(k++, colors[rng() < 0.75 ? Math.floor(rng() * 4) : 4 + Math.floor(rng() * 4)]);
+      at.push(m.clone());
+      cols.push(colors[rng() < 0.75 ? Math.floor(rng() * 4) : 4 + Math.floor(rng() * 4)]);
     }
   }
-  mesh.castShadow = mesh.receiveShadow = true;
-  ctx.scene.add(mesh);
+  ctx.scene.add(scattered(new THREE.DodecahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), at, cols, 120, { receive: true }));
 }

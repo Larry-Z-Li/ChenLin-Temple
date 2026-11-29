@@ -45,6 +45,7 @@ export class Hud {
   private settingsPanel: HTMLElement;
   private gfxBtns: Record<'high' | 'low', HTMLButtonElement>;
   private fpsBtns: Record<'on' | 'off', HTMLElement>;
+  private capBtns: [number, HTMLElement][] = [];
   private fpsEl = h('div', { class: 'fps hidden' });
   private todBtns: Record<'temple' | 'day' | 'night', HTMLButtonElement>;
   private inventory: HTMLElement;
@@ -103,6 +104,12 @@ export class Hud {
         this.renderFps();
       } });
     this.fpsBtns = { on: fps(true, 'settings.show'), off: fps(false, 'settings.hide') };
+    // the frame-rate cap: 30, 60 (the default), 120, or none
+    this.capBtns = [30, 60, 120, 0].map((v) => [v, h('button', { class: 'seg-btn', ...(v ? {} : { i18n: 'settings.noLimit' }), onclick: () => {
+      settings.fpsCap = v;
+      saveSettings();
+      this.renderFpsCap();
+    } }, v ? String(v) : '')] as [number, HTMLElement]);
     const row = (label: I18nKey, ...ctl: HTMLElement[]) => h('label', { class: 'setting-row' }, h('span', { i18n: label }), ...ctl);
     this.settingsPanel = h(
       'div',
@@ -114,6 +121,7 @@ export class Hud {
         row('settings.graphics', h('div', { class: 'seg' }, this.gfxBtns.high, this.gfxBtns.low)),
         row('settings.timeOfDay', h('div', { class: 'seg' }, this.todBtns.temple, this.todBtns.day, this.todBtns.night)),
         row('settings.fps', h('div', { class: 'seg' }, this.fpsBtns.on, this.fpsBtns.off)),
+        row('settings.fpsCap', h('div', { class: 'seg' }, ...this.capBtns.map(([, b]) => b))),
         row('settings.ambientVolume', slider('musicVolume')),
         row('settings.effectsVolume', slider('sfxVolume')),
         row('hud.language', lang),
@@ -201,6 +209,7 @@ export class Hud {
     parent.append(this.root, this.merit); // the drawer outside the HUD layer, so it can sit over the menus' backdrops
     this.renderMusic();
     this.renderFps();
+    this.renderFpsCap();
     this.renderGraphics();
     this.renderTimeOfDay();
     this.setStatus('connecting', 0);
@@ -215,6 +224,10 @@ export class Hud {
     this.musicBtn.replaceChildren(icon(settings.musicOn ? 'music' : 'musicOff'));
     this.musicBtn.classList.toggle('off', !settings.musicOn);
     this.musicBtn.title = available ? t('hud.music') : t('hud.noAmbient');
+  }
+
+  private renderFpsCap() {
+    for (const [v, b] of this.capBtns) b.classList.toggle('active', settings.fpsCap === v);
   }
 
   private renderFps() {
@@ -267,8 +280,9 @@ export class Hud {
     };
   }
 
-  setFps(fps: number, draws: number) {
-    if (settings.showFps) this.fpsEl.textContent = `${Math.round(fps)} fps · ${draws} draws`;
+  /** `work`: ms of the game's own work per frame (its code and handing the scene to the GPU): near 16 is too much for 60. */
+  setFps(fps: number, draws: number, pixelRatio?: number, work?: number) {
+    if (settings.showFps) this.fpsEl.textContent = `${Math.round(fps)} fps · ${draws} draws${pixelRatio ? ` · ${pixelRatio.toFixed(2).replace(/\.?0+$/, '')}×` : ''}${work !== undefined ? ` · ${work.toFixed(1)} ms` : ''}`;
   }
 
   renderGraphics() {
@@ -322,6 +336,7 @@ export class Hud {
     this.prompt.replaceChildren(...(busy ? [] : [h('kbd', {}, key)]), h('span', {}, text));
   }
 
+  private wheelOffSpan: HTMLSpanElement | null = null;
   /** The great wheel's "mash" button: glowing brighter the faster you press (0 … 1). */
   private mashShown = '';
   setMash(level: number) {
@@ -333,15 +348,17 @@ export class Hud {
 
   /** …and a bounce for each press. */
   bumpMash() {
-    this.prompt.classList.remove('bump');
-    void this.prompt.offsetWidth; // (restart the animation)
-    this.prompt.classList.add('bump');
+    // (the Web Animations API restarts it without forcing a layout, as toggling a class would)
+    this.prompt.animate(
+      [{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.14)', offset: 0.4 }, { transform: 'translateX(-50%) scale(1)' }],
+      { duration: 180, easing: 'ease-out' },
+    );
   }
 
   /** The great prayer wheel: a button to get off (or leave the queue), Q on a keyboard. */
   setWheelOff(on: boolean, key: 'prompt.gwOff' | 'prompt.circleOff' = 'prompt.gwOff') {
     this.wheelOff.classList.toggle('hidden', !on);
-    const s = this.wheelOff.querySelector('span');
+    const s = (this.wheelOffSpan ??= this.wheelOff.querySelector('span'));
     if (s && s.dataset.i18n !== key) (s.dataset.i18n = key), (s.textContent = t(key));
   }
 
@@ -350,9 +367,10 @@ export class Hud {
     this.circleHint.classList.toggle('hidden', !on);
   }
 
+  private infoText = '';
   setInfo(text: string | null) {
     this.info.classList.toggle('hidden', !text);
-    if (text) this.info.textContent = text;
+    if (text && text !== this.infoText) this.info.textContent = this.infoText = text; // (not rewritten every frame)
   }
 
   /** Seat bar: cushions offer beads, sutras and prostrations; benches offer beads and sutras. null hides it. */

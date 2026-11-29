@@ -1,6 +1,9 @@
 import type { Input } from '../core/input';
 import { h } from './dom';
 
+/** Selector for anything open to read (hides the joystick on phones). */
+export const READING = '.wish-overlay:not(.hidden), .hall-card, .bigmap:not(.hidden), .panel.sutra-panel:not(.hidden), .panel.help:not(.hidden), .panel.settings:not(.hidden), .panel.chant-panel:not(.hidden)';
+
 /** On-screen joystick for phones and tablets (writes analog movement into input.stick). */
 export function mountJoystick(parent: HTMLElement, input: Input) {
   document.body.classList.add('touch');
@@ -32,4 +35,22 @@ export function mountJoystick(parent: HTMLElement, input: Input) {
   };
   pad.addEventListener('pointerup', end);
   pad.addEventListener('pointercancel', end);
+  pad.addEventListener('lostpointercapture', end); // (hidden mid-drag, e.g. a card opened: let go, so you don't keep walking)
+  // Hidden while something is open to read (a lectern, a wish form, a hall's title card, the big map, the sutra text (經文), help, settings, the chant text),
+  // so a thumb on the text can't walk you off; done here rather than in CSS alone, for phones without :has().
+  let reading = false;
+  const check = () => {
+    const now = !!document.querySelector(READING);
+    if (now === reading) return;
+    reading = now;
+    pad.style.visibility = now ? 'hidden' : '';
+    pad.style.pointerEvents = now ? 'none' : '';
+    if (now) {
+      id = null;
+      set(0, 0);
+    }
+  };
+  new MutationObserver(check).observe(document.body, { childList: true }); // (the hall card is added to the body)
+  new MutationObserver(check).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); // (panels open by losing .hidden)
+  check();
 }

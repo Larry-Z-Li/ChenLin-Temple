@@ -49,6 +49,8 @@ export const GW_MAX_QUEUE = 12;
 export const GW_RING_R = 6.0;
 
 const TAU = Math.PI * 2, QUARTER = Math.PI / 2, EIGHTH = Math.PI / 4;
+/** Climbing from the first queue place up the stair to the riders' ring (s). */
+export const GW_CLIMB_S = (GW_QUEUE_R0 - GW_RING_R) / GW_WALK;
 /** x mod m, in [0, m). */
 const mod = (x: number, m: number) => ((x % m) + m) % m;
 
@@ -81,7 +83,7 @@ export interface GreatWheelState {
 }
 
 type Phase = 'queued' | 'riding' | 'exiting';
-interface Rider { stair: number; phase: Phase; opening: number; until: number }
+interface Rider { stair: number; phase: Phase; opening: number; until: number; /** When they joined the queue (s): the longest waiting go first. */ since: number }
 
 export interface GreatWheelEvents {
   /** From the head of the queue to opening `opening`: up the stair, round the ring to meet it, and in (it's theirs at once). */
@@ -118,9 +120,15 @@ export class GreatWheelSim {
     return this.riders.has(id);
   }
 
+  /** Still walking off (for a few seconds after letting go). */
+  exiting(id: string) {
+    return this.riders.get(id)?.phase === 'exiting';
+  }
+
   join(id: string, stair: number) {
+    if (this.exiting(id)) this.remove(id); // (back for another turn while still walking off: fine; it used to refuse them)
     if (!Number.isInteger(stair) || stair < 0 || stair >= GW_STAIRS || this.riders.has(id) || this.queues[stair].length >= GW_MAX_QUEUE) return false;
-    this.riders.set(id, { stair, phase: 'queued', opening: -1, until: 0 });
+    this.riders.set(id, { stair, phase: 'queued', opening: -1, until: 0, since: this.time });
     this.queues[stair].push(id);
     this.version++;
     return true;
@@ -209,16 +217,21 @@ export class GreatWheelSim {
     this.angle = mod(omega > 0 ? before + d : Math.round((before + d) / EIGHTH) * EIGHTH, TAU);
     if (this.moving !== wasMoving) this.version++;
 
-    // The head of each queue goes as soon as there's a free place (whatever the wheel is doing): the one they'd reach soonest
-    // round the ring. So a queue only forms when all the places are taken.
-    for (let s = 0; s < GW_STAIRS; s++) {
+    // The head of each queue goes as soon as there's a free place (whatever the wheel is doing): up the stair, then
+    // counter-clockwise along the rail (against the wheel, so places come to meet them) to the first free place they
+    // reach, and latch on. So a queue only forms when all the places are taken.
+    // (whoever has waited longest goes first, whatever their stair: served in stair order, the north stair's queue took
+    // every freed place under load and the south and west ones could wait for ever)
+    const order = [0, 1, 2, 3].filter((s) => this.queues[s].length).sort((a, b) => this.riders.get(this.queues[a][0])!.since - this.riders.get(this.queues[b][0])!.since);
+    for (const s of order) {
       const head = this.queues[s][0];
       if (!head) continue;
-      let best = -1, soonest = Infinity;
+      let best = -1, nearest = Infinity;
       for (let k = 0; k < GW_OPENINGS; k++) {
         if (this.openings[k]) continue;
-        const { time } = gwMeet(s * QUARTER, openingAzimuth(this.angle, k), this.omega);
-        if (time < soonest) (soonest = time), (best = k);
+        // (where it'll be when they reach the top, and how soon they'd meet it walking counter-clockwise from there)
+        const at = openingAzimuth(this.angle + this.omega * GW_CLIMB_S, k), d = mod(s * QUARTER - at + 0.08, TAU) / (GW_WALK / GW_RING_R + this.omega);
+        if (d < nearest) (nearest = d), (best = k);
       }
       if (best >= 0) this.startBoarding(head, s, best);
     }

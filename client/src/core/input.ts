@@ -25,8 +25,10 @@ export class Input {
     window.addEventListener('blur', () => this.down.clear());
   }
 
-  isDown(...codes: string[]) {
-    return codes.some((c) => this.down.has(c));
+  /** Any of up to eight key codes held (fixed parameters: no rest-array per call). */
+  isDown(a: string, b?: string, c?: string, d?: string, e?: string, f?: string, g?: string, h?: string) {
+    const k = this.down;
+    return k.has(a) || (b !== undefined && k.has(b)) || (c !== undefined && k.has(c)) || (d !== undefined && k.has(d)) || (e !== undefined && k.has(e)) || (f !== undefined && k.has(f)) || (g !== undefined && k.has(g)) || (h !== undefined && k.has(h));
   }
 
   /** Return true from the handler to consume the event. */

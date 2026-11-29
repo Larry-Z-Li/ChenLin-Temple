@@ -31,6 +31,7 @@ import { buildMapBoard } from './buildings/mapBoard';
 import { PrayerWheels } from './buildings/prayerWheels';
 import { GreatWheels } from './buildings/greatWheel';
 import { buildStupas } from './buildings/stupas';
+import { showCard } from './ui/hallCard';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { beginHighProbe, endHighProbe, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
 import { loadModelMap, loadThangkas } from './content/manifest';
@@ -43,7 +44,7 @@ import type { WorldContext } from './core/context';
 import { Ground } from './core/ground';
 import { Input } from './core/input';
 import { InteractionSystem } from './core/interaction';
-import { onLocaleChange, t } from './i18n';
+import { onLocaleChange, t, type I18nKey } from './i18n';
 import { NetClient } from './net/netClient';
 import { RemotePlayers } from './net/remotePlayers';
 import { CameraRig } from './player/cameraRig';
@@ -58,15 +59,15 @@ import { buildLanterns } from './world/lanterns';
 import { buildLeaves } from './world/leaves';
 import { buildPrayerFlags } from './world/prayerFlags';
 import { buildSky, setDebugHours, setTempleTimeZone } from './world/sky';
-import { buildTerrain } from './world/terrain';
+import { buildTerrain, buildTerrainSkirt } from './world/terrain';
 import { cullFar, farCulled, updateFarCull } from './core/farCull';
 import { registerDrawDistance, updateDrawDistance } from './core/drawDistance';
 import { mergeRigid, mergeStatic } from './core/staticMerge';
 import { assignInteriors, hallAt, interiorLayer, isGlow, updateInteriors } from './core/interiorCull';
-import { buildSandGarden } from './world/sandGarden';
 import { buildVegetation } from './world/vegetation';
 import { Wildlife } from './world/wildlife';
 import { buildPond, buildRiverColliders, buildStream } from './world/water';
+import { buildFireflies } from './world/fireflies';
 import { buildCaveFallsWorld } from './world/caveFallsWorld';
 import { buildRocks } from './world/rocks';
 
@@ -87,6 +88,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // The sun's shadow map is drawn every other frame (see the loop): a few hundred draws saved each time, and the light and
+  // its map stay matched in between, so nothing jumps
+  renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   appEl.append(renderer.domElement);
@@ -135,6 +139,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // ---------- World ----------
   const sky = buildSky(scene, renderer);
   buildTerrain(scene);
+  const skirt = buildTerrainSkirt(scene); // beyond the world's edge, for the flight in only (hidden once landed)
   const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
   // Builders whose output never moves (apart from parts flagged userData.dynamic): merged into big meshes later.
   const staticRoots: THREE.Object3D[] = [];
@@ -153,6 +158,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   buildCaveFallsWorld(ctx);
   buildStream(ctx);
   buildRiverColliders(ctx);
+  buildFireflies(ctx); // (after dark, over the streams' banks and round the pond)
   const stupas = buildStupas(ctx);
   buildPrayerFlags(ctx, stupas);
   const flagRing = buildFlagRing(ctx); // (the ring of lines round the temples Garuda hangs flags on)
@@ -163,7 +169,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const ridge = staticBuild(() => buildRidgePath(ctx));
   staticBuild(() => buildPagodas(ctx));
   staticBuild(() => buildHuts(ctx));
-  staticBuild(() => buildSandGarden(ctx));
   buildKoi(ctx);
   buildLeaves(ctx, camera);
   const { orchard } = staticBuild(() => buildVegetation(ctx)); // (fixed scenery: tiled for the draw distance)
@@ -175,7 +180,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // High / low graphics: pixel ratio, shadows, grass & flowers, how many lamps really light.
   // On high the resolution adapts (see measure): sharpness gives way first, before shadows or lights.
   const SCALES = [2, 1.75, 1.5, 1.25, 1];
-  let scaleStep = 0; // (every device starts sharp, and finds its own level)
+  let scaleStep = 2; // (every device starts at 1.5x, and steps up to 2x after a sustained high frame rate, or down when it sags)
   const pixelRatio = () => Math.min(window.devicePixelRatio, SCALES[scaleStep]);
   const applyGraphics = () => {
     const low = graphicsLevel() === 'low';
@@ -346,7 +351,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   };
   sutra.onClose = () => seat.setFocus('sutra'); // the reader's ✕: put the sutra away (seated or standing; beads stay)
   const offerings = new Offerings(ctx, net, hud, orchard, player);
-  offerings.onOffered = (kind) => addMerit(kind === 'incense' ? 5 : 1); // a fruit: 1 each
+  offerings.onOffered = (kind, n) => addMerit(kind === 'incense' ? 5 : n); // a fruit: 1 each (a basketful: one "+n")
   const cloud = new CloudRide(ctx, player, rig, hud);
   bigMap.onTravel = (spot) => {
     if (insideHall()) return hud.toast(t('travel.inside'));
@@ -369,9 +374,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   };
   const hallWishes = lanternWalls.find((w) => w.hallId === 'baosheng')!;
   const bodhiBell = staticBuild(() => new BodhiBell(ctx));
+  instruments.register(bodhiBell.instrument); // walk up to the great bell and ring it
   for (const w of lanternWalls) w.onHung = (shot) =>
       bodhiBell.ring(shot, () => { // once the bell's sequence is over: the note, and the +100
-        hud.toast(t('wish.hung'));
+        hud.toast(t(HALLS.find((h) => h.id === w.hallId)?.lamps ? 'wish.hungLong' : 'wish.hung')); // (a month on a hall's wall; six in the lamp hall)
         addMerit(100);
       });
   blessing.onBlessed = () => addMerit(20);
@@ -393,6 +399,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const inside = assignInteriors(scene, new Set(farCulled()));
   // Things drawn within a fixed distance (lights from anywhere: they aren't meshes): see drawDistance
   registerDrawDistance(scene, new Set(farCulled()), staticRoots);
+  lights.prewarm(renderer, scene, camera); // (both shader variants, lights on and off, compiled now so neither switch hitches)
   // Statues out of doors (the great stupa's Vairocana): a model of some 150 000 triangles, only drawn within reach
   // (the ones in the halls go with their hall's interior already)
   scene.traverse((o) => {
@@ -473,42 +480,69 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // Measured twice a second; a hidden / stalled tab doesn't count.
   let fpsFrames = 0, fpsT = performance.now(), slowFor = 0, playedFor = 0, livedFor = 0, sagFor = 0, easyFor = 0, easyNeed = 10;
   let warmFor = 0, holdFor = 0, probeFailFor = 0, probing = false;
-  let trial: { from: number; fps: number; t: number; frames: number } | null = null, floorStep = SCALES.length - 1;
+  let trial: { from: number; fps: number; t: number; frames: number } | null = null, floorStep = SCALES.length - 1, floorAt = 0, bigMapAt = 0;
+  // The sharpest resolution not yet found too heavy this visit (SCALES index): a step up that sagged within a few seconds
+  // isn't tried again (with the 60 cap, a steady 60 shows no headroom, so it was stepping up, sagging to 30, stepping
+  // down and, a minute or two later, trying again: 30 one moment, 60 the next, from the same spot)
+  let ceilStep = 0, upAt = -Infinity, cpuFor = 0;
+  const fpsHist: { fps: number; span: number }[] = []; // (the last ~2 s of readings: the baseline a resolution trial is judged against)
   let probeDone = settings.graphics !== 'auto' || !isTouchDevice || settings.autoLow;
+  /** Below a 60 cap, the frame rates the graphics judge by scale down with it (capped at 30, 30 fps is all there is). */
+  const capK = () => (settings.fpsCap > 0 && settings.fpsCap < 60 ? settings.fpsCap / 60 : 1);
   const measure = () => {
     fpsFrames++;
+    workMs += performance.now() - frameStart; // (this frame's own work: the game's code and handing the scene to the GPU)
     const now = performance.now(), span = (now - fpsT) / 1000;
     if (span < 0.5) return;
-    const fps = fpsFrames / span;
+    const fps = fpsFrames / span, work = workMs / fpsFrames;
     fpsFrames = 0;
     fpsT = now;
-    hud.setFps(fps, renderer.info.render.calls);
+    hud.setFps(fps, renderer.info.render.calls, renderer.getPixelRatio(), work);
+    workMs = 0;
     // Any graphics: drop the render resolution a step when the frame rate sags, raise it again when
     // there's room. Only once it's at 1× does desktop 'auto' fall back to low graphics.
     if (span <= 2) {
-      sagFor = fps < 42 ? sagFor + span : 0;
-      easyFor = fps > 57 ? easyFor + span : 0;
+      // (a sag only counts against the resolution when the pixels could be the cause: if the frame's own work — the game's
+      // code and handing the scene to the GPU — already fills most of the frame, fewer pixels won't help, so it stays sharp)
+      const cpuBound = work > 0.8 * (1000 / Math.max(fps, 1));
+      sagFor = fps < 42 * capK() && !cpuBound ? sagFor + span : 0;
+      cpuFor = cpuBound ? cpuFor + span : 0;
+      if (cpuFor >= 3 && scaleStep > 2 && !trial) { // (CPU-bound below the starting 1.5×: back up, the blur bought nothing)
+        scaleStep = 2;
+        renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
+        cpuFor = 0;
+      }
+      easyFor = fps > 57 * capK() ? easyFor + span : 0;
+      fpsHist.push({ fps, span });
+      while (fpsHist.length > 1 && fpsHist.reduce((a, h) => a + h.span, 0) - fpsHist[0].span >= 2) fpsHist.shift();
+      if (floorStep < SCALES.length - 1 && now - floorAt > 60000) floorStep = SCALES.length - 1; // (the lock lapses: try again)
       // A step down in resolution is on trial: if the next few seconds aren't a tenth faster, the pixels weren't what
       // held it back (too many things to draw, say), so it goes back up and won't go that low again this visit.
       if (trial) {
         trial.t += span;
         trial.frames += fps * span;
         if (trial.t >= 3) {
-          if (trial.frames / trial.t < trial.fps * 1.1) {
+          const got = trial.frames / trial.t;
+          // (no change while sitting on a vsync step, 60/30/20..., proves nothing either way: keep the lower resolution, no lock)
+          const stuck = [15, 20, 24, 30, 40, 60, 90, 120].some((v) => Math.abs(got - v) < 2.5 && Math.abs(trial!.fps - v) < 2.5);
+          if (got < trial.fps * 1.1 && !stuck) {
             scaleStep = floorStep = trial.from;
+            floorAt = now;
             renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
           }
           trial = null;
           sagFor = easyFor = 0;
         }
       }
-      const step = !trial && sagFor >= 1.5 && pixelRatio() > 1 && scaleStep < floorStep ? 1 : easyFor >= easyNeed && scaleStep > 0 ? -1 : 0;
+      const step = !trial && sagFor >= 1.5 && pixelRatio() > 1 && scaleStep < floorStep ? 1 : easyFor >= easyNeed && scaleStep > ceilStep ? -1 : 0;
       if (step) {
-        if (step > 0) trial = { from: scaleStep, fps, t: 0, frames: 0 };
+        if (step > 0) trial = { from: scaleStep, fps: fpsHist.reduce((a, h) => a + h.fps * h.span, 0) / fpsHist.reduce((a, h) => a + h.span, 0), t: 0, frames: 0 };
         scaleStep += step;
         renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
         sagFor = easyFor = 0;
         if (step > 0) easyNeed = Math.min(120, easyNeed * 2); // stepped up too soon: wait longer next time
+        if (step > 0 && now - upAt < 15000) ceilStep = Math.max(ceilStep, scaleStep); // (and that sharper step sagged: not again)
+        if (step < 0) upAt = now;
         if (step > 0) return void (slowFor = 0);
       }
       // Touch 'auto': after Low is stable, try High; remember the outcome (crash mid-probe → autoLow next visit).
@@ -516,7 +550,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         const warmNeed = settings.autoHigh ? 1.5 : 3;
         const holdNeed = settings.autoHigh ? 4 : 6;
         if (!probing) {
-          warmFor = fps > 55 ? warmFor + span : 0;
+          warmFor = fps > 55 * capK() ? warmFor + span : 0;
           if (livedFor >= warmNeed && warmFor >= warmNeed) {
             probing = true;
             holdFor = probeFailFor = 0;
@@ -526,7 +560,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
             hud.renderGraphics();
           }
         } else {
-          if (fps < 40) probeFailFor += span;
+          if (fps < 40 * capK()) probeFailFor += span;
           else (probeFailFor = Math.max(0, probeFailFor - span)), (holdFor += span);
           if (probeFailFor >= 3) {
             probing = false;
@@ -560,7 +594,29 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     hud.renderGraphics();
     hud.toast(t('settings.autoLow'));
   };
-  renderer.setAnimationLoop(() => {
+  let frameStart = 0, workMs = 0;
+  let lastFrameAt = -Infinity, prevCallAt = 0, gapTick = 0, refreshMs = 1000 / 60;
+  const callGaps: number[] = [];
+  let shadowTick = 0;
+  const lampHall = HALLS.find((h) => h.lamps);
+  let inLampHall = false;
+  renderer.setAnimationLoop((now: number) => {
+    // The frame-rate cap (settings; 60 by default, 0 = as fast as the screen goes). Only refreshes in between are
+    // skipped, on a screen faster than the cap (120 Hz with the 60 cap: every other one), with half a refresh of slack
+    // for the browser's timing jitter: on a 60 Hz screen none ever is. (A tighter test, 1.5 ms, skipped good frames
+    // there when their timing wobbled: 60 fell to 30.) The screen's refresh: the middle of the last 40 frame gaps.
+    if (prevCallAt) {
+      callGaps.push(now - prevCallAt);
+      if (callGaps.length > 40) callGaps.shift();
+      if (++gapTick % 30 === 0) refreshMs = [...callGaps].sort((a, b) => a - b)[callGaps.length >> 1];
+    }
+    prevCallAt = now;
+    const cap = settings.fpsCap;
+    if (cap > 0) {
+      if (now - lastFrameAt < 1000 / cap - refreshMs / 2) return;
+      lastFrameAt = now;
+    }
+    frameStart = performance.now();
     const dt = Math.min(clock.getDelta(), 0.1);
     const time = clock.elapsedTime;
 
@@ -571,8 +627,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       remotes.update(dt, camera);
       sky.update(dt);
       sky.follow(player.pos, camera.getWorldDirection(lookDir));
-      bigMap.draw(player.pos, player.yaw, remotes.positions()); // the start page's map button
+      if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, remotes.positions()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
+      renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
       renderer.render(scene, camera);
       livedFor += dt;
       measure();
@@ -581,9 +638,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (landing && !cloud.riding) {
       landing = false;
       document.body.classList.remove('intro'); // landed: show the HUD
+      skirt.visible = false;
       rig.lookAlong(landYaw, 0.3, 6); // one slow pan round to face the temple (or the hall) — only after the start trip
       join();
-      if (chants.index < 0) chants.play(0); // landed: the first chant, on repeat
     }
 
     cloud.update(dt);
@@ -595,6 +652,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     circle.update(dt, input);
     if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
     if (devXYZ) devXYZ.textContent = `x ${player.pos.x.toFixed(1)}  y ${player.pos.y.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
+    // 千燈殿: every time you walk in, a card over the screen (its name, and that it’s kept for urgent wishes)
+    if (lampHall) {
+      const [ex, ez] = hallHalf(lampHall), inside = Math.abs(player.pos.x - lampHall.x) < ex - 0.3 && Math.abs(player.pos.z - lampHall.z) < ez - 0.3;
+      if (inside && !inLampHall) {
+        showCard(t(lampHall.nameKey as I18nKey), t('lampHall.entry' as I18nKey), t('notice.close'));
+      }
+      inLampHall = inside;
+    }
 
     document.body.classList.toggle('cinematic', bodhiBell.active || garudaFlags.active); // the bell's camera: bottom buttons out of the way
     hud.setWheelOff(gw.canLeave || circle.active, circle.active ? 'prompt.circleOff' : 'prompt.gwOff');
@@ -657,6 +722,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         bigMap.draw(player.pos, player.yaw, others);
       }
     }
+    renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
     renderer.render(scene, camera);
     livedFor += dt;
     playedFor += dt;
@@ -710,6 +776,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         rig.lookAlong(at.yaw, 0.12, 6);
         landing = false;
         document.body.classList.remove('intro');
+        skirt.visible = false;
         join();
         if (chants.index < 0) chants.play(0);
         return;
@@ -725,6 +792,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         player.pos.set(dest.x, ctx.ground.heightAt(dest.x, dest.z), dest.z);
         landing = false;
         document.body.classList.remove('intro');
+        skirt.visible = false;
         join();
         if (chants.index < 0) chants.play(0);
       }

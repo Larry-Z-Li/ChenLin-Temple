@@ -82,7 +82,7 @@ export function buildPrayerFlags(ctx: WorldContext, stupas: StupaSpot[]) {
       const t = j / n;
       if (t < 0.15) continue; // (not up by the spire)
       const s = at(t), p = s.clone().add(new THREE.Vector3(0, -0.95, 0)), cl = s.y - (p.y + 0.58);
-      lanterns.push(new THREE.SphereGeometry(0.42, 14, 10).scale(1, 1.25, 1).translate(p.x, p.y, p.z));
+      lanterns.push(new THREE.SphereGeometry(0.42, 8, 6).scale(1, 1.25, 1).translate(p.x, p.y, p.z));
       caps.push(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12).translate(p.x, p.y + 0.53, p.z), new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12).translate(p.x, p.y - 0.53, p.z));
       cords.push(new THREE.CylinderGeometry(0.02, 0.02, cl, 4).translate(p.x, p.y + 0.58 + cl / 2, p.z));
       tassels.push(new THREE.CylinderGeometry(0.05, 0.02, 0.5, 6).translate(p.x, p.y - 0.83, p.z));

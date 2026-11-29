@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { GREAT_WHEELS, HALL_LECTERNS, PAVED, STUPA_LECTERNS } from '../config/layout';
+import { DEITIES, type DeityId } from '../config/deities';
+import { FLAG_LECTERN, GREAT_WHEELS, HALL_LECTERNS, PAVED, STUPA_LECTERNS } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { canvasTexture, glowTexture, stoneTexture } from '../core/textures';
 import { onLocaleChange, t, type I18nKey } from '../i18n';
 import { h } from '../ui/dom';
+import { glowQuads } from './greatWheelModel';
 
-type Kind = 'wheel' | 'stupa' | 'hall';
+type Kind = 'wheel' | 'stupa' | 'hall' | 'lamps' | 'flags';
 const PAVING_TOP = 0.071; // (the paving slabs' tops: see decor.ts)
 const SERIF = '"Noto Serif TC", "Songti TC", serif';
 
@@ -17,9 +19,10 @@ const SERIF = '"Noto Serif TC", "Songti TC", serif';
  * the question marks turn.
  */
 export function buildLecterns(ctx: WorldContext) {
-  const spots: { x: number; z: number; yaw: number; kind: Kind; nameKey?: string }[] = [
+  const spots: { x: number; z: number; yaw: number; kind: Kind; nameKey?: string; deities?: DeityId[] }[] = [
     ...STUPA_LECTERNS.map((s) => ({ ...s, kind: 'stupa' as Kind })),
-    ...HALL_LECTERNS.map((s) => ({ ...s, kind: 'hall' as Kind })),
+    ...HALL_LECTERNS.map((s) => ({ ...s, kind: (s.lamps ? 'lamps' : 'hall') as Kind, deities: s.lamps ? [] : s.deities })),
+    { ...FLAG_LECTERN, kind: 'flags' as Kind },
   ];
   for (const w of GREAT_WHEELS)
     for (let s = 0; s < 4; s++) {
@@ -54,9 +57,9 @@ export function buildLecterns(ctx: WorldContext) {
     onLocaleChange(draw);
     return m;
   };
-  const plaques = { wheel: plaqueMat('wheel'), stupa: plaqueMat('stupa'), hall: plaqueMat('hall') }; // (one for all the halls: the panel names each)
+  const plaques = { wheel: plaqueMat('wheel'), stupa: plaqueMat('stupa'), hall: plaqueMat('hall'), lamps: plaqueMat('lamps'), flags: plaqueMat('flags') }; // (one for all the halls: the panel names each)
   const stone = new THREE.MeshStandardMaterial({ map: stoneTexture(), color: 0xb9b2a5, roughness: 0.95 });
-  const marks: { mark: THREE.Object3D; y: number; phase: number }[] = [];
+  const marks: { x: number; z: number; yaw: number; y: number; phase: number }[] = [];
 
   spots.forEach((p, i) => {
     const onPaving = PAVED.some((r) => p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ);
@@ -76,30 +79,46 @@ export function buildLecterns(ctx: WorldContext) {
     ctx.scene.add(g);
     ctx.collisions.addCircle(p.x, p.z, 0.45);
 
-    // the badge over it (a blue disk, a white "?" on each face), turning (kept out of the static merge)
-    const mark = helpMark();
-    mark.position.set(p.x, y + 2.25, p.z);
-    mark.rotation.y = p.yaw; // (facing out, the way the lectern does: it doesn't turn)
-    mark.userData.dynamic = true;
-    ctx.scene.add(mark);
-    marks.push({ mark, y: y + 2.25, phase: i * 0.7 });
+    // the badge over it (drawn with all the others, see below; it turns/bobs where it is)
+    marks.push({ x: p.x, z: p.z, yaw: p.yaw, y: y + 2.25, phase: i * 0.7 });
 
     // E (from in front of it): the full explanation
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-    ctx.interactions.add({ id: `lectern-${i}`, x: p.x + fx * 0.9, z: p.z + fz * 0.9, radius: 1.4, prompt: () => ({ text: t('lectern.prompt') }), onInteract: () => openPanel(p.kind, p.nameKey) });
+    ctx.interactions.add({ id: `lectern-${i}`, x: p.x + fx * 0.9, z: p.z + fz * 0.9, radius: 1.4, prompt: () => ({ text: t('lectern.prompt') }), onInteract: () => openPanel(p.kind, p.nameKey, p.deities) });
   });
-  ctx.updaters.push((_dt, time) => {
-    for (const m of marks) {
-      m.mark.position.y = m.y + Math.sin(time * 1.6 + m.phase) * 0.08;
-    }
-  });
+  // All the badges at once: one InstancedMesh each for the disks, the rims and the "?" faces (two per badge), and one for the
+  // halos. Always drawn (no distance hiding: ~900 triangles each, thirty of them, three draws and a glow in all), bobbing
+  // by rewriting the instance matrices once a frame.
+  {
+    const b = badgeGeo(), n = marks.length;
+    const disk = new THREE.InstancedMesh(b.disk, b.blue, n), rim = new THREE.InstancedMesh(b.rim, b.gold, n), glyph = new THREE.InstancedMesh(b.glyph, b.white, n * 2);
+    const halo = glowQuads(glowTexture(), 0x6aa8ff, 1.6, 0.4, marks.map(() => new THREE.Vector3()), false);
+    const all = [disk, rim, glyph];
+    for (const m of [...all, halo]) { m.frustumCulled = false; m.userData.dynamic = true; ctx.scene.add(m); }
+    const base = new THREE.Matrix4(), face = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const faceFront = new THREE.Matrix4().makeTranslation(0, 0, 0.035), faceBack = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -0.035);
+    const place = (time: number) => {
+      marks.forEach((m, i) => {
+        q.setFromAxisAngle(up, m.yaw);
+        base.compose(new THREE.Vector3(m.x, m.y + Math.sin(time * 1.6 + m.phase) * 0.08, m.z), q, new THREE.Vector3(1, 1, 1));
+        disk.setMatrixAt(i, base);
+        rim.setMatrixAt(i, base);
+        glyph.setMatrixAt(i * 2, face.multiplyMatrices(base, faceFront));
+        glyph.setMatrixAt(i * 2 + 1, face.multiplyMatrices(base, faceBack));
+        halo.setMatrixAt(i, base);
+      });
+      for (const m of [...all, halo]) m.instanceMatrix.needsUpdate = true;
+    };
+    place(0);
+    ctx.updaters.push((_dt, time) => place(time));
+  }
 
   // the panel: the title and the explanation, in your language (click outside, Close or Esc to put it away)
   const panel = h('div', { class: 'wish-overlay hidden', onclick: (e: MouseEvent) => e.target === panel && close() });
   document.body.appendChild(panel);
   const close = () => panel.classList.add('hidden');
   addEventListener('keydown', (e) => e.key === 'Escape' && close());
-  const openPanel = (kind: Kind, nameKey?: string) => {
+  const openPanel = (kind: Kind, nameKey?: string, deities: DeityId[] = []) => {
     const body = t(`lectern.${kind}.body` as I18nKey).split('\n\n').map((para) => h('p', { class: 'lectern-text' }, para));
     // the very buttons you'll see (or press, on a phone), each with what it does
     const keys = KEYS[kind].map(([key, label, look], i) =>
@@ -108,10 +127,13 @@ export function buildLecterns(ctx: WorldContext) {
         h('span', { class: 'lectern-key-note' }, t(`lectern.${kind}.k${i + 1}` as I18nKey))));
     panel.replaceChildren(
       h('div', { class: 'wish-card lectern-card' },
-        h('div', { class: 'wish-heading' }, nameKey ? `${t(nameKey as I18nKey)} · ${t('lectern.hall.title')}` : t(`lectern.${kind}.title` as I18nKey)),
+        h('div', { class: 'wish-heading' }, nameKey ? `${t(nameKey as I18nKey)} · ${t(`lectern.${kind}.title` as I18nKey)}` : t(`lectern.${kind}.title` as I18nKey)),
         ...(PHOTO[kind] ? [h('img', { class: 'lectern-photo', src: `${import.meta.env.BASE_URL}assets/lectern/${PHOTO[kind]}`, alt: t(`lectern.${kind}.l3` as I18nKey) })] : []),
         ...body,
         h('div', { class: 'lectern-keys' }, h('div', { class: 'lectern-keys-title' }, t('help.title')), ...keys),
+        // a hall's: who is enshrined in it, a few words on each
+        ...(deities.length ? [h('div', { class: 'lectern-keys' }, h('div', { class: 'lectern-keys-title' }, t('lectern.enshrined' as I18nKey)),
+          ...deities.flatMap((id) => [h('div', { class: 'lectern-deity' }, t(DEITIES[id].nameKey as I18nKey)), h('p', { class: 'lectern-text' }, t(`deity.${id}.intro` as I18nKey))]))] : []),
         h('div', { class: 'wish-actions' }, h('button', { class: 'primary-btn', onclick: close }, t('notice.close'))),
       ),
     );
@@ -126,24 +148,28 @@ const PHOTO: Partial<Record<Kind, string>> = { stupa: 'stupa-circling.jpg' };
 const KEYS: Record<Kind, [string, I18nKey, string][]> = {
   stupa: [['Q', 'prompt.circle', ''], ['E', 'prompt.circleMash', 'mash'], ['Q', 'prompt.circleOff', 'wheel-off']],
   wheel: [['E', 'prompt.gwJoin', ''], ['E', 'prompt.gwMash', 'mash'], ['Q', 'prompt.gwOff', 'wheel-off']],
-  hall: [['E', 'prompt.sit', ''], ['E', 'prompt.hallWish', ''], ['E', 'prompt.strikeBowl', '']],
+  hall: [['E', 'prompt.sit', ''], ['E', 'prompt.hallWish', ''], ['E', 'lantern.bless', ''], ['E', 'prompt.strikeBowl', ''], ['E', 'prompt.offerFruit', '']],
+  lamps: [['E', 'prompt.hallWish', ''], ['E', 'lantern.bless', '']],
+  flags: [['E', 'flag.prompt', '']],
 };
 
 /**
  * The help badge: a deep blue disk with a thin gold rim and a raised white "?" on each face, about 0.85 m across,
- * with a soft blue halo; centred on its origin. (Shared with the mock page: dev/helpdeskMocks.ts.)
+ * with a soft blue halo; centred on its origin. Kept light (~500 triangles, no shadow): there are thirty of them. (Shared with the mock page: dev/helpdeskMocks.ts.)
  */
 let badgeParts: { disk: THREE.BufferGeometry; rim: THREE.BufferGeometry; glyph: THREE.BufferGeometry; blue: THREE.Material; gold: THREE.Material; white: THREE.Material } | null = null;
-export function helpMark() {
-  badgeParts ??= {
-    disk: new THREE.CylinderGeometry(0.42, 0.42, 0.07, 48).rotateX(Math.PI / 2),
-    rim: new THREE.TorusGeometry(0.42, 0.026, 10, 64),
+function badgeGeo() {
+  return (badgeParts ??= {
+    disk: new THREE.CylinderGeometry(0.42, 0.42, 0.07, 24).rotateX(Math.PI / 2),
+    rim: new THREE.TorusGeometry(0.42, 0.026, 4, 24),
     glyph: questionMarkGeometry(),
     blue: new THREE.MeshStandardMaterial({ color: 0x2a5ad8, metalness: 0.25, roughness: 0.4, emissive: 0x1d4fd6, emissiveIntensity: 0.35 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xf2c75a, metalness: 0.7, roughness: 0.3 }),
     white: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0.35 }),
-  };
-  const b = badgeParts, m = new THREE.Group();
+  });
+}
+export function helpMark() {
+  const b = badgeGeo(), m = new THREE.Group();
   m.add(new THREE.Mesh(b.disk, b.blue), new THREE.Mesh(b.rim, b.gold));
   for (const s of [1, -1]) {
     const glyph = new THREE.Mesh(b.glyph, b.white);
@@ -151,7 +177,6 @@ export function helpMark() {
     glyph.rotation.y = s > 0 ? 0 : Math.PI; // (the "?" reads the right way round from either side)
     m.add(glyph);
   }
-  m.traverse((o) => (o.castShadow = true));
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0x6aa8ff, transparent: true, opacity: 0.4, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
   halo.scale.setScalar(1.6);
   m.add(halo);
@@ -175,7 +200,7 @@ function questionMarkGeometry() {
   stem.closePath();
   const dot = new THREE.Shape();
   dot.absarc(0, -0.7, 0.1, 0, Math.PI * 2, false);
-  return new THREE.ExtrudeGeometry([hook, stem, dot], { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 32 })
+  return new THREE.ExtrudeGeometry([hook, stem, dot], { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1, curveSegments: 6 })
     .translate(0, 0.25, 0) // (centred: the shape runs from the dot's foot at -0.8 to the hook's top at 0.3)
     .scale(0.55, 0.55, 1);
 }

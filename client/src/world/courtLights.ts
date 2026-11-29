@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GREAT_STUPA, PAVED, STUPA_COURT } from '../config/layout';
+import { COURT_CARPET, PAVED, STUPA_COURT, STUPA_RING } from '../config/layout';
 
 /** The top of the paving slabs (decor.ts lays them 0.1 m thick, centred 0.02 m up). */
 const PAVING_TOP = 0.071;
@@ -24,20 +24,21 @@ export function buildCourtLights(ctx: WorldContext) {
     lensMat.emissiveIntensity = 0.15 + 1.8 * k;
   });
   // one fixture, at its own origin: the bezel turned on a lathe (in at the lens, a low rounded rim, out to a thin
-  // edge on the paving), two screw heads in it, and the lens down in the well
+  // edge on the paving), and the lens down in the well
   const bezel = mergeGeometries([
-    new THREE.LatheGeometry([[0.118, 0.004], [0.122, 0.024], [0.135, 0.03], [0.2, 0.031], [0.228, 0.024], [0.242, 0.01], [0.246, 0.0]].map(([r, y]) => new THREE.Vector2(r, y)), 12), // (108 of them: 12 sides read as round at 50 cm)
-    ...[0.75, 0.75 + Math.PI].map((a) => new THREE.CylinderGeometry(0.011, 0.011, 0.008, 6).translate(Math.cos(a) * 0.19, 0.034, Math.sin(a) * 0.19)),
+    new THREE.LatheGeometry([[0.118, 0.004], [0.122, 0.024], [0.135, 0.03], [0.2, 0.031], [0.228, 0.024], [0.242, 0.01], [0.246, 0.0]].map(([r, y]) => new THREE.Vector2(r, y)), 8), // (48 of them: 8 sides, a 50 cm bezel in the paving)
   ]);
-  const lens = new THREE.CircleGeometry(0.118, 12).rotateX(-Math.PI / 2).translate(0, 0.008, 0);
+  const lens = new THREE.CircleGeometry(0.118, 8).rotateX(-Math.PI / 2).translate(0, 0.008, 0);
 
   const bezels: THREE.BufferGeometry[] = [], lenses: THREE.BufferGeometry[] = [], glow: number[] = [], glowCol: number[] = [];
-  const rings = [GREAT_STUPA.base / 2 + 3.2, STUPA_COURT.half - 5.5], step = 3.4;
+  const rings = [STUPA_RING.half + 1.3, STUPA_COURT.half - 5.5], step = 3.4; // (the inner one just outside the stanchions: inside them is carpet)
   for (const half of rings) {
     const n = Math.max(4, Math.round((half * 2) / step)); // per side
     for (let side = 0; side < 4; side++) for (let k = 0; k < n; k++) {
       const t = -half + (k * 2 * half) / n, [x, z] = side === 0 ? [t, -half] : side === 1 ? [half, t] : side === 2 ? [-t, half] : [-half, -t];
       const wx = STUPA_COURT.x + x, wz = STUPA_COURT.z + z, ry = rng() * Math.PI * 2;
+      const rug = 3.2 * COURT_CARPET.scale + 0.3; // (none under the 皆 carpet)
+      if (Math.abs(wx - COURT_CARPET.x) < rug && Math.abs(wz - COURT_CARPET.z) < rug) continue;
       // on the paving where there is some (its slabs' tops are 7 cm up: see decor.ts), not under it
       const y = Math.max(ctx.ground.heightAt(wx, wz), PAVED.some((r) => wx > r.minX && wx < r.maxX && wz > r.minZ && wz < r.maxZ) ? PAVING_TOP : -Infinity);
       const m = new THREE.Matrix4().makeRotationY(ry).setPosition(wx, y, wz);

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BASIN, BRIDGE, FOOT_BRIDGES, PLAY_RADIUS, POND, RIVERS } from '../config/layout';
+import { BASIN, PLAY_RADIUS, POND, RIVERS } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range, smoothstep } from '../core/math';
 import { colourGlowMaterial, haloPoints, nightGlow, whiteColors } from './nightGlow';
+import { scattered } from './vegetation';
 import { riverFrame, riverHalfWidth, riverLength } from './stream';
+import { allBridges, inBridge } from './bridgePlan';
 import { POND_LEVEL, riverEndMeets, riverEndPool, riverLevelAt, riverMouth, riverMouthPool, terrainHeight, waterLevel } from './terrain';
 
 const WATER_Y = POND_LEVEL;
@@ -20,7 +22,7 @@ function makeLotusKit() {
   for (let ring = 0; ring < 2; ring++) {
     const count = ring ? 8 : 6, tilt = ring ? 0.9 : 0.45, len = ring ? 0.26 : 0.22;
     for (let k = 0; k < count; k++) {
-      const g = new THREE.SphereGeometry(0.09, 6, 4).scale(0.55, 1, 0.3).translate(0, len / 2, 0);
+      const g = new THREE.SphereGeometry(0.09, 5, 3).scale(0.55, 1, 0.3).translate(0, len / 2, 0);
       g.rotateX(tilt).rotateY((k / count) * Math.PI * 2 + ring * 0.3);
       petals.push(g.toNonIndexed());
     }
@@ -210,7 +212,7 @@ export function buildStream(ctx: WorldContext) {
   const { mat, uniforms } = (shared ??= riverWater());
   const stone = new THREE.DodecahedronGeometry(1, 0);
   const rng = mulberry32(911);
-  const bridges = [...FOOT_BRIDGES.map((b) => [b.x, b.z]), [BRIDGE.x, (BRIDGE.z0 + BRIDGE.z1) / 2]];
+  const bridges = allBridges().map((b) => [b.x, b.z]);
   // Pebbles on the streambeds in the valley (seen through the clear water at the edges): one draw for them all.
   const pebbleMats: THREE.Matrix4[] = [], pebbleCols: THREE.Color[] = [];
   let pebbleN = 0;
@@ -395,41 +397,23 @@ export function buildStream(ctx: WorldContext) {
     }
   }
 
-  if (pebbleN) {
-    const im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true }), pebbleN);
-    for (let i = 0; i < pebbleN; i++) {
-      im.setMatrixAt(i, pebbleMats[i]);
-      im.setColorAt(i, pebbleCols[i]);
-    }
-    im.receiveShadow = true;
-    ctx.scene.add(im);
-  }
+  // (valley-wide instanced meshes are never culled: split into 64 m squares that cull by view and distance)
+  if (pebbleN) ctx.scene.add(scattered(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true }), pebbleMats.slice(0, pebbleN), pebbleCols, 60, { receive: true }));
 
   if (lilyPads.length) {
     const K = lotusKit();
-    const pads = new THREE.InstancedMesh(K.padGeo, K.padMat, lilyPads.length);
-    lilyPads.forEach((m, i) => pads.setMatrixAt(i, m));
-    pads.receiveShadow = true;
-    ctx.scene.add(pads);
+    ctx.scene.add(scattered(K.padGeo, K.padMat, lilyPads, null, 120, { receive: true }));
     if (lotuses.length) {
-      const flowers = new THREE.InstancedMesh(K.flowerGeo, K.flowerMat, lotuses.length), pods = new THREE.InstancedMesh(K.podGeo, K.podMat, lotuses.length);
       const hp: number[] = [], hc: number[] = [];
-      lotuses.forEach((l, i) => {
-        flowers.setMatrixAt(i, l.m);
-        pods.setMatrixAt(i, l.m);
-        flowers.setColorAt(i, l.c);
+      lotuses.forEach((l) => {
         hp.push(l.p.x, l.p.y + 0.25, l.p.z);
         hc.push(l.c.r, l.c.g * 0.9, l.c.b);
       });
-      ctx.scene.add(flowers, pods, haloPoints(hp, hc, 1.6, 0.55));
+      const ms = lotuses.map((l) => l.m), cs = lotuses.map((l) => l.c);
+      ctx.scene.add(scattered(K.flowerGeo, K.flowerMat, ms, cs, 120), scattered(K.podGeo, K.podMat, ms, null, 120), haloPoints(hp, hc, 1.6, 0.55));
     }
   }
-  if (rockMats.length) {
-    const im = new THREE.InstancedMesh(stone, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), rockMats.length);
-    rockMats.forEach((m, i) => (im.setMatrixAt(i, m), im.setColorAt(i, rockCols[i])));
-    im.castShadow = im.receiveShadow = true;
-    ctx.scene.add(im);
-  }
+  if (rockMats.length) ctx.scene.add(scattered(stone, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), rockMats, rockCols, 150, { cast: true, receive: true }));
 
   const fog = ctx.scene.fog as THREE.FogExp2 | null;
   ctx.updaters.push((_, time) => {
@@ -444,10 +428,11 @@ export function buildRiverColliders(ctx: WorldContext) {
   // (deck half-width + collider radius + a walker's radius); the rails close the sides.
   const onBridge = (x: number, z: number, r: number) => {
     const across = 1.2 + r + 0.35;
-    return (
-      FOOT_BRIDGES.some((b) => (b.axis === 'x' ? Math.abs(x - b.x) < b.length / 2 + 0.3 && Math.abs(z - b.z) < across : Math.abs(z - b.z) < b.length / 2 + 0.3 && Math.abs(x - b.x) < across)) ||
-      (Math.abs(x - BRIDGE.x) < BRIDGE.width / 2 + r + 0.35 && z > BRIDGE.z0 - 0.3 && z < BRIDGE.z1 + 0.3)
-    );
+    return allBridges().some((b) => {
+      if (Math.hypot(x - b.x, z - b.z) > b.length / 2 + 4) return false;
+      const { u, v } = inBridge(b, x, z);
+      return Math.abs(u) < b.length / 2 + 0.3 && Math.abs(v) < across;
+    });
   };
   for (const river of RIVERS) {
     const curve = new THREE.CatmullRomCurve3(river.points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');

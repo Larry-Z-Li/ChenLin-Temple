@@ -5,6 +5,7 @@ import { HALLS, hallYaw, PLATFORM_H } from '../config/layout';
 import { rug } from '../buildings/hallFurnishings';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
+import { hallAt, nearHall } from '../core/interiorCull';
 import { canvasTexture } from '../core/textures';
 import { t } from '../i18n';
 import type { NetClient } from '../net/netClient';
@@ -24,6 +25,8 @@ const COL = 0.95, ROW = 0.8, SCALE = 0.9;
 const CHALICES = true;
 /** How far below a lantern's hook a lamp's shelf sits (the lamps fill the same band of wall). */
 const SHELF_DROP = 0.7;
+/** The lamp hall's terraces: lamp spacing, tread depth, riser height. */
+const T_COL = 0.62, T_TREAD = 0.52, T_RISE = 0.36;
 const PER_WALL = GRID * GRID; // slots 0–48 the left wall (west), 49–97 the right
 const wallOf = (slot: number) => (slot < PER_WALL ? 0 : 1);
 /** An unclaimed lantern, unlit: a deep maroon. Kept very dark, as the lanterns' shared material also glows in its colour. */
@@ -76,8 +79,11 @@ export class HallLanterns {
   constructor(ctx: WorldContext, private net: NetClient, private hud: Hud, private player: LocalPlayer, ui: HTMLElement, public myName: string, readonly hallId: string, private blessing: LanternBlessing) {
     const hall = HALLS.find((x) => x.id === hallId)!;
     this.chalices = CHALICES;
+    const lamps = !!hall.lamps; // 千燈殿: two stepped terraces of lamps rising to the back wall, no shelves, altar or ladder
     const F = PLATFORM_H, hw = hall.width / 2, wall = -hall.depth / 2 + 0.2; // inner face of the back wall
-    this.viewMax = hall.depth - 1.5;
+    this.viewMax = lamps ? hall.width - 4 : hall.depth - 1.5;
+    // a lamp hall (千燈殿) is walked through front to back: its terraces climb the two side walls (x = ±ew), clear of the way through
+    const ew = hw - 0.2, TERR = GRID * T_TREAD, lampX = (s: number, r: number) => s * (ew - T_TREAD / 2 - r * T_TREAD), standX = (s: number) => s * (ew - TERR - 1.3);
     const cx = (2 + hw) / 2; // middle of each wall stretch beside the middle 4 m
     // Built in the hall's own space (as if it faced south), then turned with the hall; W() gives world positions.
     const root = (this.root = new THREE.Group());
@@ -87,9 +93,10 @@ export class HallLanterns {
     root.userData.interiorAt = [hall.x, hall.z]; // (inside its hall: drawn only near it, like the statues)
     ctx.scene.add(root);
     const W = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(root.matrixWorld);
+    const yawOf = (lx: number, lz: number) => { const v = new THREE.Vector3(lx, 0, lz).transformDirection(root.matrixWorld); return Math.atan2(v.x, -v.z); }; // (world yaw of facing a local direction)
     // Each grid casts real light into the hall, brighter as it fills.
     this.glow = [-1, 1].map((s) => {
-      const p = W(s * cx, F + 3.4, wall + 1.2);
+      const p = lamps ? W(s * (ew - 1.5), F + 3, 0) : W(s * cx, F + 3.4, wall + 1.2);
       return addLamp({ x: p.x, y: p.y, z: p.z, color: 0xffb27a, intensity: 0, range: 8, decay: 1.6, indoor: true });
     });
 
@@ -99,10 +106,19 @@ export class HallLanterns {
     // Fit the grid under the ceiling: lower halls start the bottom row lower and space the rows closer.
     const low = (hall.wallHeight - 2.575) / (GRID - 1) < ROW;
     const rail0 = F + (low ? 1.2 : 1.6), row = Math.min(ROW, (hall.wallHeight - (low ? 2.175 : 2.575)) / (GRID - 1)), w = (GRID - 1) * COL + 0.7;
-    this.scale = SCALE * Math.min(1, row / ROW);
+    this.scale = lamps ? SCALE : SCALE * Math.min(1, row / ROW);
     for (const s of [-1, 1]) {
       const gx = s * cx;
-      if (this.chalices) {
+      if (lamps) {
+        // the terrace: seven solid treads climbing the side wall (row 0 the top one), a gold lip on each
+        const tw = (GRID - 1) * T_COL + 0.8, stone = mat(THEME.platformStone, { roughness: 0.9 });
+        for (let r = 0; r < GRID; r++) {
+          const top = (GRID - r) * T_RISE, x = lampX(s, r);
+          root.add(box(T_TREAD, top, tw, r % 2 ? stone : red, x, F, 0), box(0.03, 0.03, tw + 0.04, gold, x - s * (T_TREAD / 2 - 0.015), F + top, 0));
+        }
+        const a = W(s * ew, 0, -tw / 2), b = W(s * (ew - TERR), 0, tw / 2);
+        ctx.collisions.addBox(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z));
+      } else if (this.chalices) {
         // shelves: a lacquered board under each row with a gold lip, deep sides; a ladder leaning beside them
         for (let r = 0; r < GRID; r++) {
           const y = rail0 + r * row - SHELF_DROP;
@@ -118,14 +134,15 @@ export class HallLanterns {
         for (const e of [-1, 1]) root.add(box(0.12, GRID * row + 0.3, 0.12, red, gx + (e * w) / 2, rail0 - 0.9, wall + 0.06));
       }
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.55), new THREE.MeshStandardMaterial({ map: signTexture() }));
-      sign.position.set(gx, rail0 + (GRID - 1) * row + 0.55, wall + 0.04);
+      if (lamps) sign.rotation.y = -s * Math.PI / 2;
+      sign.position.set(lamps ? s * (ew - 0.04) : gx, lamps ? F + GRID * T_RISE + 1.0 : rail0 + (GRID - 1) * row + 0.55, lamps ? 0 : wall + 0.04);
       root.add(sign);
       // The camera's framing of this whole wall, from the room.
-      const cy = rail0 + ((GRID - 1) * row) / 2 + 0.2;
-      this.walls.push({ at: W(gx, cy, wall), view: W(gx, cy - 0.3, wall + 7.4) });
-      this.wallSpan = w + (this.chalices ? 1.8 : 0.8); // the shelves and their ladder (or the rails), with a margin
+      const cy = lamps ? F + 1.8 : rail0 + ((GRID - 1) * row) / 2 + 0.2;
+      this.walls.push(lamps ? { at: W(s * ew, cy, 0), view: W(s * (ew - 7.4), cy + 1.2, 0) } : { at: W(gx, cy, wall), view: W(gx, cy - 0.3, wall + 7.4) });
+      this.wallSpan = lamps ? (GRID - 1) * T_COL + 2.2 : w + (this.chalices ? 1.8 : 0.8); // the shelves and their ladder (or the rails), with a margin
       for (let r = 0; r < GRID; r++)
-        for (let c = 0; c < GRID; c++) this.hooks.push(new THREE.Vector3(gx + (c - (GRID - 1) / 2) * COL, rail0 + (GRID - 1 - r) * row - (this.chalices ? SHELF_DROP : 0), wall + (this.chalices ? 0.25 : 0.36)));
+        for (let c = 0; c < GRID; c++) this.hooks.push(lamps ? new THREE.Vector3(lampX(s, r), F + (GRID - r) * T_RISE + 0.02, (c - (GRID - 1) / 2) * T_COL) : new THREE.Vector3(gx + (c - (GRID - 1) / 2) * COL, rail0 + (GRID - 1 - r) * row - (this.chalices ? SHELF_DROP : 0), wall + (this.chalices ? 0.25 : 0.36)));
     }
     const hookMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.28, 5).rotateX(Math.PI / 2).translate(0, 0, -0.13), gold, HALL_WISH_SLOTS);
     this.hooks.forEach((p, i) => hookMesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
@@ -146,31 +163,40 @@ export class HallLanterns {
     });
     this.halos = haloPoints(halo, new Array(halo.length).fill(0), 0.95, 0.85, 0.6);
     root.add(this.bodies, this.trims, this.halos);
+    // Bounds that cover the whole wall: computed lazily from the instances they'd be zero-sized (an unlit lamp has
+    // no flame), the lit flames would be culled as off-screen.
+    const hookBox = new THREE.Box3().setFromPoints(this.hooks).expandByScalar(0.7);
+    this.bodies.boundingSphere = hookBox.getBoundingSphere(new THREE.Sphere());
 
     // ---- Writing tables in the back corners; table and wall both open that wall's grid ----
     [-1, 1].forEach((s, side) => {
-      const tx = s * (hw - 1.4), tz = wall + 1.5;
-      writingTable(ctx, root, tx, F, tz, W, this.chalices);
-      rug(root, tx, F, tz + 1.05, 1.6, 1.1); // to stand on while you write
-      const ti = W(tx, 0, tz + 0.9), wi = W(s * cx, 0, wall + 1.5);
-      for (const [key, p, r] of [['table', ti, 1.2], ['wall', wi, 2.1]] as const)
+      const tx = lamps ? s * (ew - 1.0) : s * (hw - 1.4), tz = lamps ? hall.depth / 2 - 1.1 : wall + 1.5; // (a lamp hall's: in the corners beside the terrace's end)
+      if (!lamps) writingTable(ctx, root, tx, F, tz, W, this.chalices); // (a lamp hall has no table: its terraces are the place)
+      if (!lamps) rug(root, tx, F, tz + 1.05, 1.6, 1.1); // to stand on while you write
+      const ti = W(tx, 0, lamps ? tz - 0.5 : tz + 0.9), wi = lamps ? W(standX(s), 0, 0) : W(s * cx, 0, wall + 1.5);
+      const spots: [string, THREE.Vector3, number][] = lamps ? [['wall', wi, 2.6]] : [['table', ti, 1.2], ['wall', wi, 2.1]];
+      for (const [key, p, r] of spots)
         ctx.interactions.add({
           id: `hallwish-${hallId}-${key}${s}`, x: p.x, z: p.z, radius: r,
           prompt: () => ({ text: t('prompt.hallList', { n: this.onWall(side).length }) }),
           onInteract: () => this.openGrid(side),
         });
       // where you stand to take a lantern down from this wall (facing it)
-      const st = W(s * cx, 0, wall + 1.7);
-      this.routes.push({ start: { x: st.x, z: st.z, yaw: root.rotation.y }, side: s });
+      const st = lamps ? W(standX(s), 0, 0) : W(s * cx, 0, wall + 1.7);
+      this.routes.push({ start: { x: st.x, z: st.z, yaw: lamps ? yawOf(s, 0) : root.rotation.y }, side: s });
     });
 
     // ---- Places to bless, before the altar either side of the incense stand ----
     const table = ctx.offeringTables.find((o) => o.hallId === hallId);
     const tl = table ? root.worldToLocal(new THREE.Vector3(table.x, 0, table.z)) : new THREE.Vector3(0, 0, 0);
     this.spotAt = (spot, s) => {
+      if (lamps) { // along the terrace's foot, facing it
+        const z = SPOT_X[spot % SPOT_X.length] * 0.5, path = [W(standX(s), 0, 0), W(standX(s), 0, z)].map((v) => ({ x: v.x, z: v.z }));
+        return { path, yaw: yawOf(s, 0) };
+      }
       const sx = Math.max(-hw + 1.3, Math.min(hw - 1.3, tl.x + SPOT_X[spot % SPOT_X.length])), sz = tl.z + 1.9, aisle = s * (hw - 2.2);
       // along the side of the hall (round the altar), then in to the spot
-      const path = [W(aisle, 0, wall + 1.7), W(aisle, 0, sz), W(sx, 0, sz)].map((v) => ({ x: v.x, z: v.z }));
+      const path = [W(aisle, 0, wall + (lamps ? GRID * T_TREAD + 1.2 : 1.7)), W(aisle, 0, sz), W(sx, 0, sz)].map((v) => ({ x: v.x, z: v.z }));
       return { path, yaw: root.rotation.y };
     };
 
@@ -227,7 +253,10 @@ export class HallLanterns {
     let acc = 0;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(this.scale, this.scale, this.scale), flame = new THREE.Vector3();
     const sw = { tilt: 0, dir: 0, spin: 0 }, lean = new THREE.Quaternion(), axis = new THREE.Vector3(), rim = new THREE.Vector3(), at = new THREE.Vector3();
+    let layer = -1;
     ctx.updaters.push((dt, time) => {
+      if (layer <= 0) layer = hallAt(hall.x, hall.z) || -1; // (this hall's layer, once the world is built)
+      if (layer > 0 && !nearHall(layer, 50)) return; // too far to see the lanterns sway
       if (!this.bySlot.size || ((acc += dt) < 0.05 && !this.shakes.size)) return;
       acc = 0;
       for (const w of this.bySlot.values()) {

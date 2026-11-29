@@ -253,17 +253,17 @@ function emblemGeometry(seg: number) {
 const merge = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 const disc = (rt: number, rb: number, h: number, y: number, seg: number) => new THREE.CylinderGeometry(rt, rb, h, seg).translate(0, y + h / 2, 0);
 
-type Detail = 'full' | 'lite';
+type Detail = 'full' | 'lite' | 'ridge';
 const geoCache = new Map<Detail, ReturnType<typeof buildGeometries>>();
-/** `full` for the great stupa and 多寶塔; `lite` (plainer windows, fewer segments) for the many small ones. */
+/** `full` for the great stupa and 多寶塔; `lite` (plainer windows, fewer segments) for the many small ones; `ridge` is `lite` with a plainer gold spire (the rings as one cone), for the ridge's. */
 function stupaGeometries(detail: Detail) {
   let g = geoCache.get(detail);
-  if (!g) geoCache.set(detail, (g = buildGeometries(detail === 'full')));
+  if (!g) geoCache.set(detail, (g = buildGeometries(detail === 'full', detail === 'ridge')));
   return g;
 }
 
-function buildGeometries(full: boolean) {
-  const seg = full ? 36 : 20, ringSeg = full ? 20 : 12;
+function buildGeometries(full: boolean, ridge = false) {
+  const seg = full ? 36 : 20, ringSeg = ridge ? 6 : full ? 20 : 12;
   const body: THREE.BufferGeometry[] = [
     slab(6.12, 0.14, 0, ALL_WHITE), // footing
     slab(6.0, 3.26, 0.14, ALL_WHITE), // the body, to 3.4
@@ -289,22 +289,24 @@ function buildGeometries(full: boolean) {
 
   // the gold: thirteen rings on a lotus seat, the parasol with its hangings, moon, sun and jewel
   const gold: THREE.BufferGeometry[] = [disc(0.62, 0.7, 0.1, 9.27, ringSeg), disc(0.12, 0.24, 1.72, 9.37, 10)];
-  for (let i = 0; i < 13; i++) {
-    const r = lerp(0.6, 0.27, i / 12);
-    gold.push(disc(r * 0.8, r, 0.085, 9.37 + i * 0.13, ringSeg));
-  }
+  if (ridge) gold.push(new THREE.CylinderGeometry(0.2, 0.55, 1.69, 6, 1, true).translate(0, 9.37 + 1.69 / 2, 0)); // (the thirteen rings, as one cone)
+  else
+    for (let i = 0; i < 13; i++) {
+      const r = lerp(0.6, 0.27, i / 12);
+      gold.push(disc(r * 0.8, r, 0.085, 9.37 + i * 0.13, ringSeg));
+    }
   gold.push(disc(0.74, 0.74, 0.09, 11.07, ringSeg), new THREE.ConeGeometry(0.76, 0.3, ringSeg).translate(0, 11.31, 0));
   const hangings = full ? 16 : 8;
   for (let i = 0; i < hangings; i++) {
     const a = ((i + 0.5) / hangings) * Math.PI * 2;
-    gold.push(new THREE.ConeGeometry(0.035, 0.2, 5).rotateX(Math.PI).translate(Math.sin(a) * 0.7, 10.97, Math.cos(a) * 0.7));
+    gold.push(new THREE.ConeGeometry(0.035, 0.2, ridge ? 3 : 5, 1, ridge).rotateX(Math.PI).translate(Math.sin(a) * 0.7, 10.97, Math.cos(a) * 0.7));
   }
   gold.push(
     disc(0.04, 0.05, 0.3, 11.38, 8),
-    new THREE.TorusGeometry(0.2, 0.05, 6, 16, Math.PI).rotateZ(Math.PI).translate(0, 11.85, 0), // crescent moon, cupped upward
-    new THREE.SphereGeometry(0.13, 16, 10).scale(1, 1, 0.45).translate(0, 11.87, 0), // sun disc
-    new THREE.SphereGeometry(0.09, 12, 8).translate(0, JEWEL_Y, 0), // jewel, drawn up to a flame point
-    new THREE.ConeGeometry(0.08, 0.22, 12).translate(0, JEWEL_Y + 0.09, 0),
+    new THREE.TorusGeometry(0.2, 0.05, ridge ? 4 : 6, ridge ? 8 : 16, Math.PI).rotateZ(Math.PI).translate(0, 11.85, 0), // crescent moon, cupped upward
+    new THREE.SphereGeometry(0.13, ridge ? 8 : 16, ridge ? 4 : 10).scale(1, 1, 0.45).translate(0, 11.87, 0), // sun disc
+    new THREE.SphereGeometry(0.09, ridge ? 8 : 12, ridge ? 5 : 8).translate(0, JEWEL_Y, 0), // jewel, drawn up to a flame point
+    new THREE.ConeGeometry(0.08, 0.22, ridge ? 6 : 12).translate(0, JEWEL_Y + 0.09, 0),
   );
 
   const scaled = (g: THREE.BufferGeometry) => g.scale(NORM, NORM, NORM);
@@ -428,11 +430,27 @@ export function smallStupa(height: number, opts: { uplit?: boolean } = {}) {
 
 /** Pools of light on the platform round an uplit stupa's projectors (call once it is in place, before the night lights are built). */
 export function lightStupaBase(stupa: THREE.Object3D) {
+  // the projectors themselves: small bronze housings on the ledge, tilted up at the wall, a warm lens glowing after dark
+  // (all sixteen as one mesh for the housings and one for the lenses; on the stupa's parent, at true size)
+  stupa.updateWorldMatrix(true, false);
+  const housing = new THREE.BoxGeometry(0.26, 0.18, 0.3).translate(0, 0.09, 0), lens = new THREE.CircleGeometry(0.075, 12).translate(0, 0.1, 0.152);
+  const housings: THREE.BufferGeometry[] = [], lenses: THREE.BufferGeometry[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const yaw0 = new THREE.Euler().setFromQuaternion(stupa.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y;
   for (let side = 0; side < 4; side++)
     for (const a of UPLIGHT_ALONG) {
       const p = new THREE.Vector3(a * NORM, 0.05, UPLIGHT_OUT * NORM).applyAxisAngle(new THREE.Vector3(0, 1, 0), (side * Math.PI) / 2);
       addLampAt(stupa, { color: 0xffd9a8, intensity: 0, range: 2.4, ground: true }, p);
+      const w = stupa.localToWorld(p.clone());
+      // facing the wall (its lens toward the stupa: −the way out), tipped up about 55°
+      m.compose(w, q.setFromEuler(e.set(-0.95, yaw0 + (side * Math.PI) / 2 + Math.PI, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
+      housings.push(housing.clone().applyMatrix4(m));
+      lenses.push(lens.clone().applyMatrix4(m));
     }
+  const lensMat = new THREE.MeshStandardMaterial({ color: 0xfff1d6, roughness: 0.2, emissive: 0xffd49a, emissiveIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  nightGlow.track(() => (lensMat.emissiveIntensity = 0.15 + 1.8 * UP_LEVEL.value));
+  const body = new THREE.Mesh(mergeGeometries(housings), new THREE.MeshStandardMaterial({ color: 0x5c4630, metalness: 0.65, roughness: 0.42 }));
+  body.castShadow = body.receiveShadow = true;
+  stupa.parent?.add(body, new THREE.Mesh(mergeGeometries(lenses), lensMat));
 }
 
 /**
@@ -454,15 +472,22 @@ export function buildStupas(ctx: WorldContext) {
     return { ...p, y: y + 0.05 };
   });
 
-  const geos = stupaGeometries('lite'), mats = stupaMaterials();
+  const geos = stupaGeometries('ridge'), mats = stupaMaterials();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  for (const key of ['stone', 'body', 'gold', 'emblem'] as const) {
-    const mesh = new THREE.InstancedMesh(geos[key], mats[key], spots.length);
-    spots.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.s, p.s, p.s))));
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    ctx.scene.add(mesh);
+  // (the ridge runs round the whole valley: one mesh per 96 m square, so those behind you or far off aren't drawn)
+  const squares = new Map<string, StupaSpot[]>();
+  for (const p of spots) {
+    const k = `${Math.floor(p.x / 96)},${Math.floor(p.z / 96)}`;
+    (squares.get(k) ?? squares.set(k, []).get(k)!).push(p);
   }
+  for (const list of squares.values())
+    for (const key of ['stone', 'body', 'gold', 'emblem'] as const) {
+      const mesh = new THREE.InstancedMesh(geos[key], mats[key], list.length);
+      list.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.s, p.s, p.s))));
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      ctx.scene.add(mesh);
+    }
   // After dark each chörten wears a soft halo, and a spark at its jewel.
   const pos: number[] = [], col: number[] = [], spark: number[] = [], sparkCol: number[] = [];
   for (const p of spots) {

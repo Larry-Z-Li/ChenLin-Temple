@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BASIN, BODHI_BELL, GREAT_STUPA, hallHalf, HALLS, MOUNTAIN_GATE, PAGODAS, PLATFORM_H, SAND_GARDEN, STUPA_RIDGE } from '../config/layout';
+import { BASIN, BODHI_BELL, GREAT_STUPA, hallBay, hallHalf, HALLS, MOUNTAIN_GATE, PAGODAS, PLATFORM_H, STUPA_RIDGE } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { damp, smoothstep } from '../core/math';
 import { nightGlow } from './nightGlow';
@@ -54,18 +54,11 @@ const HALF = STUPA_RIDGE.rMax + 30; // the valley and the ridge walk
 /** Ground heights under the lamps are stored in a second map (R = (y + H_LO) / H_SPAN) so light stays near the ground anywhere. */
 const H_LO = 50, H_SPAN = 300;
 const box = new THREE.Vector4(BASIN.x - HALF, BASIN.z - HALF, HALF * 2, HALF * 2);
-const MAX_FLOODS = 16; // (15 in use: 10 halls, the stupa, 4 pagodas; every lit material carries and uploads these)
 const NIGHT = {
   nightLightMap: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) as THREE.Texture },
   nightBox: { value: box },
   nightHeightMap: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) as THREE.Texture },
   nightLevel: { value: 0 },
-  // Floodlights: centre x/z + half extents of the lit box; base/top height, strength; colour; interior half extents.
-  floodA: { value: Array.from({ length: MAX_FLOODS }, () => new THREE.Vector4()) },
-  floodB: { value: Array.from({ length: MAX_FLOODS }, () => new THREE.Vector4()) },
-  floodC: { value: Array.from({ length: MAX_FLOODS }, () => new THREE.Vector3()) },
-  floodD: { value: Array.from({ length: MAX_FLOODS }, () => new THREE.Vector4()) },
-  floodCount: { value: 0 },
 };
 NIGHT.nightLightMap.value.needsUpdate = true;
 nightGlow.track((n) => (NIGHT.nightLevel.value = smoothstep(0.15, 0.6, n)));
@@ -78,6 +71,73 @@ nightGlow.track((n) => (NIGHT.nightLevel.value = smoothstep(0.15, 0.6, n)));
 export function applyNightLight(shader: THREE.WebGLProgramParametersWithUniforms) {
   nightLight(shader);
 }
+// Floodlights are fixed once buildFloodlights has run, so they are baked into the shader source as constants
+// (no uniform uploads per material switch, no list limit, and the hall test loops only over the halls).
+const floods: Flood[] = [];
+let floodGen = 0;
+const gf = (x: number) => {
+  const t = String(Math.fround(x));
+  return /[.e]/.test(t) ? t : t + '.0';
+};
+const gv4 = (a: number, b: number, c: number, d: number) => `vec4( ${gf(a)}, ${gf(b)}, ${gf(c)}, ${gf(d)} )`;
+const gv3 = (a: number, b: number, c: number) => `vec3( ${gf(a)}, ${gf(b)}, ${gf(c)} )`;
+function garr(type: string, name: string, items: string[]) {
+  return `const ${type} ${name}[ ${items.length} ] = ${type}[ ${items.length} ]( ${items.join(', ')} );`;
+}
+const hallsOf = () => floods.filter((f) => f.ix && f.ix > 0);
+function floodConsts() {
+  if (!floods.length) return '';
+  const halls = hallsOf();
+  return [
+    garr('vec4', 'floodA', floods.map((f) => gv4(f.x, f.z, f.hx, f.hz))),
+    garr('vec4', 'floodB', floods.map((f) => gv4(f.base, f.top, f.strength, 0))),
+    garr('vec3', 'floodC', floods.map((f) => { const c = new THREE.Color(f.color); return gv3(c.r, c.g, c.b); })),
+    garr('vec4', 'floodD', floods.map((f) => gv4(f.ix ?? 0, f.iz ?? 0, 0, 0))),
+    halls.length ? garr('vec4', 'hallA', halls.map((f) => gv4(f.x, f.z, f.ix!, f.iz!))) : '',
+    halls.length ? garr('float', 'hallTop', halls.map((f) => gf(f.top - 6.9))) : '',
+    // the raised middle of a two-tier hall's ceiling: its half-extents and how high the inside reaches there
+    halls.length ? garr('vec3', 'hallBay', halls.map((f) => gv3(f.bx ?? 0, f.bz ?? 0, f.btop ?? f.top - 6.9))) : '',
+  ].join('\n');
+}
+/** Inside a hall (its walls' inner faces too): no outdoor map light, and the hall's own lamplight, in one pass over the halls. */
+function hallLoop() {
+  const n = hallsOf().length;
+  if (!n) return '';
+  return `for ( int i = 0; i < ${n}; i ++ ) {
+		vec2 fd = vNightWorld.xz - hallA[ i ].xy, q = abs( fd ) - hallA[ i ].zw;
+		vec2 qb = abs( fd ) - hallBay[ i ].xy;
+		if ( q.x > 0.15 || q.y > 0.15 || vNightWorld.y > ( qb.x < 0.15 && qb.y < 0.15 ? hallBay[ i ].z : hallTop[ i ] ) ) continue;
+		nightInHall = true;
+		// A pool of lamplight, brightest in the middle and falling off toward the walls and corners; faces that look into
+		// the hall catch it fully, the rest less; gently: 1.0 in the middle easing to 0.75 at the corners.
+		float hk = clamp( length( fd / max( hallA[ i ].zw, vec2( 1.0 ) ) ) * 0.7071, 0.0, 1.0 );
+		float k = 1.0 - 0.25 * hk * hk;
+		vec3 hallN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+		float face = abs( hallN.y ) > 0.5 ? 1.0 : mix( 0.85, 1.0, clamp( dot( hallN.xz, - normalize( fd + vec2( 1e-4 ) ) ), 0.0, 1.0 ) );
+		hallGlow += vec3( 1.0, 0.84, 0.62 ) * ( k * face );
+	}`;
+}
+/** Floodlights: the outside of a building washed from projectors at its foot, fading upward. */
+function floodLoop() {
+  if (!floods.length) return '';
+  return `if ( nightLevel > 0.001 ) {
+		vec3 nightN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+		for ( int i = 0; i < ${floods.length}; i ++ ) {
+			vec2 fd = vNightWorld.xz - floodA[ i ].xy;
+			if ( abs( fd.x ) > floodA[ i ].z || abs( fd.y ) > floodA[ i ].w ) continue;
+			if ( vNightWorld.y < floodB[ i ].x - 0.5 || vNightWorld.y > floodB[ i ].y ) continue;
+			if ( abs( fd.x ) < floodD[ i ].x && abs( fd.y ) < floodD[ i ].y ) continue; // inside the walls
+			float out1 = dot( nightN.xz, normalize( fd + vec2( 1e-4 ) ) );
+			float up = clamp( ( vNightWorld.y - floodB[ i ].x ) / max( 1.0, floodB[ i ].y - floodB[ i ].x ), 0.0, 1.0 );
+			totalEmissiveRadiance += diffuseColor.rgb * floodC[ i ] * ( smoothstep( 0.0, 0.5, out1 ) * mix( 1.0, 0.35, up ) * floodB[ i ].z * nightLevel );
+		}
+	}`;
+}
+// (programs compiled before the floodlights existed are rebuilt on their next needsUpdate)
+THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () {
+  return `${this.onBeforeCompile.toString()}|fl${floodGen}`;
+};
+
 function nightLight(shader: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(shader.uniforms, NIGHT);
   shader.vertexShader = shader.vertexShader
@@ -103,11 +163,7 @@ uniform sampler2D nightLightMap;
 uniform vec4 nightBox;
 uniform sampler2D nightHeightMap;
 uniform float nightLevel;
-uniform vec4 floodA[ ${MAX_FLOODS} ];
-uniform vec4 floodB[ ${MAX_FLOODS} ];
-uniform vec3 floodC[ ${MAX_FLOODS} ];
-uniform vec4 floodD[ ${MAX_FLOODS} ];
-uniform int floodCount;`,
+${floodConsts()}`,
     )
     .replace(
       '#include <emissivemap_fragment>',
@@ -116,47 +172,15 @@ uniform int floodCount;`,
 	// inside a hall (the walls' inner faces too) the outdoor lamps' painted light never reaches: it is blurred across the
 	// wall by the map's filtering, which streaked the front wall's inner face in bands under the lanterns outside the door
 	bool nightInHall = false;
-	for ( int i = 0; i < ${MAX_FLOODS}; i ++ ) {
-		if ( i >= floodCount ) break;
-		if ( floodD[ i ].x <= 0.0 ) continue;
-		vec2 hq = abs( vNightWorld.xz - floodA[ i ].xy ) - floodD[ i ].xy;
-		if ( hq.x <= 0.15 && hq.y <= 0.15 && vNightWorld.y <= floodB[ i ].y - 6.9 ) nightInHall = true;
-	}
+	vec3 hallGlow = vec3( 0.0 );
+	${hallLoop()}
 	if ( ! nightInHall && nightLevel > 0.001 && nightUv.x > 0.0 && nightUv.y > 0.0 && nightUv.x < 1.0 && nightUv.y < 1.0 ) {
 		float nightBase = texture2D( nightHeightMap, nightUv ).r * 300.0 - 50.0;
 		float nightH = 1.0 - smoothstep( 3.0, 9.0, vNightWorld.y - nightBase ); // lamplight stays near the ground under it
 		totalEmissiveRadiance += diffuseColor.rgb * texture2D( nightLightMap, nightUv ).rgb * ( nightLevel * nightH * 1.3 );
 	}
-	// A hall's own lamplight inside it, by day and night, worked out exactly from its walls (each hall's floodlight knows
-	// their inner faces): smooth from the middle out, to just past the walls' inner faces and no higher than their tops;
-	// never a real light, so the same from any distance
-	for ( int i = 0; i < ${MAX_FLOODS}; i ++ ) {
-		if ( i >= floodCount ) break;
-		if ( floodD[ i ].x <= 0.0 ) continue; // (not a hall)
-		vec2 fd = vNightWorld.xz - floodA[ i ].xy, q = abs( fd ) - floodD[ i ].xy;
-		if ( q.x > 0.15 || q.y > 0.15 || vNightWorld.y > floodB[ i ].y - 6.9 ) continue;
-		// A pool of lamplight, brightest in the middle and falling off toward the walls and corners; faces that look into
-		// the hall catch it fully, the rest less; gently, about as bright as before overall: 1.0 in the middle easing to 0.75 at the corners.
-		float hk = clamp( length( fd / max( floodD[ i ].xy, vec2( 1.0 ) ) ) * 0.7071, 0.0, 1.0 );
-		float k = 1.0 - 0.25 * hk * hk;
-		vec3 hallN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
-		float face = abs( hallN.y ) > 0.5 ? 1.0 : mix( 0.85, 1.0, clamp( dot( hallN.xz, - normalize( fd + vec2( 1e-4 ) ) ), 0.0, 1.0 ) );
-		totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.84, 0.62 ) * ( k * face * mix( 0.7, 1.0, nightLevel ) );
-	}
-	if ( nightLevel > 0.001 ) {
-		// Floodlights: the outside of a building washed from projectors at its foot, fading upward.
-		vec3 nightN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
-		for ( int i = 0; i < ${MAX_FLOODS}; i ++ ) {
-			if ( i >= floodCount ) break;
-			vec2 fd = vNightWorld.xz - floodA[ i ].xy;
-			if ( abs( fd.x ) > floodA[ i ].z || abs( fd.y ) > floodA[ i ].w ) continue;
-			if ( vNightWorld.y < floodB[ i ].x - 0.5 || vNightWorld.y > floodB[ i ].y ) continue;
-			if ( abs( fd.x ) < floodD[ i ].x && abs( fd.y ) < floodD[ i ].y ) continue; // inside the walls
-			float out1 = dot( nightN.xz, normalize( fd + vec2( 1e-4 ) ) );
-			float up = clamp( ( vNightWorld.y - floodB[ i ].x ) / max( 1.0, floodB[ i ].y - floodB[ i ].x ), 0.0, 1.0 );
-			totalEmissiveRadiance += diffuseColor.rgb * floodC[ i ] * ( smoothstep( 0.0, 0.5, out1 ) * mix( 1.0, 0.35, up ) * floodB[ i ].z * nightLevel );
-		}
-	}`,
+	totalEmissiveRadiance += diffuseColor.rgb * hallGlow * mix( 0.7, 1.0, nightLevel );
+	${floodLoop()}`,
     );
 }
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = nightLight;
@@ -219,17 +243,11 @@ export function buildNightLights() {
 // ---------------------------------------------------------------------------------------------
 // Floodlights on the buildings
 
-interface Flood { x: number; z: number; hx: number; hz: number; base: number; top: number; strength: number; color: number; ix?: number; iz?: number }
+interface Flood { x: number; z: number; hx: number; hz: number; base: number; top: number; strength: number; color: number; ix?: number; iz?: number; bx?: number; bz?: number; btop?: number }
 
 function addFlood(f: Flood) {
-  const i = NIGHT.floodCount.value;
-  if (i >= MAX_FLOODS) return;
-  NIGHT.floodA.value[i].set(f.x, f.z, f.hx, f.hz);
-  NIGHT.floodB.value[i].set(f.base, f.top, f.strength, 0);
-  const c = new THREE.Color(f.color);
-  NIGHT.floodC.value[i].set(c.r, c.g, c.b);
-  NIGHT.floodD.value[i].set(f.ix ?? 0, f.iz ?? 0, 0, 0);
-  NIGHT.floodCount.value = i + 1;
+  floods.push(f);
+  floodGen++;
 }
 
 /** Floodlights on the halls, pagodas, great stupa and gate, with the projector fixtures at their feet. */
@@ -237,8 +255,8 @@ export function buildFloodlights(ctx: WorldContext) {
   const fixtures: [number, number][] = [];
   const corners = (x: number, z: number, hx: number, hz: number) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => fixtures.push([x + sx * hx, z + sz * hz]));
   for (const h of HALLS) {
-    const [ex, ez] = hallHalf(h);
-    addFlood({ x: h.x, z: h.z, hx: ex + 3.2, hz: ez + 3.2, base: 0, top: PLATFORM_H + h.wallHeight + 7, strength: 1.0, color: 0xffd6a0, ix: ex - 0.25, iz: ez - 0.25 }); // (the lit front of a hall at night, the same from any distance and on any graphics)
+    const [ex, ez] = hallHalf(h), bay = hallBay(h);
+    addFlood({ x: h.x, z: h.z, hx: ex + 3.2, hz: ez + 3.2, base: 0, top: PLATFORM_H + h.wallHeight + 7, strength: 1.0, color: 0xffd6a0, ix: ex - 0.25, iz: ez - 0.25, ...(bay && { bx: bay.bx, bz: bay.bz, btop: PLATFORM_H + h.wallHeight + bay.rise + 0.1 }) }); // (the lit front of a hall at night, the same from any distance and on any graphics)
     corners(h.x, h.z, ex + 2.3, ez + 2.3);
   }
   const s = GREAT_STUPA, sy = ctx.ground.heightAt(s.x, s.z);
@@ -252,12 +270,6 @@ export function buildFloodlights(ctx: WorldContext) {
   const by = ctx.ground.heightAt(BODHI_BELL.x, BODHI_BELL.z);
   addFlood({ x: BODHI_BELL.x, z: BODHI_BELL.z, hx: 4, hz: 3.5, base: by, top: by + 6.5, strength: 0.55, color: 0xffd6a0 });
   corners(BODHI_BELL.x, BODHI_BELL.z, 3.3, 2.8);
-  // the sand garden's rocks, uplit from the sand
-  for (const r of SAND_GARDEN.rocks) {
-    const ry = ctx.ground.heightAt(r.x, r.z) + 0.1;
-    addFlood({ x: r.x, z: r.z, hx: r.r * 1.6, hz: r.r * 1.6, base: ry, top: ry + r.r * 2, strength: 0.75, color: 0xfff0d8 });
-    fixtures.push([r.x - r.r * 1.3, r.z + r.r * 1.3]);
-  }
   const g = MOUNTAIN_GATE;
   addFlood({ x: g.x, z: g.z, hx: g.width / 2 + 1.5, hz: 2.2, base: 0, top: g.height + 1.5, strength: 0.6, color: 0xffd6a0 });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) fixtures.push([g.x + sx * (g.width / 2 - 0.6), g.z + sz * 1.6]);
@@ -275,6 +287,9 @@ export class LightPool {
   private active: number;
   private night = 0;
   private acc = 1;
+  /** Whether the real lights are switched on at all: only while some slot holds a lamp (an idle PointLight still costs every fragment). */
+  private on = false;
+  private idle = 0;
 
   constructor(scene: THREE.Scene, private max: number, active = max) {
     for (let i = 0; i < max; i++) {
@@ -292,9 +307,25 @@ export class LightPool {
   setActive(n: number) {
     this.active = Math.max(0, Math.min(this.max, n));
     this.slots.forEach((s, i) => {
-      s.light.visible = i < this.active;
+      s.light.visible = this.on && i < this.active;
       if (i >= this.active) [s.lamp, s.light.intensity] = [null, 0];
     });
+  }
+
+  private setOn(on: boolean) {
+    this.on = on;
+    this.idle = 0;
+    this.slots.forEach((s, i) => (s.light.visible = on && i < this.active));
+  }
+
+  /** Compile both shader variants (lights on, lights off) up front, so neither switch hitches mid-game. */
+  prewarm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    const was = this.on;
+    this.setOn(true);
+    renderer.compile(scene, camera);
+    this.setOn(false);
+    renderer.compile(scene, camera);
+    this.setOn(was);
   }
 
   private level(l: Lamp) {
@@ -327,6 +358,7 @@ export class LightPool {
         free.light.distance = l.range;
         free.light.decay = l.decay ?? 2;
         free.light.intensity = 0;
+        if (!this.on) this.setOn(true);
       }
     }
     for (const s of slots) {
@@ -334,6 +366,11 @@ export class LightPool {
       const target = s.leaving ? 0 : this.level(s.lamp);
       s.light.intensity = damp(s.light.intensity, target, 6, dt);
       if (s.leaving && s.light.intensity < 0.02) [s.lamp, s.leaving, s.light.intensity] = [null, false, 0];
+    }
+    if (this.on) {
+      // all the real lights go off together a few seconds after the last lamp is let go
+      this.idle = slots.some((s) => s.lamp) ? 0 : this.idle + dt;
+      if (this.idle > 3) this.setOn(false);
     }
   }
 }

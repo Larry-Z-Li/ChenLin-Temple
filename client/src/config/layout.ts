@@ -76,15 +76,27 @@ export interface HallDef {
    */
   couplet?: [string, string];
   /** Which way the front door faces (default south). East/west halls are built facing south and turned. */
-  facing?: 'south' | 'east' | 'west';
+  facing?: 'south' | 'north' | 'east' | 'west';
+  /** A hall of nothing but stepped terraces of butter-lamp chalices (光明燈): no deity, altar, cushions or thangkas. */
+  lamps?: boolean;
 }
 
 /** Rotation applied to a hall built facing south (Three.js Y rotation). */
 
 /** Rotation applied to a hall built facing south (Three.js Y rotation). */
-export const hallYaw = (h: HallDef) => (h.facing === 'east' ? Math.PI / 2 : h.facing === 'west' ? -Math.PI / 2 : 0);
+export const hallYaw = (h: HallDef) => (h.facing === 'east' ? Math.PI / 2 : h.facing === 'west' ? -Math.PI / 2 : h.facing === 'north' ? Math.PI : 0);
 /** The hall's half extents on the ground (east–west, north–south), allowing for its facing. */
 export const hallHalf = (h: HallDef): [number, number] => (h.facing === 'east' || h.facing === 'west' ? [h.depth / 2, h.width / 2] : [h.width / 2, h.depth / 2]);
+/**
+ * Under a two-tier roof the middle of the ceiling rises into a coffered bay (藻井): its half-extents across world x and z
+ * (centred on the hall) and how far it rises above the wall tops. Null for a hall with a flat ceiling.
+ */
+export const hallBay = (h: HallDef) => {
+  if (h.roofTiers !== 2) return null;
+  const rise = Math.max(1.2, Math.min(2.6, (h.depth + 4.8) * 0.38 * 0.3 - 0.9));
+  const [bx, bz] = h.facing === 'east' || h.facing === 'west' ? [h.depth * 0.2, h.width * 0.25] : [h.width * 0.25, h.depth * 0.2];
+  return { bx, bz, rise };
+};
 
 /** An inner-ring hall on one of the eight gates. */
 const gateHall = (id: string, px: number, pz: number, deities: DeityId[], extra: Partial<HallDef> = {}): HallDef => ({
@@ -93,23 +105,28 @@ const gateHall = (id: string, px: number, pz: number, deities: DeityId[], extra:
 });
 
 export const HALLS: HallDef[] = [
-  gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), // 開門 NW · 觀世音菩薩, 如意輪觀音
-  gateHall('yangsheng', 0, -28, ['sarvanivarana', 'cundi'], { depth: 21, backDoor: true }), // 休門 N · 除蓋障菩薩, 準提菩薩 (a back door through to Chengjiu)
-  gateHall('caishen', 39.5, -27, ['akashagarbha', 'daikokuten']), // 生門 NE · 虛空藏菩薩, 大黑天財神
-  gateHall('zangmi', -39.5, 9, ['samantabhadra', 'amitabha']), // 驚門 W · 普賢菩薩, 阿彌陀佛
-  gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'akshobhya', 'vajrapani']), // 傷門 E · 藥師佛, 阿閦佛, 金剛手菩薩
-  gateHall('dizang', -39.5, 45, ['ksitigarbha']), // 死門 SW · 地藏王菩薩
-  gateHall('guoxue', 0, 45, ['maitreya'], { depth: 21, backDoor: true }), // 景門 S · 彌勒菩薩 (a back door from the stupa court)
-  gateHall('wenshu', 39.5, 45, ['manjushri', 'marici']), // 杜門 SE · 文殊菩薩, 摩利支天
+  gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
+  gateHall('yangsheng', 0, -28, ['cundi', 'sarvanivarana'], { depth: 21, backDoor: true }), // 休門準提殿 N · 準提菩薩, 除蓋障菩薩 (a back door through to Chengjiu)
+  gateHall('caishen', 39.5, -27, ['daikokuten']), // 生門財神殿 NE · 大黑天財神
+  gateHall('zangmi', -39.5, 9, ['samantabhadra', 'amitabha']), // 藏密殿 W · 普賢菩薩, 阿彌陀佛
+  gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'akshobhya', 'vajrapani']), // 東密殿 E · 藥師佛, 阿閦佛, 金剛手菩薩
+  gateHall('dizang', -39.5, 45, ['ksitigarbha']), // 地藏殿 SW · 地藏王菩薩
+  gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
+  gateHall('wenshu', 39.5, 45, ['akashagarbha']), // 虛空藏殿 SE · 虛空藏菩薩
   {
     id: 'chengjiu', kind: 'hall', nameKey: 'hall.chengjiu', ...at(0, -58), width: 32, depth: 24, wallHeight: 7.5,
-    deities: ['amoghasiddhi'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2,
+    deities: ['tara', 'amoghasiddhi'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2,
     couplet: ['五智圓明周法界', '一心清淨即蓮邦'],
   },
   {
     id: 'baosheng', kind: 'hall', nameKey: 'hall.baosheng', ...at(0, 70.4), width: 30, depth: 22, wallHeight: 7.5,
-    deities: ['ratnasambhava'], frontDoor: true, backDoor: true, seats: 24, thangkas: 3, roofTiers: 2,
+    deities: ['marici', 'ratnasambhava'], frontDoor: true, backDoor: true, seats: 24, thangkas: 3, roofTiers: 2,
     couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
+  },
+  // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
+  {
+    id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
+    deities: [], frontDoor: true, backDoor: true, seats: 0, thangkas: 0, roofTiers: 1, lamps: true,
   },
 ];
 const hall = (id: string) => HALLS.find((h) => h.id === id)!;
@@ -118,6 +135,12 @@ const STAIRS = 1.6 + 2.1; // porch + steps beyond the walls
 
 /** The walled court around the great stupa (gates in the middle of each side). Its walls stand 22.5 m from the stupa's base. */
 export const STUPA_COURT = { x: MID.x, z: MID.z, half: 34.5, gate: 6 };
+/**
+ * 欄柱: a ring of brass stanchions with yellow silk ropes round the great stupa, on the circling lanes' rounded square
+ * `half` m out (its south side at z 29), an opening `opening` m wide in the middle of each side; the walk inside it is
+ * carpeted red. It keeps the inner circling walk (on the carpet) apart from the outer.
+ */
+export const STUPA_RING = { half: 20, corner: 3.5, opening: 3.2, spacing: 2.2 };
 const CH = STUPA_COURT.half;
 /** The paved walk round the court: how far out it reaches east/west, and its north and south edges. */
 const RING_X = CH + 7.5, RING_N = MID.z - CH - 4, RING_S = MID.z + CH + 4.5;
@@ -160,7 +183,7 @@ export const ORCHARD: Rect & { spacing: number } = { ...moved({ minX: 88, maxX: 
 /** 菩提樹: on the lawn just north of the Wenchang pagoda. */
 export const BODHI_TREE = at(58, 51.3);
 /** The great bell (梵鐘) in its frame on the west meadow, by the path to the west bridge; rung when a wish lantern is hung. */
-export const BODHI_BELL = { ...at(-62.5, 23), yaw: 0 };
+export const BODHI_BELL = { ...at(-63.7, 21.9), yaw: 0 }; // (6 m off the path past it, the log and the ringer's spot on the far side)
 
 /**
  * 洞瀑: the cave waterfall at the valley's western edge, at the foot of the mountains, facing the temple (see
@@ -322,17 +345,8 @@ export const FLAG_LINES: [FlagAnchor, FlagAnchor][] = [
   [pole(...caveFallsAt(-13, 17), 6), pole(...caveFallsAt(12, 17), 6)],
 ];
 
-/** Arched stone bridge over the falls stream. */
-export const BRIDGE = (() => { const [x, z] = streamMap([-163, -9]); return { x, z0: z - 6, z1: z + 6, width: 2.6, rise: 1.15 }; })();
-
-/** 枯山水: a dry garden of raked sand and rocks on the plaza's west (left) side, viewed from its stone kerb. */
-export const SAND_GARDEN = {
-  minX: -23.2, maxX: -11.8, minZ: 89.2 + DZ, maxZ: 104.8 + DZ,
-  /** Rock groups: centre and size (the sand is raked in rings around each). */
-  rocks: [
-    { x: -20.9, z: 92.9 + DZ, r: 1.2 }, { x: -14.3, z: 96.6 + DZ, r: 0.85 }, { x: -19.5, z: 101.3 + DZ, r: 1.0 },
-  ],
-};
+/** Where the walk below the cave waterfall's pool crosses its stream (a pavilion footbridge: see FOOT_BRIDGES). */
+const FALLS_CROSSING = (() => { const [x, z] = streamMap([-163, -9]); return { x, z }; })();
 
 /** Stone lanterns (石燈籠). */
 /** A pair of stone lanterns beside a hall's front (or back) steps, turned with the hall. */
@@ -355,33 +369,31 @@ export const HALL_WHEELS = HALLS.flatMap((h) =>
 export const HALL_LECTERNS = HALLS.map((h) => {
   const yaw = hallYaw(h), c = Math.cos(yaw), s = Math.sin(yaw);
   const lz = h.depth / 2 + 3.8, lat = (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2 + 2.4;
-  return { x: h.x + lat * c + lz * s, z: h.z - lat * s + lz * c, yaw, nameKey: h.nameKey };
+  return { x: h.x + lat * c + lz * s, z: h.z - lat * s + lz * c, yaw, nameKey: h.nameKey, deities: h.deities, lamps: !!h.lamps }; // (the lamp hall's explains its lamps)
 });
+/** 說明台 for the prayer flags (風馬旗), just before the table hut where they're written, facing the paved road 4 m east. */
+export const FLAG_LECTERN = { x: -7, z: 148, yaw: Math.PI / 2 };
 
 /** The help lecterns at the stupa court's gates: on your right as you go in, facing out (yaw: the way it faces). */
-export const STUPA_LECTERNS = [
-  { x: 4.2, z: MID.z + CH + 1.6, yaw: 0 }, // south gate
-  { x: -4.2, z: MID.z - CH - 1.5, yaw: Math.PI }, // north gate
-  { x: CH + 1.6, z: MID.z - 4.2, yaw: Math.PI / 2 }, // east gate
-  { x: -(CH + 1.6), z: MID.z + 4.2, yaw: -Math.PI / 2 }, // west gate
-];
+export const STUPA_LECTERNS = [0, 1, 2, 3].map((side) => {
+  // at the stanchions' four openings, just outside, on your right as you walk in (the west one at (-21, 12)), facing you
+  const psi = (side * Math.PI) / 2, dx = Math.sin(psi), dz = -Math.cos(psi), r = STUPA_RING.half + 1, lat = 3;
+  return { x: MID.x + dx * r + dz * lat, z: MID.z + dz * r - dx * lat, yaw: Math.atan2(dx, dz) };
+});
 
 export const STONE_LANTERNS: [number, number][] = [
   ...HALLS.flatMap((h) => [...stairLanterns(h), ...(h.backDoor ? stairLanterns(h, true) : [])]),
-  // round the sand garden (corners and halfway along the long sides, just outside the kerb), and the same
-  // frame mirrored on the plaza's east side, round its rows of trees
-  ...([[SAND_GARDEN.minX - 1, SAND_GARDEN.minZ - 1], [SAND_GARDEN.maxX + 1, SAND_GARDEN.minZ - 1], [SAND_GARDEN.minX - 1, SAND_GARDEN.maxZ + 1], [SAND_GARDEN.maxX + 1, SAND_GARDEN.maxZ + 1],
-    [SAND_GARDEN.minX - 1, (SAND_GARDEN.minZ + SAND_GARDEN.maxZ) / 2], [SAND_GARDEN.maxX + 1, (SAND_GARDEN.minZ + SAND_GARDEN.maxZ) / 2]] as [number, number][]).flatMap(([x, z]): [number, number][] => [[x, z], [-x, z]]),
+  // round the plaza's east side, round its rows of trees (corners and halfway along the long sides)
+  ...([[-24.2, 88.2 + DZ], [-10.8, 88.2 + DZ], [-24.2, 105.8 + DZ], [-10.8, 105.8 + DZ], [-24.2, 97 + DZ], [-10.8, 97 + DZ]] as [number, number][]).map(([x, z]): [number, number] => [-x, z]),
   [-6.8, MID.z - CH - 1.5], [6.8, MID.z - CH - 1.5], [-6.8, MID.z + CH + 1.6], [6.8, MID.z + CH + 1.6], [-(CH + 1.6), MID.z - 6.8], [-(CH + 1.6), MID.z + 6.8], [CH + 1.6, MID.z - 6.8], [CH + 1.6, MID.z + 6.8], // the court's gates (set out along the wall: the help lecterns stand by the posts)
   [-9.5, 106 + DZ], [9.5, 106 + DZ], // plaza, by the gate
   [DRAGON_POOL.x - 6.5, DRAGON_POOL.z + 6], [DRAGON_POOL.x + 6.5, DRAGON_POOL.z + 6], // dragon pool
-  [BRIDGE.x - 1.7, BRIDGE.z0 - 1.4], [BRIDGE.x + 1.7, BRIDGE.z1 + 1.4], // ends of the stone bridge
 ];
 
 /** Large bronze incense burner (香爐) in the south of the court, on the walk in from the south gate, with its incense table on its south side. */
 export const INCENSE_BURNER = { x: 0, z: MID.z + 27, tableZ: MID.z + 29, standZ: MID.z + 30 };
 /** The middle syllable's carpet: halfway from the burner to the court's south gate. */
-export const COURT_CARPET = { x: 0, z: MID.z + 19, scale: 1.5 }; // (between the stupa's platform and the incense burner)
+export const COURT_CARPET = { x: 0, z: MID.z + 28, scale: 1.5 }; // (0, 37): on the walk in from the south gate, outside the stanchions (the incense burner stands on it)
 
 /** Stone tablet (石碑) where you arrive, left of the gate. */
 export const STELE = { x: -6.5, z: 116.5 + DZ };
@@ -471,20 +483,37 @@ export const CAT_SPOTS: { x: number; z: number; h: number; coat: CatCoat; pose: 
   { x: BODHI_TREE.x + 2.4, z: BODHI_TREE.z + 3.2, h: 0, coat: 'brown', pose: 'sit' }, // under the Bodhi tree
 ];
 
-/** Wooden footbridges over the rivers (flat decks, red rails). `axis` = the direction you walk across. */
-export const FOOT_BRIDGES: { x: number; z: number; axis: 'x' | 'z'; length: number }[] = [
-  { ...at(-76.7, 38), axis: 'x', length: 10 }, // west river, west of the Bodhi tree
-  { ...at(-68.4, 72), axis: 'x', length: 10.5 }, // west river, by the Linggu pagoda
-  { ...at(82.2, -4.25), axis: 'x', length: 9 }, // east river, to the orchard
-  { ...at(72.6, 66), axis: 'x', length: 10 }, // east river, by the Wenchang pagoda
-  { x: -105.3, z: -77, axis: 'z', length: 9 }, // the brook, on the way to the abbot's and Ruyi pagoda
-  { x: -14, z: DRAGON_POOL_Z, axis: 'z', length: 8.5 }, // the brook, by the dragon pool
-  { x: 14, z: DRAGON_POOL_Z, axis: 'z', length: 8.5 }, // the dragon pool's outflow
+/**
+ * Pavilion footbridges (亭橋) over the rivers: a flat stone deck on piers with a red-columned open pavilion at its middle.
+ * `yaw` is the group's rotation about Y when built along its local X, so you walk across along (cos yaw, -sin yaw);
+ * `length` is the deck's length, bank to bank. These are the hand-placed crossings on the paths; world/bridgePlan.ts adds
+ * more along the streams (ALL_BRIDGES there is the full list every system should use).
+ */
+export interface FootBridge { x: number; z: number; yaw: number; length: number }
+export const FOOT_BRIDGES: FootBridge[] = [
+  { ...at(-76.7, 38), yaw: 0, length: 10 }, // west river, west of the Bodhi tree
+  { ...at(-68.4, 72), yaw: 0, length: 10.5 }, // west river, by the Linggu pagoda
+  { ...at(82.2, -4.25), yaw: 0, length: 9 }, // east river, to the orchard
+  { ...at(72.6, 66), yaw: 0, length: 10 }, // east river, by the Wenchang pagoda
+  { x: -105.3, z: -77, yaw: -Math.PI / 2, length: 9 }, // the brook, on the way to the abbot's and Ruyi pagoda
+  { x: -14, z: DRAGON_POOL_Z, yaw: -Math.PI / 2, length: 8.5 }, // the brook, by the dragon pool
+  { x: 14, z: DRAGON_POOL_Z, yaw: -Math.PI / 2, length: 8.5 }, // the dragon pool's outflow
+  { ...FALLS_CROSSING, yaw: -0.808, length: 8.5 }, // the falls stream, below the cave waterfall's pool (square across it)
 ];
+/** How far past a deck's end its approach wedge reaches (m). */
+export const BRIDGE_APPROACH = 1.2;
+const roundTo = (v: number) => Math.round(v * 1e6) / 1e6;
+/** The direction you walk across a bridge (unit, x/z). */
+export const bridgeDir = (b: { yaw: number }): [number, number] => [roundTo(Math.cos(b.yaw)), roundTo(-Math.sin(b.yaw))];
+/** Where a bridge's approach meets the ground, at its `side` (-1 / +1) end: where the paths meet it. */
+export const bridgeEndOf = (b: FootBridge, side: -1 | 1): [number, number] => {
+  const [dx, dz] = bridgeDir(b), h = b.length / 2 + BRIDGE_APPROACH;
+  return [roundTo(b.x + dx * h * side), roundTo(b.z + dz * h * side)];
+};
 
 /** Path ends that should meet something exactly: bridge ends, the pond walkway, the wish garden's gate. */
 const SNAP: [number, number][] = [
-  ...FOOT_BRIDGES.flatMap((b) => (b.axis === 'x' ? [[b.x - b.length / 2, b.z], [b.x + b.length / 2, b.z]] : [[b.x, b.z - b.length / 2], [b.x, b.z + b.length / 2]]) as [number, number][]),
+  ...FOOT_BRIDGES.flatMap((b) => [bridgeEndOf(b, -1), bridgeEndOf(b, 1)]),
   [POND_PAVILION.walkX1, POND.z],
 ];
 const snapEnds = (path: [number, number][]) => {
@@ -519,7 +548,7 @@ const hallDoor = (id: string): [number, number] => {
   return h.facing === 'east' ? [h.x + ex + STAIRS, h.z] : h.facing === 'west' ? [h.x - ex - STAIRS, h.z] : [h.x, h.z + h.depth / 2 + STAIRS];
 };
 const NORTH_Z = hallDoor('guanyin')[1] + 2.8, SOUTH_Z = hallDoor('dizang')[1] + 3.3;
-const bridgeEnd = (i: number, side: -1 | 1): [number, number] => [FOOT_BRIDGES[i].x + (side * FOOT_BRIDGES[i].length) / 2, FOOT_BRIDGES[i].z];
+const bridgeEnd = (i: number, side: -1 | 1): [number, number] => bridgeEndOf(FOOT_BRIDGES[i], side);
 const nearP = (p: { x: number; z: number }, dx: number, dz: number): [number, number] => [p.x + dx, p.z + dz];
 const pagoda = (id: string) => PAGODAS.find((p) => p.id === id)!;
 /** Where the ring walk's south-west diagonal meets the loop. */
@@ -546,8 +575,8 @@ export const FOOTPATHS: [number, number][][] = [
   // (along the loop past the hall's corner first: cutting across, they ran over its front porch)
   [[-HALL_X, NORTH_Z], [-CORNER_X, NORTH_Z], [-CORNER_X, POND.z + 4.5], [POND_PAVILION.walkX1, POND.z]],
   // (split where the brook crosses it: a footbridge between the halves)
-  [[-CORNER_X, POND.z + 4.5], [FOOT_BRIDGES[4].x, FOOT_BRIDGES[4].z + FOOT_BRIDGES[4].length / 2]],
-  [[FOOT_BRIDGES[4].x, FOOT_BRIDGES[4].z - FOOT_BRIDGES[4].length / 2], respread(-90, -70), respread(-96, -88), respread(-120, -84), nearP(pagoda('ruyi'), 7, 0)],
+  [[-CORNER_X, POND.z + 4.5], bridgeEnd(4, 1)],
+  [bridgeEnd(4, -1), respread(-90, -70), respread(-96, -88), respread(-120, -84), nearP(pagoda('ruyi'), 7, 0)],
   [[HALL_X, NORTH_Z], [CORNER_X, NORTH_Z], [CORNER_X, POND.z + 4.5], nearP(pagoda('duobao'), 0, 6.5)],
   // west: the great bell and the west bridge · east: the monks' courtyard and the orchard bridge
   [[-LOOP_X, 30], respread(-90, 30), respread(-104, 44), bridgeEnd(0, 1)],
@@ -578,11 +607,64 @@ export const PICNIC_TABLES = [
   { x: 52, z: 132, yaw: 0.15 }, { x: -80, z: -76, yaw: -0.3 }, { x: 8, z: 100, yaw: Math.PI / 2 }, { x: 48, z: -136, yaw: 0.5 },
 ];
 
+// Benches along the footpaths (2.2 m wide: world/paths.ts FOOTPATH_HALF): any within 6 m of one (not on a paved plaza) is
+// set beside it, parallel, 2.3 m from its middle, on its OUTER side (away from the temple's middle) and facing across it,
+// toward the temple. Never in a hall's forecourt or among its wheels and lectern, by a stone lantern, a great wheel, a
+// pagoda, a bridge or on paving, nor within 3 m of another bench: if its spot is taken it slides along the path (up to
+// 12 m either way), the inner side only as a last resort. Further off (the pond, the Bodhi tree) they keep their own view.
+{
+  const SET = 2.3, NEAR = 6;
+  type Near = { d: number; px: number; pz: number; tx: number; tz: number };
+  const nearest = (x: number, z: number): Near => {
+    let best: Near = { d: Infinity, px: x, pz: z, tx: 1, tz: 0 };
+    for (const p of FOOTPATHS)
+      for (let k = 1; k < p.length; k++) {
+        const [ax, az] = p[k - 1], [bx, bz] = p[k], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+        if (d < best.d) best = { d, px, pz, tx: dx / L, tz: dz / L };
+      }
+    return best;
+  };
+  const onPaving = (x: number, z: number, m: number) => PAVED.some((r) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m);
+  const taken = (x: number, z: number) =>
+    HALLS.some((h) => { const [ex, ez] = hallHalf(h); return Math.abs(x - h.x) < ex + 4 && Math.abs(z - h.z) < ez + 9; }) || // (and its steps and forecourt)
+    [...HALL_WHEELS, ...HALL_LECTERNS].some((w) => Math.hypot(x - w.x, z - w.z) < 3.5) ||
+    STONE_LANTERNS.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 2) ||
+    GREAT_WHEELS.some((w) => Math.max(Math.abs(x - w.x), Math.abs(z - w.z)) < w.reach + 2) ||
+    PAGODAS.some((p) => Math.hypot(x - p.x, z - p.z) < 10) ||
+    FOOT_BRIDGES.some((b) => Math.hypot(x - b.x, z - b.z) < b.length / 2 + 3) ||
+    onPaving(x, z, 1);
+  const placed: { x: number; z: number }[] = [];
+  for (const b of BENCHES) {
+    const n = nearest(b.x, b.z);
+    if (n.d >= NEAR || onPaving(b.x, b.z, 0)) { placed.push(b); continue; }
+    // the path's outer side: away from the temple's middle
+    let ox = -n.tz, oz = n.tx;
+    if (ox * (n.px - MID.x) + oz * (n.pz - MID.z) < 0) (ox = -ox), (oz = -oz);
+    let spot: { x: number; z: number; nx: number; nz: number } | null = null;
+    for (const side of [1, -1]) {
+      for (const s of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
+        const x = n.px + n.tx * s + ox * side * SET, z = n.pz + n.tz * s + oz * side * SET;
+        if (taken(x, z) || nearest(x, z).d < SET - 0.1 || placed.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
+        spot = { x, z, nx: ox * side, nz: oz * side };
+        break;
+      }
+      if (spot) break;
+    }
+    if (spot) {
+      b.x = spot.x;
+      b.z = spot.z;
+      b.face = Math.atan2(-spot.nx, -spot.nz); // (across the path: toward the temple, from the outer side)
+    }
+    placed.push(b);
+  }
+}
+
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */
 export const TABLE_HUT = { x: -8.5, z: 152, yaw: Math.PI / 2, reach: 4.2 };
 
 /** Sign at the orchard's entrance from the bridge: the fruit is for offering. */
-export const ORCHARD_SIGN = { x: FOOT_BRIDGES[2].x + FOOT_BRIDGES[2].length / 2 + 2.5, z: FOOT_BRIDGES[2].z + 2.6 };
+export const ORCHARD_SIGN = { x: 169, z: -5 };
 
 /** Fast travel: every place you can fly to by cloud — where it is on the map, and where (and which way) you land. */
 export interface TravelSpot { key: string; nameKey: string; at: { x: number; z: number }; arrive: { x: number; z: number; yaw: number } }

@@ -25,7 +25,8 @@ export interface OfferingTable {
   y: number;
   z: number;
   length: number;
-  slots: { x: number; y: number; z: number }[];
+  /** Where fruit goes: a plate's middle at its surface, and (stands' tiers) the plate's own pattern, else a heap (offerings.ts PILE). */
+  slots: { x: number; y: number; z: number; pile?: number[][] }[];
   /** Where visitors stand to offer incense (default: in front of the table). */
   stand?: { x: number; z: number };
   /** Where offered sticks are planted (default: the bowl on the table). */
@@ -39,11 +40,11 @@ export interface OfferingTable {
 /** Things anyone can strike (or pet): the hall instruments and the cat. The sound is shared. */
 export interface Instrument {
   id: string;
-  kind: 'bowl' | 'woodfish' | 'drum' | 'bell' | 'cat';
+  kind: 'bowl' | 'woodfish' | 'drum' | 'bell' | 'greatBell' | 'cat';
   x: number;
   z: number;
-  /** Visual reaction when struck or petted (sway, ripple, a sleepy cat stirring…). */
-  onStrike: () => void;
+  /** Visual reaction when struck or petted (sway, ripple, a sleepy cat stirring…); false: not now (no sound either). */
+  onStrike: () => void | boolean;
 }
 
 /** Shared registries filled while building the world. */

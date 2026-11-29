@@ -12,6 +12,8 @@ const WALK = 3.8, RUN = 6.0, RADIUS = 0.32;
 
 export type PlayerMode = 'free' | 'seated' | 'riding' | 'ritual';
 
+const _target = new THREE.Vector2(), _p = { x: 0, z: 0, y: 0 };
+
 export class LocalPlayer {
   readonly avatar: Avatar;
   readonly pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
@@ -105,7 +107,7 @@ export class LocalPlayer {
     }
 
     const running = input.isDown('ShiftLeft', 'ShiftRight') || (mag > 0.95 && !(mx % 1 === 0 && mz % 1 === 0));
-    const target = new THREE.Vector2();
+    const target = _target.set(0, 0);
     if (mag > 0.05) {
       // Camera-relative: forward = (-sin θ, -cos θ), right = (cos θ, -sin θ)
       const s = Math.sin(camYaw), c = Math.cos(camYaw);
@@ -116,7 +118,8 @@ export class LocalPlayer {
     this.vel.y = damp(this.vel.y, target.y, 10, dt);
     this.speed = this.vel.length();
 
-    const p = { x: this.pos.x + this.vel.x * dt, z: this.pos.z + this.vel.y * dt, y: this.pos.y }; // (its height: up on the gallery only its own walls count)
+    const p = _p;
+    p.x = this.pos.x + this.vel.x * dt; p.z = this.pos.z + this.vel.y * dt; p.y = this.pos.y; // (its height: up on the gallery only its own walls count)
     collisions.resolve(p, RADIUS);
     // Soft boundary around the valley
     const dx = p.x - BASIN.x, dz = p.z - BASIN.z, r = Math.hypot(dx, dz);

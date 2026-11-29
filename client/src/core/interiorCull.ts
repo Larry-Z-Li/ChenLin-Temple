@@ -66,7 +66,7 @@ export function assignInteriors(scene: THREE.Scene, skip: Set<THREE.Object3D>) {
   // right against the hall's back wall, whose bounds would otherwise touch the wall and count as outdoors)
   const visit = (o: THREE.Object3D, forced = 0) => {
     if (skip.has(o) || (o as THREE.Light).isLight) return;
-    if (isGlow(o)) return; // (a lamp's glow stays drawn from afar, through the doors and windows: one draw, no mesh)
+    if (isGlow(o) && !o.userData.indoor) return; // (a valley lamp's glow stays drawn from afar; an altar flame marked `userData.indoor` goes on its hall's layer, through the doors and windows: one draw, no mesh)
     if ((o as THREE.Mesh).isMesh && isLampMaterial((o as THREE.Mesh).material)) return; // (and the lamp itself: lights are always on)
     const at = o.userData.interiorAt as [number, number] | undefined, f = at ? hallAt(at[0], at[1]) : forced;
     const k = f || interiorLayer(o);
@@ -80,9 +80,24 @@ export function assignInteriors(scene: THREE.Scene, skip: Set<THREE.Object3D>) {
 /** Each frame: show the interiors of halls the camera is near or inside. `scale` widens the distance. */
 export function updateInteriors(camera: THREE.Camera, scale: number) {
   const p = camera.position;
+  camPos.copy(p);
   for (const z of zones) {
     const d = NEAR * scale * z.reach, dx = Math.max(0, Math.abs(p.x - z.x) - z.ex), dz = Math.max(0, Math.abs(p.z - z.z) - z.ez);
-    if (dx * dx + dz * dz < d * d) camera.layers.enable(z.layer);
+    const on = dx * dx + dz * dz < d * d;
+    shown[z.layer] = on;
+    if (on) camera.layers.enable(z.layer);
     else camera.layers.disable(z.layer);
   }
 }
+
+const shown: boolean[] = [];
+const camPos = new THREE.Vector3(1e9, 0, 1e9);
+/** Is the camera within `range` m of the hall's walls (layer number from hallAt)? For animating things hung outside it. */
+export function nearHall(layer: number, range = 60) {
+  const z = zones[layer - 1];
+  if (!z) return true;
+  const dx = Math.max(0, Math.abs(camPos.x - z.x) - z.ex), dz = Math.max(0, Math.abs(camPos.z - z.z) - z.ez);
+  return dx * dx + dz * dz < range * range;
+}
+/** Is the hall's interior (its layer number, from hallAt) currently drawn? Gate per-frame interior animation on this. */
+export const interiorShown = (layer: number) => layer === 0 || shown[layer] !== false;

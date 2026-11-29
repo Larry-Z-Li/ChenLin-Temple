@@ -68,9 +68,15 @@ export class Offerings {
   private sVel: Float32Array;
   private sLife: Float32Array;
   private sNext = 0;
+  /** Smoke may be alive: run the loop and upload (cleared when the last wisp is gone). */
+  private sActive = false;
+  private nearAcc = 1;
+  private nearTables = false;
 
   /** You just made an offering (功德). */
-  onOffered: (kind: 'fruit' | 'incense') => void = () => {};
+  /** You made an offering: incense, or `n` fruit at once (a basketful arrives as one each: gathered into one). */
+  onOffered: (kind: 'fruit' | 'incense', n: number) => void = () => {};
+  private fruitBatch: { n: number; fruit: string; timer: ReturnType<typeof setTimeout> | null } = { n: 0, fruit: '', timer: null };
 
   constructor(private ctx: WorldContext, private net: NetClient, private hud: Hud, private orchard: Orchard, private player: LocalPlayer) {
     for (const tree of orchard.trees) for (const s of tree.spots) this.spots.set(s.id, s);
@@ -103,6 +109,7 @@ export class Offerings {
     geo.setAttribute('color', new THREE.BufferAttribute(this.sCol, 4));
     this.smoke = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.09, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false }));
     this.smoke.frustumCulled = false;
+    this.smoke.visible = false; // (shown only while there is smoke)
     ctx.scene.add(this.smoke);
 
     net.on('welcome', (msg) => {
@@ -132,11 +139,20 @@ export class Offerings {
         const i = this.inventory.indexOf(o.fruit);
         if (i >= 0) this.inventory.splice(i, 1);
         this.hud.setInventory(this.inventory);
-        this.hud.toast(t('offer.fruitDone', { fruit: fruitName(o.fruit) }));
-        this.onOffered('fruit');
+        // the basket's fruit arrive one message each: one toast and one "+n" for them all
+        const b = this.fruitBatch;
+        b.n++;
+        b.fruit = o.fruit;
+        if (b.timer) clearTimeout(b.timer);
+        b.timer = setTimeout(() => {
+          this.hud.toast(b.n === 1 ? t('offer.fruitDone', { fruit: fruitName(b.fruit as Fruit) }) : t('offer.fruitsDone', { n: b.n }));
+          this.onOffered('fruit', b.n);
+          b.n = 0;
+          b.timer = null;
+        }, 150);
       } else {
         this.hud.toast(t('offer.incenseDone'));
-        this.onOffered('incense');
+        this.onOffered('incense', 1);
       }
     });
     net.on('offerDenied', (reason) => this.hud.toast(t(reason === 'noFruit' ? 'offer.noFruit' : 'offer.full')));
@@ -230,8 +246,16 @@ export class Offerings {
       this.ctx.scene.add(mesh);
       vis.sticks.set(o.id, { mesh, tip, at: Date.now() - o.ago, emit: Math.random() });
     } else if (o.fruit && table.slots.length && !vis.fruits.has(o.id)) {
-      const n = vis.fruits.size;
-      const slot = table.slots[n % table.slots.length], [px, py, pz] = PILE[Math.floor(n / table.slots.length) % PILE.length];
+      // dealt round the plates in turn, each only up to what it holds (a stand's small top tier fills before the heaps do)
+      const n = vis.fruits.size, piles = table.slots.map((s) => s.pile ?? PILE), used = piles.map(() => 0);
+      let si = 0;
+      for (let k = 0, i = 0; k <= n; k++, i++) {
+        for (let tries = 0; tries < piles.length && used[i % piles.length] >= piles[i % piles.length].length; tries++) i++;
+        si = i % piles.length;
+        if (k < n) used[si]++;
+      }
+      if (used[si] >= piles[si].length) return; // (every plate full: a short table shows what fits)
+      const slot = table.slots[si], pile = piles[si], [px, py, pz] = pile[used[si]];
       let mat = this.fruitMats.get(o.fruit);
       if (!mat) this.fruitMats.set(o.fruit, (mat = new THREE.MeshStandardMaterial({ color: FRUIT_TYPES[o.fruit].color, roughness: 0.5 })));
       const mesh = new THREE.Mesh(this.fruitGeo, mat);
@@ -258,7 +282,15 @@ export class Offerings {
     const now = Date.now();
     this.updateRitual(dt);
     // The big courtyard burner always smoulders a little.
-    this.ambientAcc += dt * 5;
+    // (only when someone is near a table: far off, nobody sees the smoke)
+    if ((this.nearAcc += dt) > 0.5) {
+      this.nearAcc = 0;
+      const pp = this.player.pos;
+      this.nearTables = false;
+      for (const vis of this.tables.values()) if (Math.abs(vis.table.x - pp.x) < 70 && Math.abs(vis.table.z - pp.z) < 70) { this.nearTables = true; break; }
+    }
+    this.ambientAcc += this.nearTables ? dt * 5 : 0;
+    if (!this.nearTables) this.ambientAcc = 0;
     while (this.ambientAcc >= 1) {
       this.ambientAcc -= 1;
       for (const vis of this.tables.values()) {
@@ -291,12 +323,15 @@ export class Offerings {
         s.emit += dt * 1.6;
         if (s.emit >= 1) {
           s.emit -= 1;
+          if (!this.nearTables) continue;
           const tipW = new THREE.Vector3(0, 0.3, 0);
           s.mesh.localToWorld(tipW);
           this.puff(tipW);
         }
       }
 
+    if (!this.sActive) return; // no smoke alive: no loop, no upload
+    let live = 0;
     const n = this.sLife.length;
     for (let i = 0; i < n; i++) {
       if (this.sLife[i] <= 0) continue;
@@ -306,6 +341,7 @@ export class Offerings {
         this.sPos[k + 1] = -9999;
         continue;
       }
+      live++;
       this.sVel[k] += (Math.random() - 0.5) * dt * 0.08;
       this.sVel[k + 2] += (Math.random() - 0.5) * dt * 0.08;
       this.sPos[k] += this.sVel[k] * dt;
@@ -317,6 +353,7 @@ export class Offerings {
     }
     this.smoke.geometry.attributes.position.needsUpdate = true;
     this.smoke.geometry.attributes.color.needsUpdate = true;
+    if (!live) this.sActive = (this.smoke.visible = false); // (this last upload cleared the final wisps)
   }
 
   private puff(at: THREE.Vector3) {
@@ -330,5 +367,6 @@ export class Offerings {
     this.sVel[k + 1] = 0.18 + Math.random() * 0.08;
     this.sVel[k + 2] = (Math.random() - 0.5) * 0.03;
     this.sLife[i] = 4;
+    this.sActive = this.smoke.visible = true;
   }
 }

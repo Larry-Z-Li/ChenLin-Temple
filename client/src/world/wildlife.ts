@@ -1,7 +1,7 @@
 import { cullFar } from '../core/farCull';
 import * as THREE from 'three';
 import type { Offerings } from '../activities/offerings';
-import { hallHalf, spreadPoint, PLAZA, ABBOT, BODHI_TREE, CAT_SPOTS, CHERRY_GROVE, DEER_RANGES, DORM, DRAGON_POOL, DRAGON_SPRING, FOOTPATHS, HALLS, ORCHARD, PAVED, POND, STUPA_COURT, SAND_GARDEN } from '../config/layout';
+import { hallHalf, spreadPoint, PLAZA, ABBOT, BODHI_TREE, CAT_SPOTS, CHERRY_GROVE, DEER_RANGES, DORM, DRAGON_POOL, DRAGON_SPRING, FOOTPATHS, HALLS, ORCHARD, PAVED, POND, STUPA_COURT } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import type { Interactable } from '../core/interaction';
 import { mulberry32, range } from '../core/math';
@@ -157,7 +157,7 @@ function deerModel(stag: boolean) {
 // ---------------------------------------------------------------- cat
 
 /** One of the temple cats (see cat.ts): asleep until someone comes close, then it watches them; pet it for hearts and a purr. */
-function buildCat(ctx: WorldContext, spot: (typeof CAT_SPOTS)[number], index: number, people: () => THREE.Vector3[]) {
+function buildCat(ctx: WorldContext, spot: (typeof CAT_SPOTS)[number], index: number, people: (time: number) => THREE.Vector3[]) {
   const { x, z, h } = spot;
   const cat = createCat({ coat: spot.coat, pose: spot.pose, seed: index * 7 + 3, scale: 0.95 + (index % 3) * 0.05 });
   cat.root.position.set(x, h, z);
@@ -169,7 +169,7 @@ function buildCat(ctx: WorldContext, spot: (typeof CAT_SPOTS)[number], index: nu
   ctx.updaters.push((dt, time) => {
     // the nearest person within 3 m: it looks up at their face
     let near: THREE.Vector3 | null = null, best = 9;
-    for (const p of people()) {
+    for (const p of people(time)) {
       const d = (p.x - x) ** 2 + (p.z - z) ** 2;
       if (d < best) [best, near] = [d, p];
     }
@@ -186,7 +186,7 @@ function buildCat(ctx: WorldContext, spot: (typeof CAT_SPOTS)[number], index: nu
 function buildButterflies(ctx: WorldContext) {
   const spots: [number, number][] = [
     [BODHI_TREE.x + 3, BODHI_TREE.z - 2], [CHERRY_GROVE.x - 16, CHERRY_GROVE.z + 6], [CHERRY_GROVE.x + 16, CHERRY_GROVE.z + 6],
-    [SAND_GARDEN.minX - 3, SAND_GARDEN.maxZ - 4], [POND.x + 4, POND.z + 18], [DRAGON_POOL.x + 8, DRAGON_POOL.z], [DRAGON_SPRING.x + 4, DRAGON_SPRING.z],
+    [-26.2, PLAZA.z + 3.8], [POND.x + 4, POND.z + 18], [DRAGON_POOL.x + 8, DRAGON_POOL.z], [DRAGON_SPRING.x + 4, DRAGON_SPRING.z],
     [-34, PLAZA.z], [34, PLAZA.z], [ORCHARD.minX - 3, (ORCHARD.minZ + ORCHARD.maxZ) / 2], [ABBOT.x + 8, ABBOT.z + 6], [(DORM.minX + DORM.maxX) / 2 - 4, (DORM.minZ + DORM.maxZ) / 2],
   ];
   const N = spots.length * 3;
@@ -284,7 +284,7 @@ export class Wildlife {
 
   constructor(private ctx: WorldContext, private net: NetClient, private offerings: Offerings, private player: LocalPlayer, private others: () => THREE.Vector3[]) {
     heartScene = ctx.scene;
-    CAT_SPOTS.forEach((c, i) => buildCat(ctx, c, i, () => [this.player.pos, ...this.others()]));
+    CAT_SPOTS.forEach((c, i) => buildCat(ctx, c, i, (t) => this.everyone(t)));
     buildButterflies(ctx);
     buildFireflies(ctx);
 
@@ -341,9 +341,9 @@ export class Wildlife {
         this.onFed();
       }
     });
-    ctx.updaters.push((dt) => {
+    ctx.updaters.push((dt, time) => {
       updateHearts(dt);
-      this.update(dt);
+      this.update(dt, time);
     });
   }
 
@@ -356,9 +356,24 @@ export class Wildlife {
     this.net.feedDeer(d.id, fruit);
   }
 
-  private update(dt: number) {
+  /** Everyone's positions, built once per frame (deer and cats share it). */
+  private everyoneAt = NaN;
+  private everyoneList: THREE.Vector3[] = [];
+  private everyone(time: number) {
+    if (time !== this.everyoneAt) {
+      this.everyoneAt = time;
+      this.everyoneList = [this.player.pos, ...this.others()];
+    }
+    return this.everyoneList;
+  }
+  private outside: THREE.Vector3[] = [];
+  private prevPos = new THREE.Vector3();
+
+  private update(dt: number, time: number) {
     const now = Date.now() / 1000, P = 22;
-    const people = [this.player.pos, ...this.others()].filter((p) => !inHallZone(p.x, p.z));
+    const people = this.outside;
+    people.length = 0;
+    for (const p of this.everyone(time)) if (!inHallZone(p.x, p.z)) people.push(p);
     for (const d of this.deer) {
       // Where the shared schedule says this deer is (same on every client).
       const tt = now + d.seed;
@@ -371,6 +386,15 @@ export class Wildlife {
       let tx = a[0] + (b[0] - a[0]) * e, tz = a[1] + (b[1] - a[1]) * e;
       const fleeing = now < d.fleeUntil, resting = d.gaveUp === k; // (turned away from this stop: grazes where it is till the next)
       if (resting) [tx, tz] = [d.pos.x, d.pos.z];
+      if (!d.root.visible && d.started) { // (culled far away: nobody sees it; just follow the schedule)
+        d.pos.x = tx;
+        d.pos.z = tz;
+        d.root.position.x = tx;
+        d.root.position.z = tz;
+        d.item.x = tx;
+        d.item.z = tz;
+        continue;
+      }
       // Friendly deer wander over to the nearest person (not into the hall) and stop a little way off.
       let near: THREE.Vector3 | null = null;
       if (d.friendly && !resting) {
@@ -416,7 +440,7 @@ export class Wildlife {
       } else if (near) d.root.rotation.y = Math.atan2(near.x - d.pos.x, near.z - d.pos.z); // look at them
       this.ctx.collisions.resolve(d.pos, 0.45);
       if (inHallZone(d.pos.x, d.pos.z)) d.pos.z += dt * 3; // drift back out the front
-      const prev = d.root.position.clone();
+      const prev = this.prevPos.copy(d.root.position);
       d.root.position.set(d.pos.x, this.ctx.ground.heightAt(d.pos.x, d.pos.z), d.pos.z);
       d.stride += prev.distanceTo(d.root.position) * 7;
       d.legs.forEach((l, i) => (l.rotation.x = moving ? Math.sin(d.stride + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.45 : l.rotation.x * 0.9));

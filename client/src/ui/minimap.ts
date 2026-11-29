@@ -20,12 +20,28 @@ export class Minimap {
     parent.append(h('button', { class: 'minimap-btn', i18n: 'hud.map', onclick: onClick }));
   }
 
+  private title = '';
+  private drawnAt = -1e9;
+  private mx = 0;
+  private mz = 0;
+  private myaw = 0;
+  private pts: number[] = [];
+
   draw(me: THREE.Vector3, myYaw: number, others: THREE.Vector3[]) {
+    const title = t('hud.map');
+    if (title !== this.title) this.el.title = this.title = title; // (only when the language changes)
+    // Repaint only when something moved (or once a second, for anything else the map shows).
+    const now = performance.now(), pts = this.pts;
+    let same = now - this.drawnAt < 1000 && Math.abs(me.x - this.mx) < 0.1 && Math.abs(me.z - this.mz) < 0.1 && Math.abs(myYaw - this.myaw) < 0.01 && pts.length === others.length * 2;
+    for (let i = 0; same && i < others.length; i++) same = Math.abs(others[i].x - pts[i * 2]) < 0.1 && Math.abs(others[i].z - pts[i * 2 + 1]) < 0.1;
+    if (same) return;
+    this.drawnAt = now; this.mx = me.x; this.mz = me.z; this.myaw = myYaw;
+    pts.length = others.length * 2;
+    others.forEach((o, i) => ((pts[i * 2] = o.x), (pts[i * 2 + 1] = o.z)));
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.size, this.size);
     drawTempleMap(g, this.size, { me: { x: me.x, z: me.z, yaw: myYaw }, others });
-    this.el.title = t('hud.map');
   }
 }
 

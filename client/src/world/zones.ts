@@ -1,4 +1,6 @@
-import { hallHalf, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FOOT_BRIDGES, FOOTPATHS, MAP_BOARD, PAGODAS, PICNIC_TABLES, POND_PAVILION, TABLE_HUT, STUPA_COURT, SAND_GARDEN, BRIDGE, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD, PAVED, POND, STELE, STONE_LANTERNS, WHEEL_ROWS, caveFallsLocal, type Rect } from '../config/layout';
+import { hallHalf, FLAG_LECTERN, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FOOTPATHS, MAP_BOARD, PAGODAS, PICNIC_TABLES, POND_PAVILION, TABLE_HUT, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD, PAVED, POND, STELE, STONE_LANTERNS, WHEEL_ROWS, caveFallsLocal, type Rect } from '../config/layout';
+import { FOOTPATH_HALF, nearSteppingStone } from './paths';
+import { allBridges, bridgeSpurs, inBridge } from './bridgePlan';
 import { occupied } from './caveFalls';
 import { smoothstep } from '../core/math';
 import { onRidgeTerrace } from './ridgeWalk';
@@ -32,8 +34,6 @@ export function isReserved(x: number, z: number, margin = 1.5, includeOrchard = 
   for (const b of BENCHES) if (Math.hypot(x - b.x, z - b.z) < 1.4 + margin * 0.5) return true;
   for (const p of POLES) if (Math.hypot(x - p.x, z - p.z) < 0.8 + margin * 0.5) return true;
   for (const [lx, lz] of STONE_LANTERNS) if (Math.hypot(x - lx, z - lz) < 0.9 + margin * 0.5) return true;
-  if (inRect(x, z, { minX: BRIDGE.x - BRIDGE.width / 2, maxX: BRIDGE.x + BRIDGE.width / 2, minZ: BRIDGE.z0, maxZ: BRIDGE.z1 }, margin + 1)) return true;
-  if (inRect(x, z, SAND_GARDEN, margin)) return true;
   if (Math.abs(x - MAP_BOARD.x) < 1.2 + margin && Math.abs(z - MAP_BOARD.z) < 2.2 + margin) return true;
   const sc = STUPA_COURT;
   if (Math.abs(x - sc.x) < sc.half + 2 + margin && Math.abs(z - sc.z) < sc.half + 2 + margin) return true;
@@ -41,13 +41,20 @@ export function isReserved(x: number, z: number, margin = 1.5, includeOrchard = 
   if (Math.hypot(x - ABBOT.x, z - ABBOT.z) < 8 + margin || inRect(x, z, DORM, margin + 1)) return true;
   if (Math.hypot(x - DRAGON_POOL.x, z - DRAGON_POOL.z) < DRAGON_POOL.r + 2.5 + margin || Math.hypot(x - DRAGON_SPRING.x, z - DRAGON_SPRING.z) < 3 + margin) return true;
   if (inRect(x, z, { minX: POND_PAVILION.walkX0 - 3, maxX: POND_PAVILION.walkX1, minZ: POND_PAVILION.z - 4, maxZ: POND_PAVILION.z + 4 }, margin)) return true;
-  if (FOOTPATHS.some((p) => distToPolyline(p, x, z) < 1.3 + margin * 0.5)) return true;
+  if (FOOTPATHS.some((p) => distToPolyline(p, x, z) < FOOTPATH_HALF + 0.6 + margin * 0.5)) return true;
+  if (nearSteppingStone(x, z, Math.min(4, 0.6 + margin * 0.4))) return true;
   if (Math.abs(x - TABLE_HUT.x) < TABLE_HUT.reach + margin && Math.abs(z - TABLE_HUT.z) < TABLE_HUT.reach + margin) return true;
   for (const t of PICNIC_TABLES) if (Math.hypot(x - t.x, z - t.z) < 2.2 + margin) return true;
   for (const w of HALL_WHEELS) if (Math.hypot(x - w.x, z - w.z) < 1.4 + margin) return true;
   for (const l of STUPA_LECTERNS) if (Math.hypot(x - l.x, z - l.z) < 1 + margin) return true;
   for (const l of HALL_LECTERNS) if (Math.hypot(x - l.x, z - l.z) < 1 + margin) return true;
-  for (const b of FOOT_BRIDGES) if (Math.hypot(x - b.x, z - b.z) < b.length / 2 + 1 + margin) return true;
+  if (Math.hypot(x - FLAG_LECTERN.x, z - FLAG_LECTERN.z) < 1 + margin) return true;
+  for (const b of allBridges()) {
+    if (Math.hypot(x - b.x, z - b.z) > b.length / 2 + 6 + margin) continue;
+    const { u, v } = inBridge(b, x, z); // (the deck, its approaches and the pavilion's eaves)
+    if (Math.abs(u) < b.length / 2 + 2.2 + margin && Math.abs(v) < 3.6 + margin) return true;
+  }
+  for (const p of bridgeSpurs().flag) if (distToPolyline(p, x, z) < FOOTPATH_HALF + 0.6 + margin * 0.5) return true;
   const c = LANTERN_CANOPY;
   if (inRect(x, z, { minX: -c.x - 0.5, maxX: c.x + 0.5, minZ: c.z0 - 0.5, maxZ: c.z1 + 0.5 }, margin)) return true;
   if (Math.hypot(x - INCENSE_BURNER.x, z - INCENSE_BURNER.z) < 3 + margin || Math.hypot(x - STELE.x, z - STELE.z) < 1.5 + margin) return true;

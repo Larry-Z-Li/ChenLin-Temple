@@ -4,6 +4,7 @@ import { HALL_WHEELS, PLATFORM_H, WHEEL_ROWS } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
+import { applyNightLight } from '../world/lightPool';
 import { t } from '../i18n';
 import { box, cylinder, hipRoofGeometry, mat } from './materials';
 
@@ -14,9 +15,13 @@ export interface Wheel {
   id: string;
   x: number;
   z: number;
-  drum: THREE.Mesh;
-  drumMat: THREE.MeshStandardMaterial;
-  glow: THREE.Sprite;
+  /** Where the drum's centre stands. */
+  pos: THREE.Vector3;
+  /** Its turn about the vertical axis (radians). */
+  rot: number;
+  /** Which instanced drum set it is in (0 small, 1 medium) and its place there. */
+  set: number;
+  idx: number;
   /** Revolutions per second. Each push adds WHEEL_PUSH; coasts down between pushes. */
   speed: number;
   /** Accumulated rotations (decays when slow). Drives this wheel's own glow: the longer it turns, the brighter. */
@@ -28,6 +33,8 @@ export interface Wheel {
   turns: number;
   /** The drum's radius and height (the small ones' by default), for its glow and the motes off it. */
   size?: number;
+  /** Its slot in the glow quads. */
+  glowIdx?: number;
 }
 
 /**
@@ -87,6 +94,9 @@ export function drumTexture() {
 export class PrayerWheels {
   readonly wheels = new Map<string, Wheel>();
   private points: THREE.Points;
+  private drumSets: { mesh: THREE.InstancedMesh; level: THREE.InstancedBufferAttribute }[] = [];
+  private glows!: THREE.InstancedMesh;
+  private glowAttr!: THREE.InstancedBufferAttribute;
   private pPos: Float32Array;
   private pCol: Float32Array;
   private pVel: Float32Array;
@@ -102,6 +112,14 @@ export class PrayerWheels {
     const drumMap = drumTexture();
     const capMat = mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.35 });
     const wood = mat(THEME.wood, { roughness: 0.8 });
+    // One drum material for all: its glow (emissive) is a per-instance 0..1 level, scaled by emissiveIntensity (1.2 at full)
+    const drumMat = new THREE.MeshStandardMaterial({ map: drumMap, metalness: 0.55, roughness: 0.4, emissive: new THREE.Color(0xffc45a), emissiveIntensity: 1.2 });
+    drumMat.onBeforeCompile = (sh) => {
+      applyNightLight(sh); // (this replaces the lamplight patch every standard material gets: keep it)
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLevel;\nvarying float vLevel;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLevel = aLevel;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLevel;').replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vLevel;');
+    };
+    const small: Wheel[] = [], medium: Wheel[] = [];
 
     for (const row of WHEEL_ROWS) {
       const sign = row.side === 'east' ? 1 : -1; // direction from wheel to visitor
@@ -125,19 +143,10 @@ export class PrayerWheels {
 
       for (let i = 0; i < row.count; i++) {
         const z = row.zStart + i * row.spacing;
-        const drumMat = new THREE.MeshStandardMaterial({ map: drumMap, metalness: 0.55, roughness: 0.4, emissive: new THREE.Color(0xffc45a), emissiveIntensity: 0 });
-        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.66, 24), [drumMat, capMat, capMat]);
-        drum.position.set(row.x, y0 + DRUM_Y, z);
-        drum.userData.dynamic = true; // (it turns: kept out of the static merge, which takes everything else here)
-        ctx.scene.add(drum);
         ctx.scene.add(cylinder(0.025, 0.025, 1.4, mat(0x3a2a1a), row.x, y0 + 0.55, z, 6));
 
-        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-        glow.position.copy(drum.position);
-        glow.visible = false;
-        ctx.scene.add(glow);
-
-        const wheel: Wheel = { id: `wheel-${row.id}-${i}`, x: row.x, z, drum, drumMat, glow, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0 };
+        const wheel: Wheel = { id: `wheel-${row.id}-${i}`, x: row.x, z, pos: new THREE.Vector3(row.x, y0 + DRUM_Y, z), rot: 0, set: 0, idx: small.length, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0 };
+        small.push(wheel);
         this.wheels.set(wheel.id, wheel);
         ctx.interactions.add({
           id: wheel.id, x: row.x + sign * 0.95, z, radius: 0.8,
@@ -169,21 +178,51 @@ export class PrayerWheels {
       g.traverse((o) => (o.castShadow = o.receiveShadow = true));
       ctx.scene.add(g);
       ctx.collisions.addCircle(hw.x, hw.z, MR + 0.12);
-      const drumMat = new THREE.MeshStandardMaterial({ map: drumMap, metalness: 0.55, roughness: 0.4, emissive: new THREE.Color(0xffc45a), emissiveIntensity: 0 });
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(MR, MR, MH, 40), [drumMat, capMat, capMat]);
-      drum.position.set(hw.x, y0 + 0.42 + MH / 2, hw.z);
-      drum.castShadow = true;
-      drum.userData.dynamic = true;
-      ctx.scene.add(drum);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-      glow.position.copy(drum.position);
-      glow.visible = false;
-      ctx.scene.add(glow);
-      const wheel: Wheel = { id: `wheel-${hw.id}`, x: hw.x, z: hw.z, drum, drumMat, glow, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0, size: M };
+      const wheel: Wheel = { id: `wheel-${hw.id}`, x: hw.x, z: hw.z, pos: new THREE.Vector3(hw.x, y0 + 0.42 + MH / 2, hw.z), rot: 0, set: 1, idx: medium.length, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0, size: M };
+      medium.push(wheel);
       this.wheels.set(wheel.id, wheel);
       ctx.interactions.add({ id: wheel.id, x: hw.x, z: hw.z, radius: MR + 1.5, // (from any side: the drum's collider keeps you at arm's length)
          prompt: () => ({ text: t('prompt.gwMash'), mash: true }), onInteract: () => this.push(wheel) }); // (the gold tap-fast button, as at the great wheels)
     }
+
+    // The drums: one instanced mesh per size (side + two caps = three draws each), all glows one instanced quad mesh
+    const addSet = (list: Wheel[], geo: THREE.CylinderGeometry, shadow: boolean) => {
+      const mesh = new THREE.InstancedMesh(geo, [drumMat, capMat, capMat], list.length);
+      const level = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1);
+      level.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aLevel', level);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = shadow;
+      mesh.frustumCulled = false; // (spans the map)
+      mesh.userData.dynamic = true; // (it turns: out of the static merge and the draw-distance culling)
+      const set = { mesh, level };
+      this.drumSets.push(set);
+      for (const w of list) this.setDrumMatrix(w);
+      ctx.scene.add(mesh);
+    };
+    addSet(small, new THREE.CylinderGeometry(0.26, 0.26, 0.66, 24), false);
+    addSet(medium, new THREE.CylinderGeometry(MR, MR, MH, 40), true);
+    const all = [...small, ...medium];
+    const quad = new THREE.PlaneGeometry(1, 1);
+    this.glowAttr = new THREE.InstancedBufferAttribute(new Float32Array(all.length * 2), 2); // (size, opacity)
+    this.glowAttr.setUsage(THREE.DynamicDrawUsage);
+    quad.setAttribute('aGlow', this.glowAttr);
+    this.glows = new THREE.InstancedMesh(quad, new THREE.ShaderMaterial({
+      uniforms: { map: { value: glowTexture() }, color: { value: new THREE.Color(0xffd27a) } },
+      vertexShader: `attribute vec2 aGlow; varying vec2 vUv; varying float vA;
+        void main() { vUv = uv; vA = aGlow.y; vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * aGlow.x; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 color; varying vec2 vUv; varying float vA;
+        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(color * t.rgb, t.a * vA);\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }), all.length);
+    this.glows.frustumCulled = false; // (lights: seen from anywhere)
+    this.glows.userData.dynamic = true;
+    for (const w of all) {
+      this.glows.setMatrixAt(w.set * small.length + w.idx, new THREE.Matrix4().makeTranslation(w.pos.x, w.pos.y, w.pos.z));
+      w.glowIdx = w.set * small.length + w.idx;
+    }
+    this.glows.instanceMatrix.needsUpdate = true;
+    ctx.scene.add(this.glows);
 
     // Shared light-mote particle system
     const N = 900;
@@ -201,6 +240,16 @@ export class PrayerWheels {
     );
     this.points.frustumCulled = false;
     ctx.scene.add(this.points);
+  }
+
+  private static readonly _m = new THREE.Matrix4();
+  private static readonly _q = new THREE.Quaternion();
+  private static readonly _s = new THREE.Vector3();
+  private static readonly _up = new THREE.Vector3(0, 1, 0);
+  private setDrumMatrix(w: Wheel) {
+    PrayerWheels._m.compose(w.pos, PrayerWheels._q.setFromAxisAngle(PrayerWheels._up, w.rot), PrayerWheels._s.set(1, 1, 1));
+    this.drumSets[w.set].mesh.setMatrixAt(w.idx, PrayerWheels._m);
+    this.drumSets[w.set].mesh.instanceMatrix.needsUpdate = true;
   }
 
   /** Local push: apply immediately for responsiveness, then tell the server. */
@@ -228,7 +277,8 @@ export class PrayerWheels {
   update(dt: number) {
     for (const w of this.wheels.values()) {
       if (w.speed > 0) {
-        w.drum.rotation.y -= w.speed * Math.PI * 2 * dt; // clockwise seen from above
+        w.rot -= w.speed * Math.PI * 2 * dt; // clockwise seen from above
+        this.setDrumMatrix(w);
         const before = Math.floor(w.turns);
         w.turns += w.speed * dt;
         const made = Math.floor(w.turns) - before;
@@ -239,10 +289,14 @@ export class PrayerWheels {
       if (w.speed < 0.15 && w.charge > 0) w.charge = Math.max(0, w.charge * Math.exp(-dt / 5) - dt * 0.05);
 
       const level = 1 - Math.exp(-w.charge / 20); // 0..1, grows the longer (and faster) it turns
-      w.drumMat.emissiveIntensity = level * 1.2;
-      w.glow.material.opacity = level * 0.75;
-      w.glow.visible = level > 0.01; // (a resting wheel's glow isn't drawn at all)
-      w.glow.scale.setScalar((0.6 + level * 3.2) * (w.size ?? 1));
+      const set = this.drumSets[w.set];
+      if (set.level.array[w.idx] !== level) (set.level.array as Float32Array)[w.idx] = level, (set.level.needsUpdate = true);
+      const gi = w.glowIdx!, on = level > 0.01; // (a resting wheel's glow isn't drawn at all: size 0)
+      const gs = on ? (0.6 + level * 3.2) * (w.size ?? 1) : 0, go = on ? level * 0.75 : 0;
+      if (this.glowAttr.array[gi * 2] !== gs || this.glowAttr.array[gi * 2 + 1] !== go) {
+        (this.glowAttr.array as Float32Array)[gi * 2] = gs, (this.glowAttr.array as Float32Array)[gi * 2 + 1] = go;
+        this.glowAttr.needsUpdate = true;
+      }
       if (level > 0.01) {
         w.emitAcc += dt * (level * 6 + w.speed * level * 14);
         while (w.emitAcc >= 1) {
@@ -282,9 +336,9 @@ export class PrayerWheels {
     this.pNext = (this.pNext + 1) % this.pLife.length;
     const a = Math.random() * Math.PI * 2, k = i * 3;
     const sz = w.size ?? 1;
-    this.pPos[k] = w.drum.position.x + Math.cos(a) * 0.28 * sz;
-    this.pPos[k + 1] = w.drum.position.y + (Math.random() - 0.5) * 0.6 * sz;
-    this.pPos[k + 2] = w.drum.position.z + Math.sin(a) * 0.28 * sz;
+    this.pPos[k] = w.pos.x + Math.cos(a) * 0.28 * sz;
+    this.pPos[k + 1] = w.pos.y + (Math.random() - 0.5) * 0.6 * sz;
+    this.pPos[k + 2] = w.pos.z + Math.sin(a) * 0.28 * sz;
     this.pVel[k] = Math.cos(a) * 0.15 + (Math.random() - 0.5) * 0.1;
     this.pVel[k + 1] = 0.5 + Math.random() * 0.6 + level * 0.8;
     this.pVel[k + 2] = Math.sin(a) * 0.15 + (Math.random() - 0.5) * 0.1;

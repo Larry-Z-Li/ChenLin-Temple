@@ -42,10 +42,13 @@ export class Ambient {
     void this.el.play().catch(() => {});
   }
 
+  private lastVol = -1;
+
   update(dt: number) {
     const target = settings.musicOn ? settings.musicVolume * this.duck : 0;
     this.level = damp(this.level, target, 2, dt);
-    this.el.volume = Math.min(1, Math.max(0, this.level));
+    const v = Math.min(1, Math.max(0, this.level));
+    if (Math.abs(v - this.lastVol) > 0.005 * Math.max(v, this.lastVol) + 1e-4) this.el.volume = this.lastVol = v; // (only on a real change)
     if (!settings.musicOn && this.level < 0.005 && !this.el.paused) this.el.pause();
   }
 }

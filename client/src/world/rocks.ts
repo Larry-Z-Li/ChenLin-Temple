@@ -4,6 +4,7 @@ import type { WorldContext } from '../core/context';
 import { mulberry32, noise2 } from '../core/math';
 import { nearestRiver } from './stream';
 import { terrainHeight } from './terrain';
+import { scattered } from './vegetation';
 import { isReserved } from './zones';
 
 /**
@@ -50,12 +51,6 @@ export function buildRocks(ctx: WorldContext) {
     // a few smaller ones tumbled round the big ones
     if (size > 2.2) for (let k = 0; k < 2; k++) { const b = rng() * 6.28, q = size * (1.3 + rng()); if (!isReserved(x + Math.cos(b) * q, z + Math.sin(b) * q, 2)) put(x + Math.cos(b) * q, z + Math.sin(b) * q, size * (0.25 + rng() * 0.3)); }
   }
-  per.forEach((ms, s) => {
-    if (!ms.length) return;
-    const im = new THREE.InstancedMesh(shapes[s], mat, ms.length);
-    ms.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, cols[s][i]); });
-    im.receiveShadow = true;
-    im.computeBoundingSphere();
-    ctx.scene.add(im);
-  });
+  // (one mesh per 64 m square, so the rocks behind you and far off aren't drawn)
+  per.forEach((ms, s) => ms.length && ctx.scene.add(scattered(shapes[s], mat, ms, cols[s], 200, { receive: true })));
 }

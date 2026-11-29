@@ -281,7 +281,7 @@ export class SeatSession {
         }
       }
       this.d.player.setAnchorAnim(PROSTRATION[p.step][0]);
-      this.d.hud.setInfo(t('prostrate.progress', { n: p.rep + 1, total: PROSTRATION_REPS }));
+      this.d.hud.setInfo(t('prostrate.progress', { n: p.rep + 1, total: PROSTRATION_REPS })); // (the HUD only touches the DOM when the text changes)
     }
   }
 }

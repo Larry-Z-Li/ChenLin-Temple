@@ -10,11 +10,14 @@ export function mat(color: number, opts: THREE.MeshStandardMaterialParameters = 
   return m;
 }
 
+/** Pieces whose largest dimension is under this (m) don't cast shadows. */
+const SMALL = 0.4;
+
 /** Box mesh whose *bottom* sits at y (more convenient for architecture). */
 export function box(w: number, h: number, d: number, material: THREE.Material, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   m.position.set(x, y + h / 2, z);
-  m.castShadow = shadow;
+  m.castShadow = shadow && Math.max(w, h, d) >= SMALL; // (rails, trims and brackets are too fine to show in a shadow)
   m.receiveShadow = true;
   return m;
 }
@@ -22,7 +25,7 @@ export function box(w: number, h: number, d: number, material: THREE.Material, x
 export function cylinder(rt: number, rb: number, h: number, material: THREE.Material, x = 0, y = 0, z = 0, seg = 12) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material);
   m.position.set(x, y + h / 2, z);
-  m.castShadow = true;
+  m.castShadow = Math.max(h, rt * 2, rb * 2) >= SMALL;
   m.receiveShadow = true;
   return m;
 }

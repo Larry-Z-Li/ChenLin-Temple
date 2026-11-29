@@ -35,13 +35,26 @@ export function mergeStatic(
     r.updateWorldMatrix(true, true);
     visit(r, r);
   }
-  const groups = new Map<string, THREE.Mesh[]>();
-  for (const { m, root } of found) {
+  const keyOf = (m: THREE.Mesh, where: string) => `${matKey(m.material as THREE.Material)}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${where}|${opts.zone?.(m) ?? 0}`;
+  const cellOf = (m: THREE.Mesh) => {
     const p = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
-    const where = (perRoot.get(root) ?? 0) >= 20 ? root.uuid : `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`;
-    const key = `${matKey(m.material as THREE.Material)}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${where}|${opts.zone?.(m) ?? 0}`;
+    return `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`;
+  };
+  const groups = new Map<string, THREE.Mesh[]>();
+  const rootOf = new Map<THREE.Mesh, THREE.Object3D>();
+  for (const { m, root } of found) {
+    rootOf.set(m, root);
+    const key = keyOf(m, (perRoot.get(root) ?? 0) >= 20 ? root.uuid : cellOf(m));
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(m);
   }
+  // a lone piece of a big root (one of a finish in that building) joins the others of its finish in its 160 m cell instead
+  for (const [key, meshes] of [...groups]) {
+    if (meshes.length !== 1 || (perRoot.get(rootOf.get(meshes[0])!) ?? 0) < 20) continue;
+    groups.delete(key);
+    const k2 = keyOf(meshes[0], 'cell:' + cellOf(meshes[0]));
+    (groups.get(k2) ?? groups.set(k2, []).get(k2)!).push(meshes[0]);
+  }
+  const touched = new Set<THREE.Object3D>();
 
   let before = 0, after = 0;
   for (const meshes of groups.values()) {
@@ -83,7 +96,19 @@ export function mergeStatic(
     after++;
     for (const m of meshes) {
       if (opts.keepForRaycast.has(m)) m.visible = false;
-      else m.removeFromParent();
+      else {
+        if (m.parent) touched.add(m.parent);
+        m.removeFromParent();
+      }
+    }
+  }
+  // Groups the merge emptied leave too (bottom-up), unless something else holds them
+  for (const g of touched) {
+    let o: THREE.Object3D | null = g;
+    while (o && o.parent && o.type === 'Group' && !o.children.length && !o.userData.dynamic && !opts.skip.has(o) && !roots.includes(o) && !o.animations?.length) {
+      const up: THREE.Object3D = o.parent;
+      o.removeFromParent();
+      o = up;
     }
   }
   return { before, after };
@@ -103,14 +128,17 @@ function isPlain(mat: THREE.Material): boolean {
 function matKey(mat: THREE.Material) {
   if (!isPlain(mat)) return mat.uuid;
   const m = mat as THREE.MeshStandardMaterial;
-  return `plain:${m.roughness.toFixed(2)}:${m.metalness.toFixed(2)}:${m.flatShading ? 1 : 0}:${m.side}`;
+  return `plain:${qRough(m.roughness)}:${qMetal(m.metalness)}:${m.flatShading ? 1 : 0}:${m.side}:${m.polygonOffset ? `${m.polygonOffsetFactor}/${m.polygonOffsetUnits}` : 0}`;
 }
+/** Finishes are quantised so near-identical ones share a mesh: roughness to tenths, metalness to 0 / 0.5 / 1. */
+const qRough = (r: number) => Math.round(r * 10) / 10;
+const qMetal = (r: number) => Math.round(r * 2) / 2;
 
 const plainMats = new Map<string, THREE.MeshStandardMaterial>();
 function plainMaterial(like: THREE.MeshStandardMaterial) {
   const k = matKey(like);
   let m = plainMats.get(k);
-  if (!m) plainMats.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: like.roughness, metalness: like.metalness, flatShading: like.flatShading, side: like.side })));
+  if (!m) plainMats.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: qRough(like.roughness), metalness: qMetal(like.metalness), flatShading: like.flatShading, side: like.side, polygonOffset: like.polygonOffset, polygonOffsetFactor: like.polygonOffsetFactor, polygonOffsetUnits: like.polygonOffsetUnits })));
   return m;
 }
 

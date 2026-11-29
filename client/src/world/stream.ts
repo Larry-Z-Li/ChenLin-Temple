@@ -96,34 +96,38 @@ export function riverFrame(def: RiverDef, s: number) {
 /** Closest point on one particular river: distance `d` and how far along it `s`. */
 export function nearestOn(def: RiverDef, x: number, z: number) {
   const r = rivers.find((q) => q.def === def)!;
-  let best = { d: Infinity, s: 0 };
+  let bd = Infinity, bs = 0;
   for (const g of r.segs) {
     const t = Math.min(1, Math.max(0, ((x - g.x0) * g.dx + (z - g.z0) * g.dz) / (g.len * g.len)));
     const d = Math.hypot(x - g.x0 - g.dx * t, z - g.z0 - g.dz * t);
-    if (d < best.d) best = { d, s: g.start + t * g.len };
+    if (d < bd) { bd = d; bs = g.start + t * g.len; }
   }
-  return best;
+  return { d: bd, s: bs };
+}
+
+const _nb = { d: Infinity, s: 0, len: 0, px: 0, pz: 0, behind: 0, def: RIVERS[0] };
+/** Test one segment against the running best (_nb), writing in place. */
+function testSeg(x: number, z: number, r: (typeof rivers)[number], g: Seg, i: number, scale: number) {
+  const raw = ((x - g.x0) * g.dx + (z - g.z0) * g.dz) / (g.len * g.len);
+  const t = Math.min(1, Math.max(0, raw));
+  const px = g.x0 + g.dx * t, pz = g.z0 + g.dz * t;
+  const d = Math.hypot(x - px, z - pz);
+  if (d < _nb.d) { _nb.d = d; _nb.s = (g.start + t * g.len) * scale; _nb.len = r.length; _nb.px = px; _nb.pz = pz; _nb.behind = i === 0 ? Math.min(0, raw * g.len) : 0; _nb.def = r.def; }
 }
 
 /** Closest point on any river (skipping rivers whose bounding box is far away). */
 export function nearestRiver(x: number, z: number) {
-  let best = { d: Infinity, s: 0, len: 0, px: 0, pz: 0, behind: 0, def: RIVERS[0] };
-  const test = (r: (typeof rivers)[number], g: Seg, i: number, scale: number) => {
-    const raw = ((x - g.x0) * g.dx + (z - g.z0) * g.dz) / (g.len * g.len);
-    const t = Math.min(1, Math.max(0, raw));
-    const px = g.x0 + g.dx * t, pz = g.z0 + g.dz * t;
-    const d = Math.hypot(x - px, z - pz);
-    if (d < best.d) best = { d, s: (g.start + t * g.len) * scale, len: r.length, px, pz, behind: i === 0 ? Math.min(0, raw * g.len) : 0, def: r.def };
-  };
+  _nb.d = Infinity; _nb.s = 0; _nb.len = 0; _nb.px = 0; _nb.pz = 0; _nb.behind = 0; _nb.def = RIVERS[0];
   const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
   for (const r of rivers) {
     if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const ks = r.grid.get(cellKey(cx + i, cz + j)); if (ks) for (const k of ks) test(r, r.segs[k], k, 1); }
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const ks = r.grid.get(cellKey(cx + i, cz + j)); if (ks) for (const k of ks) testSeg(x, z, r, r.segs[k], k, 1); }
   }
-  if (best.d <= CELL) return best;
+  if (_nb.d <= CELL) return { ..._nb };
   for (const r of rivers) { // further off: the straight legs are near enough
     if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
-    r.coarse.forEach((g, i) => test(r, g, i, r.length / r.coarseLength));
+    const sc = r.length / r.coarseLength;
+    for (let i = 0; i < r.coarse.length; i++) testSeg(x, z, r, r.coarse[i], i, sc);
   }
-  return best;
+  return { ..._nb };
 }

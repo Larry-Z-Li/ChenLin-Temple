@@ -22,7 +22,8 @@ export type DeityId =
   | 'bhaisajyaguru'
   | 'vajrapani'
   | 'ksitigarbha'
-  | 'maitreya';
+  | 'maitreya'
+  | 'tara';
 
 export interface DeityDef {
   nameKey: string;
@@ -50,4 +51,5 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   vajrapani: { nameKey: 'deity.vajrapani', height: 2.8 },
   ksitigarbha: { nameKey: 'deity.ksitigarbha', height: 2.8 },
   maitreya: { nameKey: 'deity.maitreya', height: 2.8 },
+  tara: { nameKey: 'deity.tara', height: 2.6 }, // 度母 (a name plate until her model is listed)
 };

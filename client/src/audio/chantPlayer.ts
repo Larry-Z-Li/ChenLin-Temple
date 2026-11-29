@@ -66,6 +66,7 @@ export class ChantPlayer {
     } catch {
       this.gain = null; // no Web Audio: the element's own volume will have to do
     }
+    this.lastVol = -1; // (a new gain node: write the level again)
     void audioCtx().resume();
   }
 
@@ -143,12 +144,17 @@ export class ChantPlayer {
     if (!this.el.paused) this.fadingOut = true;
   }
 
+  private lastVol = -1;
+
   update(dt: number) {
     const target = this.fadingOut || this.priming ? 0 : settings.chantVolume;
     this.level = damp(this.level, target, this.fadingOut ? 1.5 : 6, dt);
     const v = Math.min(1, Math.max(0, this.level));
-    if (this.gain) this.gain.gain.value = v;
-    else this.el.volume = v;
+    if (Math.abs(v - this.lastVol) > 0.005 * Math.max(v, this.lastVol) + 1e-4 || (v === 0 && this.lastVol !== 0)) { // (only on a real change)
+      this.lastVol = v;
+      if (this.gain) this.gain.gain.value = v;
+      else this.el.volume = v;
+    }
     if (this.fadingOut && this.level < 0.01) {
       this.el.pause();
       this.fadingOut = false;

@@ -28,12 +28,12 @@ class Species {
   }
 
   /**
-   * One instanced mesh per part per 120 m tile (not one across the whole valley): each tile has its own bounds, so
+   * One instanced mesh per part per 180 m tile (not one across the whole valley): each tile has its own bounds, so
    * the trees behind you, or beyond the draw distance (see drawDistance), aren't drawn at all.
    */
   build(scene: THREE.Scene) {
     if (!this.matrices.length) return;
-    const TILE = 120, tiles = new Map<string, number[]>(), p0 = new THREE.Vector3();
+    const TILE = 180, tiles = new Map<string, number[]>(), p0 = new THREE.Vector3();
     this.matrices.forEach((m, i) => {
       p0.setFromMatrixPosition(m);
       const key = `${Math.floor(p0.x / TILE)},${Math.floor(p0.z / TILE)}`;
@@ -64,7 +64,7 @@ const at = (g: THREE.BufferGeometry, x: number, y: number, z: number, s = 1) => 
 
 // ---------- Tree shapes ----------
 
-const trunkGeo = (h = 2.4, r = 0.18) => new THREE.CylinderGeometry(r * 0.65, r, h, 6).translate(0, h / 2, 0);
+const trunkGeo = (h = 2.4, r = 0.18) => new THREE.CylinderGeometry(r * 0.65, r, h, 6, 1, true).translate(0, h / 2, 0); // (open at both ends: the caps are in the ground and in the leaves)
 const BARK = flat(0x5a3d26);
 
 function pine() {
@@ -147,7 +147,8 @@ export interface Orchard {
 
 export function buildVegetation(ctx: WorldContext) {
   const rng = mulberry32(20261117);
-  const sp = { pine: pine(), broad: broadleaf(), cypress: cypress(), cherry: broadleaf(), maple: broadleaf(), bamboo: bamboo(), bush: bush() };
+  const broad = broadleaf(); // (cherry and maple are the same shape, tinted per tree: one species, not three)
+  const sp = { pine: pine(), broad, cypress: cypress(), cherry: broad, maple: broad, bamboo: bamboo(), bush: bush() };
 
   const place = (s: Species, x: number, z: number, scale: number, tint?: THREE.Color, collide = true) => {
     s.add(x, terrainHeight(x, z) - 0.1, z, scale, rng() * Math.PI * 2, tint);
@@ -233,7 +234,7 @@ export function buildVegetation(ctx: WorldContext) {
     if (rng() < 0.5 && !ridge.stupas.some((st) => Math.hypot(st.x - vx, st.z - vz) < 5)) place(sp.bush, vx, vz, range(rng, 0.6, 1.0), pick(rng, GREENS), false);
   }
 
-  Object.values(sp).forEach((s) => s.build(ctx.scene));
+  new Set(Object.values(sp)).forEach((s) => s.build(ctx.scene));
 
   const orchard = buildOrchard(ctx, rng);
   buildFlowers(ctx, rng);
@@ -369,8 +370,8 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
  * (drawDistance: a 0.4 m tuft is under a pixel tall well before that). As one mesh for the valley, every one of them was
  * drawn every frame wherever you looked.
  */
-function scattered(geo: THREE.BufferGeometry, mat: THREE.Material, at: THREE.Matrix4[], colors: THREE.Color[], reach: number) {
-  const SQUARE = 64, squares = new Map<string, number[]>(), p = new THREE.Vector3();
+export function scattered(geo: THREE.BufferGeometry, mat: THREE.Material, at: THREE.Matrix4[], colors: THREE.Color[] | null, reach: number, shadows?: { cast?: boolean; receive?: boolean }) {
+  const SQUARE = 128, squares = new Map<string, number[]>(), p = new THREE.Vector3();
   at.forEach((m, i) => {
     p.setFromMatrixPosition(m);
     const k = `${Math.floor(p.x / SQUARE)},${Math.floor(p.z / SQUARE)}`;
@@ -381,8 +382,10 @@ function scattered(geo: THREE.BufferGeometry, mat: THREE.Material, at: THREE.Mat
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((i, k) => {
       mesh.setMatrixAt(k, at[i]);
-      mesh.setColorAt(k, colors[i]);
+      if (colors) mesh.setColorAt(k, colors[i]);
     });
+    mesh.castShadow = !!shadows?.cast;
+    mesh.receiveShadow = !!shadows?.receive;
     mesh.computeBoundingSphere();
     mesh.userData.drawDist = reach;
     g.add(mesh);

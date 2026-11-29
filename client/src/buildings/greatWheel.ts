@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   GW_MAX_PRESS_HZ, GW_MAX_QUEUE, GW_OPENINGS, GW_QUEUE_GAP, GW_QUEUE_R0, GW_RIDER_R, GW_RING_R, GW_STAIRS, GW_WALK,
-  GreatWheelSim, gwMeet, openingAzimuth, type GreatWheelState,
+  GreatWheelSim, openingAzimuth, type GreatWheelState,
 } from '../../../shared/greatWheel';
 import { GREAT_WHEELS, type GreatWheelDef } from '../config/layout';
 import type { WorldContext } from '../core/context';
@@ -51,9 +51,8 @@ export class GreatWheel {
   private base: number;
   private waitUntil = 0;
   private t0 = 0;
-  /** Walking round the ring to our place: which way (0: still climbing the stair), and how far it was last frame (rad). */
+  /** Walking round the ring to our place: 0 while still climbing the stair, −1 once walking (counter-clockwise).  */
   private ringDir: -1 | 0 | 1 = 0;
-  private prevGap = Infinity;
   private path: [number, number][] = [];
   private pathLen = 0;
   private yCur = 0;
@@ -204,7 +203,6 @@ export class GreatWheel {
     this.stair = stair;
     this.t0 = performance.now();
     this.ringDir = 0;
-    this.prevGap = Infinity;
   }
 
   /** Let go and walk off: on foot along the floor round the wheel (clear of the rail and the pillars) the shorter way to the nearest stair, then down it and aside. */
@@ -313,20 +311,19 @@ export class GreatWheel {
       const [tx, tz] = this.at(this.stair, GW_QUEUE_R0 + j * GW_QUEUE_GAP);
       if (walk(tx, tz) < 0.03) yaw = Math.atan2(-(c.x - x), -(c.z - z));
     } else if (this.phase === 'boarding') {
-      // up our stair to the ring just outside the riders, round it to meet our place as it comes (against the wheel, so it
-      // comes to us; with it only when that's sooner), and in: that last step taken at once (the wheel won't wait for it)
-      const place = openingAzimuth(this.shown ?? this.angle(), this.opening), om = this.online ? (this.snap.moving ? this.snap.omega : 0) : this.sim.omega;
+      // up our stair to the ring just outside the riders, then counter-clockwise along it (against the wheel, so places come
+      // to meet us) to our place, the first free one we'd reach, and latch on as it comes alongside (or has just slipped by)
+      const place = openingAzimuth(this.shown ?? this.angle(), this.opening), TAU = Math.PI * 2;
       if (this.ringDir === 0) {
         const [tx, tz] = this.at(this.stair, GW_RING_R);
-        if (walk(tx, tz) < 0.05) this.ringDir = gwMeet(this.stair * (Math.PI / 2), place, om).dir;
+        if (walk(tx, tz) < 0.05 || now - this.t0 > 4000) this.ringDir = -1;
       } else {
-        if (this.ringDir > 0 && GW_WALK / GW_RING_R - om < 0.05) (this.ringDir = -1), (this.prevGap = Infinity); // (it sped up past us: turn and let it come)
-        const me = Math.atan2(x - c.x, -(z - c.z)) + (this.ringDir * GW_WALK * dt) / GW_RING_R, TAU = Math.PI * 2;
-        const gap = (((this.ringDir < 0 ? me - place : place - me) % TAU) + TAU) % TAU;
-        const [dx, dz] = dirOf(me);
-        walk(c.x + dx * GW_RING_R, c.z + dz * GW_RING_R);
-        if (gap < 0.04 || gap > this.prevGap + 1 || now - this.t0 > 12000) this.phase = 'riding'; // alongside (or just past): step in
-        this.prevGap = gap;
+        const me = Math.atan2(x - c.x, -(z - c.z)), d = ((((place - me + Math.PI) % TAU) + TAU) % TAU) - Math.PI; // (+: it's clockwise of us)
+        if ((d > -0.08 && d < 0.35) || now - this.t0 > 15000) this.phase = 'riding';
+        else {
+          const [dx, dz] = dirOf(me - (GW_WALK * dt) / GW_RING_R);
+          walk(c.x + dx * GW_RING_R, c.z + dz * GW_RING_R);
+        }
       }
     }
     if (this.phase === 'riding') {

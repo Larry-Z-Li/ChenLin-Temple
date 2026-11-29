@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { STUPA_COURT } from '../config/layout';
+import { STUPA_COURT, STUPA_RING } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { damp } from '../core/math';
 import type { Input } from '../core/input';
@@ -12,11 +12,11 @@ import { t } from '../i18n';
  * mashing E sets the pace (nothing: you stand; a few presses a second: a walk; ten: nearly a run). Q again, or walking
  * yourself, ends it. There are several concentric lanes (the innermost first); you take the innermost one that isn't
  * crowded (about 2.5 m of lane per person), judged from the other circlers' positions. All the lanes steer clear of the
- * stupa's platform, the incense burner and its table, the wheel galleries, the flag poles and the corner pavilions.
+ * stupa's platform and the stanchions (they all lie on the red carpet inside them), the wheel galleries, the flag poles and the corner pavilions.
  */
 
 /** Half-sizes of the lanes (m from the stupa's middle to the lane's side), innermost first. */
-export const CIRCLE_LANES = [15.2, 18.4, 21.6, 24.6]; // (all inside the incense burner, 27 m south)
+export const CIRCLE_LANES = [14.2, 16.6, 19.0]; // (all on the red carpet: between the platform's foot, 12 m out, and the stanchions, 20 m)
 const CORNER_R = 3.5;
 const SPACING = 2.5;
 const V_MAX = 6.0, RATE_REF = 2, RATE_MAX = 10, WINDOW = 1.2;
@@ -26,28 +26,30 @@ const PLATFORM_HALF = 12.6;
 const laneLength = (h: number) => 8 * (h - CORNER_R) + 2 * Math.PI * CORNER_R;
 
 /** The point (relative to the stupa) and heading at arc length `s` along the lane, clockwise from above, starting at the north side's west end. */
+const laneGeo = new Map<number, { a: number; L: number; str: number; arc: number }>();
+const PI2 = Math.PI / 2;
 export function lanePoint(h: number, s: number): { x: number; z: number; dx: number; dz: number } {
-  const r = CORNER_R, a = h - r, L = laneLength(h), arc = (Math.PI / 2) * r, str = 2 * a;
+  const r = CORNER_R;
+  let g = laneGeo.get(h);
+  if (!g) laneGeo.set(h, (g = { a: h - r, L: laneLength(h), str: 2 * (h - r), arc: PI2 * r }));
+  const { a, L, str, arc } = g;
   s = ((s % L) + L) % L;
-  const segs: [number, (u: number) => [number, number, number, number]][] = [
-    [str, (u) => [-a + u, -h, 1, 0]],
-    [arc, (u) => corner(a, -a, 0, u / r)],
-    [str, (u) => [h, -a + u, 0, 1]],
-    [arc, (u) => corner(a, a, Math.PI / 2, u / r)],
-    [str, (u) => [a - u, h, -1, 0]],
-    [arc, (u) => corner(-a, a, Math.PI, u / r)],
-    [str, (u) => [-h, a - u, 0, -1]],
-    [arc, (u) => corner(-a, -a, Math.PI * 1.5, u / r)],
-  ];
-  for (const [len, f] of segs) {
-    if (s <= len) { const [x, z, dx, dz] = f(s); return { x, z, dx, dz }; }
-    s -= len;
+  // eight legs, clockwise from the north side's west end: straight, corner, straight, corner, …
+  for (let i = 0; i < 8; i++) {
+    const len = i & 1 ? arc : str;
+    if (s > len) { s -= len; continue; }
+    if (!(i & 1)) {
+      switch (i) {
+        case 0: return { x: -a + s, z: -h, dx: 1, dz: 0 };
+        case 2: return { x: h, z: -a + s, dx: 0, dz: 1 };
+        case 4: return { x: a - s, z: h, dx: -1, dz: 0 };
+        default: return { x: -h, z: a - s, dx: 0, dz: -1 };
+      }
+    }
+    const th = (PI2 * (i - 1)) / 2 + s / r, cx = i === 1 || i === 3 ? a : -a, cz = i === 1 || i === 7 ? -a : a;
+    return { x: cx + r * Math.sin(th), z: cz - r * Math.cos(th), dx: Math.cos(th), dz: Math.sin(th) };
   }
   return { x: -a, z: -h, dx: 1, dz: 0 };
-  function corner(cx: number, cz: number, th0: number, d: number): [number, number, number, number] {
-    const th = th0 + d;
-    return [cx + r * Math.sin(th), cz - r * Math.cos(th), Math.cos(th), Math.sin(th)];
-  }
 }
 
 /** Which lane a point stands on (null: none). */
@@ -74,10 +76,11 @@ export class CircleWalk {
 
   constructor(private ctx: WorldContext, private player: LocalPlayer, private rig: CameraRig, private others: () => THREE.Vector3[]) {}
 
-  /** Where in the court (outside the stupa's platform, inside the walls) a circle can be started. */
+  /** Where a circle can be started: on the red carpet round the stupa (off the platform, inside the stanchions' rounded square). */
   inCourt(x: number, z: number) {
-    const d = Math.max(Math.abs(x - STUPA_COURT.x), Math.abs(z - STUPA_COURT.z));
-    return d > PLATFORM_HALF && d < STUPA_COURT.half - 0.6;
+    const ax = Math.abs(x - STUPA_COURT.x), az = Math.abs(z - STUPA_COURT.z), h = STUPA_RING.half - 0.4, a = STUPA_RING.half - STUPA_RING.corner;
+    const inRing = ax <= a || az <= a ? Math.max(ax, az) <= h : Math.hypot(ax - a, az - a) <= h - a;
+    return Math.max(ax, az) > PLATFORM_HALF && inRing;
   }
 
   get canStart() {

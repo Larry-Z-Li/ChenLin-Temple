@@ -35,7 +35,7 @@ export class ChantPanel {
     });
     this.timeEl = h('span', {}, '0:00');
     this.lengthEl = h('span', {}, '0:00');
-    player.onTime(() => this.renderTime());
+    player.onTime(() => this.open && this.renderTime()); // (nothing to update while the panel is shut)
 
     this.el = h(
       'aside',
@@ -55,7 +55,7 @@ export class ChantPanel {
       h('label', { class: 'chant-volume' }, h('span', { 'aria-hidden': 'true' }, '🔈'), vol, h('span', { 'aria-hidden': 'true' }, '🔊')),
     );
     parent.append(this.el);
-    player.onChange(() => this.render());
+    player.onChange(() => this.open && this.render());
   }
 
   get isOpen() {
@@ -66,6 +66,7 @@ export class ChantPanel {
     this.open = v;
     this.el.classList.toggle('hidden', !v);
     this.render();
+    if (v) this.renderTime();
   }
 
   private renderTime() {

@@ -119,7 +119,7 @@ function locate(x: number, z: number) {
   const S = p.samples;
   for (let i = 0; i < S.length; i++) {
     const d = (x - S[i].x) ** 2 + (z - S[i].z) ** 2;
-    if (d < bd) [bi, bd] = [i, d];
+    if (d < bd) { bi = i; bd = d; }
   }
   const s = S[bi], along = (x - s.x) * s.tx + (z - s.z) * s.tz, off = (x - s.x) * s.nx + (z - s.z) * s.nz;
   // Height between this sample and its neighbour on that side.
