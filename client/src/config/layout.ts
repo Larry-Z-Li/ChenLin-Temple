@@ -721,6 +721,38 @@ export const WAYMARKS: WaymarkDef[] = [
       { labelKeys: ['waymark.guanyin'], yaw: YW },
     ],
   },
+  {
+    // South front cross, centre: east/west only (mirror of court-n).
+    id: 'court-s-front', x: -5.5, z: 100.5,
+    arms: [
+      { labelKeys: ['waymark.wenshu'], yaw: YE },
+      { labelKeys: ['waymark.dizang'], yaw: YW },
+    ],
+  },
+  {
+    // On the spur to 如意塔 (past the brook): west to the pagoda, south back to 放生池／觀音.
+    id: 'ruyi-path', x: -114.6, z: -111,
+    arms: [
+      { labelKeys: ['waymark.ruyi'], yaw: YW },
+      { labelKeys: ['waymark.pond', 'waymark.guanyin'], yaw: YS },
+    ],
+  },
+  {
+    // SE plaza corner: east loop runs north along the east side → 虛空藏; west onto the plaza.
+    id: 'plaza-se', x: 29.3, z: 161.8,
+    arms: [
+      { labelKeys: ['waymark.wenshu'], yaw: YN },
+      { labelKeys: ['waymark.plaza'], yaw: YW },
+    ],
+  },
+  {
+    // SW plaza corner: west loop runs north → 地藏; east onto the plaza.
+    id: 'plaza-sw', x: -25.7, z: 158.4,
+    arms: [
+      { labelKeys: ['waymark.dizang'], yaw: YN },
+      { labelKeys: ['waymark.plaza'], yaw: YE },
+    ],
+  },
 ];
 
 /** Fast travel: every place you can fly to by cloud — where it is on the map, and where (and which way) you land. */

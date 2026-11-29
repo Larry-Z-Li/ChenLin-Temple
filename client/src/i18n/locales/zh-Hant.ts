@@ -117,7 +117,7 @@ const zhHant: Record<I18nKey, string> = {
   'sign.orchardSub': '摘果供佛',
   'sign.flagHut': '掛風馬旗',
   'waymark.stupa': '萬佛塔',
-  'waymark.baosheng': '寶生苑',
+  'waymark.baosheng': '摩利支天殿',
   'waymark.plaza': '廣場',
   'waymark.orchard': '果園',
   'waymark.pond': '放生池',
