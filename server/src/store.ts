@@ -32,7 +32,9 @@ export function openStore(dataDir: string): Store {
     return {
       kind: 'Upstash Redis',
       load: (key) => call('get', key),
-      save: async (key, value) => void (await call('set', key, value)),
+      // '' (used for "deleted": a spent link, an ended session) is a DEL: an empty request body isn't a value to
+      // Upstash (SET with no value fails), which failed every confirmation link, sign-out and reset link
+      save: async (key, value) => void (await (value === '' ? call('del', key) : call('set', key, value))),
     };
   }
   const file = (key: string) => path.join(dataDir, key);
