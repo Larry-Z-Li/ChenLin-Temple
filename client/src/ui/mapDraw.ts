@@ -1,3 +1,4 @@
+import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
 import { hallHalf, ABBOT, CHERRY_GROVE, GREAT_STUPA, PLAZA, type TravelSpot, DORM, HALLS, MOUNTAIN_GATE, ORCHARD, PAGODAS, POND } from '../config/layout';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
 import { drawLabel, drawStyledMap, labelSpots } from './mapStyles';
@@ -91,7 +92,11 @@ export function drawTempleMap(g: CanvasRenderingContext2D, S: number, marks: Map
   if (marks.travel) {
     // the hovered destination's plaque lights up (no rings: the plaques are the targets)
     const h = marks.travel.hovered, at = h && labelSpots.get(h.nameKey);
-    if (h && at) drawLabel(g, S, 'garden', h.nameKey as I18nKey, at.x, at.z, at.big, true);
+    if (h && at) {
+      const hallId = h.nameKey.startsWith('hall.') ? h.nameKey.slice(5) : '';
+      const syllable = h.nameKey === 'map.stupa' ? NINE_SYLLABLE_MIDDLE : NINE_SYLLABLE_ON_HALL[hallId];
+      drawLabel(g, S, 'garden', h.nameKey as I18nKey, at.x, at.z, at.big, true, syllable);
+    }
   }
 
   if (marks.me) {

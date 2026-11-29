@@ -80,8 +80,13 @@ export function drawQimenWarp(g: CanvasRenderingContext2D, w: number, h: number,
 /** Play the transition over everything; resolves once the screen is white (the overlay stays until you come back). */
 export function playQimenWarp(): Promise<void> {
   const c = document.createElement('canvas');
-  c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:100;pointer-events:auto';
+  // Above the WebGL canvas / HUD (GPU canvases can otherwise composite over a low z-index overlay).
+  c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483646;pointer-events:auto;background:#0a0a1c';
   document.body.append(c);
+  // Hide the 3D view so the tunnel is what you see (not a white flash over the scene).
+  const app = document.getElementById('app');
+  const prevVis = app?.style.visibility;
+  if (app) app.style.visibility = 'hidden';
   const g = c.getContext('2d')!;
   const fit = () => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -91,8 +96,13 @@ export function playQimenWarp(): Promise<void> {
   };
   fit();
   addEventListener('resize', fit);
+  const cleanup = () => {
+    c.remove();
+    removeEventListener('resize', fit);
+    if (app) app.style.visibility = prevVis ?? '';
+  };
   // Back from qimen.one, the browser may restore this page as it was left (all white): clear it away
-  addEventListener('pageshow', () => (c.remove(), removeEventListener('resize', fit)), { once: true });
+  addEventListener('pageshow', cleanup, { once: true });
   // with reduced motion, just a short fade to white
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const t0 = performance.now(), length = calm ? 0.6 : DURATION;
