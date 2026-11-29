@@ -9,6 +9,7 @@ import { Mala } from './activities/beads';
 import { CloudRide } from './activities/cloudRide';
 import { Instruments } from './activities/instruments';
 import { buildFloodlights, buildNightLights, LightPool } from './world/lightPool';
+import { nightGlow } from './world/nightGlow';
 import { BodhiBell } from './activities/bodhiBell';
 import { HallLanterns } from './activities/hallLanterns';
 import { LanternBlessing } from './activities/lanternBlessing';
@@ -400,6 +401,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // Things drawn within a fixed distance (lights from anywhere: they aren't meshes): see drawDistance
   registerDrawDistance(scene, new Set(farCulled()), staticRoots);
   lights.prewarm(renderer, scene, camera); // (both shader variants, lights on and off, compiled now so neither switch hitches)
+  nightGlow.prewarmBoth(() => lights.prewarm(renderer, scene, camera)); // (and the lamps' night versions, clear of the fog: no freeze at dusk)
   // Statues out of doors (the great stupa's Vairocana): a model of some 150 000 triangles, only drawn within reach
   // (the ones in the halls go with their hall's interior already)
   scene.traverse((o) => {
@@ -507,10 +509,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       const cpuBound = work > 0.8 * (1000 / Math.max(fps, 1));
       sagFor = fps < 42 * capK() && !cpuBound ? sagFor + span : 0;
       cpuFor = cpuBound ? cpuFor + span : 0;
-      if (cpuFor >= 3 && scaleStep > 2 && !trial) { // (CPU-bound below the starting 1.5×: back up, the blur bought nothing)
-        scaleStep = 2;
+      // CPU-bound below the starting 1.5× while actually struggling: back up, the blur bought nothing. Not at full speed
+      // (a frame filled with work at 60 is just a busy 60), and never sharper than a step that has already sagged: going
+      // back up and sagging down again resized the canvas every few seconds, and each resize froze the game.
+      const back = Math.max(2, ceilStep);
+      if (cpuFor >= 3 && fps < 50 * capK() && scaleStep > back && !trial) {
+        scaleStep = back;
         renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
         cpuFor = 0;
+        upAt = now; // (if it sags straight after, that step is marked too sharp below: no going back to it)
       }
       easyFor = fps > 57 * capK() ? easyFor + span : 0;
       fpsHist.push({ fps, span });
@@ -600,7 +607,76 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   let shadowTick = 0;
   const lampHall = HALLS.find((h) => h.lamps);
   let inLampHall = false;
+  // Dev only: a frame over 80 ms, or a gap that long between frames (something outside the frame: garbage collection, a
+  // network message, a timer), is reported in the console with what took the time, new shaders and textures included.
+  const stall = import.meta.env.DEV ? { t: 0, last: 0, heap: 0, ratio: 0, parts: [] as [string, number][], programs: 0, textures: 0 } : null;
+  const seenPrograms = new Set<unknown>();
+  const lap = (k: string) => {
+    if (!stall) return;
+    const n = performance.now();
+    stall.parts.push([k, n - stall.t]);
+    stall.t = n;
+  };
+  const runUpdaters = (dt: number, time: number) => {
+    if (!stall) return void ctx.updaters.forEach((u) => u(dt, time));
+    lap('before updaters');
+    ctx.updaters.forEach((u, i) => {
+      const a = performance.now();
+      u(dt, time);
+      const d = performance.now() - a;
+      if (d > 3) stall.parts.push([`updater #${i}${u.name ? ` (${u.name})` : ''}`, d]);
+    });
+    stall.t = performance.now();
+  };
+  const stallReport = (shadow: boolean) => {
+    if (!stall) return;
+    lap('render');
+    const total = performance.now() - frameStart, info = renderer.info;
+    const progs = info.programs?.length ?? 0, newProgs = progs - stall.programs, newTex = info.memory.textures - stall.textures;
+    stall.programs = progs;
+    stall.textures = info.memory.textures;
+    // which shaders are new, and what in the scene uses them (labelled by the builder that made it)
+    if (!seenPrograms.size) (info.programs ?? []).forEach((p) => seenPrograms.add(p)); // (the first frame: everything so far is the start-up's)
+    const fresh = (info.programs ?? []).filter((p) => !seenPrograms.has(p));
+    fresh.forEach((p) => seenPrograms.add(p));
+    if (fresh.length && total > 80) {
+      const users = new Map<unknown, string[]>();
+      scene.traverse((o) => {
+        const ms = (o as THREE.Mesh).material;
+        if (!ms) return;
+        for (const m of Array.isArray(ms) ? ms : [ms]) {
+          const prog = (renderer.properties.get(m) as { currentProgram?: unknown }).currentProgram;
+          if (!fresh.includes(prog as never)) continue;
+          let a: THREE.Object3D | null = o, label = '';
+          while (a && !label) (label = a.userData?.from ?? a.userData?.builder ?? a.name ?? ''), (a = a.parent);
+          const list = users.get(prog) ?? users.set(prog, []).get(prog)!;
+          if (list.length < 4 && !list.includes(`${m.type} on ${label || o.type}`)) list.push(`${m.type} on ${label || o.type}`);
+        }
+      });
+      console.warn(`[stall] new shaders: ` + fresh.map((p) => (users.get(p) ?? [`${(p as { name?: string }).name ?? '?'} (nothing in view uses it now)`]).join(' / ')).join(' | '));
+    }
+    if (total > 80)
+      console.warn(`[stall] frame ${total.toFixed(0)} ms${shadow ? ' (a shadow frame)' : ''}${newProgs > 0 ? ` · ${newProgs} new shaders` : ''}${newTex > 0 ? ` · ${newTex} new textures` : ''} · ` +
+        stall.parts.filter(([, d]) => d > 2).sort((a, b) => b[1] - a[1]).map(([k, d]) => `${k} ${d.toFixed(0)} ms`).join(', '));
+  };
+  if (stall && typeof PerformanceObserver !== 'undefined') {
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (e.duration > 80) console.warn(`[stall] long task ${e.duration.toFixed(0)} ms (${e.name})`);
+      }).observe({ type: 'longtask', buffered: false });
+    } catch { /* (not in every browser) */ }
+  }
   renderer.setAnimationLoop((now: number) => {
+    if (stall) {
+      // (with the JS heap before and after: a big drop during the gap means it was garbage collection)
+      const heap = ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576;
+      if (stall.last && now - stall.last > 120) console.warn(`[stall] ${(now - stall.last).toFixed(0)} ms between frames · heap ${stall.heap.toFixed(0)} → ${heap.toFixed(0)} MB`);
+      stall.last = now;
+      stall.heap = heap;
+      const pr = renderer.getPixelRatio();
+      if (stall.ratio && pr !== stall.ratio) console.warn(`[stall] resolution ${stall.ratio}× → ${pr}× (the canvas is resized)`);
+      stall.ratio = pr;
+    }
     // The frame-rate cap (settings; 60 by default, 0 = as fast as the screen goes). Only refreshes in between are
     // skipped, on a screen faster than the cap (120 Hz with the 60 cap: every other one), with half a refresh of slack
     // for the browser's timing jitter: on a 60 Hz screen none ever is. (A tighter test, 1.5 ms, skipped good frames
@@ -617,6 +693,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       lastFrameAt = now;
     }
     frameStart = performance.now();
+    if (stall) (stall.t = frameStart), (stall.parts.length = 0);
     const dt = Math.min(clock.getDelta(), 0.1);
     const time = clock.elapsedTime;
 
@@ -687,8 +764,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     wheels.update(dt);
     offerings.update(dt);
     blessing.update(dt);
+    lap('lights, culling, activities');
     remotes.update(dt, camera);
-    for (const u of ctx.updaters) u(dt, time);
+    lap('other players');
+    runUpdaters(dt, time);
     seat.update(dt);
     const duck = chants.playing ? 0.3 : 1; // lower ambience under chants
     ambient.duck = soundscape.duck = duck;
@@ -701,12 +780,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (player.mode === 'free' && !cloud.riding) circ.update(dt, player.pos.x, player.pos.z, circle.active);
     myTrail.update(dt, player.pos, circ.strength);
     player.avatar.setGlow(myTrail.glow * 0.8);
+    lap('audio + avatar');
 
     rig.update(dt, player.pos, seat.seated ? 1.0 : 1.55, ctx.cameraBlockers, ctx.ground);
     bodhiBell.applyCamera(camera);
     garudaFlags.applyCamera(camera, dt); // (Garuda's cinematic, when one is running)
     sky.update(dt);
     sky.follow(player.pos, camera.getWorldDirection(lookDir));
+    lap('camera + sky');
 
     sendAcc += dt;
     if (sendAcc >= 1 / SNAPSHOT_HZ) {
@@ -724,8 +805,11 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         bigMap.draw(player.pos, player.yaw, others);
       }
     }
-    renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
+    lap('network + maps');
+    const shadowNow = (++shadowTick & 1) === 0;
+    renderer.shadowMap.needsUpdate = shadowNow;
     renderer.render(scene, camera);
+    stallReport(shadowNow);
     livedFor += dt;
     playedFor += dt;
     measure();

@@ -25,6 +25,17 @@ export const nightGlow = {
     lampBodies.push(m);
     return m;
   },
+  /**
+   * Both versions of the lamps' shaders (fogged by day, clear of the fog by night) compiled up front: `run` is called
+   * with the lamps the other way round, then they're put back. Switching later just picks the other one (three keeps
+   * every version a material has used), so dusk and dawn don't freeze the game while it compiles.
+   */
+  prewarmBoth(run: () => void) {
+    const set = (clear: boolean) => { for (const m of [this.lanternBody, this.stoneWindow, this.paper, ...lampBodies]) (m.fog = !clear), (m.needsUpdate = true); };
+    set(!lampsClear);
+    run();
+    set(lampsClear);
+  },
   update(night: number) {
     // after dark every lamp shines through the fog, however far (by day they're fogged like everything else); the
     // switch recompiles their shaders, so it happens only as night falls or lifts

@@ -69,7 +69,11 @@ export class NetClient {
   }
 
   private emit<K extends keyof NetEvents>(ev: K, ...args: Parameters<NetEvents[K]>) {
+    if (!import.meta.env.DEV) return void this.handlers.get(ev)?.forEach((fn) => fn(...args));
+    const t0 = performance.now(); // (dev: a message that takes long to handle is reported, see game.ts's stall report)
     this.handlers.get(ev)?.forEach((fn) => fn(...args));
+    const d = performance.now() - t0;
+    if (d > 50) console.warn(`[stall] network '${String(ev)}' took ${d.toFixed(0)} ms`);
   }
 
   private setStatus(s: NetStatus) {

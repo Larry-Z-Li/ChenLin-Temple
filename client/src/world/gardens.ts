@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { box, cylinder, mat } from '../buildings/materials';
+import { plaster } from '../buildings/plaster';
 import { DRAGON_POOL, DRAGON_SPRING, GREAT_STUPA, ORCHARD_SIGN, PICNIC_TABLES, POND_PAVILION, STUPA_COURT, STUPA_RING } from '../config/layout';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lanePoint } from '../activities/circleWalk';
@@ -37,7 +38,7 @@ export function buildGardens(ctx: WorldContext, models: Record<string, string>) 
 function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
   const { x: cx, z: cz, half, gate } = STUPA_COURT;
   const y = ctx.ground.heightAt(cx, cz);
-  const wallMat = mat(THEME.wall, { roughness: 0.9 }), baseMat = mat(THEME.wallBase, { roughness: 0.8 });
+  const wallMat = plaster(), baseMat = mat(THEME.wallBase, { roughness: 0.8 });
   const tiles = mat(THEME.roof, { roughness: 0.75 }), red = mat(THEME.column, { roughness: 0.55 }), gold = mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.3 });
   const H = 3.2, T = 0.7;
   const wall = (horizontal: boolean, at: number, from: number, to: number) => {

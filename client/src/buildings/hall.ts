@@ -11,6 +11,7 @@ import { clamp } from '../core/math';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { furnishHall, hangPalaceLanterns, type CushionBlock } from './hallFurnishings';
 import { box, cylinder, mat } from './materials';
+import { plaster } from './plaster';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { buildOfferingTable } from './offeringTable';
 import { buildStatueSlot } from './statue';
@@ -186,7 +187,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     ctx.cameraBlockers.push(m);
     return m;
   };
-  const wallMat = mat(THEME.wall, { roughness: 0.9 });
+  const wallMat = plaster();
   const baseMat = mat(ZEN_WOOD_DARK, { roughness: 0.75 }); // 禅宗様: dark wood skirting, not a red band
   const wallX = (x0: number, x1: number, z: number) => {
     const w = x1 - x0, cx = (x0 + x1) / 2;
@@ -306,7 +307,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   // ---- Roof ----
   const eave = isShrine ? 1.6 : 2.4;
   const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture('tile', ZEN_ROOF), roughness: 0.75, side: THREE.DoubleSide });
-  const gableMat = mat(THEME.wall, { roughness: 0.9, side: THREE.DoubleSide }), edgeMat = mat(ZEN_WOOD_DARK, { roughness: 0.7, side: THREE.DoubleSide });
+  const gableMat = plaster(THREE.DoubleSide), edgeMat = mat(ZEN_WOOD_DARK, { roughness: 0.7, side: THREE.DoubleSide });
   const ridgeMat = mat(0x2b2b2e, { roughness: 0.7 });
   /** A curved 入母屋 roof (gable < 1) or a hipped skirt (gable ≈ 1); returns how high its corners turn up. */
   const addRoof = (W: number, D: number, RH: number, y: number, o: { gable: number; curve: number; upturn: number }, ring = false) => {

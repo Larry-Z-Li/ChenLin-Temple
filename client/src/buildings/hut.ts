@@ -8,6 +8,7 @@ import { inscription, onLocaleChange, t } from '../i18n';
 import { buildRedLantern } from './hall';
 import { addLamp } from '../world/lightPool';
 import { box, cylinder, mat } from './materials';
+import { plaster } from './plaster';
 import { irimoyaRoof, roofTexture, shojiTexture } from './japaneseRoof';
 
 /** 方丈 style: natural wood, paper shōji, a curved roof of cypress bark (檜皮葺). */
@@ -70,7 +71,7 @@ function longHouse(ctx: WorldContext, x: number, z: number, L: number, Dp: numbe
   const red = mat(HOJO_DARK, { roughness: 0.7 }); // (posts: dark wood now)
   const Hh = 3.2, ld = Dp - 1.6; // walls set back behind a front veranda
   g.add(box(L, PL, Dp, mat(THEME.platformStone, { roughness: 0.95 }), 0, 0, 0));
-  g.add(box(L - 0.4, Hh, ld, mat(THEME.wall, { roughness: 0.9 }), 0, PL, -0.7));
+  g.add(box(L - 0.4, Hh, ld, plaster(), 0, PL, -0.7));
   g.add(box(L - 0.34, 0.6, ld + 0.06, mat(HOJO_WOOD, { roughness: 0.8 }), 0, PL, -0.7));
   g.add(box(L, 0.3, Dp, mat(HOJO_DARK, { roughness: 0.7 }), 0, PL + Hh - 0.3, 0));
   const n = Math.max(3, Math.round(L / 3.2));
@@ -98,7 +99,7 @@ function buildHut(ctx: WorldContext, x: number, z: number, yaw: number, scale = 
 
   g.add(box(W + 1.2, PL, D + 2.2, stone, 0, 0, 0.5)); // platform with a porch in front
   g.add(box(2, PL * 0.5, 0.6, stone, 0, 0, D / 2 + 1.9)); // step
-  g.add(box(W, H, D, mat(THEME.wall, { roughness: 0.9 }), 0, PL, 0));
+  g.add(box(W, H, D, plaster(), 0, PL, 0));
   g.add(box(W + 0.06, 0.6, D + 0.06, mat(HOJO_WOOD, { roughness: 0.8 }), 0, PL, 0));
   g.add(box(W + 0.3, 0.35, D + 0.3, mat(HOJO_DARK, { roughness: 0.7 }), 0, PL + H - 0.35, 0));
   // Front: lattice door and windows
