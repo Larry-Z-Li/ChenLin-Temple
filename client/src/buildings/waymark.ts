@@ -32,6 +32,7 @@ export function waymarkArmText(arm: WaymarkArm): string {
   return `${label} · ${t(fang[b])}`;
 }
 
+const PLATE_FONT = '700 50px "Noto Serif TC", "Songti TC", Georgia, serif';
 /** Carved timber: grain board, gold-painted glyphs; the finger tip is the arrow. */
 function plateTex(label: string) {
   return canvasTexture(512, 160, (c) => {
@@ -54,7 +55,7 @@ function plateTex(label: string) {
     c.fillStyle = glyph;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.font = '700 50px "Noto Serif TC", "Songti TC", Georgia, serif';
+    c.font = PLATE_FONT;
     c.shadowColor = 'rgba(0,0,0,0.45)';
     c.shadowBlur = 0;
     c.shadowOffsetX = 1;
@@ -81,13 +82,20 @@ function finger(getText: () => string, y: number, len = 1.15) {
   panelB.position.set(len / 2 + 0.08, 0, -0.035);
   panelB.rotation.y = Math.PI;
   g.add(panelB);
-  const draw = () => {
-    const tex = plateTex(getText());
+  const paint = (text: string) => {
+    const tex = plateTex(text);
     face.map?.dispose();
     back.map?.dispose();
     face.map = tex;
     back.map = tex;
     face.needsUpdate = back.needsUpdate = true;
+  };
+  // (drawn now, and again once the web font has these glyphs: drawn before it loads, the plate keeps the fallback face)
+  const draw = () => {
+    const text = getText();
+    paint(text);
+    if (!document.fonts || document.fonts.check(PLATE_FONT, text)) return;
+    document.fonts.load(PLATE_FONT, text).then(() => getText() === text && paint(text), () => {});
   };
   draw();
   onLocaleChange(draw);
