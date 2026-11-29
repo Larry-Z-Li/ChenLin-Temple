@@ -1,10 +1,10 @@
 # 辰霖學院 · Chenlin Academy
 
-A browser-based 3D temple where people can practise together online: walk the grounds, kneel on a cushion in silence, count prayer beads, read sutras, listen to chants, turn prayer wheels, offer incense and fruit, and do prostrations.
+A browser-based 3D temple where people can practise together online: walk the grounds, kneel on a cushion in silence, count prayer beads, read sutras, listen to chants, turn prayer wheels, offer incense, fruit, flowers and water, hang wishes and prayer flags, and do prostrations.
 
-Live: https://nine-palace-temple.onrender.com (Render, see `render.yaml`).
+**Visit: [www.chenlin9.com](https://www.chenlin9.com)** (hosted on Render, see `render.yaml`; also at https://nine-palace-temple.onrender.com).
 
-This is a **graybox**: layout, systems and multiplayer are real; art is placeholder. Statues and thangkas are deliberately empty slots until real assets are added (see [docs/ASSETS.md](docs/ASSETS.md)).
+Statues, the bell and most surfaces are real models and photo textures; a few deities still wait for their models and show a name plate on the altar meanwhile (see [docs/ASSETS.md](docs/ASSETS.md)).
 
 ## Run it
 
@@ -40,12 +40,13 @@ All buildings and statues face south; players spawn in the south. The map is dra
 
 ```
                        S  (arrival, gate, map board)
-                         PLAZA 廣場 (lantern canopy)
-          Linggu ·          BAOSHENG 寶生苑            · Wenchang
-   spring 龍泉     DIZANG 地藏   GUOXUE 文昌   WENSHU 文殊
- W                 ZANGMI 藏密  ┌ 萬佛塔 ┐   DONGMI 東密      monks' quarters 僧舍 | orchard  E
-   release pond 放生池  GUANYIN 觀音  YANGSHENG 養生  CAISHEN 財神
-   abbot 住持 · Ruyi          CHENGJIU 成就苑          · Duobao
+                 PLAZA 廣場 (lantern canopy) · lamp hall 千燈殿
+          靈骨塔 ·        寶光明殿 (摩利支天)          · 文昌塔
+   spring 龍泉   地藏殿      景門文殊殿     虛空藏殿
+ W               藏密殿     ┌ 萬佛塔 ┐     東密殿      僧舍 | orchard 果園 + flower garden 花園  E
+   release pond 放生池 (water tables 取水)
+                 開門觀音殿   休門準提殿   生門財神殿
+   abbot 住持 · 如意塔      成就度母殿            · 多寶塔
                          dragon pool 泰山龍池
                      cherry grove 櫻花樹林 + wish lanterns
                        N
@@ -77,18 +78,38 @@ Default is Traditional Chinese (`zh-Hant`), with English selectable. Every UI st
 
 ## Practice features
 
-- **Offerings:** pick fruit in the orchard (regrows after 10 min, carry up to 10). At any hall's table or the courtyard burner, one press offers incense (take, light, bow, plant; burns 30 min); offer your whole basket of fruit on the plates in one go. Offerings are shared and clear at midnight in `TEMPLE_TZ` (default America/Los_Angeles).
+- **Offerings:** every hall has the same offering table: four three-tier fruit platters, eight vases, a five-step 供水 water rack and the incense bowl.
+  - **Incense:** at any hall's table or the courtyard burner, one press takes, lights, bows and plants a stick (burns 30 min); then you step aside for the next person.
+  - **Fruit:** pick it in the orchard (carry 5) and offer the basket on the platters; 3 merit each, it stays an hour.
+  - **Flowers:** pick them in the flower garden (ten kinds; a picked plant regrows in 15 min; carry 5); they fill the vases, up to 30 stems a vase; 3 merit each.
+  - **Water:** at one of the six tables round the release pond, take a gold bowl, walk round to the shore and fill it, then set it on a hall's rack (50 bowls); 5 merit, it stays an hour.
+  - **Limits:** each person may offer 5 fruit, 5 flowers and 1 bowl of water at each hall a day (the temple's day, midnight in `TEMPLE_TZ`, default America/Los_Angeles); the tables are also cleared every five hours.
 - **Prostrations:** on a cushion press 3: stand, palms to crown / mouth / heart, kneel, forehead to floor, palms up, rise; three times, then stay kneeling.
 - **Soundscape:** wind, the waterfall and stream (louder as you approach), birdsong, an occasional wind chime, footsteps by surface, and a temple bell on the hour. Synthesized by default; drop recordings into `client/public/assets/sfx/index.json` to replace any of them.
 - **Day & night:** the sky follows the temple's clock (`TEMPLE_TZ`): dawn and dusk glow, a moonlit night with stars, lanterns lit after dark, crickets instead of birds. ⚙ → *Always day* opts out.
-- **Furnishings:** bronze incense burner, stone lanterns, red lanterns and wind bells on the eaves, column couplets (placeholder texts in `config/layout.ts`), stone tablet at the gate, arched bridge over the stream, koi, mani stones on the ridge, painted ceilings, canopies and water bowls in the halls, drifting leaves.
+- **Furnishings:** bronze incense burner, stone lanterns, red lanterns and wind bells on the eaves, column couplets (placeholder texts in `config/layout.ts`), stone tablet at the gate, koi, mani stones on the ridge, painted ceilings, canopies and water bowls in the halls, drifting leaves.
 - **Fast travel:** the 快速傳送 button opens the map; tap a hall, pagoda or landmark and a cloud flies you there.
 - **Lights:** a canopy of colourful lotus lanterns over the approach, more along the courtyard and in the Bodhi tree, palace lanterns inside the halls, paper path lanterns, glowing lotus flowers and drifting water lanterns on the pond.
 - **Hall instruments:** strike the bowl bell (磬), wooden fish (木魚), drum and bell in the hall; everyone nearby hears it.
-- **Gardens & life:** a bamboo grove path, a walled raked rock garden, a pavilion on the lotus pond (with a small stupa), a maple-and-moss tea corner, two little huts, a stupa at the heart of the courtyard; footpaths, wooden footbridges over the rivers (which you can't wade into), picnic tables; deer that wander lawns and paths (feed them any fruit), cats napping about, butterflies by day and fireflies at night; the ridge stupas glow after dark. A map board beside the walk up to 寶生苑 (E, M or ◫ for the big map).
-- **Lantern walls (光明燈, in every hall):** two 7×7 walls of dark red lanterns behind each altar. The wall or the writing table opens a numbered grid: a free lantern takes your wish (title, wish, colour) and lights for six months; a lit one shows the wish, how many times it's been blessed, and 祝福願望 — it floats down into your hands, you carry it before the altar, bow three times as it brightens, and hang it back (others see it; nobody else can take it while it's out). Stored in Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set (free tier; survives redeploys on hosts without a lasting disk, like Render's free plan), otherwise in `server/data/wishes.json` (set `DATA_DIR` to move it, e.g. onto a persistent disk). If the saved lanterns can't be loaded at start, new ones aren't saved, so nothing gets overwritten.
-- **Keeping the wall kind:** a word filter (swearing, slurs, links; English and Chinese, in `shared/moderation.ts`), one lantern a minute per person and at most four live ones each (counted by address, so reloading doesn't reset it), at most 20 new lanterns an hour across the wall, and a Report button in the list — three different people reporting a lantern takes it down. To take one down yourself, set `ADMIN_KEY` on the server and `curl -X POST "https://<host>/api/remove-wish?id=<id>&key=<key>"` (ids are in `wishes.json`). Addresses are only ever stored as salted hashes.
+- **Gardens & life:** a walled flower garden beside the orchard (both on flagstone walks), a bamboo grove path, a pavilion on the lotus pond (with a small stupa), a maple-and-moss tea corner, two little huts, a stupa at the heart of the courtyard; footpaths, pavilion footbridges over the rivers (which you can't wade into), picnic tables; deer that wander lawns and paths (feed them any fruit), cats napping about, butterflies by day and fireflies at night; the ridge stupas glow after dark. A map board beside the walk up to 寶光明殿 (E, M or ◫ for the big map).
+- **Accounts:** optional; you can visit as a guest with just a name. Signing in (on the start screen: Google, or email and password with a confirmation email and password reset) keeps your merit, settings, name and robe, and your wishes on any device; a Google sign-in and an email sign-in for the same Gmail address are one account. Hanging wishes and prayer flags needs a confirmed account.
+- **Prayer flags:** at the flag hut, write a prayer and give it to Garuda, who carries it up to the lines round the temples; 5 a week per account; they flutter in the wind.
+- **Lantern walls (光明燈, in every hall):** two 7×7 walls of dark red lanterns behind each altar. The wall or the writing table opens a numbered grid: a free lantern takes your wish (title, wish, colour) and lights for a month (six months in the lamp hall 千燈殿); one wish per account in each hall; a lit one shows the wish, how many times it's been blessed, and 祝福願望 — it floats down into your hands, you carry it before the altar, bow three times as it brightens, and hang it back (others see it; nobody else can take it while it's out). Stored in Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set (free tier; survives redeploys on hosts without a lasting disk, like Render's free plan), otherwise in `server/data/wishes.json` (set `DATA_DIR` to move it, e.g. onto a persistent disk). If the saved lanterns can't be loaded at start, new ones aren't saved, so nothing gets overwritten.
+- **Keeping the wall kind:** a word filter (swearing, slurs, links; English and Chinese, in `shared/moderation.ts`), one lantern a minute per person and one per hall each (counted by account), at most 20 new lanterns an hour across the wall, and a Report button in the list — three different people reporting a lantern takes it down. To take one down yourself, set `ADMIN_KEY` on the server and `curl -X POST "https://<host>/api/remove-wish?id=<id>&key=<key>"` (ids are in `wishes.json`). Addresses are only ever stored as salted hashes.
 - **Graphics:** ⚙ settings has High / Low (Low is the default on phones; a computer that can't hold 40 fps on High is moved to Low once, and remembers), a frame-rate counter (also `?fps` in the address), plus ambient and effects volume. Hall interiors aren't drawn when you're well outside (see `client/src/core/interiorCull.ts`).
+
+## Deploying
+
+Render builds from `main` (`render.yaml`, Starter plan). Settings live in Render's environment, never in the repo:
+
+| Variable | What it's for |
+|---|---|
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | wishes, accounts, sessions and daily counts (Upstash Redis) |
+| `ADMIN_KEY` | admin endpoints (remove a wish, post an update notice) |
+| `GOOGLE_CLIENT_ID` | Google sign-in (the Web client ID; without it only email sign-in shows) |
+| `RESEND_API_KEY`, `MAIL_FROM` | confirmation and password-reset emails (Resend; chenlin9.com verified there) |
+
+Assets (models, chants, textures, sky, sounds) are served from Cloudflare R2 at `assets.chenlin9.com`, each under its content fingerprint, falling back to the game server if one is missing. Before pushing a change to anything in `client/public/assets`, commit it and upload what's new with `node scripts/upload-assets.mjs` (needs `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` in your environment).
 
 ## Roadmap
 
@@ -98,3 +119,4 @@ Default is Traditional Chinese (`zh-Hant`), with English selectable. Every UI st
 ## Credits
 
 - Night sky Milky Way: [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Photo textures (plaster, dark wood, Japanese stone wall, wood planks and the texture comparison sets): [Poly Haven](https://polyhaven.com), CC0; Grass004 in the comparison page: [ambientCG](https://ambientcg.com), CC0. Details in `client/public/assets/*/CREDITS.md`.
