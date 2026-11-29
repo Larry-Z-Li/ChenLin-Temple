@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { ABBOT, DORM, FLOWER_GARDEN, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
+import { ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -190,7 +190,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
       labelSpots.set(key, { x, z, big });
       drawLabel(g, S, style, key, x, z, big, false, syllable);
     };
-    for (const h of HALLS) label(h.nameKey as I18nKey, h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]);
+    for (const h of HALLS) if (!h.lamps) label(h.nameKey as I18nKey, h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]); // (not the lamp hall, nor the flower garden: not places to fly to)
     // 皆 with 萬佛塔: ◯皆 / 萬佛塔 (same pattern as gate halls)
     label('map.stupa', GREAT_STUPA.x, GREAT_STUPA.z, true, NINE_SYLLABLE_MIDDLE);
     for (const p of PAGODAS) {
@@ -199,7 +199,6 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     }
     label('map.plaza', PLAZA.x, PLAZA.z);
     label('map.pond', POND.x, POND.z);
-    label('map.flowerGarden', (FLOWER_GARDEN.minX + FLOWER_GARDEN.maxX) / 2, (FLOWER_GARDEN.minZ + FLOWER_GARDEN.maxZ) / 2);
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2);
   }
 
