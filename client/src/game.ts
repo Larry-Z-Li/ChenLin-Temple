@@ -24,6 +24,7 @@ import { buildBenches } from './buildings/benches';
 import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
 import { buildNineSyllables } from './buildings/nineSyllables';
+import { buildQimenDoors } from './buildings/qimenDoors';
 import { buildEaveLanterns, buildHall } from './buildings/hall';
 import { buildLecterns } from './buildings/lecterns';
 import { buildHuts } from './buildings/hut';
@@ -155,6 +156,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   staticBuild(() => HALLS.forEach((def) => buildHall(ctx, def, models, thangkas)));
   staticBuild(() => buildEaveLanterns(ctx)); // (lanterns all round the halls' eaves: never off, seen from anywhere)
   staticBuild(() => buildLecterns(ctx)); // (help lecterns at the great wheels' stairs and the stupa court's gates)
+  staticBuild(() => buildQimenDoors(ctx)); // 九字 doors → fo-qimen-kuji articles (same tunnel as 佛家奇門)
   buildPond(ctx);
   buildCaveFallsWorld(ctx);
   buildStream(ctx);
@@ -952,7 +954,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
 
   // Debug handle for the console during development.
   // For poking at from the console, and for `npm run tour` (scripts/tour.mjs).
-  // 九字: on the gate halls' roofs, and 前 under the great incense burner
+  // 九字: on the gate halls' roofs, and 皆 under the great incense burner
   void buildNineSyllables(scene, (x, z) => ctx.ground.heightAt(x, z));
   (window as unknown as Record<string, unknown>).temple = { scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ };
 

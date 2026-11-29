@@ -45,19 +45,19 @@ function spotSummary(arms: typeof WAYMARKS[number]['arms']) {
   drawTempleMap(g, W, { labels: true });
   const { X, Y, k } = mapProjector(W);
   WAYMARKS.forEach((w, i) => {
-    const px = X(w.x), py = Y(w.z), r = 9 * k;
+    const px = X(w.x), py = Y(w.z), r = 5 * k;
     g.beginPath();
     g.arc(px, py, r, 0, Math.PI * 2);
     g.fillStyle = '#c0392b';
     g.fill();
     g.strokeStyle = '#fff';
-    g.lineWidth = 2 * k;
+    g.lineWidth = 1.2 * k;
     g.stroke();
     g.fillStyle = '#fff';
-    g.font = `700 ${Math.round(11 * k)}px system-ui, sans-serif`;
+    g.font = `700 ${Math.round(7 * k)}px system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(String(i + 1), px, py + 0.5);
+    g.fillText(String(i + 1), px, py + 0.4);
   });
   const legend = document.getElementById('waymarks-legend')!;
   WAYMARKS.forEach((w, i) => {

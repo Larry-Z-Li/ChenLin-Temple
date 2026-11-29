@@ -5,6 +5,7 @@ import { AVATAR_COLORS } from '../config/theme';
 import { t } from '../i18n';
 import { assetUrl } from '../content/manifest';
 import { h } from './dom';
+import { QIMEN_FROM } from '../buildings/nineSyllables';
 import { playQimenWarp } from './qimenWarp';
 
 /**
@@ -87,7 +88,7 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
   enter.addEventListener('click', () => go());
   foQimen.addEventListener('click', () => {
     foQimen.disabled = true;
-    void playQimenWarp().then(() => location.assign('https://qimen.one/'));
+    void playQimenWarp().then(() => location.assign(`https://qimen.one/?from=${QIMEN_FROM}`));
   });
   addEventListener('pageshow', (e) => e.persisted && (foQimen.disabled = false)); // back again: the button works again
   name.addEventListener('keydown', (e) => e.key === 'Enter' && go());
