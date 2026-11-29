@@ -4,6 +4,8 @@ import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { canvasTexture } from '../core/textures';
 import { onLocaleChange, t, type I18nKey } from '../i18n';
+import { addLamp } from '../world/lightPool';
+import { nightGlow } from '../world/nightGlow';
 import { box, cylinder, mat } from './materials';
 
 const wood = mat(0x4a2214, { roughness: 0.7 });
@@ -92,10 +94,28 @@ function finger(getText: () => string, y: number, len = 1.15) {
   return g;
 }
 
-/** Red post with one arm per destination (taller than a pilgrim; fingers above head height). */
-export function makeWaymark(arms: WaymarkArm[]): THREE.Group {
+const POST_H = 3.6;
+
+/** Small paper lantern cap for the post top (lit at night). */
+function lampCap() {
   const g = new THREE.Group();
-  g.add(cylinder(0.08, 0.1, 3.6, red, 0, 0, 0, 10));
+  g.position.y = POST_H;
+  g.add(box(0.22, 0.04, 0.22, wood, 0, 0.02, 0));
+  const paper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), nightGlow.paper);
+  paper.position.y = 0.2;
+  g.add(paper);
+  g.add(box(0.2, 0.03, 0.2, wood, 0, 0.36, 0));
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.1, 4).rotateY(Math.PI / 4), mat(THEME.roof, { roughness: 0.75, flatShading: true }));
+  roof.position.y = 0.44;
+  g.add(roof);
+  g.add(cylinder(0.025, 0.025, 0.06, mat(THEME.goldLeaf, { metalness: 0.6, roughness: 0.4 }), 0, 0.5, 0, 6));
+  return g;
+}
+
+/** Red post with one arm per destination (taller than a pilgrim; fingers above head height). */
+export function makeWaymark(arms: WaymarkArm[], withLamp = false): THREE.Group {
+  const g = new THREE.Group();
+  g.add(cylinder(0.08, 0.1, POST_H, red, 0, 0, 0, 10));
   g.add(box(0.34, 0.1, 0.34, stone, 0, 0, 0));
   // Lowest finger ~2 m (above head); space 0.4 m so a 4-arm post still clears the top.
   arms.forEach((a, i) => {
@@ -103,6 +123,7 @@ export function makeWaymark(arms: WaymarkArm[]): THREE.Group {
     arm.rotation.y = a.yaw;
     g.add(arm);
   });
+  if (withLamp) g.add(lampCap());
   g.traverse((o) => (o.castShadow = o.receiveShadow = true));
   return g;
 }
@@ -110,9 +131,15 @@ export function makeWaymark(arms: WaymarkArm[]): THREE.Group {
 /** Place every layout 路標 on the ground with a small collision. */
 export function buildWaymarks(ctx: WorldContext) {
   for (const spot of WAYMARKS) {
-    const g = makeWaymark(spot.arms);
-    g.position.set(spot.x, ctx.ground.heightAt(spot.x, spot.z), spot.z);
+    const lit = spot.lamp !== false;
+    const g = makeWaymark(spot.arms, lit);
+    const y = ctx.ground.heightAt(spot.x, spot.z);
+    g.position.set(spot.x, y, spot.z);
     ctx.scene.add(g);
     ctx.collisions.addCircle(spot.x, spot.z, 0.35);
+    if (lit) {
+      // Warm pool on the fingers and the path under the post.
+      addLamp({ x: spot.x, y: y + POST_H + 0.2, z: spot.z, color: 0xffc48a, intensity: 5, range: 8, decay: 1.6 });
+    }
   }
 }

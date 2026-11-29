@@ -872,7 +872,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (cloud.riding || bodhiBell.active || gw.controlling || seat.seated) circle.stop();
     circle.update(dt, input);
     if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active && !waterTable.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
-    if (devXYZ) devXYZ.label.textContent = `x ${player.pos.x.toFixed(1)}  y ${player.pos.y.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
+    if (devXYZ) {
+      // yaw 0 = north (−Z); show the cardinal the avatar faces (for correcting 路標 arms).
+      const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+      const face = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? '東' : '西') : fz > 0 ? '南' : '北';
+      const faceEn = ({ 東: 'E', 南: 'S', 西: 'W', 北: 'N' } as const)[face];
+      devXYZ.label.textContent = `x ${player.pos.x.toFixed(1)}  y ${player.pos.y.toFixed(1)}  z ${player.pos.z.toFixed(1)}  face ${face}/${faceEn}`;
+    }
     // 千燈殿: every time you walk in, a card over the screen (its name, and that it’s kept for urgent wishes)
     if (lampHall) {
       // (on foot on its floor: not flying over it on a cloud, in the fly-in, or landing)
