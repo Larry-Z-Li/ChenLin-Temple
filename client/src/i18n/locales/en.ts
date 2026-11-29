@@ -145,6 +145,7 @@ const en = {
   'account.verifyFirst': 'Confirm your email first: open the link we sent (or \'Send again\' in Settings).',
   'account.verified': 'Email confirmed 🙏 You can now hang wishes and prayer flags.',
   'account.verifyExpired': 'This link has expired. Sign in and send a new one.',
+  'account.alreadyVerified': 'This email is already confirmed 🙏 Sign in to go on.',
   'account.resetTitle': 'Set a new password',
   'account.resetNew': 'New password (8+ characters)',
   'account.resetSave': 'Save password',

@@ -104,6 +104,8 @@ interface StoredSession {
 interface StoredToken {
   acct: string;
   exp: number;
+  /** verify links: opened once already (kept, till it expires, so opening it again says it's done, not "expired"). */
+  used?: boolean;
   /** reset links: the account's epoch when mailed (a reset since then spends them all). */
   epoch?: number;
 }
@@ -636,21 +638,26 @@ export function createAuth(opts: AuthOptions) {
     const body = await readJson(req);
     if (!tokenOk(body.token)) throw new HttpError(400, 'expired');
     const key = `verify:${sha256(body.token)}`;
+    // Single use: the first opening confirms the address and signs in. Opened again (clicked twice, opened in the mail
+    // app and then the browser, or first by a mail system's link scanner), it only says the address is confirmed:
+    // no sign-in. Likewise for an account confirmed some other way (another of its links, a reset).
     const account = await withLock(key, async () => {
       const t = await loadJson<StoredToken>(key);
-      if (!t) throw new HttpError(400, 'expired'); // (unknown, or used: '')
-      await store.save(key, ''); // single use, whatever follows
-      if (typeof t.acct !== 'string' || !(t.exp > Date.now())) throw new HttpError(400, 'expired');
+      if (!t || typeof t.acct !== 'string') throw new HttpError(400, 'expired'); // (unknown, or spent before links were kept: '')
+      const first = !t.used;
+      if (first) await saveJson(key, { ...t, used: true });
       return withLock(`acct:${t.acct}`, async () => {
         const a = await loadAccount(t.acct);
-        // Already confirmed (another of its links, or a reset): its other links are spent too, so none signs anyone in later.
-        if (!a || !a.pw || a.verified) throw new HttpError(400, 'expired');
+        if (!a || !a.pw) throw new HttpError(400, 'expired');
+        if (a.verified) return null; // (already confirmed)
+        if (!first || !(t.exp > Date.now())) throw new HttpError(400, 'expired');
         a.verified = true;
         a.updated = Date.now();
         await saveJson(`acct:${a.id}`, a);
         return a;
       });
     });
+    if (!account) return reply(res, 200, { already: true });
     const pub = toPublic(account);
     opts.onAccountChange?.(pub);
     await signInAs(req, res, account);

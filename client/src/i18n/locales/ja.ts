@@ -147,6 +147,7 @@ const ja: Record<I18nKey, string> = {
   'account.verifyFirst': '先にメールを確認してください。送ったリンクを開くか、設定の「もう一度送る」を押してください。',
   'account.verified': 'メールを確認しました 🙏 願い事と祈りの旗を掛けられます。',
   'account.verifyExpired': 'このリンクは期限切れです。ログインして新しく送ってください。',
+  'account.alreadyVerified': 'このメールアドレスは確認済みです 🙏 ログインしてお進みください。',
   'account.resetTitle': '新しいパスワードを設定',
   'account.resetNew': '新しいパスワード（8文字以上）',
   'account.resetSave': 'パスワードを保存',

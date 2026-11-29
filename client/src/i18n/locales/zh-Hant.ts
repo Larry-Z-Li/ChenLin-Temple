@@ -147,6 +147,7 @@ const zhHant: Record<I18nKey, string> = {
   'account.verifyFirst': '請先確認電郵：開啟我們寄出的連結（或在設定中按「再寄一次」）。',
   'account.verified': '電郵已確認 🙏 現在可以掛祈願與經幡了。',
   'account.verifyExpired': '此連結已失效，請登入後重新寄送。',
+  'account.alreadyVerified': '此電郵已確認過了 🙏 請登入繼續。',
   'account.resetTitle': '設定新密碼',
   'account.resetNew': '新密碼（至少 8 個字元）',
   'account.resetSave': '儲存密碼',

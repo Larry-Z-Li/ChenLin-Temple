@@ -147,9 +147,10 @@ export const account = {
       const r = await api('POST', '/api/auth/verify', { token: v });
       const acc = r.data.account as AccountPublic | undefined;
       if (r.status === 200 && acc) { current = acc; adopt(acc); emit('update'); }
-      // (a used link for an account that's confirmed by now — clicked twice, say — isn't 'expired' to its owner)
+      // (a link opened again, for an address confirmed by now: confirmed, and, unless signed in here, sign in to go on)
       const confirmed = r.status === 200 || (await account.refresh().then(() => !!(account.current as { verified?: boolean } | null)?.verified, () => false));
-      notice(t(confirmed ? 'account.verified' : 'account.verifyExpired'), 9000);
+      const signInHere = r.status === 200 && r.data.already === true && !account.current;
+      notice(t(signInHere ? 'account.alreadyVerified' : confirmed ? 'account.verified' : 'account.verifyExpired'), 9000);
     } else if (rs) openReset(rs);
   },
   async signOut() {

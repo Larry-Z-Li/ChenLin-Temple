@@ -147,6 +147,7 @@ const ko: Record<I18nKey, string> = {
   'account.verifyFirst': '먼저 이메일을 확인해 주세요. 보낸 링크를 열거나 설정의 \'다시 보내기\'를 누르세요.',
   'account.verified': '이메일이 확인되었습니다 🙏 이제 소원과 기도 깃발을 달 수 있습니다.',
   'account.verifyExpired': '이 링크는 만료되었습니다. 로그인한 뒤 새로 보내 주세요.',
+  'account.alreadyVerified': '이미 확인된 이메일입니다 🙏 로그인하여 계속하세요.',
   'account.resetTitle': '새 비밀번호 설정',
   'account.resetNew': '새 비밀번호 (8자 이상)',
   'account.resetSave': '비밀번호 저장',

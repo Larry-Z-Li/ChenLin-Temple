@@ -147,6 +147,7 @@ const zhHans: Record<I18nKey, string> = {
   'account.verifyFirst': '请先确认邮箱：打开我们发送的链接（或在设置中点“再发一次”）。',
   'account.verified': '邮箱已确认 🙏 现在可以挂祈愿与经幡了。',
   'account.verifyExpired': '此链接已失效，请登录后重新发送。',
+  'account.alreadyVerified': '此电邮已确认过了 🙏 请登录继续。',
   'account.resetTitle': '设置新密码',
   'account.resetNew': '新密码（至少 8 个字符）',
   'account.resetSave': '保存密码',
