@@ -993,8 +993,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     },
     /** The entry screen's robe picker: recolour the pacing monk. */
     preview: (color: string) => player.avatar.setColor(color),
-    /** The click that enters: ready the first chant (六字大明咒) to play when you land (see `landed`). */
-    startChant: () => chants.prime(0),
     /** Back after an update's reload (see ui/resume.ts): no start menu, no flight, straight to where you stood. */
     resume(r: Resume) {
       camera.near = 0.15;
@@ -1043,7 +1041,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         document.body.classList.remove('intro');
         skirt.visible = false;
         join();
-        if (chants.index < 0) chants.play(0);
         return;
       }
       landing = true;
@@ -1059,7 +1056,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         document.body.classList.remove('intro');
         skirt.visible = false;
         join();
-        if (chants.index < 0) chants.play(0);
       }
     },
   };

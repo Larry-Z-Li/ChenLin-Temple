@@ -18,7 +18,7 @@ await setLocale(settings.lang);
 progress(0.2);
 let game: Awaited<ReturnType<typeof import('./game').startGame>> | null = null;
 void account.refresh().then(() => account.handleLink()); // (?verify= / ?reset= from an email)
-const entry = showEntry(ui, (color) => game?.preview(color), () => game?.startChant());
+const entry = showEntry(ui, (color) => game?.preview(color)); // (no chant on landing: one plays when you press it)
 const { startGame } = await import('./game');
 progress(0.55);
 game = await startGame(app, ui);
