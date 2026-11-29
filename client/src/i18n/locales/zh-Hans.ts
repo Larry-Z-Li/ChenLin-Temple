@@ -133,6 +133,7 @@ const zhHans: Record<I18nKey, string> = {
   'account.or': '或',
   'account.keep': '登录后，功德、愿望与设置都会保留。',
   'account.wishNote': '挂许愿灯需要登录：请在开始画面登录。',
+  'account.reportNote': '举报心愿需要登录：请在开始画面登录。',
   'account.guestHere': '访客身份（登录请回开始画面）',
   'account.forgot': '忘记密码？',
   'account.forgotTitle': '重设密码',

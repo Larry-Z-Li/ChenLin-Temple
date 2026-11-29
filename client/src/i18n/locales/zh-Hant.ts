@@ -133,6 +133,7 @@ const zhHant: Record<I18nKey, string> = {
   'account.or': '或',
   'account.keep': '登入後，功德、願望與設定都會保留。',
   'account.wishNote': '掛許願燈需要登入：請在開始畫面登入。',
+  'account.reportNote': '檢舉心願需要登入：請在開始畫面登入。',
   'account.guestHere': '訪客身分（登入請回開始畫面）',
   'account.forgot': '忘記密碼？',
   'account.forgotTitle': '重設密碼',

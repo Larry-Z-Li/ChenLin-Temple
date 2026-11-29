@@ -131,6 +131,7 @@ const en = {
   'account.or': 'or',
   'account.keep': 'Signing in keeps your merit, wishes and settings.',
   'account.wishNote': 'Hanging a wish needs an account: sign in on the start screen.',
+  'account.reportNote': 'Reporting a wish needs an account: sign in on the start screen.',
   'account.guestHere': 'Visiting as a guest (sign in on the start screen)',
   'account.forgot': 'Forgot password?',
   'account.forgotTitle': 'Reset your password',

@@ -133,6 +133,7 @@ const ja: Record<I18nKey, string> = {
   'account.or': 'または',
   'account.keep': 'ログインすると、功徳・願い・設定が保たれます。',
   'account.wishNote': '願い灯籠を掛けるにはログインが必要です。開始画面でログインしてください。',
+  'account.reportNote': '願いを報告するにはログインが必要です。開始画面でログインしてください。',
   'account.guestHere': 'ゲストとして参拝中（ログインは開始画面で）',
   'account.forgot': 'パスワードをお忘れですか？',
   'account.forgotTitle': 'パスワードの再設定',

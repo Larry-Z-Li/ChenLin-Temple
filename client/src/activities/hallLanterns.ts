@@ -492,6 +492,7 @@ export class HallLanterns {
     const side = wallOf(w.slot), holder = this.blessing.holder(id), mine = this.owned.has(w.id);
     const report = mine ? null : (h('button', { class: 'wish-report', disabled: this.reported.has(w.id), i18n: this.reported.has(w.id) ? 'wish.reported' : 'wish.report' }) as HTMLButtonElement);
     report?.addEventListener('click', () => {
+      if (!account.current) return this.hud.toast(t('account.reportNote'), 5000); // (reports are signed-in only)
       this.reported.add(w.id);
       this.net.reportWish(w.id);
       report.disabled = true;

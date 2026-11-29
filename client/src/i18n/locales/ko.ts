@@ -133,6 +133,7 @@ const ko: Record<I18nKey, string> = {
   'account.or': '또는',
   'account.keep': '로그인하면 공덕, 소원, 설정이 보존됩니다.',
   'account.wishNote': '소원등을 달려면 로그인이 필요합니다. 시작 화면에서 로그인하세요.',
+  'account.reportNote': '소원을 신고하려면 로그인이 필요합니다. 시작 화면에서 로그인하세요.',
   'account.guestHere': '손님으로 방문 중 (로그인은 시작 화면에서)',
   'account.forgot': '비밀번호를 잊으셨나요?',
   'account.forgotTitle': '비밀번호 재설정',

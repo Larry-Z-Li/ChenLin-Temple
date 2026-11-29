@@ -113,6 +113,11 @@ const MIME: Record<string, string> = {
 const server = http.createServer((req, res) => {
   // Headcount only (no names), e.g. curl https://<host>/api/status
   res.setHeader('x-content-type-options', 'nosniff');
+  // never shown inside another site's frame (no clickjacking of Report or Sign out); referrers carry only the origin
+  res.setHeader('x-frame-options', 'DENY');
+  res.setHeader('content-security-policy', "frame-ancestors 'none'");
+  res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
+  if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('strict-transport-security', 'max-age=31536000');
   if (auth.owns(req)) return void auth.handle(req, res); // accounts: /api/auth/*, /api/account (auth.ts)
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
@@ -198,6 +203,9 @@ interface Client {
   /** Bowls of water from the release pond carried (0 or 1), not yet offered. */
   water: number;
   lastWater: number;
+  /** Taking a seat and starting a blessing are told to everyone: each at most every SEAT_GAP_MS / BLESS_GAP_MS. */
+  lastSeat: number;
+  lastBless: number;
   alive: boolean;
   msgWindowStart: number;
   msgCount: number;
@@ -398,8 +406,18 @@ const SALT = await (async () => {
   return s;
 })();
 const hashWho = (ip: string) => createHash('sha256').update(SALT + ip).digest('hex').slice(0, 16);
-/** The visitor's address: the first X-Forwarded-For entry behind Render's proxy, else the socket's. */
-const ipOf = (req: http.IncomingMessage) => String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+/** The visitor's address: True-Client-IP, which Render's (Cloudflare) edge sets, else the first X-Forwarded-For entry
+ * (which a visitor can forge: Render adds to the header rather than replacing it), else the socket's. */
+const ipOf = (req: http.IncomingMessage) =>
+  String(req.headers['true-client-ip'] ?? '').trim() || String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+let ipShapeLogged = false;
+/** Once a run, the shape of the address headers (never the addresses), to confirm which one the edge sets. */
+function logIpShape(req: http.IncomingMessage) {
+  if (ipShapeLogged || !process.env.RENDER) return;
+  ipShapeLogged = true;
+  const xff = String(req.headers['x-forwarded-for'] ?? '').split(',').map((v) => v.trim()).filter(Boolean), tci = String(req.headers['true-client-ip'] ?? '').trim();
+  console.log(`[ip] x-forwarded-for entries: ${xff.length}; true-client-ip: ${tci ? 'set' : 'absent'}${tci ? ` (= first xff: ${tci === xff[0]}, = last xff: ${tci === xff.at(-1)})` : ''}; cf-connecting-ip: ${req.headers['cf-connecting-ip'] ? 'set' : 'absent'}`);
+}
 const connsByIp = new Map<string, number>();
 
 // ---------- Accounts (optional; see auth.ts) ----------
@@ -434,6 +452,7 @@ const noteHit = (key: string, now = Date.now()) => recent.get(key)?.push(now) ??
 const blessings = new Map<string, { by: string; spot: number; board: string; since: number }>();
 /** A blessing takes about 20 s; under this it doesn't count, over BLESS_MAX_MS the lantern goes back by itself. */
 const BLESS_MIN_MS = 8_000, BLESS_MAX_MS = 90_000;
+const SEAT_GAP_MS = 250, BLESS_GAP_MS = 1_000;
 function endBlessing(id: string, counted: boolean) {
   const b = blessings.get(id);
   if (!b) return;
@@ -482,15 +501,21 @@ function liveOfferings(now: number) {
   return out;
 }
 
+/** Past this much unsent to one socket, it isn't reading (gone, or holding the server's memory hostage): cut it off. */
+const MAX_BUFFERED = 256 * 1024;
+function sendRaw(c: Client, data: string) {
+  if (c.ws.readyState !== WebSocket.OPEN) return;
+  if (c.ws.bufferedAmount > MAX_BUFFERED) return void c.ws.terminate();
+  c.ws.send(data);
+}
+
 function send(c: Client, msg: ServerMsg) {
-  if (c.ws.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify(msg));
+  sendRaw(c, JSON.stringify(msg));
 }
 
 function broadcast(msg: ServerMsg, except?: string) {
   const data = JSON.stringify(msg);
-  for (const c of clients.values()) {
-    if (c.info && c.id !== except && c.ws.readyState === WebSocket.OPEN) c.ws.send(data);
-  }
+  for (const c of clients.values()) if (c.info && c.id !== except) sendRaw(c, data);
 }
 
 /** The great prayer wheels: the server turns each (its own riders, queues, speed) and decides who is in which opening; clients only draw them and walk their own person. */
@@ -593,6 +618,9 @@ function handle(c: Client, msg: ClientMsg) {
     case 'seat': {
       if (msg.seat === null) return releaseSeat(c);
       if (typeof msg.seat !== 'string' || !ID_RE.test(msg.seat)) return;
+      const nowS = Date.now();
+      if (nowS - c.lastSeat < SEAT_GAP_MS) return;
+      c.lastSeat = nowS;
       const holder = seats.get(msg.seat);
       if (holder && holder !== c.id) return send(c, { t: 'seatDenied', seat: msg.seat });
       releaseSeat(c);
@@ -698,7 +726,7 @@ function handle(c: Client, msg: ClientMsg) {
         slot = oldest.slot;
       }
       const color = Number.isInteger(msg.color) && msg.color >= 0 && msg.color < WISH_COLOURS ? msg.color : 0;
-      const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: c.info.name, at: now, owner: c.who };
+      const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: c.account.name || c.info.name, at: now, owner: c.who }; // (the account's name: not whatever the socket says)
       wishes.set(wish.id, wish);
       saveWishes();
       broadcast({ t: 'wishAdded', wish: pub(wish) });
@@ -734,6 +762,8 @@ function handle(c: Client, msg: ClientMsg) {
       const b = blessings.get(w.id);
       if (msg.done) return b?.by === c.id ? endBlessing(w.id, Date.now() - b.since >= BLESS_MIN_MS) : undefined;
       if (b || [...blessings.values()].some((x) => x.by === c.id)) return; // in someone's hands already; one at a time
+      if (Date.now() - c.lastBless < BLESS_GAP_MS) return;
+      c.lastBless = Date.now();
       const taken = new Set([...blessings.values()].filter((x) => x.board === w.board).map((x) => x.spot));
       const spot = [...Array(BLESS_SPOTS).keys()].find((i) => !taken.has(i)) ?? taken.size % BLESS_SPOTS; // all taken: share
       blessings.set(w.id, { by: c.id, spot, board: w.board ?? '', since: Date.now() });
@@ -741,6 +771,7 @@ function handle(c: Client, msg: ClientMsg) {
       break;
     }
     case 'report': {
+      if (!c.account) return; // (signed-in only: guests' reports, from forged or borrowed addresses, could take any wish down)
       const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
       // A report is kept as who|address-hash: neither the same account (from anywhere) nor the same address (under
       // several accounts) counts twice. (Older reports are a bare address hash.)
@@ -873,10 +904,27 @@ function handle(c: Client, msg: ClientMsg) {
 }
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MSG_BYTES });
+/** A socket from our own page: its Origin (browsers always send one) names the host it connects to, or both are this
+ * machine (Vite's dev proxy). No Origin: not a browser, let through (the limits still apply). */
+function ourOrigin(req: http.IncomingMessage) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  let host: string;
+  try {
+    host = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const hosts = [req.headers.host, String(req.headers['x-forwarded-host'] ?? '').split(',')[0].trim()].filter(Boolean).map((h) => h!.toLowerCase());
+  const loopback = (h: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(h);
+  return hosts.includes(host) || (loopback(host) && hosts.some(loopback));
+}
 // The upgrade waits for the cookie's account (only when there is a cookie), so it's known before the first message.
 server.on('upgrade', (req, socket, head) => {
   if ((req.url ?? '').split('?')[0] !== '/ws') return void socket.destroy();
   socket.on('error', () => {});
+  if (!ourOrigin(req)) return void socket.destroy(); // (another site's page, opening sockets from its visitors' browsers)
+  logIpShape(req);
   void auth.upgradeSession(req).then((s) => {
     if (s) upgradeSessions.set(req, s);
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
@@ -884,6 +932,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 wss.on('connection', (ws, req) => {
+  ws.on('error', () => ws.terminate()); // (a frame over MAX_MSG_BYTES, or a malformed one: without this, the whole server fell over)
   const ip = ipOf(req);
   const signedIn = upgradeSessions.get(req) ?? null;
   if ((connsByIp.get(ip) ?? 0) >= MAX_CONN_PER_IP || clients.size >= MAX_SOCKETS) return ws.close(1013, 'busy');
@@ -906,6 +955,8 @@ wss.on('connection', (ws, req) => {
     flowers: {},
     water: 0,
     lastWater: 0,
+    lastSeat: 0,
+    lastBless: 0,
     alive: true,
     msgWindowStart: Date.now(),
     msgCount: 0,
@@ -997,4 +1048,6 @@ setInterval(() => {
   }
 }, 30_000);
 
+server.headersTimeout = 15_000; // (a slow trickle of headers or a body doesn't hold a connection for minutes)
+server.requestTimeout = 30_000;
 server.listen(PORT, () => console.log(`Temple server listening on http://localhost:${PORT} (ws: /ws, offerings cleared every 5 h; temple time ${TEMPLE_TZ})`));
