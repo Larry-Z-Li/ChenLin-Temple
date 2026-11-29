@@ -671,8 +671,7 @@ export const ORCHARD_SIGN = { x: 169, z: -5 };
  * `labelKeys` are i18n keys (joined with ／ on the plate).
  */
 export type WaymarkArm = { labelKeys: string[]; yaw: number };
-/** `lamp: false` where the spot is already well lit (court-n, plaza-se). */
-export type WaymarkDef = { id: string; x: number; z: number; arms: WaymarkArm[]; lamp?: boolean };
+export type WaymarkDef = { id: string; x: number; z: number; arms: WaymarkArm[] };
 /** Finger bearings (not hall `face`): 0 east, π/2 north, π west, −π/2 south. */
 const YE = 0, YN = Math.PI / 2, YW = Math.PI, YS = -Math.PI / 2;
 export const WAYMARKS: WaymarkDef[] = [
@@ -716,7 +715,7 @@ export const WAYMARKS: WaymarkDef[] = [
   },
   {
     // North of stupa court: east/west only along the north front (labels on both faces of each finger).
-    id: 'court-n', x: 5, z: -35.4, lamp: false,
+    id: 'court-n', x: 5, z: -35.4,
     arms: [
       { labelKeys: ['waymark.caishen'], yaw: YE },
       { labelKeys: ['waymark.guanyin'], yaw: YW },
@@ -740,7 +739,7 @@ export const WAYMARKS: WaymarkDef[] = [
   },
   {
     // SE plaza corner: east loop runs north along the east side → 虛空藏; west onto the plaza.
-    id: 'plaza-se', x: 29.3, z: 161.8, lamp: false,
+    id: 'plaza-se', x: 29.3, z: 161.8,
     arms: [
       { labelKeys: ['waymark.wenshu'], yaw: YN },
       { labelKeys: ['waymark.plaza'], yaw: YW },

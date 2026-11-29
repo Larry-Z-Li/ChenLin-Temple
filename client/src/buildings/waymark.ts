@@ -94,12 +94,17 @@ function finger(getText: () => string, y: number, len = 1.15) {
   return g;
 }
 
-const POST_H = 3.6;
+const ARM0_Y = 2.05, ARM_STEP = 0.4;
+/** Post ends just above the top finger (+ small neck for the lamp). */
+function postHeight(armCount: number, withLamp: boolean) {
+  const topArm = ARM0_Y + Math.max(0, armCount - 1) * ARM_STEP;
+  return topArm + (withLamp ? 0.28 : 0.2);
+}
 
 /** Small paper lantern cap for the post top (lit at night). */
-function lampCap() {
+function lampCap(y: number) {
   const g = new THREE.Group();
-  g.position.y = POST_H;
+  g.position.y = y;
   g.add(box(0.22, 0.04, 0.22, wood, 0, 0.02, 0));
   const paper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), nightGlow.paper);
   paper.position.y = 0.2;
@@ -115,15 +120,16 @@ function lampCap() {
 /** Red post with one arm per destination (taller than a pilgrim; fingers above head height). */
 export function makeWaymark(arms: WaymarkArm[], withLamp = false): THREE.Group {
   const g = new THREE.Group();
-  g.add(cylinder(0.08, 0.1, POST_H, red, 0, 0, 0, 10));
+  const h = postHeight(arms.length, withLamp);
+  g.add(cylinder(0.08, 0.1, h, red, 0, 0, 0, 10));
   g.add(box(0.34, 0.1, 0.34, stone, 0, 0, 0));
-  // Lowest finger ~2 m (above head); space 0.4 m so a 4-arm post still clears the top.
   arms.forEach((a, i) => {
-    const arm = finger(() => waymarkArmText(a), 2.05 + i * 0.4);
+    const arm = finger(() => waymarkArmText(a), ARM0_Y + i * ARM_STEP);
     arm.rotation.y = a.yaw;
     g.add(arm);
   });
-  if (withLamp) g.add(lampCap());
+  if (withLamp) g.add(lampCap(h));
+  g.userData.lampY = withLamp ? h + 0.2 : 0;
   g.traverse((o) => (o.castShadow = o.receiveShadow = true));
   return g;
 }
@@ -131,15 +137,11 @@ export function makeWaymark(arms: WaymarkArm[], withLamp = false): THREE.Group {
 /** Place every layout 路標 on the ground with a small collision. */
 export function buildWaymarks(ctx: WorldContext) {
   for (const spot of WAYMARKS) {
-    const lit = spot.lamp !== false;
-    const g = makeWaymark(spot.arms, lit);
+    const g = makeWaymark(spot.arms, true);
     const y = ctx.ground.heightAt(spot.x, spot.z);
     g.position.set(spot.x, y, spot.z);
     ctx.scene.add(g);
     ctx.collisions.addCircle(spot.x, spot.z, 0.35);
-    if (lit) {
-      // Warm pool on the fingers and the path under the post.
-      addLamp({ x: spot.x, y: y + POST_H + 0.2, z: spot.z, color: 0xffc48a, intensity: 5, range: 8, decay: 1.6 });
-    }
+    addLamp({ x: spot.x, y: y + (g.userData.lampY as number), z: spot.z, color: 0xffc48a, intensity: 5, range: 8, decay: 1.6 });
   }
 }
