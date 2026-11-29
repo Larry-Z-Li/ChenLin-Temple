@@ -7,9 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { box, cylinder, mat } from './materials';
 
 /** Every hall's table is this size (m). */
-export const TABLE_LENGTH = 6;
-/** The length its stands and vases were laid out for: a longer table spreads them out from the middle. */
-const LAID_OUT_FOR = 4.8;
+export const TABLE_LENGTH = 7.2;
 const VASE_H = 0.4;
 let vaseGeo: THREE.BufferGeometry | null = null;
 /** A celadon baluster vase (foot, round belly, narrow neck, flared lip), standing on y = 0. */
@@ -52,7 +50,7 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
     s.castShadow = false;
     stack.add(s);
   }
-  stack.position.set(x + 0.55, top, z + 0.2);
+  stack.position.set(x + 0.43, top, z + 0.24); // (between the bowl and the right 供水 stand, clear of its bowls)
   g.add(stack);
 
   // Altar candles at both ends
@@ -85,17 +83,17 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
       slots.push({ x: tx, y: top + ty + 0.035, z: tz, pile: TIER_PILE });
     }
   };
-  // Left to right: [stand stand] [4 vases] [rack, bowl] [4 vases] [stand stand] (spread out on a longer table, for
-  // room between the fruit and the incense bowl)
-  const more = Math.max(0, length - LAID_OUT_FOR) / 2;
-  for (const s of [-1, 1]) for (const d of [1.25, 1.81]) stand(x + s * (d + more), z + 0.08); // (the wider plates clear the vases and the candles)
+  // Left to right: candle [stand stand] [4 vases] [供水 stand] bowl [供水 stand] [4 vases] [stand stand] candle: the fruit
+  // and vases measured in from the ends, the water stands out from the middle
+  const end = length / 2;
+  for (const s of [-1, 1]) for (const d of [0.72, 1.3]) stand(x + s * (end - d), z + 0.08); // (the plates clear the candles and each other)
 
   // Eight vases, two rows of two each side of the middle, empty (flowers come from the flower beds)
   const vases: { x: number; y: number; z: number }[] = [];
   const vg: THREE.BufferGeometry[] = [];
   for (const s of [-1, 1]) {
     const row: { x: number; y: number; z: number }[] = [];
-    for (const dz of [-0.42, -0.12]) for (const d of [0.68, 0.88]) row.push({ x: x + s * (d + more * 0.4), y: top + VASE_H, z: z + dz });
+    for (const dz of [-0.42, -0.12]) for (const d of [1.88, 2.1]) row.push({ x: x + s * (end - d), y: top + VASE_H, z: z + dz });
     row.sort((a, b) => a.x - b.x);
     for (const v of row) { vg.push(vaseGeometry().clone().translate(v.x, top, v.z)); vases.push(v); }
   }
@@ -105,18 +103,20 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
   vaseMesh.receiveShadow = true;
   g.add(vaseMesh);
 
-  // The 供水 rack: five red-lacquer steps rising to the back from just behind the incense bowl, gilt edges, 1.14 m wide
-  // (between the vases): a row of 10 small offering bowls a step, 50 in all (MAX_WATER_PER_HALL)
+  // Two 供水 stands, one each side of the incense bowl: five red-lacquer steps rising to the back of the table, gilt
+  // edges, a row of 5 offering bowls a step: 25 a stand, 50 in all (MAX_WATER_PER_HALL). The tiers are listed step by
+  // step, left stand then right, so the bowls fill both stands' front steps first (offerings.ts: RACK_ROW a tier).
   const lacquer = mat(0x9c1f17, { roughness: 0.35 });
   const rackTiers: { y: number; z: number; x0: number; x1: number }[] = [];
-  const RW = 1.14, TD = 0.09, RZ = z - 0.2;
-  for (let i = 0; i < 5; i++) {
-    const h = 0.1 * (i + 1), tz = RZ - TD * (i + 0.5), ty = top + h;
-    g.add(box(RW, h, TD, lacquer, x, top, tz, false));
-    g.add(box(RW + 0.02, 0.012, TD + 0.01, gold, x, ty - 0.004, tz, false)); // gilt top edge
-    g.add(box(RW + 0.02, 0.025, 0.008, gold, x, ty - 0.03, tz + TD / 2, false)); // gilt band on the front
-    rackTiers.push({ y: ty, z: tz, x0: x - RW / 2 + 0.06, x1: x + RW / 2 - 0.06 });
-  }
+  const RW = 0.78, TD = 0.14, RZ = z + 0.05, RX = 0.84;
+  for (let i = 0; i < 5; i++)
+    for (const s of [-1, 1]) {
+      const h = 0.1 * (i + 1), tz = RZ - TD * (i + 0.5), ty = top + h, cx = x + s * RX;
+      g.add(box(RW, h, TD, lacquer, cx, top, tz, false));
+      g.add(box(RW + 0.02, 0.012, TD + 0.01, gold, cx, ty - 0.004, tz, false)); // gilt top edge
+      g.add(box(RW + 0.02, 0.025, 0.008, gold, cx, ty - 0.03, tz + TD / 2, false)); // gilt band on the front
+      rackTiers.push({ y: ty, z: tz, x0: cx - RW / 2 + 0.09, x1: cx + RW / 2 - 0.09 });
+    }
 
   ctx.offeringTables.push({
     hallId, x, y: top, z, length, slots, bowl: { x, y: top + 0.27, z: bz, r: 0.28 }, vases,
