@@ -171,7 +171,7 @@ const zhHans: Record<I18nKey, string> = {
   'sign.orchardSub': '摘果供佛',
   'sign.flagHut': '挂风马旗',
   'waymark.stupa': '万佛塔',
-  'waymark.baosheng': '宝生苑',
+  'waymark.baosheng': '摩利支天殿',
   'waymark.plaza': '广场',
   'waymark.orchard': '果园',
   'waymark.pond': '放生池',

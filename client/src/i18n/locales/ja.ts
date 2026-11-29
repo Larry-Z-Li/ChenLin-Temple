@@ -171,7 +171,7 @@ const ja: Record<I18nKey, string> = {
   'sign.orchardSub': '果物を摘んで仏前に供えます',
   'sign.flagHut': '風馬旗の掛け場',
   'waymark.stupa': '万仏塔',
-  'waymark.baosheng': '宝生苑',
+  'waymark.baosheng': '摩利支天殿',
   'waymark.plaza': '広場',
   'waymark.orchard': '果樹園',
   'waymark.pond': '放生池',

@@ -171,7 +171,7 @@ const ko: Record<I18nKey, string> = {
   'sign.orchardSub': '제단에 올릴 과일을 따세요',
   'sign.flagHut': '깃발 걸이',
   'waymark.stupa': '만불탑',
-  'waymark.baosheng': '보생원',
+  'waymark.baosheng': '마리지천전',
   'waymark.plaza': '광장',
   'waymark.orchard': '과수원',
   'waymark.pond': '방생지',

@@ -169,7 +169,7 @@ const en = {
   'sign.orchardSub': 'Pick fruit to offer at the altars',
   'sign.flagHut': 'Flag Hanging',
   'waymark.stupa': 'Stupa',
-  'waymark.baosheng': 'Baosheng',
+  'waymark.baosheng': 'Marīcī',
   'waymark.plaza': 'Plaza',
   'waymark.orchard': 'Orchard',
   'waymark.pond': 'Pond',
