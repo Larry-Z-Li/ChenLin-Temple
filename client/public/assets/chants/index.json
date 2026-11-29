@@ -1,6 +1,17 @@
 {
   "items": [
     {
+      "id": "chenlin_om-mani-padme-hum",
+      "title": {
+        "en": "Six-Syllable Mantra · Chenlin",
+        "zh-Hant": "六字大明咒 · 辰霖老師",
+        "zh-Hans": "六字大明咒 · 辰霖老师",
+        "ja": "六字大明呪 · 辰霖老師",
+        "ko": "육자대명주 · 辰霖老師"
+      },
+      "file": "chenlin_om-mani-padme-hum.m4a"
+    },
+    {
       "id": "om-mani-padme-hum",
       "title": {
         "en": "Six-Syllable Mantra · Oṃ Maṇi Padme Hūṃ",
