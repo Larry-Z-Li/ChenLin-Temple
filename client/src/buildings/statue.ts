@@ -69,7 +69,7 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       first = false;
       addAura(g, model, id);
       if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id], HALO_BODY[id]);
-      if (footFile) addAtFeet(g, model, footFile);
+      if (footFile) addAtFeet(g, model, footFile, FOOT_AT[id]);
     };
     loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => {}); // (none for this one: the full model alone)
     setTimeout(() => loader.load(assetUrl('models', modelFile), (gltf) => arrived(gltf.scene, true), undefined, (err) => console.warn(`[statue] could not load ${modelFile}`, err)), 0);
@@ -259,11 +259,14 @@ function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge:
   );
 }
 
+/** Where a feet decoration goes instead, in world x, z (on the altar, beside the plinth: facing out, as made). */
+const FOOT_AT: Partial<Record<DeityId, { x: number; z: number }>> = { marici: { x: -5.6, z: 117.9 } }; // (her boar: to the left of her plinth as you face her)
 /**
- * Something at a deity's feet, as a decoration (models/index.json "<id>.foot": Marīcī's boar): lying across the front
- * of the plinth before the statue's base, a quarter of the statue's height long, turned side-on if it was made facing out.
+ * Something at a deity's feet, as a decoration (models/index.json "<id>.foot": Marīcī's boar), a quarter of the
+ * statue's height long: lying across the front of the plinth before the statue's base (turned side-on if it was made
+ * facing out), or, given `at`, there on the altar (as it was made: facing out of the hall).
  */
-function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string) {
+function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string, at?: { x: number; z: number }) {
   const { H, cx, bottom } = headOf(g, model);
   const front = new THREE.Box3();
   g.updateMatrixWorld(true);
@@ -279,12 +282,17 @@ function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string) {
     assetUrl('models', file),
     (gltf) => {
       const it = gltf.scene, b = new THREE.Box3().setFromObject(it), sz = b.getSize(new THREE.Vector3());
-      if (sz.z > sz.x) it.rotation.y = Math.PI / 2; // (made facing out: lie it across)
+      if (!at && sz.z > sz.x) it.rotation.y = Math.PI / 2; // (made facing out: lie it across)
       b.setFromObject(it);
-      it.scale.setScalar((0.26 * H) / Math.max(b.getSize(v).x, 1e-3));
+      b.getSize(v);
+      it.scale.setScalar((0.26 * H) / Math.max(v.x, v.z, 1e-3)); // (its longest way across)
       b.setFromObject(it);
       const c = b.getCenter(new THREE.Vector3());
-      it.position.set(cx - c.x, bottom - b.min.y, front.max.z + (b.max.z - b.min.z) / 2 - 0.04 - c.z);
+      if (at) { // (there in the world, on what the plinth stands on)
+        g.updateWorldMatrix(true, false);
+        const p = g.worldToLocal(new THREE.Vector3(at.x, g.getWorldPosition(new THREE.Vector3()).y, at.z));
+        it.position.set(p.x - c.x, -b.min.y, p.z - c.z);
+      } else it.position.set(cx - c.x, bottom - b.min.y, front.max.z + (b.max.z - b.min.z) / 2 - 0.04 - c.z);
       it.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
       g.add(it);
       toHallLayer(it);

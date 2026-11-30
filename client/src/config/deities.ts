@@ -31,7 +31,9 @@ export type DeityId =
   | 'padmasambhava'
   | 'sanmendaikoku'
   | 'vaisravana'
-  | 'jambhala';
+  | 'jambhala'
+  | 'mahasthamaprapta'
+  | 'shakyamuni';
 
 export interface DeityDef {
   nameKey: string;
@@ -68,4 +70,6 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   sanmendaikoku: { nameKey: 'deity.sanmendaikoku', height: 2.8 }, // 三面大黑天
   vaisravana: { nameKey: 'deity.vaisravana', height: 2.8 }, // 毘沙門天 (多聞天王)
   jambhala: { nameKey: 'deity.jambhala', height: 2.6 }, // 黃財神 (藏巴拉)
+  mahasthamaprapta: { nameKey: 'deity.mahasthamaprapta', height: 2.8 }, // 大勢至菩薩
+  shakyamuni: { nameKey: 'deity.shakyamuni', height: 3.0 }, // 釋迦如來
 };

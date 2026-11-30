@@ -110,11 +110,11 @@ export const HALLS: HallDef[] = [
   gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
   gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
   gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
-  gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'vajrapani']), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 金剛手菩薩 on the right (as you face them)
+  gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
   gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
   gateHall('dizang', -39.5, 45, ['ksitigarbha']), // 地藏殿 SW · 地藏王菩薩
   gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
-  gateHall('wenshu', 39.5, 45, ['akashagarbha']), // 虛空藏殿 SE · 虛空藏菩薩
+  gateHall('wenshu', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
   {
     id: 'chengjiu', kind: 'hall', nameKey: 'hall.chengjiu', ...at(0, -58), width: 32, depth: 24, wallHeight: 7.5,
     deities: ['tara', 'amoghasiddhi', 'whitetara'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2, // 成就苑: 不空成就佛, 綠度母 on the left, 白度母 on the right (as you face them)
