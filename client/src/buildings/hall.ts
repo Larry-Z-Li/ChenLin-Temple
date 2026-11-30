@@ -536,13 +536,15 @@ function buildCushions(ctx: WorldContext, g: THREE.Group, def: HallDef, hx: numb
   const wide = def.width > 40;
   const sxGuess = wide ? 2.2 : 2.0, aisleGuess = wide ? 2.0 : 1.6;
   // per side of the centre aisle: as many as fit with the outer cushion a metre clear of the wall
-  const cols = wide ? 6 : Math.max(2, Math.min(4, Math.floor((def.width / 2 - 1.1 - aisleGuess - 1.0) / sxGuess) + 1));
+  const cols = wide ? 6 : Math.max(2, Math.min(6, Math.floor((def.width / 2 - 1.1 - aisleGuess - 1.0) / sxGuess) + 1));
   const rows = Math.ceil(def.seats / (cols * 2));
   const seats = rows * cols * 2; // `def.seats` rounded up to whole rows, so no row is left half-filled
   const sx = wide ? 2.2 : 2.0;
   const aisle = wide ? 2.0 : 1.6; // half-width of the centre aisle
   const sideAisle = wide ? 1.6 : 0; // extra gap after the third column
-  const sz = clamp((frontInner - 4.5 - startZ) / Math.max(1, rows - 1), 2.0, 2.5);
+  // rows far enough apart for a full prostration (大禮拜): lying flat, the hands reach ~2.2 m ahead of the cushion and the
+  // feet trail ~0.3 m behind it, so the row behind lies clear of yours
+  const sz = clamp((frontInner - 4.5 - startZ) / Math.max(1, rows - 1), 2.9, 3.2);
   const xs = Array.from({ length: cols }, (_, c) => aisle + 1.0 + c * sx + (c >= 3 ? sideAisle : 0));
 
   const body = new THREE.InstancedMesh(

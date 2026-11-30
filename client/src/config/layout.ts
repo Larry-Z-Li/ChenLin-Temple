@@ -106,31 +106,35 @@ const gateHall = (id: HallId, px: number, pz: number, deities: DeityId[], extra:
   deities, frontDoor: true, backDoor: false, seats: 48, thangkas: 2, roofTiers: 1, ...extra,
 });
 /**
- * A hall made deeper backwards to `depth` (its front, and so its door, steps and the paths to it, where they were; its
- * back wall further out): room for six rows of eight cushions (48 seats) between the offering table and the door.
- * (Every hall here faces south: its back is toward −z.)
+ * A hall resized for 48 cushions with room for full prostrations: four rows of twelve (six each side of the aisle), the
+ * rows 2.9 m and more apart (lying flat, the hands reach ~2.2 m ahead of the cushion and the feet trail behind it). Its
+ * front (door, steps, the paths to it) stays where it was, its depth just what the rows need. It widens outward, away
+ * from the temple's axis: a side or corner hall's inner wall stays put (the gravel loop runs just inside them), one on the
+ * axis widens both ways. (Every hall here faces south: its back is toward −z.)
  */
-const deeper = (h: HallDef, depth: number): HallDef => ({ ...h, z: h.z - (depth - h.depth) / 2, depth });
+const resized = (h: HallDef, width: number, depth: number): HallDef => ({ ...h, x: h.x + (Math.sign(h.x) * (width - h.width)) / 2, z: h.z + (h.depth - depth) / 2, width, depth });
+/** How far the side and corner halls' outer walls moved out when they widened (their inner walls stayed). */
+const HALL_OUT = 30 - 24;
 
 export const HALLS: HallDef[] = [
-  deeper(gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), 24.5), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
-  deeper(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), 25), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
-  deeper(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), 24.5), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
-  deeper(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), 24.5), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
-  deeper(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), 24.5), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
-  deeper(gateHall('dizang', -39.5, 45, ['ksitigarbha']), 23.5), // 地藏殿 SW · 地藏王菩薩
-  deeper(gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 26), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
-  deeper(gateHall('wenshu', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), 24.5), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
-  deeper({
+  resized(gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), 30, 21), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
+  resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
+  resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
+  resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
+  resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
+  resized(gateHall('dizang', -39.5, 45, ['ksitigarbha']), 30, 21), // 地藏殿 SW · 地藏王菩薩
+  resized(gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
+  resized(gateHall('wenshu', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
+  resized({
     id: 'chengjiu', kind: 'hall', nameKey: 'hall.chengjiu', ...at(0, -58), width: 32, depth: 24, wallHeight: 7.5,
     deities: ['tara', 'amoghasiddhi', 'whitetara'], frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 2, // 成就苑: 不空成就佛, 綠度母 on the left, 白度母 on the right (as you face them)
     couplet: ['五智圓明周法界', '一心清淨即蓮邦'],
-  }, 24.5),
-  deeper({
+  }, 32, 23),
+  resized({
     id: 'baosheng', kind: 'hall', nameKey: 'hall.baosheng', ...at(0, 70.4), width: 30, depth: 22, wallHeight: 7.5,
     deities: ['marici', 'ratnasambhava', 'acala'], frontDoor: true, backDoor: true, seats: 48, thangkas: 3, roofTiers: 2, // 寶光明殿: 寶生佛, 摩利支天 on the left, 不動明王 on the right (as you face them)
     couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
-  }, 25),
+  }, 30, 23.5),
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
@@ -529,8 +533,8 @@ export const DEER_RANGES: Rect[] = [
   // more along the footpaths (open, level grass a few metres off them; they wander onto the path now and then)
   { minX: -72, maxX: -60, minZ: -41, maxZ: -29 }, { minX: 18, maxX: 30, minZ: 94, maxZ: 106 },
   { minX: -58, maxX: -46, minZ: 12, maxZ: 24 }, { minX: -58, maxX: -46, minZ: 67, maxZ: 79 }, { minX: 46, maxX: 58, minZ: 12, maxZ: 24 },
-  { minX: 46, maxX: 58, minZ: 67, maxZ: 79 }, { minX: -21, maxX: -9, minZ: -83, maxZ: -71 }, { minX: -20, maxX: -8, minZ: -144, maxZ: -132 },
-  { minX: -104, maxX: -92, minZ: -63, maxZ: -51 }, { minX: 76, maxX: 88, minZ: -41, maxZ: -29 }, { minX: -129, maxX: -117, minZ: 30, maxZ: 42 },
+  { minX: 46, maxX: 58, minZ: 67, maxZ: 79 }, { minX: -21, maxX: -9, minZ: -88, maxZ: -76 }, { minX: -20, maxX: -8, minZ: -144, maxZ: -132 },
+  { minX: -107, maxX: -95, minZ: -64, maxZ: -52 }, { minX: 76, maxX: 88, minZ: -41, maxZ: -29 }, { minX: -129, maxX: -117, minZ: 30, maxZ: 42 },
   { minX: 106, maxX: 118, minZ: -29, maxZ: -17 }, { minX: -111, maxX: -99, minZ: 101, maxZ: 113 },
 ]);
 
@@ -604,8 +608,8 @@ const snapEnds = (path: [number, number][]) => {
  * the pond, the bell, the spring and the monks' and abbot's quarters. World coordinates.
  */
 const LOOP_X = SIDE_WALK_X;
-/** Just outside the corner halls' outer eaves (walls at ±(HALL_X + 12) plus 2.4 of eaves). */
-const CORNER_X = HALL_X + 17.25;
+/** Just outside the corner halls' outer eaves (walls at ±(HALL_X + 12 + HALL_OUT) plus 2.4 of eaves). */
+const CORNER_X = HALL_X + HALL_OUT + 17.25;
 /** Raw points on the outer paths were drawn on the 1.5× plan: this puts them where that spot is at the current spread. */
 const respread = (x: number, z: number): [number, number] => spreadPoint(MID.x + (x - MID.x) / 1.5, MID.z + (z - MID.z) / 1.5);
 const mirror = (p: [number, number][]) => p.map(([x, z]) => [-x, z] as [number, number]);
