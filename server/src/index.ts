@@ -7,6 +7,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { gzipSync } from 'node:zlib';
 import {
   FLAGS_PER_WEEK,
+  FLAG_STATIONS,
+  FLAG_STATION_HOLD_MS,
   COLOR_RE,
   DEFAULT_TEMPLE_TZ,
   ID_RE,
@@ -390,6 +392,15 @@ function saveFlags() {
     store.save('flag-givers.json', JSON.stringify(Object.fromEntries(flagGivers))).catch((e) => console.warn('[flags] givers save failed', (e as Error).message));
   }, 2000);
 }
+/** The flag huts someone is giving a flag at (one Garuda a hut at a time), till they're done or FLAG_STATION_HOLD_MS. */
+const flagStations = new Map<number, { by: Client; until: number }>();
+function freeFlagStation(st: number) {
+  if (flagStations.delete(st)) broadcast({ t: 'flagStation', station: st, busy: false });
+}
+setInterval(() => { // (held too long: a tab closed mid-ceremony without saying)
+  const now = Date.now();
+  for (const [st, h] of flagStations) if (now >= h.until) freeFlagStation(st);
+}, 5000);
 /** Where the next flag goes: a line chosen at random among those with room (so they scatter round the ring), filled from its middle out. */
 function freeFlagSlot(): [number, number] | null {
   return FLAG_ORDER.find(([line, slot]) => !flagTaken.has(`${line}:${slot}`)) ?? null; // (nearest the table hut first, then further)
@@ -694,6 +705,7 @@ function handle(c: Client, msg: ClientMsg) {
       blessings: Object.fromEntries([...blessings].map(([id, b]) => [id, { by: b.by, spot: b.spot }])),
       flags: hungFlags,
       ...(({ left, next }) => ({ flagsLeft: left, flagsNext: next }))(flagsLeft(c.who, now)),
+      flagStations: [...flagStations.keys()],
       notice: updateAt > now ? { kind: 'update', in: updateAt - now } : undefined,
       build: BUILD_ID,
     };
@@ -771,6 +783,9 @@ function handle(c: Client, msg: ClientMsg) {
       if (!Number.isInteger(msg.color) || msg.color < 0 || msg.color >= FLAG_COLOURS.length) return;
       if (!c.account) return send(c, { t: 'flagDenied', reason: 'login' }); // (prayer flags need an account, like wishes)
       if (!c.account.verified) return send(c, { t: 'flagDenied', reason: 'verify' }); // (…whose email is confirmed)
+      const st = Number.isInteger(msg.station) && msg.station! >= 0 && msg.station! < FLAG_STATIONS ? msg.station! : 0;
+      const held = flagStations.get(st);
+      if (held && held.by !== c && now < held.until) return send(c, { t: 'flagDenied', reason: 'station' }); // (one Garuda a hut: someone's is on his way)
       if (now - c.lastFlag < 20000) return send(c, { t: 'flagDenied', reason: 'slow' });
       const quota = flagsLeft(c.who, now); // (FLAGS_PER_WEEK a person in any 7 days: an account's on any device)
       if (quota.left <= 0) return send(c, { t: 'flagDenied', reason: 'week', next: quota.next });
@@ -783,6 +798,13 @@ function handle(c: Client, msg: ClientMsg) {
       hungFlags.push([at[0], at[1], msg.color]), flagTaken.add(`${at[0]}:${at[1]}`), flagsOn[at[0]]++;
       saveFlags();
       broadcast({ t: 'flag', line: at[0], slot: at[1], color: msg.color, by: c.id });
+      flagStations.set(st, { by: c, until: now + FLAG_STATION_HOLD_MS });
+      broadcast({ t: 'flagStation', station: st, busy: true });
+      break;
+    }
+    case 'flagDone': {
+      const held = flagStations.get(msg.station);
+      if (held?.by === c) freeFlagStation(msg.station);
       break;
     }
     case 'wish': {
@@ -1105,6 +1127,7 @@ wss.on('connection', (ws, req) => {
     if (n > 0) connsByIp.set(c.ip, n);
     else connsByIp.delete(c.ip);
     releaseSeat(c);
+    for (const [st, h] of flagStations) if (h.by === c) freeFlagStation(st); // (gone mid-ceremony: their hut is free)
     for (const w of greatWheels.values()) w.sim.remove(c.id);
     clients.delete(c.id);
     byN.delete(c.n);

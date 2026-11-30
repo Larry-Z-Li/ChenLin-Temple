@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FLAG_COLOURS, FLAG_LINES_N, flagLine } from '../../../shared/flagRing';
-import { GREAT_STUPA, TABLE_HUT } from '../config/layout';
+import { FLAG_TABLES, GREAT_STUPA } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
 import { t } from '../i18n';
@@ -11,7 +11,7 @@ import type { Hud } from '../ui/hud';
 import type { FlagRing } from '../world/flagRing';
 import { buildGaruda, type Garuda } from '../world/garuda';
 import { buildGarudaModel, garudaModelReady, preloadGarudaModel } from '../world/garudaModel';
-import { TABLE_BELL, tableHutFrame } from '../buildings/hut';
+import { TABLE_BELL, flagTableFrame, type FlagTableFrame } from '../buildings/hut';
 import { bell as bellSound, loadWings, wingBeat } from '../audio/sfx';
 import { isReserved } from '../world/zones';
 import { FLAGS_PER_WEEK } from '../../../shared/protocol';
@@ -95,10 +95,15 @@ export class GarudaFlags {
   }
   /** His aura's sprites: faded as the camera comes close (one big glow, from a metre away it would fill the picture). */
   private auras: THREE.Sprite[] = [];
-  // the bell over the table (TABLE_BELL): its pivot on the beam, its clapper (where the cord hangs from), the cord; its swing
-  private bellPivot = new THREE.Group();
-  private clapper = new THREE.Object3D();
-  private cord: THREE.Mesh;
+  // each flag table's bell (TABLE_BELL): its pivot on the beam, its clapper (where the cord hangs from), the cord; and
+  // the table you're at (its frame, its bell's parts: see useStation)
+  private stations: { frame: FlagTableFrame; pivot: THREE.Group; clapper: THREE.Object3D; cord: THREE.Mesh; knob: THREE.Mesh }[] = [];
+  private bellPivot!: THREE.Group;
+  /** The hut you're at (its index in FLAG_TABLES), and the huts someone else's Garuda is coming from now (one at each). */
+  private st = 0;
+  private busy = new Set<number>();
+  private clapper!: THREE.Object3D;
+  private cord!: THREE.Mesh;
   /** When the bell was struck (on its own clock, bellT): it swings and its clapper bounces from each. */
   private strikes: number[] = [];
   private rung = 0;
@@ -111,7 +116,7 @@ export class GarudaFlags {
   private ringFrom = new THREE.Vector3();
   private ringSpot = new THREE.Vector3();
   private ringYaw = 0;
-  private hutFrame: ReturnType<typeof tableHutFrame>;
+  private hutFrame!: FlagTableFrame;
   private legs: THREE.Vector3[] = [];
   private route: THREE.CurvePath<THREE.Vector3> | null = null;
   private carryLen = 0;
@@ -154,21 +159,25 @@ export class GarudaFlags {
     core.scale.setScalar(0.3);
     this.light.add(core);
     ctx.scene.add(this.light);
-    // the bell over the table, on its beam (the hut builds the beam): a small bronze bell, a red cord from its clapper
-    this.hutFrame = tableHutFrame(ctx);
-    this.cord = this.buildBell();
-    this.placeCord(0); // (hanging still)
-    // the table (in front of it): give a flag
-    const c = Math.round(Math.cos(TABLE_HUT.yaw)), s = Math.round(Math.sin(TABLE_HUT.yaw)), lz = 0.15;
-    ctx.interactions.add({ id: 'garuda-flags', x: TABLE_HUT.x + lz * s, z: TABLE_HUT.z + lz * c, radius: 1.5, prompt: () => (this.active ? null : { text: t('flag.prompt') }), onInteract: () => this.open() });
+    // each flag table: its bell, on its beam (buildings/hut.ts builds the beams), a small bronze bell with a red cord from
+    // its clapper; and in front of the table, giving a flag
+    FLAG_TABLES.forEach((_, i) => {
+      this.stations.push(this.buildBell(flagTableFrame(ctx, i)));
+      this.useStation(i);
+      this.placeCord(0); // (hanging still)
+      const [ix, iz] = this.hutFrame.toWorld(0, 0.15);
+      ctx.interactions.add({ id: i ? `garuda-flags-${i}` : 'garuda-flags', x: ix, z: iz, radius: 1.5, prompt: () => (this.active ? null : { text: t(this.busy.has(i) ? 'flag.busyPrompt' : 'flag.prompt') }), onInteract: () => this.open(i) });
+    });
+    this.useStation(0);
     net.on('flag', (line, slot, color, by) => (by === net.id && this.phase ? (this.target = [line, slot]) : ring.hang(line, slot, color)));
     // FLAGS_PER_WEEK a person in any 7 days (the server keeps count): how many are left, and when the next frees up
-    net.on('welcome', (msg) => ((this.flagsLeft = msg.flagsLeft ?? FLAGS_PER_WEEK), (this.flagsNext = msg.flagsNext ?? 0)));
+    net.on('welcome', (msg) => ((this.flagsLeft = msg.flagsLeft ?? FLAGS_PER_WEEK), (this.flagsNext = msg.flagsNext ?? 0), (this.busy = new Set(msg.flagStations ?? []))));
+    net.on('flagStation', (st, busy) => (busy ? this.busy.add(st) : this.busy.delete(st)));
     net.on('flagsLeft', (left, next) => ((this.flagsLeft = left), (this.flagsNext = next)));
     net.on('flagDenied', (reason, next) => {
       if (reason === 'week') (this.flagsLeft = 0), (this.flagsNext = next ?? this.flagsNext);
       if (this.phase !== null || this.target === null) this.finish(); // (Garuda turns back: the flag wasn't taken)
-      this.hud.toast(reason === 'week' ? this.weekNote() : (reason as string) === 'verify' ? t('account.verifyFirst') : t(reason === 'login' ? 'flag.login' : reason === 'full' ? 'flag.full' : 'flag.slow'), 5000);
+      this.hud.toast(reason === 'week' ? this.weekNote() : (reason as string) === 'verify' ? t('account.verifyFirst') : t(reason === 'login' ? 'flag.login' : reason === 'full' ? 'flag.full' : reason === 'station' ? 'flag.busy' : 'flag.slow'), 5000);
     });
   }
 
@@ -176,29 +185,40 @@ export class GarudaFlags {
     return this.phase !== null;
   }
 
-  /** The bell: hung by a short rod from the beam, swinging in the hut's frame (about its x axis: toward you and away). */
-  private buildBell() {
-    const H = this.hutFrame, [bx, bz] = H.toWorld(TABLE_BELL.lx, TABLE_BELL.lz), top = H.floor + 2.25; // (the beam's underside)
+  /** The table you're at: its frame and its bell's parts, for the ceremony. */
+  private useStation(i: number) {
+    this.st = i;
+    const st = this.stations[i];
+    this.hutFrame = st.frame;
+    this.bellPivot = st.pivot;
+    this.clapper = st.clapper;
+    this.cord = st.cord;
+    this.knob = st.knob;
+  }
+
+  /** A table's bell: hung by a short rod from its beam, swinging in the table's frame (about its x axis: toward you and away). */
+  private buildBell(H: FlagTableFrame) {
+    const [bx, bz] = H.toWorld(TABLE_BELL.lx, TABLE_BELL.lz), top = H.floor + 2.34; // (the beam's underside)
     const bronze = new THREE.MeshStandardMaterial({ color: 0x6e5230, metalness: 0.8, roughness: 0.38, side: THREE.DoubleSide });
-    const p = this.bellPivot;
+    const p = new THREE.Group(), clapper = new THREE.Object3D();
     p.position.set(bx, top, bz);
     p.rotation.order = 'YXZ';
     p.rotation.y = H.yaw;
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6).translate(0, -0.05, 0), bronze);
     const prof = [[0.14, 0], [0.135, 0.015], [0.12, 0.05], [0.112, 0.12], [0.108, 0.22], [0.103, 0.29], [0.09, 0.33], [0.06, 0.355], [0, 0.36]].map(([r, y]) => new THREE.Vector2(r, y));
-    const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 28).translate(0, -0.46, 0), bronze); // (its mouth 1.79 m over the floor, a metre clear of the table)
+    const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 28).translate(0, -0.46, 0), bronze); // (its mouth 1.88 m over the floor, a metre clear of the table)
     const bands = [0.12, 0.26].map((y) => new THREE.Mesh(new THREE.TorusGeometry(0.111, 0.006, 6, 28).rotateX(Math.PI / 2).translate(0, y - 0.46, 0), bronze));
-    const knob = (this.knob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8).translate(0, -0.41, 0), bronze)); // (the clapper, inside the mouth)
-    this.clapper.position.set(0, -0.43, 0);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8).translate(0, -0.41, 0), bronze); // (the clapper, inside the mouth)
+    clapper.position.set(0, -0.43, 0);
     for (const m of [rod, body, ...bands, knob]) (m.castShadow = true), p.add(m);
-    p.add(this.clapper);
+    p.add(clapper);
     this.ctx.scene.add(p);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xa8231a, roughness: 0.8 }));
     const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 8).translate(0, -0.045, 0), cord.material);
     cord.add(tassel); // (at the cord's lower end: see placeCord)
     tassel.position.y = 0;
     this.ctx.scene.add(cord);
-    return cord;
+    return { frame: H, pivot: p, clapper, cord, knob };
   }
   /** The cord: from the clapper down to its end (hanging, or `grab` of the way to your hand). */
   private placeCord(grab: number) {
@@ -232,11 +252,13 @@ export class GarudaFlags {
   }
 
   /** The form: the prayer (kept by no one), the flag's colour, and giving it to Garuda. */
-  private open() {
+  private open(station = 0) {
     if (!account.current) return this.hud.toast(t('flag.login'), 5000); // (prayer flags need an account: signing in is on the start screen)
     if (account.unverified) return this.hud.toast(t('account.verifyFirst'), 5000);
     if (this.flagsLeft <= 0) return this.hud.toast(this.weekNote(), 5000); // (this week's flags all given: say when the next one is)
     if (this.active) return;
+    if (this.busy.has(station)) return this.hud.toast(t('flag.busy'), 5000); // (one Garuda a hut: another's is on his way from here)
+    this.useStation(station); // (the table you're at: its bell, where you walk out from)
     void preloadGarudaModel(); // (while you write: he's a few MB)
     loadWings(); // (and his wingbeats)
     let color = 0;
@@ -280,7 +302,7 @@ export class GarudaFlags {
     this.color = color;
     this.target = null;
     this.waited = 0;
-    if (!this.net.flagHang(color)) this.target = this.ring.freeSlot(); // (offline: place it ourselves)
+    if (!this.net.flagHang(color, this.st)) this.target = this.ring.freeSlot(); // (offline: place it ourselves)
     // first to the table, to ring the bell (just before the bench, facing it); then out onto the grass from there
     const [rx, rz] = this.hutFrame.toWorld(0.15, 0.6);
     this.ringFrom.copy(p.pos);
@@ -297,8 +319,7 @@ export class GarudaFlags {
     this.pYaw = p.yaw;
     // the camera's stand a little way on toward the temples, and the light straight up over it
     this.toTemple.set(GREAT_STUPA.x - this.spot.x, 0, GREAT_STUPA.z - this.spot.z).normalize();
-    this.eye.copy(this.spot).addScaledVector(this.toTemple, EYE_OUT);
-    this.eye.y = this.ctx.ground.heightAt(this.eye.x, this.eye.z) + 1.2;
+    this.pickEye();
     this.far.copy(this.eye).setY(this.spot.y + LIGHT_UP);
     this.lightHold = 0;
     void preloadGarudaModel();
@@ -307,6 +328,24 @@ export class GarudaFlags {
     this.applyFrame();
     this.camFresh = true; // (cut straight to the first shot: see applyCamera)
   }
+
+  /** The camera's stand for the light and the circles: EYE_OUT from where you'll stand, toward the temples if that's
+   * open, else the nearest way round that is (not under a flag hut's roof: at the north lawns' huts, toward the temples
+   * could be; clear of trunks and posts). And the side the hand-over's camera takes: the one further from the huts. */
+  private pickEye() {
+    const base = Math.atan2(this.toTemple.x, this.toTemple.z), nearHut = (x: number, z: number) => Math.min(...FLAG_TABLES.map((t) => Math.hypot(x - t.x, z - t.z)));
+    let a = base;
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5]) {
+      const b = base + k * 0.6, x = this.spot.x + Math.sin(b) * EYE_OUT, z = this.spot.z + Math.cos(b) * EYE_OUT;
+      if (nearHut(x, z) > 6.5 && this.free(x, z, 1.2)) { a = b; break; }
+    }
+    this.eye.set(this.spot.x + Math.sin(a) * EYE_OUT, 0, this.spot.z + Math.cos(a) * EYE_OUT);
+    this.eye.y = this.ctx.ground.heightAt(this.eye.x, this.eye.z) + 1.2;
+    const side = new THREE.Vector3(-this.toTemple.z, 0, this.toTemple.x), at = (sg: number) => this.spot.clone().addScaledVector(this.toTemple, -5).addScaledVector(side, 3.5 * sg);
+    this.handSide = nearHut(at(1).x, at(1).z) >= nearHut(at(-1).x, at(-1).z) ? 1 : -1;
+  }
+  /** Which side of you the hand-over's camera stands (+1: `side` of the temples' way, as the circles turn). */
+  private handSide = 1;
 
   private free(x: number, z: number, r: number) {
     const q = { x, z };
@@ -338,11 +377,11 @@ export class GarudaFlags {
   private planWalk(at: THREE.Vector3): THREE.Vector3[] {
     const from = new THREE.Vector3(at.x, 0, at.z), spots: THREE.Vector3[] = [];
     for (const [r, room] of [[9, 4], [12, 4], [15, 4], [18, 4], [12, 2.5], [18, 2.5]] as const) for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2, x = TABLE_HUT.x + Math.sin(a) * r, z = TABLE_HUT.z + Math.cos(a) * r;
+      const a = (k / 16) * Math.PI * 2, x = this.hutFrame.x + Math.sin(a) * r, z = this.hutFrame.z + Math.cos(a) * r;
       if (!isReserved(x, z, 2.5) && this.free(x, z, room) && this.lineGap(x, z) > 5) spots.push(new THREE.Vector3(x, 0, z));
     }
     spots.sort((a, b) => a.distanceToSquared(from) - b.distanceToSquared(from));
-    const ring = (r: number) => Array.from({ length: 16 }, (_, k) => new THREE.Vector3(TABLE_HUT.x + Math.sin((k / 16) * Math.PI * 2) * r, 0, TABLE_HUT.z + Math.cos((k / 16) * Math.PI * 2) * r));
+    const ring = (r: number) => Array.from({ length: 16 }, (_, k) => new THREE.Vector3(this.hutFrame.x + Math.sin((k / 16) * Math.PI * 2) * r, 0, this.hutFrame.z + Math.cos((k / 16) * Math.PI * 2) * r));
     const nodes = [from, ...[...ring(4.2), ...ring(7)].filter((v) => this.free(v.x, v.z, 0.45))], n = nodes.length;
     const edge = nodes.map(() => new Array<number>(n).fill(Infinity));
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (this.clear(nodes[i], nodes[j], i === 0)) edge[i][j] = edge[j][i] = nodes[i].distanceTo(nodes[j]);
@@ -633,6 +672,7 @@ export class GarudaFlags {
   }
 
   private finish() {
+    if (this.phase) this.net.flagDone(this.st); // (the hut's free for the next)
     this.flying = false;
     if (this.garuda) this.ctx.scene.remove(this.garuda.root), (this.garuda = null);
     this.held?.removeFromParent();
@@ -660,7 +700,9 @@ export class GarudaFlags {
         // (getting there: round you on an arc, from where it watched him come down (9 m before you) to behind you and to
         // one side, not straight through under him: that way it swung round half a turn in a moment)
         const side = new THREE.Vector3(-this.toTemple.z, 0, this.toTemple.x), hand = this.player.avatar.rightHand.getWorldPosition(new THREE.Vector3());
-        const u = ph === 'snatch' ? 1 : ease(Math.min(1, this.t / 2.2)), a = THREE.MathUtils.lerp(0, Math.atan2(3.5, -5), u), r = THREE.MathUtils.lerp(EYE_OUT, Math.hypot(3.5, 5), u);
+        // (round you from where the camera stood, which may not be straight toward the temples, the short way to its spot)
+        const e = this.eye.clone().sub(this.spot), a0 = Math.atan2(e.dot(side), e.dot(this.toTemple)), a1 = a0 + wrap(Math.atan2(3.5 * this.handSide, -5) - a0);
+        const u = ph === 'snatch' ? 1 : ease(Math.min(1, this.t / 2.2)), a = THREE.MathUtils.lerp(a0, a1, u), r = THREE.MathUtils.lerp(Math.hypot(e.x, e.z), Math.hypot(3.5, 5), u);
         s.pos.copy(this.spot).addScaledVector(this.toTemple, r * Math.cos(a)).addScaledVector(side, r * Math.sin(a));
         s.pos.y = THREE.MathUtils.lerp(this.eye.y, this.spot.y + 1.7, u);
         s.look.copy(at!).lerp(hand.lerp(bone('head'), 0.5), u), (s.rate = 8); // (from him, to between the flag and his face; following the arc closely)

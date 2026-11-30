@@ -53,6 +53,7 @@ export interface NetEvents {
   flagDenied: (reason: Extract<ServerMsg, { t: 'flagDenied' }>['reason'], next?: number) => void;
   /** Prayer flags you may still hang this week, and when the next frees up if none. */
   flagsLeft: (left: number, next: number) => void;
+  flagStation: (station: number, busy: boolean) => void;
   notice: (kind: 'update', inMs: number) => void;
   /** The server runs a newer build than this tab (or turned our version away): reload. */
   outdated: () => void;
@@ -262,6 +263,7 @@ export class NetClient {
       case 'flag': return this.emit('flag', msg.line, msg.slot, msg.color, msg.by);
       case 'flagDenied': return this.emit('flagDenied', msg.reason, msg.next);
       case 'flagsLeft': return this.emit('flagsLeft', msg.left, msg.next);
+      case 'flagStation': return this.emit('flagStation', msg.station, msg.busy);
       case 'notice': return this.emit('notice', msg.kind, msg.in);
       case 'fed': return this.emit('fed', msg.deer, msg.by, msg.fruit);
       case 'pickDenied': return this.emit('pickDenied', msg.fruit, msg.reason);
@@ -304,8 +306,13 @@ export class NetClient {
 
   /** The great prayer wheel: false when offline (the caller then runs the wheel itself). */
   /** Give a prayer flag to Garuda (false when offline: the caller places it itself). */
-  flagHang(color: number) {
-    return this.send({ t: 'flagHang', color });
+  flagHang(color: number, station = 0) {
+    return this.send({ t: 'flagHang', color, station });
+  }
+
+  /** Your Garuda has hung your flag: the hut you gave it at is free for the next. */
+  flagDone(station: number) {
+    return this.send({ t: 'flagDone', station });
   }
 
   gwJoin(wheel: string, stair: number) {

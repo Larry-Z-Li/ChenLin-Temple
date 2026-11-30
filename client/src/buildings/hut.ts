@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ABBOT, DORM, TABLE_HUT } from '../config/layout';
+import { ABBOT, DORM, FLAG_TABLES } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range } from '../core/math';
@@ -53,7 +53,7 @@ export function buildHuts(ctx: WorldContext) {
   buildWoodpile(ctx, a.x + 5.6, a.z + 0.5, Math.PI / 2);
   for (const dx of [-3, 3]) waterJar(ctx, a.x + dx, a.z + 6.1);
   buildVegPatch(ctx, a.x - 4, a.x + 4, a.z - 12, a.z - 8);
-  buildTableHut(ctx);
+  for (let i = 0; i < FLAG_TABLES.length; i++) buildTableHut(ctx, i); // (the flag huts: the first by the walk to the plaza, two on the north lawns)
 
   // Monks' quarters: north, east and south wings facing a courtyard that opens to the west.
   const d = DORM, w = d.wing;
@@ -216,29 +216,95 @@ function buildVegPatch(ctx: WorldContext, x0: number, x1: number, z0: number, z1
 
 /** The prayer-flag ceremony's bell (activities/garudaFlags.ts): hung from a beam over the table's front edge, in the hut's own frame. */
 export const TABLE_BELL = { lx: 0.25, lz: -0.35 };
-/** The table hut's frame: its own (x across, z out of its open front) to the world's, and its floor's height. Measured
- * once, as the hut is built (after, its floor is a pad in the ground: measured again it would read the floor itself). */
-let hutFrame: { toWorld: (lx: number, lz: number) => [number, number]; floor: number; yaw: number } | null = null;
-export function tableHutFrame(ctx: WorldContext) {
-  return (hutFrame ??= measureTableHut(ctx));
+/** A flag table's frame (FLAG_TABLES[i]; the hut's is 0): its own (x across, z out of its open front) to the world's, its
+ * floor's height, and where it is. Measured once, as it's built (after, its floor is a pad in the ground: measured again
+ * it would read the floor itself). */
+export interface FlagTableFrame { toWorld: (lx: number, lz: number) => [number, number]; floor: number; yaw: number; x: number; z: number }
+const frames = new Map<number, FlagTableFrame>();
+export function flagTableFrame(ctx: WorldContext, i = 0): FlagTableFrame {
+  let f = frames.get(i);
+  if (!f) {
+    const t = FLAG_TABLES[i], c = Math.round(Math.cos(t.yaw)), s = Math.round(Math.sin(t.yaw));
+    const toWorld = (lx: number, lz: number): [number, number] => [t.x + lx * c + lz * s, t.z - lx * s + lz * c];
+    const xs = [-2.6, 0, 2.6], zs = [-2.4, 0, 2.8];
+    let hi = -Infinity;
+    for (const lx of xs) for (const lz of zs) hi = Math.max(hi, ctx.ground.heightAt(...toWorld(lx, lz)));
+    frames.set(i, (f = { toWorld, floor: hi + 0.3, yaw: t.yaw, x: t.x, z: t.z }));
+  }
+  return f;
 }
-function measureTableHut(ctx: WorldContext) {
-  const { x, z, yaw } = TABLE_HUT;
-  const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
-  const toWorld = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
-  let hi = -Infinity;
-  for (const lx of [-2.6, 0, 2.6]) for (const lz of [-2.4, 0, 2.8]) hi = Math.max(hi, ctx.ground.heightAt(...toWorld(lx, lz)));
-  return { toWorld, floor: hi + 0.3, yaw };
+export const tableHutFrame = (ctx: WorldContext) => flagTableFrame(ctx, 0);
+
+/** A flag hut's furniture: the table (its middle `tz` out from the back), a bench
+ * before it, and on it folded flags in stacks, a short string of them laid out, and pens. `y0`: the floor. */
+function flagTableFurniture(g: THREE.Group, y0: number, tz: number, furn: THREE.Material) {
+  g.add(box(1.9, 0.07, 0.85, furn, 0, 0.72 + y0, tz));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.08, 0.72, 0.08, furn, sx * 0.82, y0, tz + sz * 0.34));
+  g.add(box(1.7, 0.06, 0.06, furn, 0, y0 + 0.4, tz - 0.34), box(1.7, 0.06, 0.06, furn, 0, y0 + 0.4, tz + 0.34));
+  g.add(box(1.9, 0.06, 0.32, furn, 0, 0.42 + y0, tz + 0.82)); // bench seat
+  for (const sx of [-1, 1]) g.add(box(0.08, 0.42, 0.28, furn, sx * 0.8, y0, tz + 0.82));
+  // On the table: folded prayer flags in stacks (blue, white, red, green, yellow, as they're strung), a short string
+  // of them laid out, and pens (a cup of them and two lying loose)
+  const top = y0 + 0.79, FLAG = [0x2a5ad8, 0xf2f2f2, 0xd8322a, 0x2f9a4a, 0xf2c524].map((c) => mat(c, { roughness: 0.9 }));
+  for (const [sx, sz, n] of [[-0.62, tz - 0.12, 3], [-0.3, tz - 0.16, 2]] as const)
+    for (let r = 0; r < n; r++) for (let k = 0; k < 5; k++) { const f = box(0.22, 0.012, 0.16, FLAG[k], sx + (r % 2 ? 0.004 : -0.004), top + (r * 5 + k) * 0.012, sz); f.rotation.y = 0.08 * (k - 2); g.add(f); }
+  for (let k = 0; k < 9; k++) { // the string, laid across the table
+    const fx = -0.05 + k * 0.1, fz = tz + 0.12 + Math.sin(k * 0.9) * 0.03;
+    g.add(box(0.085, 0.004, 0.11, FLAG[k % 5], fx, top, fz));
+  }
+  g.add(box(0.9, 0.003, 0.006, mat(0xd8d0c0, { roughness: 0.9 }), 0.35, top + 0.004, tz + 0.07));
+  const penBody = [mat(0x1d2433, { roughness: 0.5 }), mat(0x9a1f1a, { roughness: 0.5 }), mat(0x1f4fa0, { roughness: 0.5 })], penCap = mat(0xd9a520, { metalness: 0.7, roughness: 0.35 });
+  g.add(cylinder(0.045, 0.04, 0.1, mat(0x6b4a2a, { roughness: 0.8 }), 0.72, top, tz - 0.18, 12)); // the pen cup
+  [[-0.02, 0.012], [0.015, -0.01], [0.0, 0.02]].forEach(([dx, dz], k) => {
+    const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.15, 6), penBody[k]);
+    pen.position.set(0.72 + dx, top + 0.11, tz - 0.18 + dz);
+    pen.rotation.set(dz * 6, 0, -dx * 6);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 6), penCap);
+    cap.position.y = 0.065;
+    pen.add(cap);
+    g.add(pen);
+  });
+  for (const [px, pz, ry, k] of [[0.45, tz + 0.28, 0.4, 0], [0.62, tz + 0.3, -0.25, 2]] as const) { // two lying loose
+    const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.15, 6).rotateZ(Math.PI / 2), penBody[k]);
+    pen.position.set(px, top + 0.006, pz);
+    pen.rotation.y = ry;
+    g.add(pen);
+  }
+}
+
+/** The 掛風馬旗 lettering on a hut's signboard. */
+function flagSignTexture(face: THREE.MeshStandardMaterial, w: number, h: number) {
+  const draw = () => {
+    face.map?.dispose();
+    face.map = canvasTexture(w, h, (c) => {
+      c.fillStyle = '#efe3c8';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#7a1f16';
+      c.lineWidth = h * 0.05;
+      c.strokeRect(h * 0.035, h * 0.035, w - h * 0.07, h - h * 0.07);
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = '#7a1f16';
+      c.font = `900 ${Math.round(h * 0.61)}px "Noto Serif TC", "Songti TC", serif`;
+      c.lineWidth = h * 0.024; // (stroked as well as filled: bolder than the font's heaviest weight)
+      c.lineJoin = 'round';
+      c.strokeText(inscription(t('sign.flagHut')), w / 2, h * 0.52, w * 0.92);
+      c.fillText(inscription(t('sign.flagHut')), w / 2, h * 0.52, w * 0.92);
+    });
+    face.needsUpdate = true;
+  };
+  draw();
+  onLocaleChange(draw);
 }
 
 /**
  * 茶亭: a 4 × 4 m hut open along its front, in the abbot's-quarters style (white walls over a wood band, dark posts and
  * beams, lattice windows, bark roof), on a low stone plinth with a step. A table, a bench and two stools stand inside
- * (all seats you can sit on). Built facing +Z in its own frame, then turned by TABLE_HUT.yaw (a multiple of π/2).
+ * (all seats you can sit on). Built facing +Z in its own frame, then turned by its yaw (FLAG_TABLES: a multiple of π/2).
  */
-function buildTableHut(ctx: WorldContext) {
-  tableHutFrame(ctx); // (measured now, before its floor is in the ground)
-  const { x, z, yaw } = TABLE_HUT;
+function buildTableHut(ctx: WorldContext, i = 0) {
+  flagTableFrame(ctx, i); // (measured now, before its floor is in the ground)
+  const { x, z, yaw } = FLAG_TABLES[i];
   const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
   const toWorld = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
   const aabb = (x0: number, x1: number, z0: number, z1: number) => {
@@ -279,79 +345,27 @@ function buildTableHut(ctx: WorldContext) {
     addLamp({ x: wx, y: hi + PLH + Hh - 0.75, z: wz, color: 0xff9a60, intensity: 1.6, range: 6.5, decay: 1.4 }); // (a soft glow round the hut, not a floodlight)
   }
 
-  // Furniture: a table against the back, a bench in front of it, a stool at each end
+  // Furniture: a table against the back, a bench in front of it (flagTableFurniture), a stool at each end
   const tz = -0.7;
-  g.add(box(1.9, 0.07, 0.85, furn, 0, 0.72 + PLH, tz));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.08, 0.72, 0.08, furn, sx * 0.82, PLH, tz + sz * 0.34));
-  g.add(box(1.7, 0.06, 0.06, furn, 0, PLH + 0.4, tz - 0.34), box(1.7, 0.06, 0.06, furn, 0, PLH + 0.4, tz + 0.34));
-  g.add(box(1.9, 0.06, 0.32, furn, 0, 0.42 + PLH, tz + 0.82)); // bench seat
-  for (const sx of [-1, 1]) g.add(box(0.08, 0.42, 0.28, furn, sx * 0.8, PLH, tz + 0.82));
+  flagTableFurniture(g, PLH, tz, furn);
   for (const sx of [-1, 1]) { // stools
     g.add(cylinder(0.2, 0.2, 0.06, furn, sx * 1.35, PLH + 0.4, tz, 12));
     for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.05, 0.4, 0.05, furn, sx * 1.35 + dx * 0.11, PLH, tz + dz * 0.11));
   }
-  // On the table: folded prayer flags in stacks (blue, white, red, green, yellow, as they're strung), a short string
-  // of them laid out, and pens (a cup of them and two lying loose)
-  const top = PLH + 0.79, FLAG = [0x2a5ad8, 0xf2f2f2, 0xd8322a, 0x2f9a4a, 0xf2c524].map((c) => mat(c, { roughness: 0.9 }));
-  for (const [sx, sz, n] of [[-0.62, tz - 0.12, 3], [-0.3, tz - 0.16, 2]] as const)
-    for (let r = 0; r < n; r++) for (let k = 0; k < 5; k++) { const f = box(0.22, 0.012, 0.16, FLAG[k], sx + (r % 2 ? 0.004 : -0.004), top + (r * 5 + k) * 0.012, sz); f.rotation.y = 0.08 * (k - 2); g.add(f); }
-  for (let k = 0; k < 9; k++) { // the string, laid across the table
-    const fx = -0.05 + k * 0.1, fz = tz + 0.12 + Math.sin(k * 0.9) * 0.03;
-    g.add(box(0.085, 0.004, 0.11, FLAG[k % 5], fx, top, fz));
-  }
-  g.add(box(0.9, 0.003, 0.006, mat(0xd8d0c0, { roughness: 0.9 }), 0.35, top + 0.004, tz + 0.07));
-  const penBody = [mat(0x1d2433, { roughness: 0.5 }), mat(0x9a1f1a, { roughness: 0.5 }), mat(0x1f4fa0, { roughness: 0.5 })], penCap = mat(0xd9a520, { metalness: 0.7, roughness: 0.35 });
-  g.add(cylinder(0.045, 0.04, 0.1, mat(0x6b4a2a, { roughness: 0.8 }), 0.72, top, tz - 0.18, 12)); // the pen cup
-  [[-0.02, 0.012], [0.015, -0.01], [0.0, 0.02]].forEach(([dx, dz], k) => {
-    const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.15, 6), penBody[k]);
-    pen.position.set(0.72 + dx, top + 0.11, tz - 0.18 + dz);
-    pen.rotation.set(dz * 6, 0, -dx * 6);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 6), penCap);
-    cap.position.y = 0.065;
-    pen.add(cap);
-    g.add(pen);
-  });
-  for (const [px, pz, ry, k] of [[0.45, tz + 0.28, 0.4, 0], [0.62, tz + 0.3, -0.25, 2]] as const) { // two lying loose
-    const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.15, 6).rotateZ(Math.PI / 2), penBody[k]);
-    pen.position.set(px, top + 0.006, pz);
-    pen.rotation.y = ry;
-    g.add(pen);
-  }
   // The signboard on a small pole standing on the roof's ridge beam (clear of the roof), facing the way in, lettered on
   // both sides: 掛風馬旗, big and bold, so it reads from across the meadow
-  const face = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  const face = new THREE.MeshStandardMaterial({ roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); // (drawn over its frame: 5 mm off it, from afar the two flickered)
   const bw = 6.4, bh = 1.8, by = ridgeTop + 0.6 + bh / 2;
   // two poles on the ridge beam (it runs about ±1.5 m), each up to the board's frame (not through it: they're thicker than the board)
   for (const px of [-1.2, 1.2]) g.add(cylinder(0.07, 0.085, by - bh / 2 - 0.06 - ridgeTop + 0.05, dark, px, ridgeTop - 0.02, 0, 8));
   g.add(box(bw + 0.12, bh + 0.12, 0.07, dark, 0, by - (bh + 0.12) / 2, 0)); // the board's frame
   for (const side of [1, -1]) {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), face);
-    board.position.set(0, by, side * 0.04);
+    board.position.set(0, by, side * 0.055);
     if (side < 0) board.rotation.y = Math.PI; // (the back reads right way round too)
     g.add(board);
   }
-  const draw = () => {
-    face.map?.dispose();
-    face.map = canvasTexture(1024, 288, (c) => { // (the board's own proportions, 6.4 × 1.8: the characters keep their shape)
-      c.fillStyle = '#efe3c8';
-      c.fillRect(0, 0, 1024, 288);
-      c.strokeStyle = '#7a1f16';
-      c.lineWidth = 14;
-      c.strokeRect(10, 10, 1004, 268);
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillStyle = '#7a1f16';
-      c.font = '900 176px "Noto Serif TC", "Songti TC", serif';
-      c.lineWidth = 7; // (stroked as well as filled: bolder than the font's heaviest weight)
-      c.lineJoin = 'round';
-      c.strokeStyle = '#7a1f16';
-      c.strokeText(inscription(t('sign.flagHut')), 512, 150, 940);
-      c.fillText(inscription(t('sign.flagHut')), 512, 150, 940);
-    });
-    face.needsUpdate = true;
-  };
-  draw();
-  onLocaleChange(draw);
+  flagSignTexture(face, 1024, 288);
   g.traverse((o) => (o.castShadow = o.receiveShadow = true));
 
   // Ground: the floor and a ramp up the step

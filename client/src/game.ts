@@ -23,6 +23,7 @@ import { ChantPlayer } from './audio/chantPlayer';
 import { unlockAudio } from './audio/sfx';
 import { Soundscape } from './audio/soundscape';
 import { buildBenches } from './buildings/benches';
+import { updateStatueDetail } from './buildings/statue';
 import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
 import { buildNineSyllables } from './buildings/nineSyllables';
@@ -878,6 +879,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       sky.center(camera.position);
       if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
+      updateStatueDetail(dt, camera.position);
       renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
       renderer.render(scene, camera);
       livedFor += dt;
@@ -895,6 +897,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     cloud.update(dt);
     lights.update(dt, player.pos);
     updateFarCull(dt, camera.position, graphicsLevel() === 'low' ? 1 : 2);
+    updateStatueDetail(dt, camera.position); // (statues' full models near the camera only: phones ran out of memory with them all)
     updateDrawDistance(dt, camera.position, graphicsLevel() === 'low' ? 500 : 650); // (meshes, the same on every device; far enough that from the ridge the whole temple shows; lights go on regardless)
     updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
     if (cloud.riding || bodhiBell.active || gw.controlling || seat.seated) circle.stop();

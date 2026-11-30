@@ -103,28 +103,34 @@ export const hallBay = (h: HallDef) => {
 /** An inner-ring hall on one of the eight gates. */
 const gateHall = (id: HallId, px: number, pz: number, deities: DeityId[], extra: Partial<HallDef> = {}): HallDef => ({
   id, kind: 'hall', nameKey: `hall.${id}`, ...at(px, pz), width: 24, depth: 19, wallHeight: 6.2,
-  deities, frontDoor: true, backDoor: false, seats: 18, thangkas: 2, roofTiers: 1, ...extra,
+  deities, frontDoor: true, backDoor: false, seats: 48, thangkas: 2, roofTiers: 1, ...extra,
 });
+/**
+ * A hall made deeper backwards to `depth` (its front, and so its door, steps and the paths to it, where they were; its
+ * back wall further out): room for six rows of eight cushions (48 seats) between the offering table and the door.
+ * (Every hall here faces south: its back is toward −z.)
+ */
+const deeper = (h: HallDef, depth: number): HallDef => ({ ...h, z: h.z - (depth - h.depth) / 2, depth });
 
 export const HALLS: HallDef[] = [
-  gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
-  gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
-  gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
-  gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
-  gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
-  gateHall('dizang', -39.5, 45, ['ksitigarbha']), // 地藏殿 SW · 地藏王菩薩
-  gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
-  gateHall('wenshu', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
-  {
+  deeper(gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), 24.5), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
+  deeper(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), 25), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
+  deeper(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), 24.5), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
+  deeper(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), 24.5), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
+  deeper(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), 24.5), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
+  deeper(gateHall('dizang', -39.5, 45, ['ksitigarbha']), 23.5), // 地藏殿 SW · 地藏王菩薩
+  deeper(gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 26), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
+  deeper(gateHall('wenshu', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), 24.5), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
+  deeper({
     id: 'chengjiu', kind: 'hall', nameKey: 'hall.chengjiu', ...at(0, -58), width: 32, depth: 24, wallHeight: 7.5,
-    deities: ['tara', 'amoghasiddhi', 'whitetara'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2, // 成就苑: 不空成就佛, 綠度母 on the left, 白度母 on the right (as you face them)
+    deities: ['tara', 'amoghasiddhi', 'whitetara'], frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 2, // 成就苑: 不空成就佛, 綠度母 on the left, 白度母 on the right (as you face them)
     couplet: ['五智圓明周法界', '一心清淨即蓮邦'],
-  },
-  {
+  }, 24.5),
+  deeper({
     id: 'baosheng', kind: 'hall', nameKey: 'hall.baosheng', ...at(0, 70.4), width: 30, depth: 22, wallHeight: 7.5,
-    deities: ['marici', 'ratnasambhava', 'acala'], frontDoor: true, backDoor: true, seats: 24, thangkas: 3, roofTiers: 2, // 寶光明殿: 寶生佛, 摩利支天 on the left, 不動明王 on the right (as you face them)
+    deities: ['marici', 'ratnasambhava', 'acala'], frontDoor: true, backDoor: true, seats: 48, thangkas: 3, roofTiers: 2, // 寶光明殿: 寶生佛, 摩利支天 on the left, 不動明王 on the right (as you face them)
     couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
-  },
+  }, 25),
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
@@ -722,6 +728,22 @@ export const PICNIC_TABLES = [
 
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */
 export const TABLE_HUT = { x: -8.5, z: 152, yaw: Math.PI / 2, reach: 4.2 };
+/**
+ * Where prayer flags are given (activities/garudaFlags.ts): three tea huts alike (buildings/hut.ts), each with its table
+ * and the bell over it: the first by the walk from Baosheng Court to the plaza, two on the lawns north-west and
+ * north-east by the footpath, facing it (`yaw` as TABLE_HUT's: π faces north). `reach`: how far round them the valley's
+ * trees and flowers keep off.
+ */
+export const FLAG_TABLES: { x: number; z: number; yaw: number; hut: boolean; reach: number }[] = [
+  { ...TABLE_HUT, hut: true },
+  { x: -75, z: -32, yaw: Math.PI, hut: true, reach: TABLE_HUT.reach },
+  { x: 74, z: -31, yaw: Math.PI, hut: true, reach: TABLE_HUT.reach },
+];
+/** Each hut's 說明台 for the prayer flags: beside it as the first's is (4 m to one side, 1.5 m out), facing as it does. */
+export const FLAG_LECTERNS = FLAG_TABLES.map((t) => {
+  const c = Math.round(Math.cos(t.yaw)), s = Math.round(Math.sin(t.yaw));
+  return { x: t.x + 4 * c + 1.5 * s, z: t.z - 4 * s + 1.5 * c, yaw: t.yaw }; // (the first: (−7, 148), FLAG_LECTERN)
+});
 
 /** Sign at the orchard's entrance from the bridge: the fruit is for offering. */
 export const ORCHARD_SIGN = { x: 167, z: -14 };

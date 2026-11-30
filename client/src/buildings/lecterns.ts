@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEITIES, type DeityId } from '../config/deities';
-import { FLAG_LECTERN, GREAT_WHEELS, HALL_LECTERNS, PAVED, STUPA_LECTERNS } from '../config/layout';
+import { FLAG_LECTERNS, GREAT_WHEELS, HALL_LECTERNS, PAVED, STUPA_LECTERNS } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { canvasTexture, glowTexture, stoneTexture } from '../core/textures';
 import { onLocaleChange, t, type I18nKey } from '../i18n';
@@ -23,7 +23,7 @@ export function buildLecterns(ctx: WorldContext) {
   const spots: { x: number; z: number; yaw: number; kind: Kind; nameKey?: string; deities?: DeityId[] }[] = [
     ...STUPA_LECTERNS.map((s) => ({ ...s, kind: 'stupa' as Kind })),
     ...HALL_LECTERNS.map((s) => ({ ...s, kind: (s.lamps ? 'lamps' : 'hall') as Kind, deities: s.lamps ? [] : s.deities })),
-    { ...FLAG_LECTERN, kind: 'flags' as Kind },
+    ...FLAG_LECTERNS.map((s) => ({ ...s, kind: 'flags' as Kind })), // (one by each flag hut)
   ];
   for (const w of GREAT_WHEELS)
     for (let s = 0; s < 4; s++) {

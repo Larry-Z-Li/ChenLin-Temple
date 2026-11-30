@@ -7,6 +7,8 @@ export const SNAPSHOT_HZ = 10;
 export const MAX_NAME_LEN = 20;
 /** Prayer flags one account may hang in any 7 days (guests can't hang them). */
 export const FLAGS_PER_WEEK = 5;
+/** Flag huts (the client's FLAG_TABLES, in order): one ceremony at a time at each, held at most this long (ms). */
+export const FLAG_STATIONS = 3, FLAG_STATION_HOLD_MS = 120_000;
 /** The testers' names: they go about unseen (no avatar, no name, no map dot, not counted as present). */
 export const isTestName = (name: string) => ['flytest', 'model'].includes(name.trim().toLowerCase());
 /** The temple's own clock: day/night and the midnight offering reset follow this time zone. */
@@ -141,6 +143,8 @@ export const FLOWER_ID_RE = /^(\d{1,2}):(\d{1,4})$/;
 export const MAX_WATER_PER_HALL = 50; // (the 供水 rack: 5 steps of 10)
 /** An offered bowl of water stays this long, then is gone (its place frees up). */
 export const WATER_LAST_MS = 60 * 60 * 1000;
+/** An offered flower stays in its vase this long, then is gone (as fruit and water: not till the tables are cleared). */
+export const FLOWER_LAST_MS = 60 * 60 * 1000;
 
 export interface Offering {
   id: string;
@@ -150,8 +154,8 @@ export interface Offering {
   /** How long ago it was offered (ms), so clients don't depend on clock sync. */
   ago: number;
 }
-/** How long an offering stays: incense burns out, fruit and water are taken away after an hour, flowers stay till the tables are cleared. */
-export const offeringLasts = (kind: Offering['kind']) => (kind === 'incense' ? INCENSE_BURN_MS : kind === 'fruit' ? FRUIT_LAST_MS : kind === 'water' ? WATER_LAST_MS : Infinity);
+/** How long an offering stays: incense burns out; fruit, water and flowers are taken away after an hour. */
+export const offeringLasts = (kind: Offering['kind']) => (kind === 'incense' ? INCENSE_BURN_MS : kind === 'fruit' ? FRUIT_LAST_MS : kind === 'water' ? WATER_LAST_MS : FLOWER_LAST_MS);
 /** Still on the table, `ago` ms after it was offered. */
 export const offeringLive = (kind: Offering['kind'], ago: number) => ago < offeringLasts(kind);
 
@@ -223,7 +227,8 @@ export type ClientMsg =
   /** Flag a lantern as unkind; enough different people and it comes down. */
   | { t: 'report'; id: string }
   /** Give a prayer flag (of one of the five colours) to Garuda, to hang on the ring of lines round the temples. */
-  | { t: 'flagHang'; color: number }
+  | { t: 'flagHang'; color: number; station?: number } // (station: which flag hut, FLAG_STATIONS; none = the first)
+  | { t: 'flagDone'; station: number } // (your Garuda has hung it: the hut is free for the next)
   /** Give one fruit from your basket to a deer (they eat any kind). */
   | { t: 'feed'; deer: string; fruit: Fruit }
   | { t: 'offer'; hall: string; kind: 'incense' }
@@ -242,6 +247,8 @@ export type ServerMsg =
       /** Prayer flags you may still hang this week (FLAGS_PER_WEEK in any 7 days), and when the next frees up if none. */
       flagsLeft: number;
       flagsNext: number;
+      /** Flag huts someone is giving a flag at now (one Garuda a hut at a time). */
+      flagStations?: number[];
       /** The temple's time zone (sky and the midnight reset follow it). */
       tz: string;
       /** How many are in the temple (after this, the 2-second BIN_CROWD frames say). */
@@ -275,7 +282,9 @@ export type ServerMsg =
   /** A prayer flag given to Garuda: where it will hang (`by` gave it). */
   | { t: 'flag'; line: number; slot: number; color: number; by: string }
   /** Your flag wasn't hung: 'login' (accounts only), 'verify' (the account's email isn't confirmed yet), 'week' (FLAGS_PER_WEEK already this week; `next`: when one frees up), 'slow' (one at a time), 'full' (no room). */
-  | { t: 'flagDenied'; reason: 'login' | 'verify' | 'week' | 'slow' | 'full'; next?: number }
+  | { t: 'flagDenied'; reason: 'login' | 'verify' | 'week' | 'slow' | 'full' | 'station'; next?: number }
+  /** A flag hut is taken (someone's Garuda is on his way from it) or free again. */
+  | { t: 'flagStation'; station: number; busy: boolean }
   /** How many prayer flags you may still hang this week (after each of yours), and when the next frees up if none. */
   | { t: 'flagsLeft'; left: number; next: number }
   /** An announcement for everyone: the temple is about to be updated (in `in` ms; everyone reconnects by themselves). */

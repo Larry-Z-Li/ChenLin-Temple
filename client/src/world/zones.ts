@@ -1,4 +1,4 @@
-import { hallHalf, FLAG_LECTERN, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_ROUNDS, GARDEN_WALKS, MAP_BOARD, PAGODAS, PICNIC_TABLES, POND_PAVILION, TABLE_HUT, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect } from '../config/layout';
+import { hallHalf, FLAG_LECTERNS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_ROUNDS, GARDEN_WALKS, MAP_BOARD, PAGODAS, PICNIC_TABLES, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect } from '../config/layout';
 import { FOOTPATH_HALF, nearSteppingStone } from './paths';
 import { allBridges, bridgeSpurs, inBridge } from './bridgePlan';
 import { occupied } from './caveFalls';
@@ -48,12 +48,12 @@ export function isReserved(x: number, z: number, margin = 1.5, includeOrchard = 
   if (GARDEN_WALKS.some((w) => distToPolyline(w.pts, x, z) < w.half + 0.6 + margin * 0.5)) return true;
   if (GARDEN_ROUNDS.some((r) => Math.hypot(x - r.x, z - r.z) < r.r + 0.6 + margin * 0.5)) return true;
   if (nearSteppingStone(x, z, Math.min(4, 0.6 + margin * 0.4))) return true;
-  if (Math.abs(x - TABLE_HUT.x) < TABLE_HUT.reach + margin && Math.abs(z - TABLE_HUT.z) < TABLE_HUT.reach + margin) return true;
+  for (const t of FLAG_TABLES) if (Math.abs(x - t.x) < t.reach + margin && Math.abs(z - t.z) < t.reach + margin) return true; // (the tea hut and the open flag tables)
   for (const t of PICNIC_TABLES) if (Math.hypot(x - t.x, z - t.z) < 2.2 + margin) return true;
   for (const w of HALL_WHEELS) if (Math.hypot(x - w.x, z - w.z) < 1.4 + margin) return true;
   for (const l of STUPA_LECTERNS) if (Math.hypot(x - l.x, z - l.z) < 1 + margin) return true;
   for (const l of HALL_LECTERNS) if (Math.hypot(x - l.x, z - l.z) < 1 + margin) return true;
-  if (Math.hypot(x - FLAG_LECTERN.x, z - FLAG_LECTERN.z) < 1 + margin) return true;
+  for (const l of FLAG_LECTERNS) if (Math.hypot(x - l.x, z - l.z) < 1 + margin) return true;
   for (const b of allBridges()) {
     if (Math.hypot(x - b.x, z - b.z) > b.length / 2 + 6 + margin) continue;
     const { u, v } = inBridge(b, x, z); // (the deck, its approaches and the pavilion's eaves)
