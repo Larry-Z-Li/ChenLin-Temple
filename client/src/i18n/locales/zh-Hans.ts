@@ -203,6 +203,7 @@ const zhHans: Record<I18nKey, string> = {
   'map.tea': '茶室',
   'map.pavilion': '湖心亭',
   'map.wishes': '许愿灯园',
+  'map.greatWheel': '转经轮',
 
   'seat.beads': '念珠',
   'seat.sutras': '经文',
@@ -484,3 +485,5 @@ const zhHans: Record<I18nKey, string> = {
 };
 
 export default zhHans;
+
+
