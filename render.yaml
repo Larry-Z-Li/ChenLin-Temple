@@ -13,9 +13,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # (each is sent only those near them: see shared/view.ts; a 0.5-CPU instance may not carry a full 1000, see the [load] log line)
-      - key: MAX_PLAYERS
-        value: "1000"
+      # (how many may come: 5 worlds of 50, shared/protocol.ts WORLDS and WORLD_MAX; how it bears up: the [load] log line)
       # Offerings (incense, fruit) clear at midnight in this time zone.
       - key: TEMPLE_TZ
         value: America/Los_Angeles

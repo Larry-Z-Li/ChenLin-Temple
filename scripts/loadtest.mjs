@@ -1,13 +1,13 @@
 // A crowd of bots in a temple running on THIS machine, to see how the server bears up (never point it at the live site).
-//   1. a server of its own:  cd server && PORT=8899 MAX_PLAYERS=1100 MAX_CONN_PER_IP=5000 LOAD_LOG_S=10 DATA_DIR=/tmp/temple-load npx tsx src/index.ts
-//   2. the crowd:            node scripts/loadtest.mjs [bots=1000] [seconds=60] [ws://localhost:8899/ws]
+//   1. a server of its own:  cd server && PORT=8899 MAX_CONN_PER_IP=5000 LOAD_LOG_S=10 DATA_DIR=/tmp/temple-load npx tsx src/index.ts
+//   2. the crowd:            node scripts/loadtest.mjs [bots=250] [seconds=60] [ws://localhost:8899/ws]   (spread over the 5 worlds of 50)
 // The server's [load] lines say what it sends and how long a tick takes; this prints what a bot receives.
 import WebSocket from 'ws';
 
-const N = Number(process.argv[2] ?? 1000), SECONDS = Number(process.argv[3] ?? 60);
+const N = Number(process.argv[2] ?? 250), SECONDS = Number(process.argv[3] ?? 60);
 const URL_ = process.argv[4] ?? 'ws://localhost:8899/ws';
 if (!/^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(URL_)) throw new Error('local servers only');
-const PROTOCOL = 17;
+const PROTOCOL = 17, WORLDS = 5; // (shared/protocol.ts)
 
 // Where they go: a crowd round the great stupa, the plaza, a hall's court, the pond; the rest anywhere on the grounds.
 const SPOTS = [[0, 9, 26], [0, 105, 22], [60, -40, 15], [-70, -24, 18]];
@@ -21,7 +21,7 @@ function bot(i) {
   const [cx, cz, r] = kind === 'circle' ? SPOTS[0] : Math.random() < 0.6 ? SPOTS[i % SPOTS.length] : [rnd(-200, 200), rnd(-200, 200), 40];
   const b = { kind, x: cx + rnd(-r, r), z: cz + rnd(-r, r), tx: 0, tz: 0, a: rnd(0, 6.28), cx, cz, r, ok: false, last: '' };
   b.tx = b.x, b.tz = b.z;
-  const ws = new WebSocket(URL_, { headers: { origin: 'http://localhost:8899' } });
+  const ws = new WebSocket(`${URL_}?w=${1 + (i % WORLDS)}`, { headers: { origin: 'http://localhost:8899' } });
   ws.binaryType = 'arraybuffer';
   ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name: `bot${i}`, color: '#8a5a3c', gz: true })));
   ws.on('message', (data, isBinary) => {

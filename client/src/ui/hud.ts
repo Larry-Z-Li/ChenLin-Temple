@@ -342,9 +342,16 @@ export class Hud {
     return !this.settingsPanel.classList.contains('hidden');
   }
 
+  /** Which server this is (shown with the headcount); 0 = not known yet. */
+  private worldNo = 0;
+  setWorld(w: number) {
+    this.worldNo = w;
+    this.setStatus(this.lastStatus.s, this.lastStatus.n);
+  }
+
   setStatus(s: NetStatus, n: number) {
     this.lastStatus = { s, n };
-    this.status.textContent = s === 'online' ? t('hud.online', { n }) : s === 'offline' ? t('hud.offline') : t('hud.connecting');
+    this.status.textContent = s === 'online' ? (this.worldNo ? t('hud.onlineWorld', { w: this.worldNo, n }) : t('hud.online', { n })) : s === 'offline' ? t('hud.offline') : t('hud.connecting');
     this.status.dataset.state = s;
   }
 

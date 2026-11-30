@@ -149,30 +149,44 @@ const LOOKUPS_PER_IP_MIN = 300;
 /** Accounts made from one address a day (a gathering on one Wi-Fi may need more: SIGNUPS_PER_IP_DAY in Render's environment). */
 const SIGNUPS_PER_IP_DAY = Math.max(1, Number(process.env.SIGNUPS_PER_IP_DAY) || 5);
 function cachedAccounts(raw: Store): Store {
-  const cache = new Map<string, { v: string | null; at: number }>(), saves = new Map<string, number>();
+  const cache = new Map<string, { v: string | null; at: number }>();
+  // Each save's number (one count for all keys, only ever rising), the latest begun for each account, and how many of
+  // its saves are still being written. A read is kept only if no save to that account began while it was out; a save's
+  // value is kept only if it's the latest begun and nothing else is still being written (an earlier save finishing
+  // after a later one began would otherwise leave the older account in memory, for the next change to build on).
+  // `floor`: when the record of begun saves was last emptied (a key not in it counts as begun then).
+  let seq = 0, floor = 0;
+  const begun = new Map<string, number>(), writing = new Map<string, number>();
   const cached = (key: string) => key.startsWith('acct:');
+  const keep = (key: string, v: string | null) => {
+    if (cache.size >= ACCT_CACHE_MAX) cache.clear();
+    cache.set(key, { v, at: Date.now() });
+  };
   return {
     kind: raw.kind,
     async load(key) {
       if (!cached(key)) return raw.load(key);
       const hit = cache.get(key);
       if (hit && Date.now() - hit.at < ACCT_CACHE_MS) return hit.v;
-      const before = saves.get(key) ?? 0, v = await raw.load(key);
-      if ((saves.get(key) ?? 0) === before) {
-        if (cache.size >= ACCT_CACHE_MAX) cache.clear();
-        cache.set(key, { v, at: Date.now() });
-      }
+      const before = seq, v = await raw.load(key);
+      if ((begun.get(key) ?? floor) <= before && !writing.has(key)) keep(key, v);
       return v;
     },
     async save(key, value) {
       if (!cached(key)) return raw.save(key, value);
-      saves.set(key, (saves.get(key) ?? 0) + 1);
+      const mine = ++seq;
+      begun.set(key, mine);
+      writing.set(key, (writing.get(key) ?? 0) + 1);
       cache.delete(key); // (gone while it's being written: a read meanwhile goes to the store)
-      await raw.save(key, value);
-      saves.set(key, (saves.get(key) ?? 0) + 1);
-      if (cache.size >= ACCT_CACHE_MAX) cache.clear();
-      cache.set(key, { v: value || null, at: Date.now() });
-      if (saves.size >= ACCT_CACHE_MAX) saves.clear();
+      try {
+        await raw.save(key, value);
+      } finally {
+        const left = (writing.get(key) ?? 1) - 1;
+        if (left > 0) writing.set(key, left);
+        else writing.delete(key);
+      }
+      if (begun.get(key) === mine && !writing.has(key)) keep(key, value || null);
+      if (begun.size >= ACCT_CACHE_MAX && !writing.size) (begun.clear(), (floor = seq));
     },
   };
 }

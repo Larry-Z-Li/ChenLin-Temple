@@ -2,6 +2,10 @@
 import type { GreatWheelState } from './greatWheel';
 import { isBlocked } from './moderation';
 
+/** The temple runs as WORLDS separate worlds (servers to the player) of WORLD_MAX people each, in one process: each its own
+ * people, lamp walls, offerings, gardens and prayer flags; accounts, merit and the weekly and daily limits are shared.
+ * A socket picks one with `/ws?w=<1..WORLDS>` (none or a bad one: 1). /api/status lists them. */
+export const WORLDS = 5, WORLD_MAX = 50;
 export const PROTOCOL_VERSION = 17; // (17: each is sent only those near them, moves in binary: see view.ts)
 export const SNAPSHOT_HZ = 10;
 export const MAX_NAME_LEN = 20;
@@ -63,6 +67,16 @@ export interface PlayerInfo {
 // a forgotten password is reset by another (/?reset=<token>). Google accounts count as verified.
 /** What an account pays for: only 'free' so far (add paid plans here). */
 export type AccountPlan = 'free';
+/** GET /api/profile (signed in; 401 otherwise): the start page's Profile. Merit and its breakdown are the account's own
+ * (`merit`, and `progress` keys `merit.<source>`). */
+export interface ProfileInfo {
+  /** Your lanterns still lit, in every world: which wall (`board`: a hall's id, 'qiandeng' the lamp hall, 'garden'),
+   * which world (1-based), when lit and until when. */
+  lamps: { world: number; board: string; title: string; at: number; until: number }[];
+  /** Prayer flags you've hung that hang now, in each world (index 0 = world 1; counted since flags were kept with who
+   * hung them), and how many you may still hang this week (`next`: when one frees up, if none). */
+  flags: { worlds: number[]; left: number; next: number };
+}
 export interface AccountPublic {
   id: string;
   /** The account's address: the one signed up with, or the one Google gave (the same: one account per address). */
@@ -278,6 +292,11 @@ export type ServerMsg =
       notice?: { kind: 'update'; in: number };
       /** The build the server runs (its commit): a client from another reloads itself. */
       build?: string;
+      /** Which of the WORLDS this is (1-based: chosen by the socket's `?w=`; each its own lanterns, offerings, gardens, flags). */
+      world?: number;
+      /** Walls (board ids) where this person's lantern hangs in another world, and which (a person's place on a wall is
+       * counted across every world): the wall's menu says so before they write one. */
+      wishesElsewhere?: Record<string, number>;
     }
   /** A prayer flag given to Garuda: where it will hang (`by` gave it). */
   | { t: 'flag'; line: number; slot: number; color: number; by: string }
@@ -311,7 +330,9 @@ export type ServerMsg =
   | { t: 'wishUpdated'; wish: Wish }
   /** A lantern taken down to be blessed (by) or hung back (by null, with its new count). */
   | { t: 'blessing'; id: string; by: string | null; spot: number; prayers?: number }
-  | { t: 'wishDenied'; reason: WishDenyReason }
+  /** `world`: with 'limit', when the lantern that uses up the person's place on this wall hangs in another world (a
+   * person's are counted across them all). */
+  | { t: 'wishDenied'; reason: WishDenyReason; world?: number }
   | { t: 'fed'; deer: string; by: string; fruit: Fruit }
   | { t: 'pickDenied'; fruit: string; reason: 'gone' | 'full' }
   /** A plant's flowers were picked (`by` has `flower` now). */

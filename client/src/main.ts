@@ -18,10 +18,11 @@ await setLocale(settings.lang);
 progress(0.2);
 let game: Awaited<ReturnType<typeof import('./game').startGame>> | null = null;
 void account.refresh().then(() => account.handleLink()); // (?verify= / ?reset= from an email)
-const entry = showEntry(ui, (color) => game?.preview(color)); // (no chant on landing: one plays when you press it)
+const entry = showEntry(ui, (color) => game?.preview(color), undefined, (n) => game?.selectWorld(n)); // (no chant on landing: one plays when you press it)
 const { startGame } = await import('./game');
 progress(0.55);
 game = await startGame(app, ui);
+game.onWorlds((list, mine) => entry.setWorlds(list, mine));
 game.onHeadcount((present, max) => entry.setFull(present >= max)); // full: the way in greys out
 progress(1);
 setTimeout(() => {

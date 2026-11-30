@@ -1,10 +1,11 @@
-import { sanitizeName } from '../../../shared/protocol';
+import { WORLDS, sanitizeName } from '../../../shared/protocol';
 import { unlockAudio } from '../audio/sfx';
 import { saveSettings, settings } from '../config/settings';
 import { AVATAR_COLORS } from '../config/theme';
 import { onLocaleChange, t } from '../i18n';
 import { assetUrl } from '../content/manifest';
 import { account } from './account';
+import { openProfile } from './profile';
 import { h } from './dom';
 import { QIMEN_FROM } from '../buildings/nineSyllables';
 import { playQimenWarp } from './qimenWarp';
@@ -14,8 +15,11 @@ import { playQimenWarp } from './qimenWarp';
  * and robe colour. `onRobe` recolours the pacing monk as you choose; `done` resolves on Enter (the
  * click that also unlocks audio). Enter stays disabled until `ready()` — the world is still loading.
  */
-/** `onGo` runs inside the click that enters, so anything it starts may make sound (browsers allow that only from a click). */
-export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, onGo?: () => void) {
+/** One server's headcount (as /api/status lists them). */
+export interface WorldInfo { present: number; max: number; full: boolean }
+
+/** `onGo` runs inside the click that enters, so anything it starts may make sound (browsers allow that only from a click). `onWorld`: a server was picked. */
+export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, onGo?: () => void, onWorld?: (n: number) => void) {
   let resolve!: (v: { name: string; color: string; hall?: string }) => void;
   const done = new Promise<{ name: string; color: string; hall?: string }>((r) => (resolve = r));
   const name = h('input', { class: 'text-input', maxlength: '20', value: settings.name, 'data-i18n-placeholder': 'entry.namePlaceholder', autocomplete: 'nickname' }) as HTMLInputElement;
@@ -56,7 +60,9 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
       h('span', { class: 'entry-chip-who' },
         h('span', { class: 'entry-chip-name', title: a.email ?? a.name }, h('span', { class: 'entry-chip-label' }, t('account.signedInLabel')), h('span', { class: 'entry-chip-email' }, a.email ?? a.name)), // (the account is its email, shown whole; the name is just what you're called inside)
         ...(account.unverified ? [h('span', { class: 'entry-chip-warn' }, t('account.unverified') + ' · ', h('button', { class: 'entry-link', type: 'button', i18n: 'account.resend', onclick: () => void account.resend() }))] : [])),
-      h('button', { class: 'entry-chip-out', type: 'button', i18n: 'account.signOut', onclick: () => void account.signOut() }),
+      h('span', { class: 'entry-chip-btns' }, // (on a phone, a row of their own under the address: it stays whole on one line)
+        h('button', { class: 'entry-chip-out', type: 'button', i18n: 'profile.open', onclick: () => openProfile() }),
+        h('button', { class: 'entry-chip-out', type: 'button', i18n: 'account.signOut', onclick: () => void account.signOut() })),
     );
     acct.replaceChildren(chip);
   };
@@ -71,6 +77,55 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
     }
   });
   void account.refresh();
+  // Server: a button under the account row, opening a menu of the WORLDS with their headcounts (a full one can't be picked, unless it's yours).
+  let worlds: WorldInfo[] = [], chosen = 1, menuOpen = false;
+  const serverBtn = h('button', { class: 'entry-server-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }) as HTMLButtonElement;
+  const serverMenu = h('div', { class: 'entry-server-menu hidden', role: 'menu' });
+  const server = h('div', { class: 'entry-server' }, serverBtn, serverMenu);
+  const count = (n: number) => (worlds[n - 1] ? `${worlds[n - 1].present}/${worlds[n - 1].max}` : '');
+  const items: HTMLButtonElement[] = [];
+  const renderServer = () => {
+    serverBtn.replaceChildren(h('span', { class: 'entry-server-name' }, t('entry.server', { n: chosen })), h('span', { class: 'entry-server-count' }, count(chosen)), h('span', { class: 'entry-server-caret', 'aria-hidden': 'true' }));
+    serverMenu.setAttribute('aria-label', t('entry.serverPick'));
+    items.length = 0;
+    serverMenu.replaceChildren(...Array.from({ length: WORLDS }, (_, i) => {
+      const n = i + 1, w = worlds[i], b = h('button', { class: `entry-server-item${n === chosen ? ' on' : ''}`, type: 'button', role: 'menuitemradio', 'aria-checked': String(n === chosen) },
+        h('span', { class: 'entry-server-name' }, t('entry.server', { n })),
+        h('span', { class: `entry-server-count${w?.full ? ' full' : ''}` }, w?.full ? t('entry.serverFull') : count(n))) as HTMLButtonElement;
+      b.disabled = !!w?.full && n !== chosen;
+      b.addEventListener('click', () => {
+        setMenu(false);
+        if (n !== chosen) onWorld?.(n);
+      });
+      items.push(b);
+      return b;
+    }));
+  };
+  const setMenu = (open: boolean, focus = true) => {
+    menuOpen = open;
+    serverBtn.setAttribute('aria-expanded', String(open));
+    serverMenu.classList.toggle('hidden', !open);
+    if (open) {
+      // (the panel sits at the bottom on a portrait phone: open upward when there's no room below)
+      serverMenu.classList.remove('up');
+      serverMenu.classList.toggle('up', serverBtn.getBoundingClientRect().bottom + serverMenu.offsetHeight + 12 > innerHeight);
+    }
+    if (open) (items.find((b) => b.classList.contains('on')) ?? items[0])?.focus();
+    else if (focus && serverMenu.contains(document.activeElement)) serverBtn.focus();
+  };
+  serverBtn.addEventListener('click', () => setMenu(!menuOpen));
+  server.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menuOpen) { e.preventDefault(); setMenu(false); return; }
+    const k = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!k) return;
+    e.preventDefault();
+    if (!menuOpen) return setMenu(true);
+    const on = items.filter((b) => !b.disabled), at = on.indexOf(document.activeElement as HTMLButtonElement);
+    on[(at + k + on.length) % on.length]?.focus();
+  });
+  document.addEventListener('pointerdown', (e) => menuOpen && !server.contains(e.target as Node) && setMenu(false, false));
+  renderServer();
+  onLocaleChange(() => (renderServer(), sync()));
   const enter = h('button', { class: 'entry-go', disabled: true }, h('span', { i18n: 'entry.enter' }), h('span', { class: 'entry-arrow' }, '→')) as HTMLButtonElement;
   // 佛家奇門: the 九字 tunnel, then on to qimen.one (no flight; it doesn't wait for the temple to load either).
   const foQimen = h('button', { class: 'entry-go' }, h('span', { i18n: 'entry.foQimen' }), h('span', { class: 'entry-arrow' }, '→')) as HTMLButtonElement;
@@ -83,13 +138,15 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
   // One 4-column grid: the two gold buttons each span 2 cols so their edges match the halls.
   const cta = h('div', { class: 'entry-cta' }, enter, foQimen, ...hallBtns);
   // When the temple is at its limit: the way in greys out (佛家奇門 goes elsewhere, so it stays).
-  const fullNote = h('div', { class: 'entry-full hidden', role: 'status', i18n: 'entry.full' });
+  const fullNote = h('div', { class: 'entry-full hidden', role: 'status' });
   let loaded = false, full = false;
   const sync = () => {
     const off = !loaded || full;
     enter.disabled = off;
     hallBtns.forEach((b) => (b.disabled = off));
     fullNote.classList.toggle('hidden', !full);
+    // (your server is full while others have room: say which, and that the menu has the rest)
+    fullNote.textContent = worlds.length && worlds[chosen - 1]?.full && worlds.some((w) => !w.full) ? t('entry.fullServer', { n: chosen }) : t('entry.full');
   };
   const panel = h(
     'div',
@@ -100,19 +157,20 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
     h('div', { class: 'entry-sub', i18n: 'app.subtitle' }),
     h('label', { class: 'entry-field' }, h('span', { i18n: 'entry.name' }), name),
     h('div', { class: 'entry-field' }, h('span', { i18n: 'entry.robe' }), swatches),
-    acct,
+    h('div', { class: 'entry-acctgroup' }, acct, server),
     cta,
     fullNote,
     h('div', { class: 'entry-hint', i18n: 'entry.hint' }),
   );
   const overlay = h('div', { class: 'entry' }, panel);
   parent.append(overlay);
-  // The account row (sign-in button or signed-in bar) is exactly as wide as the buttons under it, whatever their labels.
+  // The account and server rows (sign-in button or signed-in bar, and the server button) are exactly as wide as the buttons under it, whatever their labels.
+  const acctGroup = server.parentElement!;
   const fitAccount = () => {
     const bs = [enter, foQimen, ...hallBtns].filter((b) => b.offsetParent);
     if (!bs.length) return;
     const rs = bs.map((b) => b.getBoundingClientRect());
-    acct.style.width = `${Math.round(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)))}px`;
+    acctGroup.style.width = `${Math.round(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)))}px`;
   };
   requestAnimationFrame(fitAccount);
   void document.fonts?.ready.then(fitAccount);
@@ -153,6 +211,14 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
     dismiss() {
       ready = false;
       overlay.remove();
+    },
+    /** The servers' headcounts, and which one is yours. */
+    setWorlds(list: WorldInfo[], mine: number) {
+      worlds = list;
+      chosen = mine;
+      renderServer();
+      sync();
+      if (menuOpen) setMenu(true);
     },
     /** The headcount reached the limit (or came back under it). */
     setFull(v: boolean) {

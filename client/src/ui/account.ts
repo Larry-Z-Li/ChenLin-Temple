@@ -36,7 +36,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
 }
 
 /** Settings kept on the account: not the device's graphics choices, nor the fields the account holds itself. */
-const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'fpsCap']);
+const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'fpsCap', 'world']);
 
 /** Take the account's name, robe, settings and merit over the local ones (a guest's merit is carried over if the account has none). */
 function adopt(acc: AccountPublic) {
@@ -66,6 +66,7 @@ function snapshot() {
   const prefs: Record<string, unknown> = {};
   for (const k of Object.keys(rec)) if (!LOCAL_ONLY.has(k)) prefs[k] = rec[k];
   const body: Record<string, unknown> = { settings: prefs, merit: settings.merit, color: settings.color };
+  if (current?.progress) body.progress = current.progress; // (replaced whole on the server: ours carries every increment so far)
   if (settings.name.trim()) body.name = settings.name;
   return body;
 }
@@ -93,11 +94,20 @@ async function flush(force = false, leaving = false) {
   if (!force && key === lastSent) return;
   lastSent = key;
   savedAt = Date.now();
+  const keep = current.progress; // (the server's answer is older than increments made while it was on its way)
   const r = await api('PUT', '/api/account', body, leaving);
   if (r.status === 401) {
     current = null; // the session ended: carry on as a guest
     emit('out');
-  } else if (r.data.account) current = r.data.account as AccountPublic;
+  } else if (r.status === 0 || r.status === 429 || r.status >= 500) {
+    // not saved (offline for a moment, the server restarting or busy): it isn't sent yet, so it goes again in a while
+    // (unless a newer save has gone since, carrying it)
+    if (lastSent === key) lastSent = '';
+    if (!leaving) schedule();
+  } else if (r.data.account) {
+    current = r.data.account as AccountPublic;
+    if (keep) current.progress = keep;
+  }
 }
 
 onSettingsSaved(() => {
@@ -180,6 +190,12 @@ export const account = {
     timer = 0; // (or the next account's saves would wait on it for good)
     current = null;
     emit('out');
+  },
+  /** Tally `n` under a progress key (e.g. `merit.flag`) on the account; saved with the next save. Guests aren't tallied. */
+  addProgress(key: string, n: number) {
+    if (!current) return;
+    current.progress ??= {};
+    current.progress[key] = (current.progress[key] ?? 0) + n;
   },
   /** Merge fields into the account (debounced). Settings, name, robe and merit are picked up on their own from saveSettings. */
   save() { schedule(); },

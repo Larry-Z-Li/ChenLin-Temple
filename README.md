@@ -108,11 +108,12 @@ Render builds from `main` (`render.yaml`, Starter plan). Settings live in Render
 | `ADMIN_KEY` | admin endpoints (remove a wish, post an update notice) |
 | `GOOGLE_CLIENT_ID` | Google sign-in (the Web client ID; without it only email sign-in shows) |
 | `RESEND_API_KEY`, `MAIL_FROM` | confirmation and password-reset emails (Resend; chenlin9.com verified there) |
-| `MAX_PLAYERS` | how many may be in the temple at once (render.yaml: 1000) |
 | `MAIL_PER_DAY`, `MAIL_PER_HOUR` | mail ceilings (default 100 a day, 40 an hour: Resend's free plan; raise both on a paid plan) |
 | `MAX_CONN_PER_IP`, `SIGNUPS_PER_IP_DAY` | sockets from one address (default 40) and accounts made from one a day (default 5): raise for a gathering on one Wi-Fi |
 
-**A big crowd.** Each person is sent only the 40 nearest within 80 m, in a compact binary form; the rest of the temple comes every 2 s as map dots and the headcount (`shared/view.ts`). The server logs a `[load]` line every minute: people, what it sends (KB/s), how long its 10-a-second tick takes (it has 100 ms) and memory. To try a crowd against a server on your own machine: `cd server && PORT=8899 MAX_PLAYERS=1100 MAX_CONN_PER_IP=5000 LOAD_LOG_S=10 DATA_DIR=/tmp/temple-load npx tsx src/index.ts`, then `node scripts/loadtest.mjs 1000 60` (it refuses anything but localhost).
+**Worlds.** The temple runs as 5 worlds ("servers" on the start page) of 50 people each, in one process (`shared/protocol.ts` `WORLDS`, `WORLD_MAX`): each has its own people, lamp walls, offerings, gardens and prayer flags; accounts, merit and the weekly and daily limits are shared. World 1 keeps the lanterns and flags hung before there were worlds. A page picks one with `/ws?w=N`; `/api/status` lists each one's headcount.
+
+**A big crowd.** Each person is sent only the 40 nearest within 80 m, in a compact binary form; the rest of the temple comes every 2 s as map dots and the headcount (`shared/view.ts`). The server logs a `[load]` line every minute: people, what it sends (KB/s), how long its 10-a-second tick takes (it has 100 ms) and memory. To try a crowd against a server on your own machine: `cd server && PORT=8899 MAX_CONN_PER_IP=5000 LOAD_LOG_S=10 DATA_DIR=/tmp/temple-load npx tsx src/index.ts`, then `node scripts/loadtest.mjs 250 60` (spread over the worlds) (it refuses anything but localhost).
 
 Assets (models, chants, textures, sky, sounds) are served from Cloudflare R2 at `assets.chenlin9.com`, each under its content fingerprint, falling back to the game server if one is missing. Before pushing a change to anything in `client/public/assets`, commit it and upload what's new with `node scripts/upload-assets.mjs` (needs `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` in your environment).
 

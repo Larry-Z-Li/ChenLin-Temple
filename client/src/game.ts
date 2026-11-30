@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
-import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX } from '../../shared/protocol';
-import { VIEW_R } from '../../shared/view';
+import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX, WORLDS } from '../../shared/protocol';
+import { VIEW_R_OUT } from '../../shared/view';
 import { Circumambulation } from './activities/circumambulation';
 import { CircleWalk } from './activities/circleWalk';
 import { LightTrail } from './world/lightTrail';
@@ -264,13 +264,31 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const inIntro = () => document.body.classList.contains('intro');
   let headcount: { present: number; max: number } | null = null;
   const headcountListeners = new Set<(present: number, max: number) => void>();
+  // The temple is WORLDS servers: yours is the one picked before (kept on this device), or, the first time, the lowest with room.
+  type Status = { present: number; max?: number; full?: boolean; worlds?: { present: number; max: number; full: boolean }[] };
+  let worlds: { present: number; max: number; full: boolean }[] = [];
+  let myWorld = settings.world >= 1 && settings.world <= WORLDS ? settings.world : 1;
+  const worldListeners = new Set<(list: typeof worlds, mine: number) => void>();
+  const lowestOpen = (list: typeof worlds) => list.findIndex((w) => !w.full) + 1; // (0: none has room)
+  const useWorld = (n: number) => {
+    myWorld = n;
+    net.setWorld(n);
+    hud.setWorld(n);
+    worldListeners.forEach((fn) => fn(worlds, myWorld));
+  };
+  useWorld(myWorld);
   const pollHeadcount = () =>
     fetch('/api/status')
       .then((r) => r.json())
-      .then((s: { present: number; max?: number; full?: boolean }) => {
+      .then((s: Status) => {
         if (!inIntro()) return;
-        hud.setStatus('online', s.present);
-        headcount = { present: s.present, max: s.full ? s.present : s.max ?? Infinity }; // (full counts every connection, not just those placed)
+        worlds = s.worlds ?? []; // (an older server lists none: the totals stand for the one world)
+        const saved = settings.world >= 1 && settings.world <= WORLDS ? settings.world : 0;
+        const mine = saved || lowestOpen(worlds) || 1; // (a saved server stays yours even when full: Enter greys out and the menu offers the others)
+        const w = worlds[mine - 1] ?? s;
+        hud.setStatus('online', w.present);
+        headcount = { present: w.present, max: w.full ? w.present : w.max ?? Infinity }; // (full counts every connection, not just those placed)
+        useWorld(mine);
         headcountListeners.forEach((fn) => fn(headcount!.present, headcount!.max));
       })
       .catch(() => {});
@@ -278,7 +296,20 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const headcountTimer = setInterval(() => (inIntro() ? void pollHeadcount() : clearInterval(headcountTimer)), 10000);
   // Someone took the last place as we landed: practise alone for now (the client keeps retrying), and say so once.
   let toldFull = false;
-  net.on('full', () => (toldFull ? undefined : ((toldFull = true), hud.toast(t('net.full')))));
+  // (Our server filled as we landed: another with room takes us instead, and says so. Only if all are full do we wait here.)
+  net.on('full', () => {
+    void fetch('/api/status')
+      .then((r) => r.json())
+      .then((s: Status) => {
+        const n = lowestOpen(s.worlds ?? []);
+        if (!n || n === myWorld) return void (toldFull || ((toldFull = true), hud.toast(t('net.full'))));
+        settings.world = n;
+        saveSettings();
+        useWorld(n);
+        hud.toast(t('net.fullMoved', { n }));
+      })
+      .catch(() => void (toldFull || ((toldFull = true), hud.toast(t('net.full')))));
+  });
   void ambient.init().then(() => hud.renderMusic(ambient.available));
   void chants.init();
   void soundscape.init();
@@ -300,7 +331,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const gw = new GreatWheels(ctx, net, player, rig);
   gw.onPress = () => hud.bumpMash(); // (the mash button bounces with each press)
   const garudaFlags = new GarudaFlags(ctx, net, player, hud, flagRing);
-  garudaFlags.onHung = () => addMerit(10);
+  garudaFlags.onHung = () => addMerit(10, 'flag');
   net.on('welcome', (msg) => msg.flags?.forEach(([line, slot, color]) => flagRing.hang(line, slot, color)));
   // an update announced to everyone: a banner up top, counting down (a fresh server, after it, has none)
   net.on('notice', (_kind, inMs) => hud.setUpdateNotice(inMs));
@@ -308,15 +339,22 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // a newer build on the server than this tab: reload into it (an old tab would see, and show others, a world that's moved on)
   net.on('welcome', (msg) => { if (__BUILD__ && msg.build && msg.build !== __BUILD__) hud.reloadForUpdate(); });
   net.on('outdated', () => hud.reloadForUpdate());
-  gw.onSpin = () => addMerit(10); // 功德 for every full turn of the great wheel you help turn
+  gw.onSpin = () => (addMerit(10, 'greatWheel'), tally('greatWheel')); // 功德 for every full turn of the great wheel you help turn
   net.on('push', (id, by, speed) => wheels.setSpeed(id, speed, false, by === net.id ? 'self' : by)); // whoever pushed last owns its turns
   // 功德: 1 for every 5 turns of a wheel you set going; incense 10, a fruit offered 1, a deer fed 1,
   // a great prostration (大禮拜) 10, hanging a lantern 100, praying for one 20
   hud.setMerit(settings.merit);
-  const addMerit = (n: number) => {
+  const addMerit = (n: number, source: string) => {
     settings.merit += n;
+    account.addProgress(`merit.${source}`, n); // (the Profile's breakdown; signed-in players only)
     saveSettings();
     hud.meritPop(n, settings.merit); // "+n" floats over to the 功德 drawer
+  };
+  /** The Profile's counts (`count.<what>` on the account, signed-in players only): wheels turned, laps, offerings, prayers, lamps. */
+  const tally = (what: string, n = 1) => {
+    if (!account.current || n <= 0) return;
+    account.addProgress(`count.${what}`, n);
+    account.save();
   };
   // Account: signing in or out re-opens the socket (it reads the cookie when it connects); signing in brings the
   // account's merit and settings (the language too, if it has one).
@@ -334,17 +372,19 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // light; laps walked on foot count for nothing
   const circ = new Circumambulation();
   circ.onLap = (n) => {
-    addMerit(20);
+    addMerit(20, 'circuit');
+    tally('lap');
     hud.toast(t('circ.lap', { n }));
   };
   const myTrail = new LightTrail(scene);
   wheels.onTurn = (spinner, turns) => {
     if (spinner !== 'self') return;
+    tally('wheel', turns);
     wheelTurns += turns;
     if (wheelTurns < 5) return;
     const n = Math.floor(wheelTurns / 5);
     wheelTurns -= n * 5;
-    addMerit(n);
+    addMerit(n, 'wheel');
   };
   net.on('welcome', (msg) => {
     for (const id in msg.wheels) wheels.setSpeed(id, msg.wheels[id], true);
@@ -380,7 +420,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       return (dx * fx + dz * fz) / d > Math.cos(Math.PI / 6);
     });
   };
-  seat.onProstration = () => { if (facingHoly()) addMerit(5); }; // +5 for each one toward the holy (and no word otherwise)
+  seat.onProstration = () => { if (facingHoly()) addMerit(5, 'prostration'); }; // +5 for each one toward the holy (and no word otherwise)
   gw.onJoin = () => seat.endStanding(); // on the great wheel, everything is put away
   // 繞塔 on autopilot (Q in the court; E mashes for pace; Q again or walking by hand ends it)
   const circle = new CircleWalk(ctx, player, rig, () => remotes.circlers());
@@ -393,7 +433,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   sutra.onClose = () => seat.setFocus('sutra'); // the reader's ✕: put the sutra away (seated or standing; beads stay)
   const offerings = new Offerings(ctx, net, hud, orchard, player, flowerGarden.plants);
   // incense 5, a fruit 1 each (a basketful: one "+n"), a flower 3 each, a bowl of water 5
-  offerings.onOffered = (kind, n) => addMerit(kind === 'incense' || kind === 'water' ? 5 : 3 * n); // (flowers and fruit: 3 each)
+  offerings.onOffered = (kind, n) => (addMerit(kind === 'incense' || kind === 'water' ? 5 : 3 * n, kind), tally(kind, n)); // (flowers and fruit: 3 each)
   const waterTable = new WaterTable(ctx, net, player, hud, offerings, waterTableBuilt);
   waterTable.onStart = () => (circle.stop(), seat.endStanding());
   const cloud = new CloudRide(ctx, player, rig, hud);
@@ -403,7 +443,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     cloud.flyTo(spot.arrive);
   };
   const wildlife = new Wildlife(ctx, net, offerings, player, () => remotes.positions()); // registers the cat before the instruments pick it up
-  wildlife.onFed = () => addMerit(1);
+  wildlife.onFed = () => addMerit(1, 'deer');
   const instruments = new Instruments(ctx, net, player);
   // A lantern wall (光明燈) in every hall (not the open shrines).
   const blessing = new LanternBlessing(ctx, net, player, hud);
@@ -419,10 +459,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const hallWishes = lanternWalls.find((w) => w.hallId === 'baosheng')!;
   const bodhiBell = staticBuild(() => new BodhiBell(ctx));
   instruments.register(bodhiBell.instrument); // walk up to the great bell and ring it
-  for (const w of lanternWalls) w.onHung = (shot) =>
-      bodhiBell.ring(shot, () => // once the bell's sequence is over: the note (lighting a lamp earns no merit: blessing does)
-        hud.toast(t(HALLS.find((h) => h.id === w.hallId)?.lamps ? 'wish.hungLong' : 'wish.hung'))); // (a month on a hall's wall; six in the lamp hall)
-  blessing.onBlessed = () => addMerit(10); // (any wish, your own too)
+  for (const w of lanternWalls) w.onHung = (shot) => {
+    tally('lamp');
+    bodhiBell.ring(shot, () => // once the bell's sequence is over: the note (lighting a lamp earns no merit: blessing does)
+      hud.toast(t(HALLS.find((h) => h.id === w.hallId)?.lamps ? 'wish.hungLong' : 'wish.hung'))); // (a month on a hall's wall; six in the lamp hall)
+  };
+  blessing.onBlessed = () => (addMerit(10, 'blessing'), tally('prayer')); // (any wish, your own too)
   buildNightLights(); // every lamp is registered by now
   buildFloodlights(ctx);
   // Thousands of small static meshes → a few hundred (draw calls are what phones struggle with).
@@ -594,6 +636,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     setTempleTimeZone(msg.tz);
     remotes.reset([]); // (those near come as 'join's)
     present = Math.max(1, msg.present);
+    if (msg.world) hud.setWorld(msg.world);
     hud.setStatus('online', present);
   });
   net.on('crowd', (n, dots) => {
@@ -603,12 +646,23 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   net.on('join', (p) => remotes.add(p));
   net.on('leave', (id) => remotes.remove(id));
   net.on('snap', (tr) => remotes.applySnapshot(tr));
-  /** The map's dots: those in view where they are now, everyone farther where they were at the last crowd. */
+  /**
+   * The map's dots: those drawn for you where they are now, and everyone else where they were at the last crowd (a dot a
+   * cell, every 2 s). A crowd dot is dropped only where you or someone drawn for you stands (within HIDE: a cell and a
+   * little of 2 s' walking), not everywhere near you: in a crowd you're drawn only the nearest 40, and the rest must
+   * still show on the map.
+   */
+  const HIDE2 = 6 ** 2, FAR2 = (VIEW_R_OUT + 6) ** 2;
+  /** Past this many on your server, the map shows no one else: only you (a crowd's dots say little, and give away where people are). */
+  const MAP_DOTS_UP_TO = 15;
   const mapOthers = () => {
-    const out: { x: number; z: number }[] = remotes.positions(), r2 = (VIEW_R - 6) ** 2;
+    if (present > MAP_DOTS_UP_TO) return [];
+    const shown: { x: number; z: number }[] = remotes.positions(), out = shown.slice();
+    shown.push({ x: player.pos.x, z: player.pos.z });
     for (let i = 0; i < crowd.length; i += 2) {
-      const dx = crowd[i] - player.pos.x, dz = crowd[i + 1] - player.pos.z;
-      if (dx * dx + dz * dz > r2) out.push({ x: crowd[i], z: crowd[i + 1] });
+      const x = crowd[i], z = crowd[i + 1], dx = x - player.pos.x, dz = z - player.pos.z;
+      if (dx * dx + dz * dz < FAR2 && shown.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < HIDE2)) continue;
+      out.push({ x, z });
     }
     return out;
   };
@@ -1022,6 +1076,22 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     onHeadcount(fn: (present: number, max: number) => void) {
       headcountListeners.add(fn);
       if (headcount) fn(headcount.present, headcount.max);
+    },
+    /** The start page's servers (headcounts, and which is yours), now and as they change. */
+    onWorlds(fn: (list: { present: number; max: number; full: boolean }[], mine: number) => void) {
+      worldListeners.add(fn);
+      fn(worlds, myWorld);
+    },
+    /** A server picked on the start page: remembered on this device; the headcount follows at once. */
+    selectWorld(n: number) {
+      settings.world = n;
+      saveSettings();
+      useWorld(n);
+      const w = worlds[n - 1];
+      if (w) {
+        hud.setStatus('online', w.present);
+        headcountListeners.forEach((fn) => fn(w.present, w.full ? w.present : w.max));
+      }
     },
     /** The entry screen's robe picker: recolour the pacing monk. */
     preview: (color: string) => player.avatar.setColor(color),

@@ -1,6 +1,7 @@
 import type { GreatWheelState } from '../../../shared/greatWheel';
 import {
   PROTOCOL_VERSION,
+  WORLDS,
   type ClientMsg,
   type Flower,
   type Fruit,
@@ -46,7 +47,8 @@ export interface NetEvents {
   wishRemoved: (id: string) => void;
   wishUpdated: (wish: Wish) => void;
   blessing: (id: string, by: string | null, spot: number, prayers?: number) => void;
-  wishDenied: (reason: WishDenyReason) => void;
+  /** `world`: your lantern that fills your place on that wall hangs in that world (a person's count across them all). */
+  wishDenied: (reason: WishDenyReason, world?: number) => void;
   /** A prayer flag given to Garuda, and where it will hang. */
   flag: (line: number, slot: number, color: number, by: string) => void;
   /** Your flag wasn't hung ('week': the weekly number reached; `next`: when one frees up). */
@@ -84,6 +86,8 @@ export class NetClient {
   private ws: WebSocket | null = null;
   private handlers = new Map<keyof NetEvents, Function[]>();
   private retry = 1000;
+  /** Which of the WORLDS to join (1-based): the socket's `?w=`. */
+  private worldNo = 1;
   private hello: ClientMsg | null = null;
   private localSeq = 0;
   /** Away: the tab has been hidden a while, so we've let go of the connection (picked up again on return). */
@@ -102,9 +106,11 @@ export class NetClient {
   }
 
   private emit<K extends keyof NetEvents>(ev: K, ...args: Parameters<NetEvents[K]>) {
-    if (!import.meta.env.DEV) return void this.handlers.get(ev)?.forEach((fn) => fn(...args));
+    // (each listener on its own: one that throws mustn't keep the others, or the rest of the frame, from running)
+    const call = (fn: Function) => { try { fn(...args); } catch (e) { console.error(`[net] '${String(ev)}' handler failed`, e); } };
+    if (!import.meta.env.DEV) return void this.handlers.get(ev)?.forEach(call);
     const t0 = performance.now(); // (dev: a message that takes long to handle is reported, see game.ts's stall report)
-    this.handlers.get(ev)?.forEach((fn) => fn(...args));
+    this.handlers.get(ev)?.forEach(call);
     const d = performance.now() - t0;
     if (d > 50) console.warn(`[stall] network '${String(ev)}' took ${d.toFixed(0)} ms`);
   }
@@ -145,9 +151,18 @@ export class NetClient {
     else if (!this.asleep) this.open();
   }
 
+  /** Another server: joined on the next connection, or at once (dropping this one) if we're online. A closed socket's retry picks it up. */
+  setWorld(n: number) {
+    n = Math.min(Math.max(Math.round(n) || 1, 1), WORLDS);
+    if (n === this.worldNo) return;
+    this.worldNo = n;
+    if (this.ws) this.reconnect();
+  }
+
   private open() {
     if (this.asleep) return; // (a reconnect already on its way finds us away: it waits for our return)
-    const url = import.meta.env.VITE_WS_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    const base = import.meta.env.VITE_WS_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    const url = `${base}${base.includes('?') ? '&' : '?'}w=${this.worldNo}`; // (VITE_WS_URL may carry a query already)
     let ws: WebSocket;
     try {
       ws = new WebSocket(url);
@@ -189,8 +204,9 @@ export class NetClient {
       } catch {
         return;
       }
-      if (Array.isArray(msg)) for (const m of msg) this.handle(m);
-      else this.handle(msg);
+      for (const m of Array.isArray(msg) ? msg : [msg]) {
+        try { this.handle(m); } catch (e) { console.error('[net] a message failed', m?.t, e); } // (the rest of the tick's still go)
+      }
       return;
     }
     const kind = new Uint8Array(data, 0, Math.min(1, data.byteLength))[0];
@@ -202,20 +218,32 @@ export class NetClient {
         from = 5 + len;
       }
       const tr: Record<string, Transform> = {};
-      readSnap(data, (n, t) => {
-        const id = this.byN.get(n);
-        if (id) tr[id] = t;
-      }, from);
+      try {
+        readSnap(data, (n, t) => {
+          const id = this.byN.get(n);
+          if (id) tr[id] = t;
+        }, from);
+      } catch (e) { return void console.error('[net] a moves frame would not read', e); }
       this.emit('snap', tr);
     } else if (kind === BIN_CROWD) {
-      const { present, dots } = readCrowd(data);
-      this.emit('crowd', present, dots);
+      let crowd: ReturnType<typeof readCrowd>;
+      try { crowd = readCrowd(data); } catch (e) { return void console.error('[net] a crowd frame would not read', e); }
+      this.emit('crowd', crowd.present, crowd.dots);
     } else if (kind === BIN_WORLD) {
       this.waiting = [];
+      let failed = false;
       void unpack(data.slice(1))
-        .then((w) => void (this.ws === ws && (this.world = w)), () => console.warn('[net] the packed welcome would not unpack'))
+        .then((w) => void (this.ws === ws && (this.world = w)), () => {
+          // (rare: no lanterns or offerings would come at all) join again, asking for the welcome unpacked
+          console.warn('[net] the packed welcome would not unpack: joining again without packing');
+          failed = true;
+          if (this.ws !== ws || this.hello?.t !== 'hello') return;
+          this.hello = { ...this.hello, gz: false };
+          this.retry = 50;
+          ws.close(1000, 'unpack');
+        })
         .finally(() => {
-          if (this.ws !== ws) return;
+          if (this.ws !== ws || failed) return;
           const rest = this.waiting ?? [];
           this.waiting = null;
           for (let i = 0; i < rest.length; i++) {
@@ -259,7 +287,7 @@ export class NetClient {
       case 'wishRemoved': return this.emit('wishRemoved', msg.id);
       case 'wishUpdated': return this.emit('wishUpdated', msg.wish);
       case 'blessing': return this.emit('blessing', msg.id, msg.by, msg.spot, msg.prayers);
-      case 'wishDenied': return this.emit('wishDenied', msg.reason);
+      case 'wishDenied': return this.emit('wishDenied', msg.reason, msg.world);
       case 'flag': return this.emit('flag', msg.line, msg.slot, msg.color, msg.by);
       case 'flagDenied': return this.emit('flagDenied', msg.reason, msg.next);
       case 'flagsLeft': return this.emit('flagsLeft', msg.left, msg.next);

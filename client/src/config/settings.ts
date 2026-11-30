@@ -29,6 +29,8 @@ export interface Settings {
   beadRounds: number;
   /** 功德: one for each full turn of a prayer wheel you set turning (kept on this device). */
   merit: number;
+  /** The server (world) you last picked, 1-based; 0 = none yet (then the lowest with room). Kept on this device. */
+  world: number;
 }
 
 const KEY = 'temple.settings.v1';
@@ -52,6 +54,7 @@ const DEFAULTS: Settings = {
   sfxVolume: 0.6,
   beadRounds: 0,
   merit: 0,
+  world: 0,
 };
 
 function load(): Settings {

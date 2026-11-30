@@ -376,7 +376,7 @@ export const BENCHES: BenchDef[] = [
   // along the footpaths, every 26 m or so on alternate sides, facing the path (where there's level, open ground)
   { x: -47.9, z: -40.3, face: 3.142 }, { x: -21.9, z: -40.3, face: 3.142 }, { x: 4.1, z: -44.3, face: 0 }, { x: 30.1, z: -40.3, face: 3.142 },
   { x: 56.1, z: -44.3, face: 0 }, { x: -47.9, z: 94.8, face: 3.142 }, { x: -21.9, z: 94.8, face: 3.142 }, { x: 30.1, z: 94.8, face: 3.142 },
-  { x: 56.1, z: 90.8, face: 0 }, { x: -60.6, z: -30.3, face: 1.571 }, { x: -45.8, z: 136, face: 2.161 }, { x: -28, z: 155.4, face: -0.981 },
+  { x: 61, z: 96, face: 0 }, { x: -60.6, z: -30.3, face: 1.571 }, { x: -45.8, z: 136, face: 2.161 }, { x: -28, z: 155.4, face: -0.981 },
   { x: 60.6, z: -30.3, face: -1.571 }, { x: 45.8, z: 136, face: -2.161 }, { x: 28, z: 155.4, face: 0.981 }, { x: -49.1, z: 57.9, face: -2.356 },
   { x: 49.1, z: 57.9, face: 2.356 }, { x: -24.6, z: -106.7, face: 1.621 },
   { x: 24.6, z: -106.7, face: -1.621 }, { x: -85.9, z: -40.3, face: -3.142 }, { x: -98.9, z: -57.6, face: 2.099 }, { x: -145.7, z: -109.6, face: 0.165 },

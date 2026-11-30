@@ -52,6 +52,12 @@ export class HallLanterns {
   private hooks: THREE.Vector3[] = [];
   private panel: HTMLElement;
   private pending: string | null = null;
+  /** The wall (0 left, 1 right) the lamp being written is for: a refusal goes back to its menu. */
+  private pendingSide = 0;
+  /** The server your lamp in this hall hangs on, when it's another one (one a person in each hall, across them all), else 0. */
+  private elsewhere = 0;
+  /** The open wall menu's note: says where your lamp in this hall is, when you try for a second. */
+  private gridNote: HTMLElement | null = null;
   /** Wish id whose title/text/colour you're saving (so a deny toast lands here). */
   private editing: string | null = null;
   /** Ids the server says this address owns (Edit / no Report) — not matched by display name. */
@@ -208,6 +214,7 @@ export class HallLanterns {
     const onWall = (w: Wish) => (w.board === 'hall' ? 'baosheng' : w.board) === hallId; // 'hall': saved before every hall had a wall
     net.on('welcome', (msg) => {
       this.owned = new Set(msg.myWishes);
+      this.elsewhere = msg.wishesElsewhere?.[hallId] ?? 0;
       for (const id of [...this.wishes.keys()]) this.remove(id);
       for (const w of msg.wishes) if (onWall(w)) this.add(w);
       this.refresh();
@@ -239,7 +246,13 @@ export class HallLanterns {
       this.remove(id);
       this.refresh();
     });
-    net.on('wishDenied', (reason) => {
+    net.on('wishDenied', (reason, world) => {
+      if (reason === 'limit' && world) this.elsewhere = world; // (lit on another server meanwhile)
+      if (reason === 'limit' && this.pending !== null) { // (yours is already up in this hall: said in the wall's menu, as on a tap)
+        this.pending = null;
+        this.openGrid(this.pendingSide);
+        return this.sayLimit();
+      }
       if ((reason as string) === 'login') { // not signed in: the sign-in card, not an error
         if (this.editing === null && this.pending === null) return; // another wall's
         this.editing = null;
@@ -449,11 +462,12 @@ export class HallLanterns {
         h('span', { class: 'lg-name' }, w ? w.name : '–'),
       ) as HTMLButtonElement;
       if (w) cell.style.setProperty('--lc', `#${lanternHex(w.color).toString(16).padStart(6, '0')}`);
-      cell.addEventListener('click', () => (w ? this.openWish(w.id) : this.claim(side, slot, mineNote)));
+      cell.addEventListener('click', () => (w ? this.openWish(w.id) : this.claim(side, slot)));
       return cell;
     });
-    // you have a lamp here already (outlined): said in the menu itself, flashing each time you try a free place
-    const mineNote = h('div', { class: 'wish-note hidden', i18n: 'hallWish.limit' });
+    // always in the menu: where your lamp in this hall is (outlined here, or on another server), flashing each time you
+    // try a free place; or, with none yet, the rule (one a person in each hall, across every server)
+    const mineNote = (this.gridNote = h('div', { class: `wish-note${this.hasLampHere() ? '' : ' quiet'}` }, this.noteText()));
     this.panel.replaceChildren(
       h('div', { class: 'wish-card lantern-card' },
         h('div', { class: 'wish-heading' }, t('lantern.gridTitle', { name: t(lampName(this.hallId, side).key), wall: t(side ? 'lantern.right' : 'lantern.left'), n: this.onWall(side).length, max: PER_WALL })),
@@ -465,20 +479,36 @@ export class HallLanterns {
     this.panel.classList.remove('hidden');
   }
 
+  /** You have a lamp in this hall: up on this server (outlined in the menu), or on another (`elsewhere`). */
+  private hasLampHere() {
+    return !!this.elsewhere || [...this.wishes.keys()].some((id) => this.owned.has(id));
+  }
+  /** The wall menu's note: where your lamp in this hall is, or the rule when you have none. */
+  private noteText() {
+    if ([...this.wishes.keys()].some((id) => this.owned.has(id))) return t('hallWish.limit');
+    return this.elsewhere ? t('hallWish.limitElsewhere', { n: this.elsewhere }) : t('hallWish.rule');
+  }
+  /** You tried for a second lamp in this hall: the open menu's note says where yours is, flashing again; else a toast. */
+  private sayLimit() {
+    const text = this.noteText(), note = this.gridNote;
+    if (!note?.isConnected) return this.hud.toast(text, 5000);
+    note.textContent = text;
+    note.classList.remove('quiet', 'flash');
+    void note.offsetWidth; // restart the flash
+    note.classList.add('flash');
+  }
+
   /** A free hook: write a wish and light its lantern. */
-  private claim(side: number, slot: number, mineNote?: HTMLElement) {
-    // one lamp a person in each hall (WISHES_PER_PERSON_HALL): yours is already up here, so no form for a new one
-    if ([...this.wishes.keys()].some((id) => this.owned.has(id))) {
-      if (!mineNote) return this.hud.toast(t('hallWish.limit'), 5000);
-      mineNote.classList.remove('hidden', 'flash');
-      void mineNote.offsetWidth; // restart the flash
-      return mineNote.classList.add('flash');
-    }
+  private claim(side: number, slot: number) {
+    // one lamp a person in each hall (WISHES_PER_PERSON_HALL), across every server: yours is already up (here, or on
+    // another), so no form for a new one
+    if (this.hasLampHere()) return this.sayLimit();
     if (!account.current) return this.hud.toast(t('account.wishNote'), 5000); // (signing in is on the start screen only)
     if (account.unverified) return this.hud.toast(t('account.verifyFirst'), 5000);
     this.view = null;
     showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color) => {
       this.pending = title;
+      this.pendingSide = side;
       this.net.hangWish(title, text, color, this.myName, slot, this.hallId, side);
       this.player.gesture('reach', 0.8);
     }, () => this.openGrid(side));
