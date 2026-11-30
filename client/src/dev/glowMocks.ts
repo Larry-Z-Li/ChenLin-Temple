@@ -4,11 +4,12 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { initModelLoading, modelLoader } from '../core/modelLoader';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const canvas = document.querySelector('canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+initModelLoading(renderer); // (the models' KTX2 textures)
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
@@ -234,7 +235,7 @@ const designs: Design[] = [
 
 // ---------------------------------------------------------------- statues
 const SPACING = 5, STATUE_H = 3.2, PLINTH_TOP = 0.35;
-const model = await new GLTFLoader().loadAsync('/assets/models/amitabha.lod.glb');
+const model = await modelLoader().loadAsync('/assets/models/amitabha.lod.glb');
 const nameTags: HTMLElement[] = [], tagAt: THREE.Vector3[] = [], updaters: ((t: number, n: number) => void)[] = [];
 
 designs.forEach((d, i) => {

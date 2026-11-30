@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { assetUrl, ownServerUrl } from '../content/manifest';
+import { modelLoader } from '../core/modelLoader';
 import { templeBell } from '../audio/sfx';
 import { box, cylinder, mat } from '../buildings/materials';
 import { BODHI_BELL } from '../config/layout';
@@ -159,14 +160,14 @@ export class BodhiBell {
         const side = pts.reduce((x, p) => (Math.abs(p.y - STRIKE) < 0.1 ? Math.min(x, p.x) : x), -0.63 * GROW * WIDER);
         this.logPivot.position.x = 0.3 + side - 1.12; // (the log's capped end just touching the bell's side, as at the boss)
     };
-    new GLTFLoader().load(
+    modelLoader().load(
       bellUrl,
       onBell,
       undefined,
       (e) => {
         // (from the CDN and it failed: our own server, with the same handler)
         const own = ownServerUrl(bellUrl);
-        if (own) new GLTFLoader().load(own, (g) => onBell(g), undefined, (e2) => console.warn('[bell] could not load bell.glb', e2));
+        if (own) modelLoader().load(own, (g) => onBell(g), undefined, (e2) => console.warn('[bell] could not load bell.glb', e2));
         else console.warn('[bell] could not load bell.glb', e);
       },
     );

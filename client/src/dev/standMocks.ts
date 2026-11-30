@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { initModelLoading, modelLoader } from '../core/modelLoader';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { lacquerAltar } from '../buildings/altar';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // ---------------------------------------------------------------- scene
 const canvas = document.querySelector('canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+initModelLoading(renderer); // (the models' KTX2 textures)
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
@@ -227,7 +228,7 @@ const designs = [
 const PITCH = 10.6, STATUE_K = 1.2, SLOT = TOP + 0.1; // statues stand on small plinths 0.1 above the altar top (as in hall.ts)
 const nameTags: HTMLElement[] = [];
 const tagAt: THREE.Vector3[] = [];
-const [cundi, avalo] = await Promise.all(['cundi', 'avalokiteshvara'].map((n) => new GLTFLoader().loadAsync(`/assets/models/${n}.lod.glb`)));
+const [cundi, avalo] = await Promise.all(['cundi', 'avalokiteshvara'].map((n) => modelLoader().loadAsync(`/assets/models/${n}.lod.glb`)));
 const tris: number[] = [];
 const plinthGeo = [new THREE.BoxGeometry(1.7, 0.35, 1.5).translate(0, 0.175, 0), new THREE.BoxGeometry(1.5, 0.08, 1.3).translate(0, 0.39, 0)];
 const bowlGeo = new THREE.LatheGeometry([[0.0, 0], [0.04, 0], [0.075, 0.035], [0.078, 0.06], [0.068, 0.06], [0.0, 0.03]].map(([x, y]) => new THREE.Vector2(x, y)), 12);

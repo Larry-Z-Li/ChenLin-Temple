@@ -24,6 +24,7 @@ import { unlockAudio } from './audio/sfx';
 import { Soundscape } from './audio/soundscape';
 import { buildBenches } from './buildings/benches';
 import { updateStatueDetail } from './buildings/statue';
+import { initModelLoading } from './core/modelLoader';
 import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
 import { buildNineSyllables } from './buildings/nineSyllables';
@@ -95,6 +96,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // (phones: no multisampling, a plainer shadow filter; their dense screens hide the edges, and their GPUs need the time)
   // (multisampling on phones too: their tiled GPUs do it almost for nothing, and without it every edge is jagged)
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  initModelLoading(renderer); // (the models' KTX2 textures: transcoded to what this GPU keeps compressed)
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // The sun's shadow map is drawn every other frame (see the loop): a few hundred draws saved each time, and the light and

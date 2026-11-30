@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildGarudaModel, preloadGarudaModel } from '../world/garudaModel';
+import { initModelLoading } from '../core/modelLoader';
 
 /**
  * Mock (dev: /garuda-mock.html): the modelled Garuda in the prayer-flag ceremony's bearings, side by side: standing
@@ -15,6 +16,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+initModelLoading(renderer);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fc3dc);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;

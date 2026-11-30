@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { modelLoader } from '../core/modelLoader';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import { glowTexture } from '../core/textures';
@@ -31,7 +31,7 @@ let assets: Assets | null = null;
 let loading: Promise<boolean> | null = null;
 
 async function load(file: string) {
-  const loader = new GLTFLoader(), url = assetUrl('models', file);
+  const loader = modelLoader(), url = assetUrl('models', file);
   try {
     return await loader.loadAsync(url);
   } catch (err) {

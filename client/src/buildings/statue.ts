@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { queueLoad } from '../core/loadQueue';
+import { modelLoader } from '../core/modelLoader';
 import { DEITIES, type DeityId } from '../config/deities';
 import { THEME } from '../config/theme';
 import { assetUrl, ownServerUrl } from '../content/manifest';
@@ -9,7 +10,9 @@ import { interiorLayer } from '../core/interiorCull';
 import { glowTexture } from '../core/textures';
 import { nightGlow } from '../world/nightGlow';
 
-const gltf = new GLTFLoader();
+let gltfLoader: GLTFLoader | null = null;
+/** (made on first use: by then the renderer exists, for the KTX2 textures: see core/modelLoader) */
+const gltf = { load: (...a: Parameters<GLTFLoader['load']>) => (gltfLoader ??= modelLoader()).load(...a) };
 /** Each model file fetched once however many statues show it (the four Buddhas on the stupa are in their halls too). */
 const fetched = new Map<string, Promise<GLTF>>();
 /**
@@ -87,11 +90,10 @@ const LOD_NEAR = 20;
  * comes within NEAR_LOAD of it, and let go (freed) past FAR_DROP; its light copy (~1 MB) stays.
  */
 const NEAR_LOAD = 28, FAR_DROP = 55;
-/** And never more than this many full models at once (the nearest), in a big hall or the model gallery. A phone gets
- * none: on its small screen the light copy (512-pixel textures) looks much the same, at a twentieth of the memory, so
- * every statue there is its light copy, near or far. */
+/** And never more than this many full models at once (the nearest), in a big hall or the model gallery: on a phone, the
+ * three nearest (their textures KTX2, kept compressed: three cost what one unpacked JPEG-textured model did). */
 const PHONE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
-const MAX_FULL = PHONE ? 0 : 12;
+const MAX_FULL = PHONE ? 3 : 12;
 interface Slot { g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void }
 const slots: Slot[] = [];
 /** How many statues hold each full model now (it's freed when none does). */
