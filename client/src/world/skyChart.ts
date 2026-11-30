@@ -175,7 +175,7 @@ export function twinkleStars(pos: number[], tint: number[], size: number[], amp:
 }
 
 /** The dome cap carrying the chart; `night` 0 (day) … 1 (night). */
-export function buildSkyChart(scene: THREE.Scene) {
+export function buildSkyChart(scene: THREE.Object3D) {
   const radius = 1350, phiMax = THREE.MathUtils.degToRad(70); // from the zenith down to 20° above the horizon
   const geo = new THREE.SphereGeometry(radius, 96, 48, 0, Math.PI * 2, 0, phiMax);
   const pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -209,7 +209,7 @@ export function buildSkyChart(scene: THREE.Scene) {
       tint.push(b, b * 0.9, b * 0.7);
       size.push(5.5 + Math.random() * 2);
     }
-  const mansionStars = twinkleStars(sPos, tint, size, 0.3, 1); // these glisten
+  const mansionStars = twinkleStars(sPos, tint, size, 0.15, 0.5); // these glisten (gently)
   scene.add(mansionStars.pts);
   const mat = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.BackSide });
   const mesh = new THREE.Mesh(geo, mat);

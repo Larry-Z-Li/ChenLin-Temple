@@ -7,7 +7,7 @@ import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { canvasTexture } from '../core/textures';
-import { t } from '../i18n';
+import { t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { LanternShot } from './bodhiBell';
@@ -135,7 +135,7 @@ export class HallLanterns {
         for (let r = 0; r < GRID; r++) root.add(box(w, 0.07, 0.08, red, gx, rail0 + r * row - 0.035, wall + 0.06));
         for (const e of [-1, 1]) root.add(box(0.12, GRID * row + 0.3, 0.12, red, gx + (e * w) / 2, rail0 - 0.9, wall + 0.06));
       }
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.55), new THREE.MeshStandardMaterial({ map: signTexture() }));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.55), new THREE.MeshStandardMaterial({ map: signTexture(lampName(hallId, s < 0 ? 0 : 1).sign) }));
       if (lamps) sign.rotation.y = -s * Math.PI / 2;
       sign.position.set(lamps ? s * (ew - 0.04) : gx, lamps ? F + GRID * T_RISE + 1.0 : rail0 + (GRID - 1) * row + 0.55, lamps ? 0 : wall + 0.04);
       root.add(sign);
@@ -456,7 +456,7 @@ export class HallLanterns {
     const mineNote = h('div', { class: 'wish-note hidden', i18n: 'hallWish.limit' });
     this.panel.replaceChildren(
       h('div', { class: 'wish-card lantern-card' },
-        h('div', { class: 'wish-heading' }, t('lantern.gridTitle', { wall: t(side ? 'lantern.right' : 'lantern.left'), n: this.onWall(side).length, max: PER_WALL })),
+        h('div', { class: 'wish-heading' }, t('lantern.gridTitle', { name: t(lampName(this.hallId, side).key), wall: t(side ? 'lantern.right' : 'lantern.left'), n: this.onWall(side).length, max: PER_WALL })),
         h('div', { class: 'lantern-grid' }, ...cells),
         mineNote,
         h('div', { class: 'wish-actions' }, h('button', { class: 'pill-btn', i18n: 'wish.close', onclick: () => this.close() })),
@@ -554,7 +554,26 @@ export class HallLanterns {
   }
 }
 
-function signTexture() {
+/**
+ * What a hall's lamps are for, the same on both its walls (its boards say so, in the hall's own characters): in the four
+ * gate halls their wish (景 wisdom, 開 work, 生 wealth, 休 happiness), in Marīcī's hall the year's Tai Sui, in Ākāśagarbha's
+ * wisdom, in Kṣitigarbha's and Amitābha's halls rebirth for the departed; in every other, safety and long life.
+ */
+const GATE_LAMPS: Record<string, [string, I18nKey]> = {
+  guoxue: ['智慧光明燈', 'lamp.wisdom'], guanyin: ['事業光明燈', 'lamp.career'], caishen: ['財富光明燈', 'lamp.wealth'], yangsheng: ['幸福光明燈', 'lamp.happiness'],
+  baosheng: ['化太歲光明燈', 'lamp.taisui'],
+  dongmi: ['消災延壽光明燈', 'lamp.longevity'], // (the east hall: the Medicine Buddha's)
+  wenshu: ['智慧光明燈', 'lamp.wisdom'], // (the south-east hall: Ākāśagarbha's, of wisdom and memory)
+  dizang: ['往生光明燈', 'lamp.rebirth'], // (Kṣitigarbha's: for the departed)
+  zangmi: ['往生光明燈', 'lamp.rebirth'], // (the west hall, Amitābha's: rebirth in his Pure Land)
+  amida: ['往生光明燈', 'lamp.rebirth'],
+};
+export function lampName(hallId: string, _side?: number): { sign: string; key: I18nKey } {
+  const [sign, key] = GATE_LAMPS[hallId] ?? ['消災延壽光明燈', 'lamp.longevity'];
+  return { sign, key };
+}
+
+function signTexture(text: string) {
   return canvasTexture(512, 148, (g) => {
     g.fillStyle = '#7a1f16';
     g.fillRect(0, 0, 512, 148);
@@ -562,10 +581,10 @@ function signTexture() {
     g.lineWidth = 8;
     g.strokeRect(4, 4, 504, 140);
     g.fillStyle = '#e8c76a';
-    g.font = '700 84px "Noto Serif TC", "Songti TC", serif';
+    g.font = `700 ${Math.min(84, Math.floor(452 / text.length))}px "Noto Serif TC", "Songti TC", serif`; // (smaller for the longer names)
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('光明燈', 256, 78);
+    g.fillText(text, 256, 78);
   });
 }
 

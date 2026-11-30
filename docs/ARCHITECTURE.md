@@ -128,7 +128,7 @@ Ambient playlist, chant player, SFX / soundscape.
 | File | Role |
 |------|------|
 | `netClient.ts` | WebSocket client, send/receive protocol messages |
-| `remotePlayers.ts` | Other people’s avatars from snapshots |
+| `remotePlayers.ts` | The avatars of those near you, from their moves |
 
 ### `ui/`
 
@@ -163,13 +163,14 @@ game.ts
 Browser                         Node (server/src/index.ts)
 ────────                        ─────────────────────────
 netClient  ──WebSocket /ws──►   presence, move, wish, bless, wheels, …
-           ◄── snapshots ──     broadcast join/leave/snap/wishAdded/…
+           ◄── one frame a tick ── join/leave of those near, their moves (binary), wishAdded/…
+           ◄── every 2 s ──     the crowd: headcount + map dots (binary)
 fetch /api/status               headcount JSON
 POST /api/remove-wish           admin (ADMIN_KEY)
 store.ts                        wishes.json key → Redis or disk
 ```
 
-Message shapes live in `shared/protocol.ts`. The server keeps authoritative seats, wheels, wishes, offerings; the client predicts locally where it must feel snappy (e.g. own wheel push) then corrects from echoes.
+Message shapes live in `shared/protocol.ts`; who is sent whom, and the binary frames, in `shared/view.ts` (each person gets only the 40 nearest within 80 m: a crowd of a thousand would otherwise be a million updates a second). The server keeps authoritative seats, wheels, wishes, offerings; the client predicts locally where it must feel snappy (e.g. own wheel push) then corrects from echoes.
 
 ---
 

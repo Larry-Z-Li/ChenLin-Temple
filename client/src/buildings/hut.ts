@@ -214,12 +214,30 @@ function buildVegPatch(ctx: WorldContext, x0: number, x1: number, z0: number, z1
   rail(x1 + m0, z0 - m0, x1 + m0, (z0 + z1) / 2 - 0.8);
 }
 
+/** The prayer-flag ceremony's bell (activities/garudaFlags.ts): hung from a beam over the table's front edge, in the hut's own frame. */
+export const TABLE_BELL = { lx: 0.25, lz: -0.35 };
+/** The table hut's frame: its own (x across, z out of its open front) to the world's, and its floor's height. Measured
+ * once, as the hut is built (after, its floor is a pad in the ground: measured again it would read the floor itself). */
+let hutFrame: { toWorld: (lx: number, lz: number) => [number, number]; floor: number; yaw: number } | null = null;
+export function tableHutFrame(ctx: WorldContext) {
+  return (hutFrame ??= measureTableHut(ctx));
+}
+function measureTableHut(ctx: WorldContext) {
+  const { x, z, yaw } = TABLE_HUT;
+  const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
+  const toWorld = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
+  let hi = -Infinity;
+  for (const lx of [-2.6, 0, 2.6]) for (const lz of [-2.4, 0, 2.8]) hi = Math.max(hi, ctx.ground.heightAt(...toWorld(lx, lz)));
+  return { toWorld, floor: hi + 0.3, yaw };
+}
+
 /**
  * 茶亭: a 4 × 4 m hut open along its front, in the abbot's-quarters style (white walls over a wood band, dark posts and
  * beams, lattice windows, bark roof), on a low stone plinth with a step. A table, a bench and two stools stand inside
  * (all seats you can sit on). Built facing +Z in its own frame, then turned by TABLE_HUT.yaw (a multiple of π/2).
  */
 function buildTableHut(ctx: WorldContext) {
+  tableHutFrame(ctx); // (measured now, before its floor is in the ground)
   const { x, z, yaw } = TABLE_HUT;
   const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
   const toWorld = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
@@ -248,6 +266,7 @@ function buildTableHut(ctx: WorldContext) {
   g.add(box(4.5, 0.32, 0.3, dark, 0, PLH + Hh - 0.32, -half + 0.1)); // beams round the top
   g.add(box(0.3, 0.32, 4.3, dark, -half, PLH + Hh - 0.32, 0), box(0.3, 0.32, 4.3, dark, half, PLH + Hh - 0.32, 0));
   g.add(box(4.5, 0.32, 0.3, dark, 0, PLH + Hh - 0.32, half)); // the front lintel: open below it
+  g.add(box(4.1, 0.18, 0.16, dark, 0, PLH + Hh - 0.26, TABLE_BELL.lz)); // a beam across over the table's front edge: the bell hangs from it
   for (const [px, pz] of [[-half, -half], [half, -half], [-half, half], [half, half]]) g.add(cylinder(0.12, 0.14, Hh, dark, px, PLH, pz, 10));
   const ridgeTop = hojoRoof(g, 6.4, 6.0, 1.9, PLH + Hh, 0);
   // red lanterns hung at the four corners of the eave, lighting the floor and the grass round it after dark

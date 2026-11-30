@@ -13,7 +13,7 @@
  * Coordinates below are written in the plan's proportions; `at()` / `moved()` / `P()` spread them
  * SPREAD× apart around the great stupa (sizes stay the same) so the grounds have room to breathe.
  */
-import type { GreatWheelId } from '../../../shared/greatWheel';
+import { GW_AT, type GreatWheelId } from '../../../shared/greatWheel';
 import { hallWheelId, ORCHARD_COLS, ORCHARD_ROWS, WHEELS_PER_ROW, type HallId, type WheelRowId } from '../../../shared/ids';
 import type { DeityId } from './deities';
 import type { CatCoat, CatPose } from '../world/cat';
@@ -108,21 +108,21 @@ const gateHall = (id: HallId, px: number, pz: number, deities: DeityId[], extra:
 
 export const HALLS: HallDef[] = [
   gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
-  gateHall('yangsheng', 0, -28, ['cundi'], { depth: 21, backDoor: true }), // 休門準提殿 N · 準提菩薩 (a back door through to Chengjiu)
-  gateHall('caishen', 39.5, -27, ['daikokuten']), // 生門財神殿 NE · 大黑天財神
-  gateHall('zangmi', -39.5, 9, ['samantabhadra']), // 藏密殿 W · 普賢菩薩
-  gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vajrapani']), // 東密殿 E · 藥師佛, 金剛手菩薩
+  gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
+  gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
+  gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'vajrapani']), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 金剛手菩薩 on the right (as you face them)
+  gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
   gateHall('dizang', -39.5, 45, ['ksitigarbha']), // 地藏殿 SW · 地藏王菩薩
   gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
   gateHall('wenshu', 39.5, 45, ['akashagarbha']), // 虛空藏殿 SE · 虛空藏菩薩
   {
     id: 'chengjiu', kind: 'hall', nameKey: 'hall.chengjiu', ...at(0, -58), width: 32, depth: 24, wallHeight: 7.5,
-    deities: ['tara'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2,
+    deities: ['tara', 'amoghasiddhi', 'whitetara'], frontDoor: true, backDoor: false, seats: 30, thangkas: 3, roofTiers: 2, // 成就苑: 不空成就佛, 綠度母 on the left, 白度母 on the right (as you face them)
     couplet: ['五智圓明周法界', '一心清淨即蓮邦'],
   },
   {
     id: 'baosheng', kind: 'hall', nameKey: 'hall.baosheng', ...at(0, 70.4), width: 30, depth: 22, wallHeight: 7.5,
-    deities: ['marici'], frontDoor: true, backDoor: true, seats: 24, thangkas: 3, roofTiers: 2,
+    deities: ['marici', 'ratnasambhava', 'acala'], frontDoor: true, backDoor: true, seats: 24, thangkas: 3, roofTiers: 2, // 寶光明殿: 寶生佛, 摩利支天 on the left, 不動明王 on the right (as you face them)
     couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
   },
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
@@ -330,10 +330,10 @@ export const WHEEL_ROWS: WheelRowDef[] = [
 export interface GreatWheelDef { id: GreatWheelId; x: number; z: number; half: number; plinth: number; reach: number }
 /** Four, in two pairs mirrored across the temple's centre line (x = 0): by 地藏 and 文殊 in the south, and in the north-west and north-east. Each is its own wheel on the server. */
 export const GREAT_WHEELS: GreatWheelDef[] = [
-  { id: 'west', x: -34, z: 76, half: 7.5, plinth: 1.0, reach: 14 },
-  { id: 'east', x: 34, z: 76, half: 7.5, plinth: 1.0, reach: 14 },
-  { id: 'north-west', x: -34, z: -58, half: 7.5, plinth: 1.0, reach: 14 }, // (the north pair mirrors the south across the stupa)
-  { id: 'north-east', x: 34, z: -58, half: 7.5, plinth: 1.0, reach: 14 },
+  { id: 'west', x: GW_AT.west[0], z: GW_AT.west[1], half: 7.5, plinth: 1.0, reach: 14 },
+  { id: 'east', x: GW_AT.east[0], z: GW_AT.east[1], half: 7.5, plinth: 1.0, reach: 14 },
+  { id: 'north-west', x: GW_AT['north-west'][0], z: GW_AT['north-west'][1], half: 7.5, plinth: 1.0, reach: 14 }, // (the north pair mirrors the south across the stupa)
+  { id: 'north-east', x: GW_AT['north-east'][0], z: GW_AT['north-east'][1], half: 7.5, plinth: 1.0, reach: 14 },
 ];
 
 /** 櫻花樹林: cherry trees all round the wish garden. */
@@ -646,6 +646,9 @@ export const FOOTPATHS: [number, number][][] = [
   // south-west: the spring, Linggu pagoda, the bridge · south-east: the Bodhi tree, Wenchang pagoda, the bridge
   [[-HALL_X, SOUTH_Z], respread(-76, 85), nearP(pagoda('linggu'), 5.5, -5)], [respread(-76, 85), respread(-90, 106), bridgeEnd(1, 1)], [[(-HALL_X + respread(-76, 85)[0]) / 2, (SOUTH_Z + respread(-76, 85)[1]) / 2], nearP(DRAGON_SPRING, 1.5, 0.5)],
   [[HALL_X, SOUTH_Z], respread(76, 85), nearP(pagoda('wenchang'), -5.5, -1.5)], [respread(76, 85), respread(90, 100), bridgeEnd(3, -1)], [respread(76, 85), nearP(pagoda('wenchang'), -5, -11)],
+  // the waterfall: off the way to Ruyi pagoda, west along the falls stream's north side (10 m and more from it) to the
+  // foot of the stairs on the pool's right bank
+  [[-113, -94], [-135, -86], [-158, -70], [-178, -50], [-195, -30], [-207, -14], caveFallsAt(13.5, 7), caveFallsAt(13.5, 4)],
 ].map((p) => snapEnds(p.map(([x, z]) => [x, z] as [number, number])));
 
 /**
@@ -879,4 +882,6 @@ export const TRAVEL_SPOTS: TravelSpot[] = [
   ...PAGODAS.map((p) => ({ key: p.id, nameKey: p.nameKey, at: { x: p.x, z: p.z }, arrive: { x: p.x, z: p.z + 9, yaw: 0 } })),
   { key: 'pond', nameKey: 'map.pond', at: POND, arrive: { x: POND_PAVILION.walkX1 + 1.5, z: POND.z, yaw: Math.PI / 2 } },
   { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD), arrive: { x: ORCHARD.minX - 2.5, z: FOOT_BRIDGES[2].z, yaw: -Math.PI / 2 } },
+  // (landing at the end of the waterfall's path, by the foot of its stairs, looking at the falls)
+  { key: 'waterfall', nameKey: 'map.waterfall', at: WATERFALL, arrive: (() => { const [x, z] = caveFallsAt(13.5, 8); return { x, z, yaw: Math.atan2(x - WATERFALL.x, z - WATERFALL.z) }; })() },
 ];

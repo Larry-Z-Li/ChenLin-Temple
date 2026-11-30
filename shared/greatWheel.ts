@@ -2,9 +2,12 @@
 // The "openings" are only eight places round the wheel (45° apart) where a rider can stand; the wheel itself is one plain cylinder.
 // No outside dependencies.
 
-/** The great wheels (the server keeps one sim for each; their places are in the client's layout). */
+/** The great wheels (the server keeps one sim for each; the rest of their pavilions is in the client's layout). */
 export const GW_IDS = ['west', 'east', 'north-west', 'north-east'] as const;
 export type GreatWheelId = (typeof GW_IDS)[number];
+/** Where each stands [x, z]: two pairs mirrored across the temple's centre line, by 地藏 and 文殊 in the south and in the
+ * north-west and north-east (the server sends a wheel's turning at full rate to those near it). */
+export const GW_AT: Record<GreatWheelId, [number, number]> = { west: [-34, 76], east: [34, 76], 'north-west': [-34, -58], 'north-east': [34, -58] };
 export const isGwId = (v: unknown): v is GreatWheelId => (GW_IDS as readonly unknown[]).includes(v);
 
 /** Openings round the wheel, and stairs to the pavilion (N, E, S, W = 0, 1, 2, 3). */

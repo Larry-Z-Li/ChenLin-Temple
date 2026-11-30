@@ -10,13 +10,31 @@ import { h } from '../ui/dom';
 import type { Hud } from '../ui/hud';
 import type { FlagRing } from '../world/flagRing';
 import { buildGaruda, type Garuda } from '../world/garuda';
+import { buildGarudaModel, garudaModelReady, preloadGarudaModel } from '../world/garudaModel';
+import { TABLE_BELL, tableHutFrame } from '../buildings/hut';
+import { bell as bellSound, loadWings, wingBeat } from '../audio/sfx';
 import { isReserved } from '../world/zones';
 import { FLAGS_PER_WEEK } from '../../../shared/protocol';
 import { account } from '../ui/account';
 
-type Phase = 'light' | 'emerge' | 'fly' | 'descend' | 'snatch' | 'carry' | 'hang' | 'leave' | 'outro';
-const SECONDS: Record<Phase, number> = { light: 2.8, emerge: 1.8, fly: 4.6, descend: 3.0, snatch: 1.4, carry: 0, hang: 2.2, leave: 2.6, outro: 1.3 };
-const NEXT: Record<Phase, Phase | null> = { light: 'emerge', emerge: 'fly', fly: 'descend', descend: 'snatch', snatch: 'carry', carry: 'hang', hang: 'leave', leave: 'outro', outro: null };
+type Phase = 'ring' | 'light' | 'circle' | 'descend' | 'approach' | 'snatch' | 'carry' | 'hang' | 'leave' | 'outro';
+const SECONDS: Record<Phase, number> = { ring: 4.6, light: 2.6, circle: 6.4, descend: 3.2, approach: 2.6, snatch: 1.8, carry: 0, hang: 2.2, leave: 3.4, outro: 1.3 };
+const NEXT: Record<Phase, Phase | null> = { ring: 'light', light: 'circle', circle: 'descend', descend: 'approach', approach: 'snatch', snatch: 'carry', carry: 'hang', hang: 'leave', leave: 'outro', outro: null };
+/** The camera's stand for the light and the circles: this far on from where you stand, toward the temples (m). */
+const EYE_OUT = 9;
+/** The light, straight up over it (m above where you stand); the circles round under it, this wide, coming down to LOW. */
+const LIGHT_UP = 46, CIRCLE_R = 11, CIRCLE_LOW = 35;
+/** How many times round he flies under the light (at the same speed whatever the number: SECONDS.circle goes with it). */
+const CIRCLE_TURNS = 1.5;
+/** His speed round it (m/s), and the light's before him: it's going round from the first. */
+const CIRCLE_SPEED = (CIRCLE_R * 2 * Math.PI * CIRCLE_TURNS) / 6.4;
+/** His lean as he comes down to you: 30° off upright (rad). */
+const LEAN = Math.PI / 6;
+/** The ringing: three pulls on the cord (when each starts, s into the ring), each striking at its bottom PULL_DOWN later; the
+ * cord taken in hand by then, let go after. */
+const PULLS = [1.45, 2.4, 3.35], PULL_DOWN = 0.28, TAKE = [0.75, 1.05], LET_GO = 3.85;
+/** How much longer the light may wait for the model to arrive (s) before the drawn Garuda comes instead. */
+const MODEL_WAIT = 6;
 const G_SCALE = 2.3; // (Garuda, a little over twice a person's height)
 const WALK = 2.4; // (m/s, out onto the grass)
 const UP = new THREE.Vector3(0, 1, 0), XA = new THREE.Vector3(1, 0, 0);
@@ -29,9 +47,18 @@ const bez3 = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vec
 
 /**
  * 風馬旗 at the table hut: write a prayer on the back of a flag (it isn't kept: no one can read it once it's hung)
- * and choose its colour; then Garuda comes out of a light far off over the temples, flies in and swoops down, takes
- * the flag from your raised hand with his feet and hangs it on the ring of lines round the temples (where it stays,
- * for everyone). A cinematic: the camera is the ceremony's while it runs.
+ * and choose its colour; then Garuda takes it from your raised hand with his feet and hangs it on the ring of lines
+ * round the temples (where it stays, for everyone). A cinematic, the camera the ceremony's while it runs:
+ *  · at the table you take the bell's cord and ring the bell over it, three pulls, three strikes; the camera pans up to the sky, and you
+ *    walk out onto the grass with your flag;
+ *  · looking up from the grass a little way off, a light going round overhead grows bright, and Garuda takes shape in it
+ *    as it goes, already flying, the light staying with him as a glow; he flies a circle and a half, the camera following;
+ *  · he dives off the circle and comes down toward you, leaning 30° off upright, the camera (staying where it was)
+ *    watching him come;
+ *  · the hand-over, slowing as he reaches you: from behind you and to one side, slanting up to his face, the flag going
+ *    from your raised hand to his talons;
+ *  · with it to its place on the lines, the camera following well behind him: flat out, then upright as he comes to it;
+ *    he hangs it with his talons, and flies off at 45° up into a light, and is gone.
  */
 export class GarudaFlags {
   private panel: HTMLElement;
@@ -53,6 +80,38 @@ export class GarudaFlags {
   // Garuda: where he comes from, the leg he's flying (a cubic's four points), his posture
   private far = new THREE.Vector3();
   private toTemple = new THREE.Vector3();
+  /** The camera's stand for the light, the circles and the start of his descent. */
+  private eye = new THREE.Vector3();
+  private lightHold = 0;
+  /** Time since he started down (the descent and the approach are one flight, slowing to you). */
+  private down = 0;
+  /** How far along the carry's route its last leg starts (from there he comes upright onto the line). */
+  private carryUpright = 1;
+  /** Where round the circle the light (and then he) is (rad): going round from the light's first moment; the descent leaves it along its tangent. */
+  private circleA = 0;
+  private circlePoint(a: number, height: number) {
+    const side = this.tmp.set(-this.toTemple.z, 0, this.toTemple.x);
+    return new THREE.Vector3().copy(this.eye).addScaledVector(this.toTemple, CIRCLE_R * Math.cos(a)).addScaledVector(side, CIRCLE_R * Math.sin(a)).setY(this.spot.y + height);
+  }
+  /** His aura's sprites: faded as the camera comes close (one big glow, from a metre away it would fill the picture). */
+  private auras: THREE.Sprite[] = [];
+  // the bell over the table (TABLE_BELL): its pivot on the beam, its clapper (where the cord hangs from), the cord; its swing
+  private bellPivot = new THREE.Group();
+  private clapper = new THREE.Object3D();
+  private cord: THREE.Mesh;
+  /** When the bell was struck (on its own clock, bellT): it swings and its clapper bounces from each. */
+  private strikes: number[] = [];
+  private rung = 0;
+  private bellT = 0;
+  private knob: THREE.Mesh | null = null;
+  /** His wingbeats' sound: a beat each 1.4 s, louder the nearer the camera (`flying`: he's out of the light). */
+  private flying = false;
+  private beatT = 0;
+  private beatsHeard = -1;
+  private ringFrom = new THREE.Vector3();
+  private ringSpot = new THREE.Vector3();
+  private ringYaw = 0;
+  private hutFrame: ReturnType<typeof tableHutFrame>;
   private legs: THREE.Vector3[] = [];
   private route: THREE.CurvePath<THREE.Vector3> | null = null;
   private carryLen = 0;
@@ -64,7 +123,12 @@ export class GarudaFlags {
   private gLevel = 0;
   private gRoll = 0;
   private gDive = 0;
+  private gPitch = 0;
+  private carryK = 0;
+  private tmp = new THREE.Vector3();
   private v = new THREE.Vector3();
+  /** His velocity, smoothed (a frame's own is jumpy: turned straight by it, he twitched). */
+  private vs = new THREE.Vector3();
   private qa = new THREE.Quaternion();
   private qb = new THREE.Quaternion();
   private camPos = new THREE.Vector3();
@@ -86,7 +150,14 @@ export class GarudaFlags {
     this.light = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff1c8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     this.light.visible = false;
     this.light.renderOrder = 5;
+    const core = new THREE.Sprite(this.light.material); // (a hot middle: the light bright, not just a haze)
+    core.scale.setScalar(0.3);
+    this.light.add(core);
     ctx.scene.add(this.light);
+    // the bell over the table, on its beam (the hut builds the beam): a small bronze bell, a red cord from its clapper
+    this.hutFrame = tableHutFrame(ctx);
+    this.cord = this.buildBell();
+    this.placeCord(0); // (hanging still)
     // the table (in front of it): give a flag
     const c = Math.round(Math.cos(TABLE_HUT.yaw)), s = Math.round(Math.sin(TABLE_HUT.yaw)), lz = 0.15;
     ctx.interactions.add({ id: 'garuda-flags', x: TABLE_HUT.x + lz * s, z: TABLE_HUT.z + lz * c, radius: 1.5, prompt: () => (this.active ? null : { text: t('flag.prompt') }), onInteract: () => this.open() });
@@ -105,6 +176,57 @@ export class GarudaFlags {
     return this.phase !== null;
   }
 
+  /** The bell: hung by a short rod from the beam, swinging in the hut's frame (about its x axis: toward you and away). */
+  private buildBell() {
+    const H = this.hutFrame, [bx, bz] = H.toWorld(TABLE_BELL.lx, TABLE_BELL.lz), top = H.floor + 2.25; // (the beam's underside)
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x6e5230, metalness: 0.8, roughness: 0.38, side: THREE.DoubleSide });
+    const p = this.bellPivot;
+    p.position.set(bx, top, bz);
+    p.rotation.order = 'YXZ';
+    p.rotation.y = H.yaw;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6).translate(0, -0.05, 0), bronze);
+    const prof = [[0.14, 0], [0.135, 0.015], [0.12, 0.05], [0.112, 0.12], [0.108, 0.22], [0.103, 0.29], [0.09, 0.33], [0.06, 0.355], [0, 0.36]].map(([r, y]) => new THREE.Vector2(r, y));
+    const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 28).translate(0, -0.46, 0), bronze); // (its mouth 1.79 m over the floor, a metre clear of the table)
+    const bands = [0.12, 0.26].map((y) => new THREE.Mesh(new THREE.TorusGeometry(0.111, 0.006, 6, 28).rotateX(Math.PI / 2).translate(0, y - 0.46, 0), bronze));
+    const knob = (this.knob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8).translate(0, -0.41, 0), bronze)); // (the clapper, inside the mouth)
+    this.clapper.position.set(0, -0.43, 0);
+    for (const m of [rod, body, ...bands, knob]) (m.castShadow = true), p.add(m);
+    p.add(this.clapper);
+    this.ctx.scene.add(p);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xa8231a, roughness: 0.8 }));
+    const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 8).translate(0, -0.045, 0), cord.material);
+    cord.add(tassel); // (at the cord's lower end: see placeCord)
+    tassel.position.y = 0;
+    this.ctx.scene.add(cord);
+    return cord;
+  }
+  /** The cord: from the clapper down to its end (hanging, or `grab` of the way to your hand). */
+  private placeCord(grab: number) {
+    this.bellPivot.updateMatrixWorld(true);
+    const a = this.clapper.getWorldPosition(new THREE.Vector3()), end = a.clone().add(new THREE.Vector3(0, -0.55, 0));
+    if (grab > 0) end.lerp(this.player.avatar.rightHand.getWorldPosition(new THREE.Vector3()), grab);
+    const d = a.clone().sub(end), len = Math.max(0.05, d.length());
+    this.cord.position.copy(end);
+    this.cord.quaternion.setFromUnitVectors(UP, d.divideScalar(len));
+    this.cord.scale.set(1, len, 1);
+    (this.cord.children[0] as THREE.Mesh).scale.set(1, 1 / len, 1); // (the tassel keeps its size)
+  }
+  /** The bell after each strike: a little more swing (toward you: the cord pulls its clapper your way), dying away; its
+   * clapper knocked against the near rim and back. */
+  private swingBell(dt: number) {
+    if (!this.strikes.length) return;
+    this.bellT += dt;
+    let swing = 0, knock = 0;
+    for (const at of this.strikes) {
+      const s = this.bellT - at;
+      swing += 0.13 * Math.exp(-s / 1.4) * Math.sin((2 * Math.PI * s) / 1.15);
+      knock += 0.075 * Math.exp(-s * 9);
+    }
+    this.bellPivot.rotation.x = swing;
+    if (this.knob) this.knob.position.z = knock;
+    if (this.bellT - this.strikes[this.strikes.length - 1] > 7) (this.strikes = []), (this.bellPivot.rotation.x = 0), this.knob && (this.knob.position.z = 0);
+  }
+
   private close() {
     this.panel.classList.add('hidden');
   }
@@ -115,6 +237,8 @@ export class GarudaFlags {
     if (account.unverified) return this.hud.toast(t('account.verifyFirst'), 5000);
     if (this.flagsLeft <= 0) return this.hud.toast(this.weekNote(), 5000); // (this week's flags all given: say when the next one is)
     if (this.active) return;
+    void preloadGarudaModel(); // (while you write: he's a few MB)
+    loadWings(); // (and his wingbeats)
     let color = 0;
     const text = h('textarea', { class: 'wish-input wish-text', maxlength: '200', placeholder: t('flag.text'), rows: '5' }) as HTMLTextAreaElement;
     const swatches = FLAG_COLOURS.map((c, i) =>
@@ -157,7 +281,13 @@ export class GarudaFlags {
     this.target = null;
     this.waited = 0;
     if (!this.net.flagHang(color)) this.target = this.ring.freeSlot(); // (offline: place it ourselves)
-    this.path = this.planWalk(p.pos);
+    // first to the table, to ring the bell (just before the bench, facing it); then out onto the grass from there
+    const [rx, rz] = this.hutFrame.toWorld(0.15, 0.6);
+    this.ringFrom.copy(p.pos);
+    this.rung = 0;
+    this.ringSpot.set(rx, this.hutFrame.floor, rz);
+    this.ringYaw = Math.atan2(Math.round(Math.sin(this.hutFrame.yaw)), Math.round(Math.cos(this.hutFrame.yaw))); // (facing in, toward the table)
+    this.path = this.planWalk(this.ringSpot);
     this.spot.copy(this.path[this.path.length - 1]);
     this.spot.y = this.ctx.ground.heightAt(this.spot.x, this.spot.z);
     this.pathLen = 0;
@@ -165,18 +295,17 @@ export class GarudaFlags {
     this.walked = 0;
     this.arrived = this.pathLen < 0.05;
     this.pYaw = p.yaw;
-    // the light: far off over the temples, high in the sky
+    // the camera's stand a little way on toward the temples, and the light straight up over it
     this.toTemple.set(GREAT_STUPA.x - this.spot.x, 0, GREAT_STUPA.z - this.spot.z).normalize();
-    this.far.copy(this.spot).addScaledVector(this.toTemple, 150).add(new THREE.Vector3(0, 78, 0));
-    // the flag in the right hand
-    this.held = this.ring.makeFlag(color);
-    this.held.scale.setScalar(0.9);
-    this.held.position.set(0, -0.12, 0);
-    this.held.rotation.set(Math.PI, 0, 0);
-    p.avatar.rightHand.add(this.held);
+    this.eye.copy(this.spot).addScaledVector(this.toTemple, EYE_OUT);
+    this.eye.y = this.ctx.ground.heightAt(this.eye.x, this.eye.z) + 1.2;
+    this.far.copy(this.eye).setY(this.spot.y + LIGHT_UP);
+    this.lightHold = 0;
+    void preloadGarudaModel();
     this.ctx.interactions.enabled = false;
-    this.camFresh = true; // (picked up from the rig's camera in the first frame: see applyCamera)
-    this.go('light');
+    this.go('ring');
+    this.applyFrame();
+    this.camFresh = true; // (cut straight to the first shot: see applyCamera)
   }
 
   private free(x: number, z: number, r: number) {
@@ -252,25 +381,42 @@ export class GarudaFlags {
     this.phase = ph;
     this.t = 0;
     const g = this.garuda, up = (y: number) => new THREE.Vector3(0, y, 0);
-    if (ph === 'emerge') {
-      const ng = (this.garuda = buildGaruda());
-      ng.root.position.copy(this.far);
+    if (ph === 'light') this.circleA = -(CIRCLE_SPEED / CIRCLE_R) * (SECONDS.light + SECONDS.circle); // (the light comes going round)
+    if (ph === 'light') { // the flag in your right hand (once the bell's rung)
+      this.held = this.ring.makeFlag(this.color);
+      this.held.scale.setScalar(0.9);
+      this.held.position.set(0, -0.12, 0);
+      this.held.rotation.set(Math.PI, 0, 0);
+      this.player.avatar.rightHand.add(this.held);
+    }
+    if (ph === 'circle') { // out of the light as it goes round: he grows in it, already flying
+      const ng = (this.garuda = buildGarudaModel() ?? buildGaruda()); // (the drawn one if the model isn't here)
+      ng.root.position.copy(this.light.position);
       ng.root.scale.setScalar(0.01);
       this.ctx.scene.add(ng.root);
-      this.gPrev.copy(this.far);
-      this.gYaw = Math.atan2(this.spot.x - this.far.x, this.spot.z - this.far.z);
-      this.gLevel = this.gRoll = this.gDive = 0;
+      this.gPrev.copy(this.light.position);
+      const along = this.circlePoint(this.circleA + 0.05, LIGHT_UP).sub(this.light.position); // (facing the way the light goes)
+      this.gYaw = Math.atan2(along.x, along.z);
+      this.gLevel = this.gRoll = this.gDive = this.gPitch = 0;
+      this.vs.set(0, 0, 0);
+      this.flying = true;
+      this.beatT = 0;
+      this.beatsHeard = -1;
+      this.auras = [];
+      ng.root.traverse((o) => (o as THREE.Sprite).isSprite && this.auras.push(o as THREE.Sprite));
+      for (const a of this.auras) a.userData.opacity = a.material.opacity;
     }
-    if (ph === 'fly') { // high over the temples, clear of every roof, to a point above and before you
-      const above = this.spot.clone().addScaledVector(this.toTemple, 20).add(up(34));
-      const top = Math.max(this.far.y, above.y, this.groundMax(this.far, above) + 38);
-      this.legs = [this.far.clone(), this.far.clone().lerp(above, 0.35).setY(top), this.far.clone().lerp(above, 0.75).setY(top), above];
+    if (ph === 'descend') { // off the circles, diving, and on down toward you
+      const hand = this.player.avatar.rightHand.getWorldPosition(new THREE.Vector3()), from = g!.root.position.clone();
+      const swoop = hand.clone().addScaledVector(this.toTemple, 0.5).add(up(1.3)); // (just over your raised hand, his feet first)
+      const side = new THREE.Vector3(-this.toTemple.z, 0, this.toTemple.x);
+      // (out of the circle at its own speed and heading, no kink: banking away in a wide swoop, then in and down to you)
+      const a = this.circleA, tangent = this.toTemple.clone().multiplyScalar(-Math.sin(a)).addScaledVector(side, Math.cos(a));
+      const speed = CIRCLE_SPEED, reach = (speed * (SECONDS.descend + SECONDS.approach)) / 6; // (the curve's start speed × its easing's, matched)
+      this.legs = [from, from.clone().addScaledVector(tangent, reach), swoop.clone().addScaledVector(this.toTemple, 9).add(up(9)), swoop];
+      this.down = 0;
     }
-    if (ph === 'descend') { // the dive, flattening out just over your raised hand
-      const swoop = this.player.avatar.rightHand.getWorldPosition(new THREE.Vector3()).add(up(1.25));
-      this.legs = [g!.root.position.clone(), this.spot.clone().addScaledVector(this.toTemple, 13).setY(this.spot.y + 15), swoop.clone().addScaledVector(this.toTemple, 5).add(up(0.8)), swoop];
-    }
-    if (ph === 'carry') { // up, high over the temples, and down onto the line
+    if (ph === 'carry') { // up, high over the temples, across flat out, and down onto the line upright
       const [line, slot] = this.target!, s = this.ring.slotAt(line, slot);
       this.slot.p.copy(s.p);
       this.slot.q.copy(s.q);
@@ -287,6 +433,8 @@ export class GarudaFlags {
       if (top1.distanceTo(top2) > 0.5) route.add(new THREE.LineCurve3(top1, top2));
       route.add(new THREE.CubicBezierCurve3(top2, top2.clone().addScaledVector(dir, h2 * 0.66), to.clone().setY(to.y + (cruise - to.y) * 0.6), to));
       this.route = route;
+      const lens = route.getCurveLengths();
+      this.carryUpright = lens.length > 1 ? lens[lens.length - 2] / lens[lens.length - 1] : 0.6;
       this.carryLen = Math.max(5, route.getLength() / 20);
     }
     if (ph === 'hang' && this.held) { // into the world: lowered from here onto its place, his foot keeping hold of it
@@ -295,12 +443,23 @@ export class GarudaFlags {
       this.flagFrom.q.copy(this.held.quaternion);
       this.flagFrom.s = this.held.scale.x;
     }
-    if (ph === 'leave') this.legs = [g!.root.position.clone()];
+    if (ph === 'leave') { // off at 45° up, on over the ring (the way he faced), into a light
+      const on = new THREE.Vector3(Math.sin(this.gYaw), 0, Math.cos(this.gYaw)), from = g!.root.position.clone();
+      this.legs = [from, from.clone().addScaledVector(on, 26).add(up(26))];
+    }
   }
 
   /** The visitor: along the way out, then facing Garuda with the flag held high till he has it. */
   private walk(dt: number) {
     const p = this.player, g = this.garuda;
+    if (this.phase === 'ring') { // a step to the table, facing it; reaching up for the cord, a pull, and down again
+      const f = ease(Math.min(1, this.t / 0.6)), moving = this.t < 0.6 && this.ringFrom.distanceTo(this.ringSpot) > 0.1;
+      const x = THREE.MathUtils.lerp(this.ringFrom.x, this.ringSpot.x, f), z = THREE.MathUtils.lerp(this.ringFrom.z, this.ringSpot.z, f);
+      this.pYaw += wrap(this.ringYaw - this.pYaw) * (1 - Math.exp(-dt * 8));
+      const holding = this.t >= TAKE[0] - 0.15 && this.t < LET_GO, pulling = PULLS.some((at) => this.t >= at && this.t < at + PULL_DOWN + 0.08); // (each pull: the arm drawn down, the cord with it)
+      p.puppet(dt, x, this.ctx.ground.heightAt(x, z), z, this.pYaw, moving ? 1.5 : 0, false, holding && !pulling ? 'reach' : 'idle');
+      return;
+    }
     let x = this.spot.x, z = this.spot.z, speed = 0, yaw = this.pYaw;
     if (!this.arrived) {
       this.walked = Math.min(this.pathLen, this.walked + WALK * dt);
@@ -321,21 +480,57 @@ export class GarudaFlags {
     p.puppet(dt, x, this.ctx.ground.heightAt(x, z), z, this.pYaw, speed, false, holding ? 'offerUp' : 'idle');
   }
 
-  /** Garuda's bearing: flat out and beating his wings in flight (banking into turns), upright when he hovers. */
+  /** Garuda's bearing: flat out and beating his wings in flight (banking into turns), leaning 30° as he comes down to
+   * you, along his climb as he leaves, upright when he hovers (and as he comes onto the line). */
   private pose(g: Garuda, dt: number, ph: Phase) {
-    const at = g.root.position, v = this.v.copy(at).sub(this.gPrev).divideScalar(Math.max(dt, 1e-3)), hs = Math.hypot(v.x, v.z);
+    const at = g.root.position, raw = this.v.copy(at).sub(this.gPrev).divideScalar(Math.max(dt, 1e-3));
     this.gPrev.copy(at);
-    const hover = ph === 'emerge' || ph === 'snatch' || ph === 'hang';
+    const v = this.vs.lerp(raw, 1 - Math.exp(-dt * 5)), hs = Math.hypot(v.x, v.z);
+    const lean = ph === 'descend' || ph === 'approach';
+    const upright = ph === 'snatch' || ph === 'hang' || (ph === 'carry' && this.carryK > this.carryUpright);
     let yaw = this.gYaw;
-    if (!hover && hs > 1.5) yaw = Math.atan2(v.x, v.z);
-    if (ph === 'hang') yaw = Math.atan2(this.slot.p.x - GREAT_STUPA.x, this.slot.p.z - GREAT_STUPA.z); // (facing out of the ring, to the camera)
+    if (!upright && hs > 1.5) yaw = Math.atan2(v.x, v.z);
+    if (ph === 'hang') yaw = Math.atan2(GREAT_STUPA.x - this.slot.p.x, GREAT_STUPA.z - this.slot.p.z); // (facing in over the ring, his back to the camera)
     const turn = wrap(yaw - this.gYaw) * (1 - Math.exp(-dt * 3));
     this.gYaw += turn;
-    this.gLevel += ((hover ? 0 : THREE.MathUtils.smoothstep(hs, 2, 9)) - this.gLevel) * (1 - Math.exp(-dt * 3)); // (rising or sinking straight, upright)
+    const leanIn = lean ? THREE.MathUtils.smoothstep(this.down, 0.2, 2.6) : 0; // (from flat out of the circle to his lean, gently)
+    const want = upright ? 0 : lean ? THREE.MathUtils.lerp(1, 0.3, leanIn) : ph === 'leave' ? 0.6 : ph === 'circle' || ph === 'carry' ? 1 : THREE.MathUtils.smoothstep(hs, 2, 9);
+    this.gLevel += (want - this.gLevel) * (1 - Math.exp(-dt * 3));
     this.gRoll += (THREE.MathUtils.clamp((-turn / Math.max(dt, 1e-3)) * 0.35, -0.6, 0.6) * this.gLevel - this.gRoll) * (1 - Math.exp(-dt * 4));
     this.gDive += (THREE.MathUtils.clamp(Math.atan2(-v.y, Math.max(hs, 0.1)), -0.5, 0.7) * 0.7 - this.gDive) * (1 - Math.exp(-dt * 4));
-    g.root.quaternion.setFromAxisAngle(UP, this.gYaw).multiply(this.qa.setFromAxisAngle(XA, THREE.MathUtils.lerp(0.22, Math.PI / 2 + this.gDive, this.gLevel))).multiply(this.qb.setFromAxisAngle(UP, this.gRoll));
+    // how far he leans forward from upright: 30° coming down to you, 45° climbing away, else by how fast he flies
+    const pitch = lean ? THREE.MathUtils.lerp(Math.PI / 2 + this.gDive, LEAN, leanIn) : ph === 'leave' ? Math.PI / 4 : THREE.MathUtils.lerp(0.22, Math.PI / 2 + this.gDive, this.gLevel);
+    this.gPitch += (pitch - this.gPitch) * (1 - Math.exp(-dt * 3));
+    g.root.quaternion.setFromAxisAngle(UP, this.gYaw).multiply(this.qa.setFromAxisAngle(XA, this.gPitch)).multiply(this.qb.setFromAxisAngle(UP, this.gRoll));
+    // his arms and legs for each part: swept back flying; opening out as he swoops; the right leg reaching for your flag;
+    // hands joined once he has it; reaching down onto the line; knees up as he springs off, then flying again
+    const has = !!this.held && this.held.parent === g.bones['foot.R'];
+    g.setPose?.(
+      ph === 'descend' ? (leanIn < 0.5 ? 'fly' : 'glide')
+      : ph === 'approach' ? (this.down / (SECONDS.descend + SECONDS.approach) > 0.82 ? 'grab' : 'glide')
+      : ph === 'snatch' ? (has ? 'pray' : 'grab')
+      : ph === 'carry' ? (upright ? 'glide' : 'fly')
+      : ph === 'hang' ? (this.held ? 'grab' : 'pray')
+      : ph === 'leave' ? (this.t < 0.9 ? 'tuck' : 'fly')
+      : 'fly',
+    );
     g.update(dt, 'flap', this.gLevel);
+  }
+
+  /** His wingbeats: a sound as each starts down (as his wings tell it; the drawn Garuda's by the clock), louder the nearer. */
+  private wingSound(g: Garuda, dt: number) {
+    if (!this.flying) return;
+    const near = 1 - THREE.MathUtils.smoothstep(this.camPos.distanceTo(g.root.position), 5, 70); // (1 within 5 m, nothing past 70)
+    if (g.beats !== undefined) {
+      const hard = (g.power ?? 1) * Math.min(1, g.root.scale.x / G_SCALE); // (how big the stroke, and how big he is yet: he grows out of the light)
+      if (g.beats !== this.beatsHeard && this.beatsHeard >= 0 && near > 0.1 && hard > 0.05) wingBeat((0.35 + 1.1 * near) * hard);
+      this.beatsHeard = g.beats;
+      return;
+    }
+    if ((this.beatT += dt) >= 1.4) { // (his wingbeat's period in flight: see world/garudaModel)
+      this.beatT -= 1.4;
+      if (near > 0.1) wingBeat(0.35 + 1.1 * near); // (heard from well off, strong close by)
+    }
   }
 
   /** Move Garuda so his right foot is at `want` (eased in by `follow`; 1 = exactly). */
@@ -346,29 +541,52 @@ export class GarudaFlags {
   }
 
   update(dt: number) {
+    this.swingBell(dt);
     if (!this.phase) return;
     this.t += dt;
+    if (this.phase === 'ring') { // the cord taken in hand, pulled three times (a strike at the bottom of each), let go
+      const t = this.t;
+      this.placeCord(t < TAKE[0] ? 0 : t < TAKE[1] ? ease((t - TAKE[0]) / (TAKE[1] - TAKE[0])) : t < LET_GO ? 1 : t < LET_GO + 0.3 ? 1 - ease((t - LET_GO) / 0.3) : 0);
+      while (this.rung < PULLS.length && t >= PULLS[this.rung] + PULL_DOWN) {
+        this.strikes.push(this.bellT);
+        bellSound(560, 6, 0.85);
+        this.rung++;
+      }
+    } else if (this.strikes.length) this.placeCord(0); // (swinging with the bell)
     const ph = this.phase, k = Math.min(1, this.t / (ph === 'carry' ? this.carryLen : SECONDS[ph]));
     const g = this.garuda;
     this.walk(dt);
-    // the light far off, growing; out of it, Garuda
-    if (ph === 'light' || ph === 'emerge' || ph === 'leave') {
+    if (ph === 'light' || ph === 'circle') this.circleA += (CIRCLE_SPEED / CIRCLE_R) * dt;
+    // the light overhead, growing; out of it, Garuda (and at the last, the light he goes into)
+    if (ph === 'light' || ph === 'circle' || ph === 'leave' || (ph === 'descend' && this.t < 1.2)) {
       this.light.visible = true;
-      if (ph === 'light') this.light.position.copy(this.far), this.light.scale.setScalar(4 + 56 * ease(k) * (0.92 + 0.08 * Math.sin(this.t * 13))), (this.light.material.opacity = 1);
-      if (ph === 'emerge') this.light.scale.setScalar(60 * (1 - 0.75 * ease(k))), (this.light.material.opacity = 1 - 0.6 * k);
-      if (ph === 'leave') this.light.position.copy(g!.root.position), this.light.scale.setScalar(30 * Math.sin(Math.PI * k)), (this.light.material.opacity = 1);
+      if (ph === 'light') this.light.position.copy(this.circlePoint(this.circleA, LIGHT_UP)), this.light.scale.setScalar(4 + 56 * ease(k) * (0.92 + 0.08 * Math.sin(this.t * 13))), (this.light.material.opacity = 1); // (going round already, growing)
+      if (ph === 'leave') this.light.position.copy(this.legs[1]), this.light.scale.setScalar(34 * Math.sin(Math.PI * Math.min(1, k * 1.1))), (this.light.material.opacity = 1);
     } else this.light.visible = false;
     if (g) {
       const at = g.root.position, foot = g.bones['foot.R'];
-      if (ph === 'emerge') at.copy(this.far), g.root.scale.setScalar(Math.max(0.01, G_SCALE * ease(k)));
-      if (ph === 'carry') this.route!.getPointAt(ease(k), at);
-      if (ph === 'fly' || ph === 'descend') bez3(this.legs[0], this.legs[1], this.legs[2], this.legs[3], ease(k), at);
-      if (ph === 'leave') {
-        const out = new THREE.Vector3(this.hang.x - GREAT_STUPA.x, 0, this.hang.z - GREAT_STUPA.z).normalize();
-        at.copy(this.legs[0]).add(new THREE.Vector3(0, 30 * ease(k), 0)).addScaledVector(out, 25 * ease(k));
-        g.root.scale.setScalar(G_SCALE * (1 - 0.95 * ease(Math.max(0, (k - 0.4) / 0.6))));
+      if (ph === 'circle') g.root.scale.setScalar(Math.max(0.01, G_SCALE * ease(Math.min(1, this.t / 2.2)))); // (taking shape in the light as it goes round)
+      if (ph === 'circle') { // a round and a half where the light was going, coming lower (on round, if you're still walking out)
+        at.copy(this.circlePoint(this.circleA, THREE.MathUtils.lerp(LIGHT_UP, CIRCLE_LOW, k)));
+      }
+      if (ph === 'descend' || ph === 'approach') { // one flight down to you: quick out of the circles, slowing as he comes
+        this.down += dt;
+        const u = Math.min(1, this.down / (SECONDS.descend + SECONDS.approach));
+        bez3(this.legs[0], this.legs[1], this.legs[2], this.legs[3], 1 - (1 - u) * (1 - u), at);
+      }
+      if (ph === 'carry') this.route!.getPointAt((this.carryK = ease(k)), at);
+      if (ph === 'leave') { // faster and faster, smaller and smaller, into the light
+        at.lerpVectors(this.legs[0], this.legs[1], k * k);
+        g.root.scale.setScalar(G_SCALE * (1 - 0.97 * ease(Math.max(0, (k - 0.5) / 0.5))));
       }
       this.pose(g, dt, ph);
+      this.wingSound(g, dt);
+      if (ph === 'circle' || ph === 'descend') { // the light goes with him: from the blaze he came out of to a glow about him, gone as he dives
+        const e = ease(Math.min(1, (ph === 'circle' ? this.t : SECONDS.circle) / 2.6)), fade = ph === 'descend' ? Math.max(0, 1 - this.t / 1.2) : 1;
+        this.light.position.copy(g.bones.chest.getWorldPosition(this.tmp));
+        this.light.scale.setScalar(THREE.MathUtils.lerp(60, 13, e));
+        this.light.material.opacity = THREE.MathUtils.lerp(1, 0.6, e) * fade;
+      }
       if (ph === 'snatch') { // down to your hand, the flag into his talons, and up again
         const hand = this.player.avatar.rightHand.getWorldPosition(new THREE.Vector3());
         this.footTo(g, hand.add(new THREE.Vector3(0, 0.12 + 1.1 * (1 - Math.sin(Math.PI * k)), 0)), 1 - Math.exp(-dt * 10));
@@ -405,7 +623,8 @@ export class GarudaFlags {
         this.held.quaternion.copy(foot.getWorldQuaternion(this.qa).invert().multiply(this.qb.setFromAxisAngle(UP, this.gYaw + Math.PI / 2)));
       }
     }
-    if (ph !== 'snatch' && k >= 1 && !(ph === 'fly' && !this.arrived)) { // (he holds above you till you're out on the grass)
+    const waiting = (ph === 'circle' && !this.arrived) || (ph === 'light' && k >= 1 && !garudaModelReady() && (this.lightHold += dt) < MODEL_WAIT); // (he circles till you're out on the grass; the light waits a little for him)
+    if (ph !== 'snatch' && k >= 1 && !waiting) {
       const n = NEXT[ph];
       if (n) this.go(n);
       else return this.finish();
@@ -414,6 +633,7 @@ export class GarudaFlags {
   }
 
   private finish() {
+    this.flying = false;
     if (this.garuda) this.ctx.scene.remove(this.garuda.root), (this.garuda = null);
     this.held?.removeFromParent();
     this.held = null;
@@ -422,33 +642,57 @@ export class GarudaFlags {
     this.ctx.interactions.enabled = true;
   }
 
-  private shot = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
-  /** Where the camera wants to be this moment (the ceremony's shots). */
+  private shot = { pos: new THREE.Vector3(), look: new THREE.Vector3(), rate: 2.2 };
+  /** Where the camera wants to be this moment (the ceremony's shots), and how quickly it goes there. */
   private applyFrame() {
-    const ph = this.phase!, P = this.player.pos, g = this.garuda?.root.position, s = this.shot;
-    const toFar = new THREE.Vector3(this.far.x - this.spot.x, 0, this.far.z - this.spot.z).normalize(), side = new THREE.Vector3(-toFar.z, 0, toFar.x);
-    const head = P.clone().add(new THREE.Vector3(0, 1.5, 0));
+    const ph = this.phase!, P = this.player.pos, g = this.garuda, at = g?.root.position, s = this.shot, up = (y: number) => new THREE.Vector3(0, y, 0);
+    const bone = (name: string) => g!.bones[name].getWorldPosition(new THREE.Vector3());
     switch (ph) {
-      case 'light': s.pos.copy(P).addScaledVector(toFar, -5).addScaledVector(side, 1.4).add(new THREE.Vector3(0, 1.3, 0)), s.look.copy(this.far); break; // (behind you as you walk out, the light ahead)
-      case 'emerge': s.pos.copy(this.far).addScaledVector(toFar, -38).addScaledVector(side, 12).add(new THREE.Vector3(0, -10, 0)), s.look.copy(this.far); break;
-      case 'fly': s.pos.copy(g!).addScaledVector(side, 16).addScaledVector(toFar, 8).add(new THREE.Vector3(0, -3, 0)), s.look.copy(g!); break;
-      case 'descend': s.pos.copy(this.spot).addScaledVector(side, 7).addScaledVector(toFar, -2).add(new THREE.Vector3(0, 0.6, 0)), s.look.copy(g!); break;
-      case 'snatch': s.pos.copy(this.spot).addScaledVector(side, 3.6).addScaledVector(toFar, -2.2).add(new THREE.Vector3(0, 2.0, 0)), s.look.copy(this.legs[3]).add(new THREE.Vector3(0, -0.6, 0)); break;
-      case 'carry': { const back = g!.clone().sub(this.gPrev).setY(0).normalize(); s.pos.copy(g!).addScaledVector(back.lengthSq() ? back : toFar, -11).add(new THREE.Vector3(0, 4, 0)), s.look.copy(g!); break; }
-      case 'hang': case 'leave': { const out = new THREE.Vector3(this.hang.x - GREAT_STUPA.x, 0, this.hang.z - GREAT_STUPA.z).normalize(); s.pos.copy(this.hang).addScaledVector(out, 9).add(new THREE.Vector3(0, -2.2, 0)), s.look.copy(ph === 'leave' ? g! : this.hang); break; }
-      case 'outro': s.pos.copy(P).addScaledVector(toFar, -4.5).add(new THREE.Vector3(0, 2.4, 0)), s.look.copy(head); break;
+      case 'ring': { // from the hut's open front, a little to one side: you and the bell over the table
+        const H = this.hutFrame, [cx, cz] = H.toWorld(1.4, 3.3), [lx, lz] = H.toWorld(0.2, 0.05);
+        s.pos.set(cx, H.floor + 1.55, cz), s.look.set(lx, H.floor + 1.75, lz), (s.rate = 4);
+        break;
+      }
+      case 'light': s.pos.copy(this.eye), s.look.copy(this.far).lerp(this.light.position, 0.8), (s.rate = 2); break; // (panning up and out to the sky, to the light going round)
+      case 'circle': s.pos.copy(this.eye), s.look.copy(this.far).lerp(at!, 0.8), (s.rate = 3); break; // (watching him round from the grass, following him: a phone's picture is narrow)
+      case 'descend': s.pos.copy(this.eye), s.look.copy(at!), (s.rate = 3); break; // (staying where it was, watching him come down)
+      case 'approach': case 'snatch': { // the hand-over, his face to it: from behind you and to one side, slanting up past your raised hand to him
+        // (getting there: round you on an arc, from where it watched him come down (9 m before you) to behind you and to
+        // one side, not straight through under him: that way it swung round half a turn in a moment)
+        const side = new THREE.Vector3(-this.toTemple.z, 0, this.toTemple.x), hand = this.player.avatar.rightHand.getWorldPosition(new THREE.Vector3());
+        const u = ph === 'snatch' ? 1 : ease(Math.min(1, this.t / 2.2)), a = THREE.MathUtils.lerp(0, Math.atan2(3.5, -5), u), r = THREE.MathUtils.lerp(EYE_OUT, Math.hypot(3.5, 5), u);
+        s.pos.copy(this.spot).addScaledVector(this.toTemple, r * Math.cos(a)).addScaledVector(side, r * Math.sin(a));
+        s.pos.y = THREE.MathUtils.lerp(this.eye.y, this.spot.y + 1.7, u);
+        s.look.copy(at!).lerp(hand.lerp(bone('head'), 0.5), u), (s.rate = 8); // (from him, to between the flag and his face; following the arc closely)
+        break;
+      }
+      case 'carry': case 'hang': { // following him, well back (close up, every wobble of a body that big filled the picture): behind and above him flat out, behind and to one side upright
+        const fw = new THREE.Vector3(Math.sin(this.gYaw), 0, Math.cos(this.gYaw)), lv = THREE.MathUtils.clamp(this.gLevel, 0, 1);
+        const flat = at!.clone().addScaledVector(fw, -8).add(up(3)), flatLook = bone('chest').addScaledVector(fw, 4);
+        const stand = bone('chest').addScaledVector(fw, -12).addScaledVector(new THREE.Vector3(-fw.z, 0, fw.x), 5).add(up(2.5)), standLook = ph === 'hang' ? this.slot.p.clone().add(up(1)) : bone('chest');
+        s.pos.copy(stand).lerp(flat, lv), s.look.copy(standLook).lerp(flatLook, lv), (s.rate = 3.5);
+        break;
+      }
+      case 'leave': s.look.copy(at!), (s.rate = 3); break; // (staying where it was, watching him go into the light)
+      case 'outro': s.pos.copy(P).addScaledVector(this.toTemple, -4.5).add(up(2.4)), s.look.copy(P).add(up(1.5)), (s.rate = 3); break;
     }
   }
 
   /** After the camera rig has placed the camera: while the ceremony runs, its shots instead (eased between). */
   applyCamera(camera: THREE.Camera, dt: number) {
     if (!this.phase) return;
-    if (this.camFresh) (this.camFresh = false), this.camPos.copy(camera.position), this.camLook.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
-    const k = 1 - Math.exp(-dt * (this.phase === 'outro' ? 3 : 2.2));
-    if (this.phase === 'outro') this.shot.pos.copy(camera.position), this.shot.look.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()));
+    if (this.camFresh) (this.camFresh = false), this.camPos.copy(this.shot.pos), this.camLook.copy(this.shot.look); // (a cut to the first shot)
+    if (this.phase === 'outro') this.shot.pos.copy(camera.position), this.shot.look.copy(camera.position).add(camera.getWorldDirection(this.tmp));
+    const k = 1 - Math.exp(-dt * this.shot.rate);
     this.camPos.lerp(this.shot.pos, k);
     this.camLook.lerp(this.shot.look, k);
     camera.position.copy(this.camPos);
+    // looking (nearly) straight up: the temples' way at the top of the picture, so it doesn't spin about the middle
+    const d = this.tmp.copy(this.camLook).sub(this.camPos).normalize(), vert = THREE.MathUtils.smoothstep(d.y, 0.8, 0.995);
+    camera.up.copy(UP).multiplyScalar(1 - vert).addScaledVector(this.toTemple, vert).normalize();
     camera.lookAt(this.camLook);
+    camera.up.copy(UP);
+    for (const a of this.auras) a.material.opacity = a.userData.opacity * THREE.MathUtils.smoothstep(this.camPos.distanceTo(a.getWorldPosition(this.tmp)), 4, 10);
   }
+
 }

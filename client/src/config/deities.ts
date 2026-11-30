@@ -23,7 +23,15 @@ export type DeityId =
   | 'vajrapani'
   | 'ksitigarbha'
   | 'maitreya'
-  | 'tara';
+  | 'tara'
+  | 'whitetara'
+  | 'acala'
+  | 'ragaraja'
+  | 'kurukulla'
+  | 'padmasambhava'
+  | 'sanmendaikoku'
+  | 'vaisravana'
+  | 'jambhala';
 
 export interface DeityDef {
   nameKey: string;
@@ -37,7 +45,7 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   cintamanicakra: { nameKey: 'deity.cintamanicakra', height: 2.8 },
   cundi: { nameKey: 'deity.cundi', height: 3.4 },
   daikokuten: { nameKey: 'deity.daikokuten', height: 2.8 },
-  marici: { nameKey: 'deity.marici', height: 2.2 },
+  marici: { nameKey: 'deity.marici', height: 3.0 }, // (the hall's patron, a little taller than the two either side)
   vairocana: { nameKey: 'deity.vairocana', height: 3.6 },
   akshobhya: { nameKey: 'deity.akshobhya', height: 3.2 },
   ratnasambhava: { nameKey: 'deity.ratnasambhava', height: 3.2 },
@@ -51,5 +59,13 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   vajrapani: { nameKey: 'deity.vajrapani', height: 2.8 },
   ksitigarbha: { nameKey: 'deity.ksitigarbha', height: 2.8 },
   maitreya: { nameKey: 'deity.maitreya', height: 2.8 },
-  tara: { nameKey: 'deity.tara', height: 2.6 }, // 度母 (a name plate until her model is listed)
+  tara: { nameKey: 'deity.tara', height: 2.6 }, // 綠度母 Green Tārā
+  whitetara: { nameKey: 'deity.whitetara', height: 2.6 }, // 白度母 White Tārā
+  acala: { nameKey: 'deity.acala', height: 2.8 }, // 不動明王
+  ragaraja: { nameKey: 'deity.ragaraja', height: 2.8 }, // 愛染明王
+  kurukulla: { nameKey: 'deity.kurukulla', height: 2.6 }, // 咕嚕咕咧佛母 (作明佛母)
+  padmasambhava: { nameKey: 'deity.padmasambhava', height: 2.8 }, // 蓮花生大師
+  sanmendaikoku: { nameKey: 'deity.sanmendaikoku', height: 2.8 }, // 三面大黑天
+  vaisravana: { nameKey: 'deity.vaisravana', height: 2.8 }, // 毘沙門天 (多聞天王)
+  jambhala: { nameKey: 'deity.jambhala', height: 2.6 }, // 黃財神 (藏巴拉)
 };

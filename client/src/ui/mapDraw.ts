@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { hallHalf, ABBOT, CHERRY_GROVE, GREAT_STUPA, PLAZA, type TravelSpot, DORM, HALLS, MOUNTAIN_GATE, ORCHARD, PAGODAS, POND } from '../config/layout';
+import { hallHalf, ABBOT, CHERRY_GROVE, GREAT_STUPA, PLAZA, type TravelSpot, DORM, HALLS, MOUNTAIN_GATE, ORCHARD, PAGODAS, POND, WATERFALL } from '../config/layout';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
 import { drawLabel, drawStyledMap, labelSpots } from './mapStyles';
 
@@ -22,6 +22,7 @@ const GROUNDS = (() => {
     [PLAZA.x, PLAZA.z, PLAZA.halfW], [MOUNTAIN_GATE.x, MOUNTAIN_GATE.z, 8], [POND.x, POND.z, POND.radius + 4],
     [(ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2, (ORCHARD.maxX - ORCHARD.minX) / 2 + 4],
     [(DORM.minX + DORM.maxX) / 2, (DORM.minZ + DORM.maxZ) / 2, 16], [ABBOT.x, ABBOT.z, 8], [CHERRY_GROVE.x, CHERRY_GROVE.z, CHERRY_GROVE.r],
+    [WATERFALL.x, WATERFALL.z, 10], // (a place to fly to)
   ];
   // centred on the great stupa, the temple's heart; wide enough to take in everything round it
   const cx = GREAT_STUPA.x, cz = GREAT_STUPA.z;

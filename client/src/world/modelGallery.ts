@@ -4,7 +4,8 @@ import { DEITIES, type DeityId } from '../config/deities';
 import type { WorldContext } from '../core/context';
 import { buildStatueSlot } from '../buildings/statue';
 import { t } from '../i18n';
-import { buildGaruda } from './garuda';
+import { buildGaruda, type Garuda } from './garuda';
+import { buildGarudaModel, preloadGarudaModel } from './garudaModel';
 import { addLamp } from './lightPool';
 
 /** Where the gallery is: deep under the valley, out of everyone's sight (built only on the screen of whoever asks for it). */
@@ -55,15 +56,25 @@ export function buildModelGallery(ctx: WorldContext, models: Record<string, stri
   slots.forEach((id, i) => {
     const row = i < per ? 0 : 1, k = row ? i - per : i, x = -((per - 1) * GAP) / 2 + k * GAP, z = (row ? 1 : -1) * 4 * K, face = row ? Math.PI : 0;
     if (id === 'garuda') {
-      const g = buildGaruda();
-      g.root.position.set(x, 0, z);
-      g.root.rotation.y = face;
-      g.root.scale.setScalar(K);
-      group.add(g.root);
-      ctx.updaters.push((dt) => g.update(dt, 'idle'));
+      // the drawn Garuda till the model comes; then the model standing here, and another flying over the aisle
+      let g = buildGaruda(), flying: Garuda | null = null;
+      const stand = (n: Garuda) => (n.root.position.set(x, 0, z), (n.root.rotation.y = face), n.root.scale.setScalar(K), group.add(n.root));
+      stand(g);
+      void preloadGarudaModel().then(() => {
+        const m = buildGarudaModel(), f = buildGarudaModel();
+        if (!m || !f) return;
+        group.remove(g.root);
+        stand((g = m));
+        f.root.position.set(x, 6.5, 0);
+        f.root.scale.setScalar(K);
+        f.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)); // (flat out, down the aisle)
+        group.add(f.root);
+        flying = f;
+      });
+      ctx.updaters.push((dt) => (g.update(dt, 'idle'), flying?.update(dt, 'flap', 1)));
       label('Garuda', x, FOOT_Y, z + (row ? -1 : 1) * FOOT_OUT);
     } else {
-      const s = buildStatueSlot(id, x, 0, z, models[id], 1, models[`${id}.halo`]);
+      const s = buildStatueSlot(id, x, 0, z, models[id], 1, models[`${id}.halo`], models[`${id}.foot`]);
       s.rotation.y = face;
       s.scale.setScalar(K);
       group.add(s);

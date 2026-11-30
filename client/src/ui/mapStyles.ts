@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT } from '../config/layout';
+import { ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -199,6 +199,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     }
     label('map.plaza', PLAZA.x, PLAZA.z);
     label('map.pond', POND.x, POND.z);
+    label('map.waterfall', WATERFALL.x, WATERFALL.z);
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2);
   }
 
@@ -221,7 +222,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
 }
 
 /** A place name: calligraphy with a red seal (ink), gold (lacquer), a little wooden plaque (garden; `lit` when hovered). */
-/** A long name on two lines: a gate hall's gate (or court) over its name (生門 / 財神殿, 寶光明 / 摩利支天殿), English at its last space. */
+/** A long name on two lines: a gate hall's gate (or court) over its name (生門 / 財神殿), English at its last space. */
 function labelLines(text: string) {
   const gate = /^(.[門门]|成就|[寶宝]光明)(.{3,})$/.exec(text);
   if (gate) return [gate[1], gate[2]];

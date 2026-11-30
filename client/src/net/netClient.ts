@@ -13,15 +13,28 @@ import {
   type WishBoard,
   type WishDenyReason,
 } from '../../../shared/protocol';
+import { BIN_CROWD, BIN_SNAP, BIN_TICK, BIN_WORLD, readCrowd, readSnap } from '../../../shared/view';
+
+const utf8 = new TextDecoder();
+
+/** The welcome's lanterns and offerings, gzipped (BIN_WORLD, after its type byte). */
+async function unpack(buf: ArrayBuffer): Promise<Pick<WelcomeMsg, 'wishes' | 'offerings'>> {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+}
+const canUnpack = typeof DecompressionStream === 'function';
 
 export type NetStatus = 'connecting' | 'online' | 'offline';
 
 export interface NetEvents {
   status: (s: NetStatus) => void;
   welcome: (msg: WelcomeMsg) => void;
+  /** Someone came into view (near enough: see shared/view.ts). */
   join: (p: PlayerInfo & { tr: Transform }) => void;
   leave: (id: string) => void;
   snap: (tr: Record<string, Transform>) => void;
+  /** The whole temple, every 2 s: how many are here, and where (world x, z pairs, a few metres apart at best). */
+  crowd: (present: number, dots: Float32Array) => void;
   seat: (seat: string, by: string | null) => void;
   seatDenied: (seat: string) => void;
   push: (wheel: string, by: string, speed: number) => void;
@@ -75,6 +88,12 @@ export class NetClient {
   /** Away: the tab has been hidden a while, so we've let go of the connection (picked up again on return). */
   private asleep = false;
   private sleepTimer = 0;
+  /** Those in view, by the number their moves come under. */
+  private byN = new Map<number, string>();
+  /** The welcome's packed part, unpacked, until the welcome itself comes. */
+  private world: Pick<WelcomeMsg, 'wishes' | 'offerings'> | null = null;
+  /** While it's being unpacked, what comes after it waits here (to be handled in order). */
+  private waiting: (string | ArrayBuffer)[] | null = null;
 
   on<K extends keyof NetEvents>(ev: K, fn: NetEvents[K]) {
     if (!this.handlers.has(ev)) this.handlers.set(ev, []);
@@ -95,7 +114,7 @@ export class NetClient {
   }
 
   connect(name: string, color: string) {
-    this.hello = { t: 'hello', v: PROTOCOL_VERSION, name, color };
+    this.hello = { t: 'hello', v: PROTOCOL_VERSION, name, color, gz: canUnpack };
     this.open();
     // A tab left hidden (another tab, a minimised window, a locked phone) for 5 minutes lets go of its connection, so
     // it isn't sent everyone's movements for hours unseen (the server's bandwidth is limited); back on it, we rejoin
@@ -135,28 +154,75 @@ export class NetClient {
       return this.goOffline();
     }
     this.ws = ws;
+    ws.binaryType = 'arraybuffer';
+    this.byN.clear();
+    this.world = null;
+    this.waiting = null;
     ws.onopen = () => {
       this.retry = 1000;
       ws.send(JSON.stringify(this.hello));
     };
     ws.onmessage = (e) => {
-      let msg: ServerMsg;
-      try {
-        msg = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-      this.handle(msg);
+      if (this.ws !== ws) return;
+      if (this.waiting) this.waiting.push(e.data);
+      else this.take(e.data, ws);
     };
     ws.onclose = (e) => {
       this.ws = null;
+      this.waiting = null;
       this.goOffline();
       // turned away for our version: if the server's is newer, reload into it; if older (it's mid-deploy), just retry
       if (e.code === 4000 && Number(/^v(\d+)$/.exec(e.reason)?.[1] ?? 0) > PROTOCOL_VERSION) return this.emit('outdated');
       if (this.asleep) return; // (away: we'll reconnect when the tab is looked at again)
-      setTimeout(() => this.open(), this.retry);
+      setTimeout(() => this.open(), this.retry * (0.5 + Math.random())); // (spread out: after a deploy, everyone at once)
       this.retry = Math.min(this.retry * 2, 30_000);
     };
+  }
+
+  /** A frame: text (one message, or several in a list), or binary (moves, the crowd, the packed world: shared/view.ts). */
+  private take(data: string | ArrayBuffer, ws: WebSocket) {
+    if (typeof data === 'string') {
+      let msg: ServerMsg | ServerMsg[];
+      try {
+        msg = JSON.parse(data);
+      } catch {
+        return;
+      }
+      if (Array.isArray(msg)) for (const m of msg) this.handle(m);
+      else this.handle(msg);
+      return;
+    }
+    const kind = new Uint8Array(data, 0, Math.min(1, data.byteLength))[0];
+    if (kind === BIN_SNAP || kind === BIN_TICK) {
+      let from = 1;
+      if (kind === BIN_TICK) { // (the tick's messages first: a 'join' before the moves that name them)
+        const len = new DataView(data).getUint32(1, true);
+        this.take(utf8.decode(new Uint8Array(data, 5, len)), ws);
+        from = 5 + len;
+      }
+      const tr: Record<string, Transform> = {};
+      readSnap(data, (n, t) => {
+        const id = this.byN.get(n);
+        if (id) tr[id] = t;
+      }, from);
+      this.emit('snap', tr);
+    } else if (kind === BIN_CROWD) {
+      const { present, dots } = readCrowd(data);
+      this.emit('crowd', present, dots);
+    } else if (kind === BIN_WORLD) {
+      this.waiting = [];
+      void unpack(data.slice(1))
+        .then((w) => void (this.ws === ws && (this.world = w)), () => console.warn('[net] the packed welcome would not unpack'))
+        .finally(() => {
+          if (this.ws !== ws) return;
+          const rest = this.waiting ?? [];
+          this.waiting = null;
+          for (let i = 0; i < rest.length; i++) {
+            if (this.waiting) return void (this.waiting as (string | ArrayBuffer)[]).push(...rest.slice(i)); // (another pack: wait again)
+            this.take(rest[i], ws);
+          }
+        });
+    }
   }
 
   private goOffline() {
@@ -168,13 +234,19 @@ export class NetClient {
 
   private handle(msg: ServerMsg) {
     switch (msg.t) {
-      case 'welcome':
+      case 'welcome': {
         this.id = msg.id;
+        const full: WelcomeMsg = { ...msg, wishes: msg.wishes ?? this.world?.wishes ?? [], offerings: msg.offerings ?? this.world?.offerings ?? {} };
+        this.world = null;
         this.setStatus('online');
-        return this.emit('welcome', msg);
-      case 'join': return this.emit('join', msg.player);
-      case 'leave': return this.emit('leave', msg.id);
-      case 'snap': return this.emit('snap', msg.tr);
+        return this.emit('welcome', full);
+      }
+      case 'join':
+        this.byN.set(msg.player.n, msg.player.id);
+        return this.emit('join', msg.player);
+      case 'leave':
+        for (const [n, id] of this.byN) if (id === msg.id) this.byN.delete(n);
+        return this.emit('leave', msg.id);
       case 'seat': return this.emit('seat', msg.seat, msg.by);
       case 'seatDenied': return this.emit('seatDenied', msg.seat);
       case 'push': return this.emit('push', msg.wheel, msg.by, msg.speed);

@@ -1,4 +1,5 @@
 import { settings } from '../config/settings';
+import { assetUrl, fetchAsset } from '../content/manifest';
 
 /** Tiny synthesized sound effects (no asset files needed). Replace with samples later if desired. */
 let ac: AudioContext | null = null;
@@ -28,6 +29,60 @@ export function whoosh(strength = 1, length = 1.6) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + length);
   src.connect(f).connect(g).connect(a.destination);
   src.start(t);
+}
+
+/** One beat of a great wing: a deep push of air (a low whump with a breathy tail), not a cloud's light whoosh. */
+export function wingFlap(strength = 1) {
+  const a = ctx(), t = a.currentTime, len = 0.75;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate), d = buf.getChannelData(0);
+  let b = 0;
+  for (let i = 0; i < d.length; i++) d[i] = b = b * 0.7 + (Math.random() * 2 - 1) * 0.3;
+  const src = a.createBufferSource(), lp = a.createBiquadFilter(), bp = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = buf;
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(900, t);
+  lp.frequency.exponentialRampToValueAtTime(260, t + len * 0.8);
+  bp.type = 'peaking';
+  bp.frequency.value = 140;
+  bp.gain.value = 9; // (the chest of it)
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.3 * strength * Math.max(0.01, settings.sfxVolume), t + 0.07);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(lp).connect(bp).connect(g).connect(a.destination);
+  src.start(t);
+}
+
+/**
+ * Recorded wingbeats (assets/sfx/garuda-wings.mp3: a run of a great bird's flaps): the clearest single beats in it,
+ * [start, length, gain to even them out] (s).
+ */
+const WING_BEATS: [number, number, number][] = [[3.48, 1.1, 0.53], [2.36, 1.05, 1], [11.7, 1.25, 0.96], [1.3, 1.05, 1.14], [6.86, 1.05, 1.19], [0.2, 1.05, 1.2]];
+let wings: AudioBuffer | null = null, wingsAsked = false, lastBeat = -1;
+/** Fetch the recorded wingbeats (once; again later if it failed). */
+export function loadWings() {
+  if (wingsAsked) return;
+  wingsAsked = true;
+  fetchAsset(assetUrl('sfx', 'garuda-wings.mp3'))
+    .then((r) => r.arrayBuffer())
+    .then((b) => ctx().decodeAudioData(b))
+    .then((buf) => void (wings = buf))
+    .catch(() => void (wingsAsked = false));
+}
+/** One of Garuda's wingbeats: one of the recorded ones (never the same twice running), or the made one till they're here. */
+export function wingBeat(strength = 1) {
+  if (!wings) return wingFlap(strength);
+  const a = ctx(), t = a.currentTime;
+  let k = Math.floor(Math.random() * WING_BEATS.length);
+  if (k === lastBeat) k = (k + 1) % WING_BEATS.length;
+  lastBeat = k;
+  const [at, len, even] = WING_BEATS[k], v = 0.4 * strength * even * Math.max(0.01, settings.sfxVolume); // (it was 0.9: too loud)
+  const src = a.createBufferSource(), g = a.createGain();
+  src.buffer = wings;
+  g.gain.setValueAtTime(v, t);
+  g.gain.setValueAtTime(v, t + len - 0.12);
+  g.gain.linearRampToValueAtTime(0, t + len); // (no click where it's cut)
+  src.connect(g).connect(a.destination);
+  src.start(t, at, len);
 }
 
 /** Singing-bowl-like bell: a few inharmonic partials with long decay. */

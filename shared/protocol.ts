@@ -2,7 +2,7 @@
 import type { GreatWheelState } from './greatWheel';
 import { isBlocked } from './moderation';
 
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17; // (17: each is sent only those near them, moves in binary: see view.ts)
 export const SNAPSHOT_HZ = 10;
 export const MAX_NAME_LEN = 20;
 /** Prayer flags one account may hang in any 7 days (guests can't hang them). */
@@ -194,7 +194,8 @@ export interface Wish {
 export type WishDenyReason = 'slow' | 'empty' | 'full' | 'blocked' | 'limit' | 'busy' | 'taken' | 'login' | 'verify';
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; name: string; color: string }
+  /** `gz`: this browser can unpack gzip (DecompressionStream), so the welcome's lanterns and offerings come packed (view.ts BIN_WORLD). */
+  | { t: 'hello'; v: number; name: string; color: string; gz?: boolean }
   | { t: 'move'; tr: Transform }
   | { t: 'seat'; seat: string | null }
   | { t: 'push'; wheel: string }
@@ -233,6 +234,7 @@ export type ClientMsg =
   /** The bowl of water you carry, onto the hall's water rack. */
   | { t: 'offer'; hall: string; kind: 'water' };
 
+/** A text frame holds one of these, or a list of them (all of one tick's, in order). */
 export type ServerMsg =
   | {
       t: 'welcome';
@@ -242,7 +244,8 @@ export type ServerMsg =
       flagsNext: number;
       /** The temple's time zone (sky and the midnight reset follow it). */
       tz: string;
-      players: (PlayerInfo & { tr: Transform })[];
+      /** How many are in the temple (after this, the 2-second BIN_CROWD frames say). */
+      present: number;
       seats: Record<string, string>;
       /** wheelId -> current speed (rev/s), only wheels still turning */
       wheels: Record<string, number>;
@@ -253,6 +256,7 @@ export type ServerMsg =
       /** Flower plant id -> ms since its flowers were picked (still regrowing). */
       flowers?: Record<string, number>;
       /** hallId -> today's offerings */
+      /** (These two come packed in a BIN_WORLD frame just before, for a client that said `gz`: it puts them back here.) */
       offerings: Record<string, Offering[]>;
       wishes: Wish[];
       /** Wish ids this connection owns (its account's; a guest's: same address hash as when they were hung) — for Edit, not the display name. */
@@ -276,9 +280,10 @@ export type ServerMsg =
   | { t: 'flagsLeft'; left: number; next: number }
   /** An announcement for everyone: the temple is about to be updated (in `in` ms; everyone reconnects by themselves). */
   | { t: 'notice'; kind: 'update'; in: number }
-  | { t: 'join'; player: PlayerInfo & { tr: Transform } }
+  /** Someone came into view (near enough: see view.ts); `n` is the number their moves carry in BIN_SNAP frames. */
+  | { t: 'join'; player: PlayerInfo & { tr: Transform; n: number } }
+  /** …went out of view, or left the temple. */
   | { t: 'leave'; id: string }
-  | { t: 'snap'; tr: Record<string, Transform> }
   | { t: 'seat'; seat: string; by: string | null }
   | { t: 'seatDenied'; seat: string }
   /** A push landed; `speed` is the wheel's authoritative speed right after it. */

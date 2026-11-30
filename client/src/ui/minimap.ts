@@ -27,7 +27,7 @@ export class Minimap {
   private myaw = 0;
   private pts: number[] = [];
 
-  draw(me: THREE.Vector3, myYaw: number, others: THREE.Vector3[]) {
+  draw(me: THREE.Vector3, myYaw: number, others: { x: number; z: number }[]) {
     const title = t('hud.map');
     if (title !== this.title) this.el.title = this.title = title; // (only when the language changes)
     // Repaint only when something moved (or once a second, for anything else the map shows).
@@ -104,7 +104,7 @@ export class BigMap {
     return best;
   }
 
-  draw(me: THREE.Vector3, myYaw: number, others: THREE.Vector3[]) {
+  draw(me: THREE.Vector3, myYaw: number, others: { x: number; z: number }[]) {
     if (!this.isOpen) return;
     const css = Math.floor(Math.min(window.innerHeight * 0.8, window.innerWidth * 0.9 - 32));
     const dpr = Math.min(3, window.devicePixelRatio || 1); // (phones are 3×: draw at their full sharpness)

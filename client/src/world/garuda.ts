@@ -13,10 +13,20 @@ import { glowTexture } from '../core/textures';
  * `update(dt, 'idle' | 'flap', level)` animates the wings, chest and head by itself ('flap' with `level` 1 beats them
  * for a body pitched forward flat in flight, 0 for an upright hover); 'none' leaves every bone to you.
  */
+/** A bearing for his arms and legs (the modelled Garuda's; the drawn one keeps its own): flying (arms swept back, legs
+ * trailing), gliding (arms out, legs bent), grabbing (arms out, right leg reaching), praying (hands joined, legs bent),
+ * tucked (arms back, knees drawn up). */
+export type GarudaPose = 'fly' | 'glide' | 'grab' | 'pray' | 'tuck';
 export interface Garuda {
   root: THREE.Group;
   bones: Record<string, THREE.Bone>;
   update(dt: number, mode?: 'idle' | 'flap' | 'none', level?: number): void;
+  /** Wingbeats so far (one more each time the wings start down), where it's known: for a sound on each. */
+  readonly beats?: number;
+  /** How hard he's beating now (0…1: a full stroke in flight is 1), where it's known: for that sound's loudness. */
+  readonly power?: number;
+  /** Ease into this bearing (where he has them). */
+  setPose?(p: GarudaPose): void;
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

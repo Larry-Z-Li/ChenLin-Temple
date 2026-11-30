@@ -36,7 +36,7 @@ const loader = {
  * in /assets/models/index.json this is a plain plinth (the name plate on the altar identifies it).
  * glTF models face +Z by convention, which is south here, so no rotation is needed.
  */
-export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, modelFile?: string, sizeK = 1, haloFile?: string) {
+export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, modelFile?: string, sizeK = 1, haloFile?: string, footFile?: string) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.name = `statue-${id}`;
@@ -68,7 +68,8 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       if (!first) return;
       first = false;
       addAura(g, model, id);
-      if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id]);
+      if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id], HALO_BODY[id]);
+      if (footFile) addAtFeet(g, model, footFile);
     };
     loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => {}); // (none for this one: the full model alone)
     setTimeout(() => loader.load(assetUrl('models', modelFile), (gltf) => arrived(gltf.scene, true), undefined, (err) => console.warn(`[statue] could not load ${modelFile}`, err)), 0);
@@ -111,7 +112,7 @@ function headOf(g: THREE.Group, model: THREE.Object3D, id?: DeityId) {
   if (at !== undefined) top = box.min.y + (at + 0.09) * H; // (so `top − 0.09 H`, the head's middle, falls where it is)
   let back = Infinity, front = -Infinity;
   for (const q of pts) if (Math.abs(q.x - cx) < 0.08 * H && q.y > top - 0.16 * H) (back = Math.min(back, q.z)), (front = Math.max(front, q.z));
-  return { H, cx, top, back, z: (back + front) / 2 };
+  return { H, cx, top, back, z: (back + front) / 2, bottom: box.min.y, rear: box.min.z };
 }
 
 /**
@@ -229,27 +230,67 @@ function addAura(g: THREE.Group, model: THREE.Object3D, id: DeityId) {
 /**
  * A halo (its own model, a disc facing +Z) hung behind the statue's head: the head found as the highest point near the
  * statue's centre line (so a staff held out to one side doesn't count), the halo centred near the top of the head and
- * almost half the statue's height across.
+ * almost half the statue's height across. Or, for a deity in HALO_BODY, an aureole behind the whole figure (光背: 不動明王's
+ * flames), standing on the statue's base just behind it, that much taller than the statue.
  */
 /** Small per-statue shifts to a halo (m, in the statue's own frame: +x is its left, +y up, +z toward you). */
 const HALO_NUDGE: Partial<Record<DeityId, [number, number, number]>> = { ksitigarbha: [0.076, 0.076, 0] }; // (3 inches to his left, 3 up)
-function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge: [number, number, number] = [0, 0, 0]) {
-  const { H, cx, top, back } = headOf(g, model);
+/** Halos behind the whole figure: how tall (× the statue's height: the flames rise over his head), and how far up the statue
+ * they start (× its height: at his feet, on the top of his rock). */
+const HALO_BODY: Partial<Record<DeityId, { tall: number; from: number }>> = { acala: { tall: 1.2, from: 0.2 } };
+function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge: [number, number, number] = [0, 0, 0], body?: { tall: number; from: number }) {
+  const { H, cx, top, back, bottom, rear } = headOf(g, model);
   loader.load(
     assetUrl('models', haloFile),
     (gltf) => {
       const halo = gltf.scene, hb = new THREE.Box3().setFromObject(halo), hs = hb.getSize(new THREE.Vector3());
-      const k = (0.44 * H) / Math.max(hs.y, 1e-3);
+      const k = ((body?.tall ?? 0.44) * H) / Math.max(hs.y, 1e-3);
       halo.scale.setScalar(k);
       hb.setFromObject(halo);
       const hc = hb.getCenter(new THREE.Vector3());
-      halo.position.set(cx - hc.x + nudge[0], top - 0.02 * H - hc.y + nudge[1], back - 0.02 * H - hb.max.z + nudge[2]);
+      if (body) halo.position.set(cx - hc.x + nudge[0], bottom + body.from * H - hb.min.y + nudge[1], rear - 0.04 - hb.max.z + nudge[2]); // (from his feet, behind it all)
+      else halo.position.set(cx - hc.x + nudge[0], top - 0.02 * H - hc.y + nudge[1], back - 0.02 * H - hb.max.z + nudge[2]);
       halo.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
       g.add(halo);
       toHallLayer(halo);
     },
     undefined,
     (err) => console.warn(`[statue] could not load ${haloFile}`, err),
+  );
+}
+
+/**
+ * Something at a deity's feet, as a decoration (models/index.json "<id>.foot": Marīcī's boar): lying across the front
+ * of the plinth before the statue's base, a quarter of the statue's height long, turned side-on if it was made facing out.
+ */
+function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string) {
+  const { H, cx, bottom } = headOf(g, model);
+  const front = new THREE.Box3();
+  g.updateMatrixWorld(true);
+  const inv = g.matrixWorld.clone().invert(), v = new THREE.Vector3(), toG = new THREE.Matrix4();
+  model.traverse((o) => { // (the front of the statue's base: its lowest tenth)
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    toG.multiplyMatrices(inv, m.matrixWorld);
+    const p = m.geometry.attributes.position;
+    for (let i = 0; i < p.count; i += 7) if (v.fromBufferAttribute(p, i).applyMatrix4(toG).y < bottom + 0.1 * H) front.expandByPoint(v);
+  });
+  loader.load(
+    assetUrl('models', file),
+    (gltf) => {
+      const it = gltf.scene, b = new THREE.Box3().setFromObject(it), sz = b.getSize(new THREE.Vector3());
+      if (sz.z > sz.x) it.rotation.y = Math.PI / 2; // (made facing out: lie it across)
+      b.setFromObject(it);
+      it.scale.setScalar((0.26 * H) / Math.max(b.getSize(v).x, 1e-3));
+      b.setFromObject(it);
+      const c = b.getCenter(new THREE.Vector3());
+      it.position.set(cx - c.x, bottom - b.min.y, front.max.z + (b.max.z - b.min.z) / 2 - 0.04 - c.z);
+      it.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
+      g.add(it);
+      toHallLayer(it);
+    },
+    undefined,
+    (err) => console.warn(`[statue] could not load ${file}`, err),
   );
 }
 

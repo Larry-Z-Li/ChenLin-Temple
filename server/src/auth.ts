@@ -138,8 +138,47 @@ class HttpError extends Error {
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Accounts kept in memory as well (this server is the only one that writes them), so the store isn't read twice for
+ * every save of someone's merit and settings: with a thousand signed in, those reads were most of Upstash's bill.
+ * Each is read afresh after ACCT_CACHE_MS; a read that a save overtook isn't kept. */
+const ACCT_CACHE_MS = 10 * 60_000, ACCT_CACHE_MAX = 20_000;
+/** Looking up who a cookie belongs to, a minute, from one address. Generous: everyone behind one address (a phone
+ * network's shared one, a gathering's Wi-Fi) reloads at once after a deploy; the lookups are cached, and a session's
+ * token can't be guessed, so this only keeps a flood of made-up cookies off the store. */
+const LOOKUPS_PER_IP_MIN = 300;
+/** Accounts made from one address a day (a gathering on one Wi-Fi may need more: SIGNUPS_PER_IP_DAY in Render's environment). */
+const SIGNUPS_PER_IP_DAY = Math.max(1, Number(process.env.SIGNUPS_PER_IP_DAY) || 5);
+function cachedAccounts(raw: Store): Store {
+  const cache = new Map<string, { v: string | null; at: number }>(), saves = new Map<string, number>();
+  const cached = (key: string) => key.startsWith('acct:');
+  return {
+    kind: raw.kind,
+    async load(key) {
+      if (!cached(key)) return raw.load(key);
+      const hit = cache.get(key);
+      if (hit && Date.now() - hit.at < ACCT_CACHE_MS) return hit.v;
+      const before = saves.get(key) ?? 0, v = await raw.load(key);
+      if ((saves.get(key) ?? 0) === before) {
+        if (cache.size >= ACCT_CACHE_MAX) cache.clear();
+        cache.set(key, { v, at: Date.now() });
+      }
+      return v;
+    },
+    async save(key, value) {
+      if (!cached(key)) return raw.save(key, value);
+      saves.set(key, (saves.get(key) ?? 0) + 1);
+      cache.delete(key); // (gone while it's being written: a read meanwhile goes to the store)
+      await raw.save(key, value);
+      saves.set(key, (saves.get(key) ?? 0) + 1);
+      if (cache.size >= ACCT_CACHE_MAX) cache.clear();
+      cache.set(key, { v: value || null, at: Date.now() });
+      if (saves.size >= ACCT_CACHE_MAX) saves.clear();
+    },
+  };
+}
+
 export function createAuth(opts: AuthOptions) {
-  const { store } = opts;
+  const store = cachedAccounts(opts.store);
   const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID?.trim() || null;
   // Cloudflare Turnstile (the "are you a person" check) on sign-up and "forgot my password": on when its secret is set
   // (Render: TURNSTILE_SECRET); the site key is public. Off on this machine, or anywhere without the secret.
@@ -373,7 +412,7 @@ export function createAuth(opts: AuthOptions) {
     let s: StoredSession | null;
     if (hit && Date.now() - hit.at < SESS_CACHE_MS) s = hit.s;
     else {
-      if (!allow(`sess-lookup:${opts.ipOf(req)}`, 60)) throw new HttpError(429, 'slow');
+      if (!allow(`sess-lookup:${opts.ipOf(req)}`, LOOKUPS_PER_IP_MIN)) throw new HttpError(429, 'slow');
       s = await loadJson<StoredSession>(`sess:${sessHash}`);
       if (s && typeof s.acct === 'string' && typeof s.exp === 'number') cacheSession(sessHash, s);
       else s = null;
@@ -490,7 +529,7 @@ export function createAuth(opts: AuthOptions) {
     if (!allow(`signup-email:${email}`, 5)) throw new HttpError(429, 'slow');
     if (!(await human(req, body.turnstile))) throw new HttpError(400, 'bot');
     if (!(await mailable(email))) throw new HttpError(400, 'email'); // (a domain that takes no mail, or a throwaway inbox)
-    if (!allow(`signup-ip-day:${ip}`, 5, 24 * 3600_000)) throw new HttpError(429, 'slow'); // (accounts made, an address a day)
+    if (!allow(`signup-ip-day:${ip}`, SIGNUPS_PER_IP_DAY, 24 * 3600_000)) throw new HttpError(429, 'slow'); // (accounts made, an address a day)
     const password = body.password;
     const account = await withLock(`email:${email}`, async () => {
       if (await store.load(`acct-email:${email}`)) throw new HttpError(400, 'taken'); // (any account's: a password one, or Google's)
@@ -631,7 +670,7 @@ export function createAuth(opts: AuthOptions) {
   }
 
   async function me(req: http.IncomingMessage, res: http.ServerResponse) {
-    if (!allow(`me-ip:${opts.ipOf(req)}`, 60)) throw new HttpError(429, 'slow');
+    if (!allow(`me-ip:${opts.ipOf(req)}`, LOOKUPS_PER_IP_MIN)) throw new HttpError(429, 'slow');
     const s = await sessionOf(req);
     if (!s) {
       if (tokenOf(req)) res.setHeader('set-cookie', cookieFor(req, '', 0)); // (a stale cookie: drop it)
@@ -845,7 +884,7 @@ export function createAuth(opts: AuthOptions) {
     async upgradeSession(req: http.IncomingMessage): Promise<AuthSession | null> {
       if (!tokenOf(req)) return null;
       if (req.headers.origin && !sameOrigin(req)) return null; // another site's page: it gets a guest socket
-      if (!allow(`upgrade-ip:${opts.ipOf(req)}`, 60)) return null;
+      if (!allow(`upgrade-ip:${opts.ipOf(req)}`, LOOKUPS_PER_IP_MIN)) return null;
       try {
         const s = await sessionOf(req);
         return s ? { account: toPublic(s.account), sessHash: s.sessHash } : null;

@@ -87,10 +87,16 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
         #include <colorspace_fragment>
       }`,
   });
+  // The far sky (the dome, the stars, the Milky Way, the mansions, the moon): kept centred on the camera (see `center`),
+  // as if infinitely far, so the stars don't slide overhead as you walk about (fixed round the valley's middle, they
+  // shifted ~10° from one side of the grounds to the other, like a planetarium's ceiling). The clouds stay where they are.
+  const far = new THREE.Group();
+  far.name = 'far-sky';
+  scene.add(far);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), skyMat);
   dome.frustumCulled = false;
   dome.renderOrder = -1;
-  scene.add(dome);
+  far.add(dome);
 
   // Image-based lighting from the daytime sky (dimmed at night).
   const envScene = new THREE.Scene();
@@ -116,15 +122,15 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     starCol.push(b * (1 + warm * 0.12), b, b * (1 - warm * 0.15));
     starSize.push(1.8 + k * 2.4);
   }
-  const stars = twinkleStars(starPos, starCol, starSize.map((v) => v * 2), 0.42, 0.7); // twinkling, with now and then a glint
-  scene.add(stars.pts);
+  const stars = twinkleStars(starPos, starCol, starSize.map((v) => v * 2), 0.2, 0.35); // twinkling gently, with now and then a glint (half what it was: it was busy)
+  far.add(stars.pts);
   let starTime = 0;
-  const milky = buildMilkyWay(scene); // a dark-sky night: the Milky Way and a dense field of faint stars
-  const chart = buildSkyChart(scene); // the 28 mansions and the Four Symbols, by night
+  const milky = buildMilkyWay(far); // a dark-sky night: the Milky Way and a dense field of faint stars
+  const chart = buildSkyChart(far); // the 28 mansions and the Four Symbols, by night
   const clouds = buildSkyClouds(scene); // and by day, drifting clouds
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xeef2ff, transparent: true, opacity: 0, depthWrite: false, fog: false }));
   moon.scale.setScalar(90);
-  scene.add(moon);
+  far.add(moon);
 
   const hemi = new THREE.HemisphereLight(0xdcecff, 0x55703a, 1.1);
   scene.add(hemi);
@@ -217,5 +223,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     sun.target.position.copy(lx).multiplyScalar(u).addScaledVector(ly, v).addScaledVector(lightDir, d);
     sun.position.copy(sun.target.position).addScaledVector(lightDir, 200);
   }
-  return { sun, follow, update };
+  /** Keep the far sky round the camera (call once the camera is placed for the frame). */
+  const center = (p: THREE.Vector3) => far.position.copy(p);
+  return { sun, follow, update, center };
 }

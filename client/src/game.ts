@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
 import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX } from '../../shared/protocol';
+import { VIEW_R } from '../../shared/view';
 import { Circumambulation } from './activities/circumambulation';
 import { CircleWalk } from './activities/circleWalk';
 import { LightTrail } from './world/lightTrail';
@@ -580,21 +581,34 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const bow = (): void => (seat.seated || seat.standingFocus ? seat.bow() : player.gesture("bow", 2.4));
 
   // Networking
-  net.on('status', (s) => hud.setStatus(s, remotes.count + 1));
+  // Only those near are drawn (see shared/view.ts); the whole temple's headcount and map dots come every 2 s.
+  let present = 1, crowd: Float32Array = new Float32Array(0);
+  net.on('status', (s) => {
+    if (s !== 'online') crowd = new Float32Array(0);
+    hud.setStatus(s, present);
+  });
   net.on('welcome', (msg) => {
     setTempleTimeZone(msg.tz);
-    remotes.reset(msg.players);
-    hud.setStatus('online', remotes.count + 1);
+    remotes.reset([]); // (those near come as 'join's)
+    present = Math.max(1, msg.present);
+    hud.setStatus('online', present);
   });
-  net.on('join', (p) => {
-    remotes.add(p);
-    hud.setStatus(net.status, remotes.count + 1);
+  net.on('crowd', (n, dots) => {
+    crowd = dots;
+    if (n !== present) hud.setStatus(net.status, (present = Math.max(1, n)));
   });
-  net.on('leave', (id) => {
-    remotes.remove(id);
-    hud.setStatus(net.status, remotes.count + 1);
-  });
+  net.on('join', (p) => remotes.add(p));
+  net.on('leave', (id) => remotes.remove(id));
   net.on('snap', (tr) => remotes.applySnapshot(tr));
+  /** The map's dots: those in view where they are now, everyone farther where they were at the last crowd. */
+  const mapOthers = () => {
+    const out: { x: number; z: number }[] = remotes.positions(), r2 = (VIEW_R - 6) ** 2;
+    for (let i = 0; i < crowd.length; i += 2) {
+      const dx = crowd[i] - player.pos.x, dz = crowd[i + 1] - player.pos.z;
+      if (dx * dx + dz * dz > r2) out.push({ x: crowd[i], z: crowd[i + 1] });
+    }
+    return out;
+  };
 
   // Global keys (lowest priority — the seat handler, registered after, gets first pick while seated)
   input.onKey((e) => {
@@ -861,7 +875,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       remotes.update(dt, camera);
       sky.update(dt);
       sky.follow(player.pos, camera.getWorldDirection(lookDir));
-      if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, remotes.positions()); // the start page's map button (10 Hz)
+      sky.center(camera.position);
+      if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
       renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
       renderer.render(scene, camera);
@@ -953,6 +968,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     waterTable.applyCamera(camera, dt); // (drawing water at the pond, likewise)
     sky.update(dt);
     sky.follow(player.pos, camera.getWorldDirection(lookDir));
+    sky.center(camera.position);
     lap('camera + sky');
 
     sendAcc += dt;
@@ -966,7 +982,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (mapAcc > 0.1) {
       mapAcc = 0;
       if (!isTouchDevice || bigMap.isOpen) { // (phones don't show the corner map: only the big one, when it's open)
-        const others = remotes.positions();
+        const others = mapOthers();
         if (!isTouchDevice) minimap.draw(player.pos, player.yaw, others);
         bigMap.draw(player.pos, player.yaw, others);
       }
@@ -994,7 +1010,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // For poking at from the console, and for `npm run tour` (scripts/tour.mjs).
   // 九字: on the gate halls' roofs, and 皆 under the great incense burner
   void buildNineSyllables(scene, (x, z) => ctx.ground.heightAt(x, z));
-  (window as unknown as Record<string, unknown>).temple = { scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ };
+  (window as unknown as Record<string, unknown>).temple = { scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ, garudaFlags };
 
   return {
     /** The start page's headcount, now and as it changes (with the temple's limit). */

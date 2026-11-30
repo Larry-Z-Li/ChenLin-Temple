@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { gzipSync } from 'node:zlib';
 import {
   FLAGS_PER_WEEK,
   COLOR_RE,
@@ -51,8 +52,10 @@ import {
   type PlayerInfo,
   type ServerMsg,
   type Transform,
+  type WelcomeMsg,
 } from '../../shared/protocol';
-import { GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
+import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
+import { GW_AT, GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
 import { isBlocked } from '../../shared/moderation';
 import { FLOWER_BEDS, OFFERING_HALL_IDS, PLANTS_PER_BED_MAX, WISH_BOARDS, isFlowerId, isFruitId, isWheelId } from '../../shared/ids';
@@ -63,8 +66,9 @@ const PORT = Number(process.env.PORT ?? 8787);
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS ?? 150);
 const MAX_MSG_BYTES = 2048;
 const MAX_MSGS_PER_SEC = 40;
-/** Sockets from one address (a family or a class on one network still fits) and in all. */
-const MAX_CONN_PER_IP = 20;
+/** Sockets from one address (a family or a class on one network still fits; a gathering on one Wi-Fi may need more:
+ * MAX_CONN_PER_IP in Render's environment) and in all. */
+const MAX_CONN_PER_IP = Math.max(1, Number(process.env.MAX_CONN_PER_IP) || 40);
 const MAX_SOCKETS = MAX_PLAYERS + 50;
 /** A socket has this long to say hello. */
 const HELLO_TIMEOUT_MS = 15_000;
@@ -191,7 +195,6 @@ interface Client {
   /** Has sent where they are: only then do others see them (not at the default spot in the south hall). */
   placed?: boolean;
   tr: Transform;
-  dirty: boolean;
   seat: string | null;
   lastPush: number;
   lastGwPress: number;
@@ -223,9 +226,49 @@ interface Client {
    * `verified`: its email is confirmed (needed to hang wishes and flags); kept current when it's confirmed meanwhile. */
   account: { id: string; name: string; verified: boolean } | null;
   sess: string | null;
+  /** Their browser unpacks gzip: the welcome's lanterns and offerings come packed (view.ts BIN_WORLD). */
+  gz: boolean;
+  /** A tester (isTestName): sees everyone, is shown to no one. */
+  tester: boolean;
+  /** The number their moves carry in others' BIN_SNAP frames (unique among those connected). */
+  n: number;
+  /** One more with every move they send: someone shown them is sent it when what they had is older. */
+  ver: number;
+  /** Whom they're shown (see view.ts), and the `ver` of each they were last sent. */
+  view: Map<Client, number>;
+  /** Where they stood when their view was last worked out. */
+  viewX: number;
+  viewZ: number;
+  /** Text messages for them waiting for the next tick, then sent together in one frame, in order. */
+  out: string[];
+  /** (refreshView's scratch mark: chosen this time.) */
+  mark: number;
 }
 
 const clients = new Map<string, Client>();
+/** Everyone connected, by their `n`. */
+const byN = new Map<number, Client>();
+let nextN = 0;
+/** A number no one connected has (moves are sent by it: two bytes, not their eight-letter id). */
+function takeN() {
+  for (let i = 0; i < 65536; i++) {
+    const n = (nextN + i) & 0xffff;
+    if (!byN.has(n)) return (nextN = (n + 1) & 0xffff), n;
+  }
+  return -1;
+}
+/** State sent often (a prayer wheel's speed, a great wheel turning): only the latest of each key goes, every `every`
+ * ticks, to those within `r2` (squared metres) of where it is; everyone else has the latest every FAR_TICKS (1.5 s). */
+const latest = new Map<string, { data: string; x: number; z: number; r2: number; every: number }>();
+const latestFar = new Map<string, string>();
+const FAR_TICKS = 15;
+/** What's been sent (for the [load] line in the log). */
+const traffic = { bytes: 0, frames: 0 };
+/** The welcome's packed part (worldPack): every lantern and offering, gzipped once, shared by all joining meanwhile. */
+let pack: { buf: ArrayBuffer; at: number; ver: number } | null = null;
+let worldVer = 0;
+/** What changed since the pack was made: sent after it, so whoever joins with it is caught up. */
+let sincePack: string[] = [];
 const seats = new Map<string, string>(); // seatId -> playerId
 /** wheelId -> speed (rev/s) as of time t (ms). Speed decays analytically between pushes. */
 const wheels = new Map<string, { speed: number; t: number }>();
@@ -509,21 +552,68 @@ function liveOfferings(now: number) {
   return out;
 }
 
-/** Past this much unsent to one socket, it isn't reading (gone, or holding the server's memory hostage): cut it off. */
-const MAX_BUFFERED = 256 * 1024;
-function sendRaw(c: Client, data: string) {
+/** Past this much unsent to one socket, it isn't reading (gone, or holding the server's memory hostage): cut it off.
+ * (Room for a whole welcome still arriving over a slow phone line: 256 KB cut people off while it came.) */
+const MAX_BUFFERED = 4 * 1024 * 1024;
+/** …and this far behind, it isn't sent moves (stale by the time they'd arrive; the latest go once it has caught up). */
+const MOVES_BEHIND = 64 * 1024;
+function sendRaw(c: Client, data: string | ArrayBuffer | Buffer) {
   if (c.ws.readyState !== WebSocket.OPEN) return;
   if (c.ws.bufferedAmount > MAX_BUFFERED) return void c.ws.terminate();
   c.ws.send(data);
+  traffic.frames++;
+  traffic.bytes += typeof data === 'string' ? data.length : data.byteLength;
 }
 
+/** To one person: with the next tick's frame, in order with all else they're sent (before their hello: at once). */
 function send(c: Client, msg: ServerMsg) {
-  sendRaw(c, JSON.stringify(msg));
+  const data = JSON.stringify(msg);
+  if (c.info) c.out.push(data);
+  else sendRaw(c, data);
 }
 
+/** The messages that change the welcome's packed part (lanterns and offerings). */
+const WORLD_MSGS = new Set<ServerMsg['t']>(['wishAdded', 'wishRemoved', 'wishUpdated', 'blessing', 'offered', 'newDay']);
+/** To everyone in the temple (but `except`), with the next tick's frame. */
 function broadcast(msg: ServerMsg, except?: string) {
   const data = JSON.stringify(msg);
-  for (const c of clients.values()) if (c.info && c.id !== except) sendRaw(c, data);
+  if (WORLD_MSGS.has(msg.t)) {
+    worldVer++;
+    if (pack && sincePack.length >= 500) pack = null; // (a great deal since: pack afresh)
+    else if (pack) sincePack.push(data);
+  }
+  for (const c of clients.values()) if (c.info && c.id !== except) c.out.push(data);
+}
+function broadcastLatest(key: string, msg: ServerMsg, x: number, z: number, r: number, every = 1) {
+  const data = JSON.stringify(msg);
+  latest.set(key, { data, x, z, r2: r * r, every });
+  latestFar.set(key, data);
+}
+/** To those within `r` metres of `c` (an instrument struck: no one farther would hear it). */
+function broadcastNear(c: Client, r: number, msg: ServerMsg) {
+  const data = JSON.stringify(msg), r2 = r * r;
+  for (const o of clients.values()) {
+    if (!o.info || o === c) continue;
+    const dx = o.tr[0] - c.tr[0], dz = o.tr[2] - c.tr[2];
+    if (dx * dx + dz * dz < r2) o.out.push(data);
+  }
+}
+/** How far an instrument carries (the great bell's 160 m, client instruments.ts REACH, and a little more). */
+const STRIKE_HEARD_M = 175;
+
+/** Every lantern and offering, gzipped (a full temple's is about a megabyte of JSON; a thousand people rejoining after a
+ * deploy would each have been sent their own at once). Packed afresh when something changed (at most once a second;
+ * those joining meanwhile are sent what changed since, after it) and every 15 s (the offerings' ages move on). */
+function worldPack(now: number) {
+  if (!pack || (pack.ver !== worldVer && now - pack.at >= 1000) || now - pack.at >= 15_000) {
+    const z = gzipSync(JSON.stringify({ wishes: [...wishes.values()].map(pub), offerings: liveOfferings(now) }), { level: 6 });
+    const buf = new ArrayBuffer(1 + z.length), u8 = new Uint8Array(buf);
+    u8[0] = BIN_WORLD;
+    u8.set(z, 1);
+    pack = { buf, at: now, ver: worldVer };
+    sincePack = [];
+  }
+  return pack;
 }
 
 /** The great prayer wheels: the server turns each (its own riders, queues, speed) and decides who is in which opening; clients only draw them and walk their own person. */
@@ -555,7 +645,7 @@ setInterval(() => {
     if (w.sim.version !== w.sent || (w.sim.moving && now - w.sentAt > 100)) {
       w.sent = w.sim.version;
       w.sentAt = now;
-      broadcast({ t: 'gw', wheel, ...w.sim.state() });
+      broadcastLatest(`gw:${wheel}`, { t: 'gw', wheel, ...w.sim.state() }, ...GW_AT[wheel], 160);
     }
   }
 }, 50);
@@ -581,26 +671,24 @@ function handle(c: Client, msg: ClientMsg) {
       name: sanitizeName(msg.name),
       color: typeof msg.color === 'string' && COLOR_RE.test(msg.color) ? msg.color : '#c0392b',
     };
-    const others = [...clients.values()]
-      .filter((o) => o.info && o.placed && o.id !== c.id)
-      .map((o) => ({ ...o.info!, tr: o.tr }));
+    c.tester = isTestName(c.info.name);
+    c.gz = msg.gz === true;
     const now = Date.now();
     const pickedAgo: Record<string, number> = {};
     for (const [id, at] of picked) if (now - at < FRUIT_REGROW_MS) pickedAgo[id] = now - at;
     const flowersAgo: Record<string, number> = {};
     for (const [id, at] of flowersPicked) if (now - at < FLOWER_REGROW_MS) flowersAgo[id] = now - at;
-    send(c, {
+    // (those near come as 'join's once they've said where they are: see refreshView)
+    const welcome: Omit<WelcomeMsg, 'wishes' | 'offerings'> = {
       t: 'welcome',
       id: c.id,
       tz: TEMPLE_TZ,
-      players: others,
+      present: [...clients.values()].filter((o) => o.info && o.placed && !o.tester).length + (c.tester ? 0 : 1),
       seats: Object.fromEntries(seats),
       wheels: turningWheels(now),
       gw: greatWheelStates(),
       picked: pickedAgo,
       flowers: flowersAgo,
-      offerings: liveOfferings(now),
-      wishes: [...wishes.values()].map(pub),
       myWishes: [...wishes.values()].filter((w) => w.owner === c.who).map((w) => w.id),
       account: c.account && { id: c.account.id, name: c.account.name },
       blessings: Object.fromEntries([...blessings].map(([id, b]) => [id, { by: b.by, spot: b.spot }])),
@@ -608,19 +696,22 @@ function handle(c: Client, msg: ClientMsg) {
       ...(({ left, next }) => ({ flagsLeft: left, flagsNext: next }))(flagsLeft(c.who, now)),
       notice: updateAt > now ? { kind: 'update', in: updateAt - now } : undefined,
       build: BUILD_ID,
-    });
-    return; // others hear of them with their first position (see 'move')
+    };
+    if (c.gz) {
+      // the lanterns and offerings packed (shared by all joining meanwhile), the rest, then what's changed since the pack
+      sendRaw(c, worldPack(now).buf);
+      sendRaw(c, JSON.stringify(welcome));
+      c.out.push(...sincePack);
+    } else sendRaw(c, JSON.stringify({ ...welcome, offerings: liveOfferings(now), wishes: [...wishes.values()].map(pub) } satisfies WelcomeMsg));
+    return; // others are shown them once they've said where they are (see 'move')
   }
 
   switch (msg.t) {
     case 'move':
       if (isTransform(msg.tr)) {
         c.tr = msg.tr;
-        c.dirty = true;
-        if (!c.placed) {
-          c.placed = true;
-          broadcast({ t: 'join', player: { ...c.info, tr: c.tr } }, c.id);
-        }
+        c.ver++;
+        c.placed = true; // (those near are told of them at the next tick: see refreshView)
       }
       break;
     case 'seat': {
@@ -645,7 +736,9 @@ function handle(c: Client, msg: ClientMsg) {
       c.lastPush = now;
       const speed = Math.min(WHEEL_MAX, wheelSpeedNow(msg.wheel, now) + WHEEL_PUSH);
       wheels.set(msg.wheel, { speed, t: now });
-      broadcast({ t: 'push', wheel: msg.wheel, by: c.id, speed });
+      // (its speed after the last of the pushes, 3 times a second, to those about the pusher: a crowd mashing the wheels
+      // otherwise sent everyone round the stupa 10 KB/s; the pusher's own wheel has already turned on their screen)
+      broadcastLatest(`push:${msg.wheel}`, { t: 'push', wheel: msg.wheel, by: c.id, speed }, c.tr[0], c.tr[2], 70, 3);
       break;
     }
     case 'gw': {
@@ -670,7 +763,7 @@ function handle(c: Client, msg: ClientMsg) {
       const now = Date.now();
       if (now - c.lastStrike < 300) return;
       c.lastStrike = now;
-      broadcast({ t: 'strike', inst: msg.inst, by: c.id }, c.id);
+      broadcastNear(c, STRIKE_HEARD_M, { t: 'strike', inst: msg.inst, by: c.id });
       break;
     }
     case 'flagHang': {
@@ -948,13 +1041,14 @@ wss.on('connection', (ws, req) => {
   const ip = ipOf(req);
   const signedIn = upgradeSessions.get(req) ?? null;
   if ((connsByIp.get(ip) ?? 0) >= MAX_CONN_PER_IP || clients.size >= MAX_SOCKETS) return ws.close(1013, 'busy');
+  const n = takeN();
+  if (n < 0) return ws.close(1013, 'busy');
   connsByIp.set(ip, (connsByIp.get(ip) ?? 0) + 1);
   const c: Client = {
     id: randomUUID().slice(0, 8),
     ws,
     info: null,
     tr: [0, 0, 55, 0, 0, 0],
-    dirty: false,
     seat: null,
     lastPush: 0,
     lastGwPress: 0,
@@ -977,8 +1071,18 @@ wss.on('connection', (ws, req) => {
     ip,
     account: signedIn && { id: signedIn.account.id, name: signedIn.account.name, verified: signedIn.account.verified },
     sess: signedIn?.sessHash ?? null,
+    gz: false,
+    tester: false,
+    n,
+    ver: 0,
+    view: new Map(),
+    viewX: Infinity,
+    viewZ: Infinity,
+    out: [],
+    mark: 0,
   };
   clients.set(c.id, c);
+  byN.set(n, c);
   setTimeout(() => !c.info && ws.close(4002, 'no hello'), HELLO_TIMEOUT_MS);
 
   ws.on('pong', () => (c.alive = true));
@@ -1003,23 +1107,152 @@ wss.on('connection', (ws, req) => {
     releaseSeat(c);
     for (const w of greatWheels.values()) w.sim.remove(c.id);
     clients.delete(c.id);
-    if (c.info && c.placed) broadcast({ t: 'leave', id: c.id });
+    byN.delete(c.n);
+    const gone = JSON.stringify({ t: 'leave', id: c.id } satisfies ServerMsg);
+    for (const o of clients.values()) if (o.view.delete(c)) o.out.push(gone); // (those who were shown them)
   });
 });
 
-// Position snapshots
-setInterval(() => {
-  const tr: Record<string, Transform> = {};
-  let any = false;
-  for (const c of clients.values()) {
-    if (c.info && c.placed && c.dirty) {
-      tr[c.id] = c.tr;
-      c.dirty = false;
-      any = true;
+// ---------- Ten times a second: whom each person is shown, and all they're sent (see shared/view.ts) ----------
+const GRID = 32;
+const gridKey = (i: number, j: number) => (i + 512) * 1024 + (j + 512);
+let tick = 0;
+const tickMs = { sum: 0, max: 0, n: 0 };
+
+/** Who `c` is shown: those within VIEW_R (kept till past VIEW_R_OUT), the VIEW_MAX nearest. Comers are sent a 'join'
+ * (who they are and where), goers a 'leave'. Worked out once a second, and at once when `c` has moved a way (a crowd of
+ * a few hundred round the stupa makes this the server's heaviest work: no sorting of objects, nothing made but the messages). */
+let candD = new Float64Array(2048), sorted = new Float64Array(2048), viewStamp = 0;
+const candO: Client[] = [];
+function refreshView(c: Client, grid: Map<number, Client[]>) {
+  const x = c.tr[0], z = c.tr[2], in2 = VIEW_R * VIEW_R, out2 = VIEW_R_OUT * VIEW_R_OUT;
+  c.viewX = x;
+  c.viewZ = z;
+  let k = 0;
+  const i1 = Math.floor((x + VIEW_R_OUT) / GRID), j0 = Math.floor((z - VIEW_R_OUT) / GRID), j1 = Math.floor((z + VIEW_R_OUT) / GRID);
+  for (let i = Math.floor((x - VIEW_R_OUT) / GRID); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const cell = grid.get(gridKey(i, j));
+    if (!cell) continue;
+    for (const o of cell) {
+      if (o === c) continue;
+      const dx = o.tr[0] - x, dz = o.tr[2] - z, d = dx * dx + dz * dz, shown = c.view.has(o);
+      if (d >= (shown ? out2 : in2)) continue;
+      if (k === candD.length) {
+        const more = new Float64Array(k * 2);
+        more.set(candD);
+        (candD = more), (sorted = new Float64Array(k * 2));
+      }
+      candD[k] = shown ? d * 0.3 : d; // (in a crowd, one shown keeps their place till another is half as far: avatars aren't made and unmade all the time)
+      candO[k++] = o;
     }
   }
-  if (any) broadcast({ t: 'snap', tr });
+  let limit = Infinity; // (more than VIEW_MAX: the nearest, by the VIEW_MAX-th score)
+  if (k > VIEW_MAX) {
+    const s = sorted.subarray(0, k);
+    s.set(candD.subarray(0, k));
+    s.sort();
+    limit = s[VIEW_MAX - 1];
+  }
+  const stamp = ++viewStamp;
+  let kept = 0;
+  for (let q = 0; q < k && kept < VIEW_MAX; q++) if (candD[q] <= limit) (candO[q].mark = stamp), (candO[kept++] = candO[q]);
+  for (const o of c.view.keys()) {
+    if (o.mark === stamp) continue;
+    c.view.delete(o);
+    c.out.push(JSON.stringify({ t: 'leave', id: o.id } satisfies ServerMsg));
+  }
+  for (let q = 0; q < kept; q++) {
+    const o = candO[q];
+    if (c.view.has(o)) continue;
+    c.view.set(o, o.ver);
+    c.out.push(JSON.stringify({ t: 'join', player: { ...o.info!, tr: o.tr, n: o.n } } satisfies ServerMsg));
+  }
+  candO.length = 0;
+}
+
+/** Everything for `c` this tick in one frame: `text` (its messages, '' for none), then the moves of those they're shown
+ * that they haven't had yet (the near ones' every tick, the far ones' every third, spread over the ticks by their number). */
+const moved: Client[] = [];
+function sendTick(c: Client, text: string) {
+  let k = 0;
+  if (c.view.size && c.ws.bufferedAmount <= MOVES_BEHIND) {
+    const near2 = VIEW_NEAR * VIEW_NEAR;
+    for (const [o, had] of c.view) {
+      if (o.ver === had) continue;
+      if ((tick + o.n) % 3 !== 0) {
+        const dx = o.tr[0] - c.tr[0], dz = o.tr[2] - c.tr[2];
+        if (dx * dx + dz * dz > near2) continue;
+      }
+      moved[k++] = o;
+    }
+  }
+  if (!k) return void (text && sendRaw(c, text));
+  const tb = text ? Buffer.from(text, 'utf8') : null, at = tb ? 5 + tb.length : 1;
+  const buf = Buffer.allocUnsafe(at + k * SNAP_ENTRY), dv = new DataView(buf.buffer, buf.byteOffset, buf.length);
+  buf[0] = tb ? BIN_TICK : BIN_SNAP;
+  if (tb) (buf.writeUInt32LE(tb.length, 1), tb.copy(buf, 5));
+  for (let i = 0; i < k; i++) {
+    writeSnapEntry(dv, at + i * SNAP_ENTRY, moved[i].n, moved[i].tr);
+    c.view.set(moved[i], moved[i].ver);
+  }
+  moved.length = 0;
+  sendRaw(c, buf);
+}
+
+/** The whole temple for the map: how many are here, and a dot for every few metres someone stands in (one frame, the same for all). */
+function sendCrowd() {
+  const cells = new Set<number>();
+  let present = 0;
+  for (const c of clients.values()) {
+    if (!c.info || !c.placed || c.tester) continue;
+    present++;
+    const k = crowdCell(c.tr[0], c.tr[2]);
+    if (k >= 0) cells.add(k);
+  }
+  const buf = writeCrowd(present, cells, cells.size);
+  for (const c of clients.values()) if (c.info) sendRaw(c, buf);
+}
+
+setInterval(() => {
+  const t0 = performance.now();
+  tick++;
+  const grid = new Map<number, Client[]>(); // everyone who can be seen, by where they stand
+  for (const c of clients.values()) {
+    if (!c.info || !c.placed || c.tester) continue;
+    const k = gridKey(Math.floor(c.tr[0] / GRID), Math.floor(c.tr[2] / GRID)), cell = grid.get(k);
+    if (cell) cell.push(c);
+    else grid.set(k, [c]);
+  }
+  const nearNow = [...latest].filter(([, e]) => tick % e.every === 0), farNow = tick % FAR_TICKS === 0 ? [...latestFar.values()] : [];
+  for (const [k] of nearNow) latest.delete(k);
+  if (farNow.length) (latestFar.clear(), latest.clear());
+  for (const c of clients.values()) {
+    if (!c.info) continue;
+    if (c.placed && ((tick + c.n) % 10 === 0 || Math.abs(c.tr[0] - c.viewX) + Math.abs(c.tr[2] - c.viewZ) > 16)) refreshView(c, grid);
+    // text first (comers' 'join's before the moves that name them), all of it in one frame
+    const parts = farNow.length ? c.out.concat(farNow) : c.out;
+    for (const [, e] of nearNow) {
+      const dx = c.tr[0] - e.x, dz = c.tr[2] - e.z;
+      if (dx * dx + dz * dz < e.r2 && !farNow.length) parts.push(e.data); // (a far tick has them all already)
+    }
+    c.out = [];
+    sendTick(c, parts.length ? (parts.length === 1 ? parts[0] : `[${parts.join(',')}]`) : '');
+  }
+  if (tick % (CROWD_MS / 100) === 0) sendCrowd();
+  const ms = performance.now() - t0;
+  tickMs.sum += ms;
+  tickMs.n++;
+  tickMs.max = Math.max(tickMs.max, ms);
 }, 1000 / SNAPSHOT_HZ);
+
+// How the server is bearing up (Render's log): people, what's sent, how long a tick takes (it has 100 ms), memory.
+const LOAD_LOG_S = Number(process.env.LOAD_LOG_S) || 60;
+setInterval(() => {
+  const joined = [...clients.values()].filter((c) => c.info).length;
+  if (joined) console.log(`[load] ${joined} in the temple · sent ${(traffic.bytes / LOAD_LOG_S / 1024).toFixed(0)} KB/s in ${(traffic.frames / LOAD_LOG_S).toFixed(0)} frames/s · tick ${(tickMs.sum / Math.max(1, tickMs.n)).toFixed(1)} ms (most ${tickMs.max.toFixed(0)}) · ${(process.memoryUsage().rss / 1048576).toFixed(0)} MB`);
+  traffic.bytes = traffic.frames = 0;
+  Object.assign(tickMs, { sum: 0, max: 0, n: 0 });
+}, LOAD_LOG_S * 1000);
 
 // A lantern held too long (a closed tab, a stalled client) goes back on its wall.
 setInterval(() => {

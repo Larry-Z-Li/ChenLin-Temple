@@ -9,7 +9,7 @@ import { assetUrl } from '../content/manifest';
  * stars over the whole sky. Two draws; both sit behind the land and
  * fade in with the night.
  */
-export function buildMilkyWay(scene: THREE.Scene) {
+export function buildMilkyWay(scene: THREE.Object3D) {
   const rng = mulberry32(2024);
 
   // ---- the Milky Way: ESO's 360° panorama (ESO/S. Brunier, CC BY 4.0) wrapped round the sky ----
@@ -90,7 +90,7 @@ export function buildMilkyWay(scene: THREE.Scene) {
     col.push(br * r * 1.15, br * g * 1.15, br * bl * 1.15);
     size.push((1 + k * 1.6) * 2);
   }
-  const field = twinkleStars(pos, col, size, 0.35, 0.42);
+  const field = twinkleStars(pos, col, size, 0.17, 0.2);
   field.pts.renderOrder = -0.8;
   scene.add(field.pts);
 

@@ -19,10 +19,11 @@ let refreshing: Promise<void> | null = null;
 
 const emit = (kind: AuthChange) => listeners.forEach((fn) => fn(current, kind));
 
-async function api(method: string, path: string, body?: unknown): Promise<{ status: number; data: Record<string, unknown> }> {
+async function api(method: string, path: string, body?: unknown, keepalive = false): Promise<{ status: number; data: Record<string, unknown> }> {
   try {
     const r = await fetch(path, {
       method,
+      keepalive, // (a save as the page goes: it still reaches the server)
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -69,19 +70,30 @@ function snapshot() {
   return body;
 }
 
+/** Saved 3 s after a change, but no more than once in SAVE_GAP_MS (merit comes in all the time: with a thousand people
+ * signed in, every few seconds each was a great many writes); and as the page is hidden or closed. */
+const SAVE_GAP_MS = 30_000;
+let savedAt = 0, forcing = false;
 function schedule(force = false) {
   if (!current) return;
-  clearTimeout(timer);
-  timer = window.setTimeout(() => void flush(force), 3000);
+  forcing ||= force;
+  if (timer) return; // (one is coming: it takes this change with it)
+  timer = window.setTimeout(() => {
+    timer = 0;
+    const f = forcing;
+    forcing = false;
+    void flush(f);
+  }, Math.max(3000, savedAt + SAVE_GAP_MS - Date.now()));
 }
 
-async function flush(force = false) {
+async function flush(force = false, leaving = false) {
   if (!current) return;
   const body = snapshot();
   const key = JSON.stringify(body);
   if (!force && key === lastSent) return;
   lastSent = key;
-  const r = await api('PUT', '/api/account', body);
+  savedAt = Date.now();
+  const r = await api('PUT', '/api/account', body, leaving);
   if (r.status === 401) {
     current = null; // the session ended: carry on as a guest
     emit('out');
@@ -91,9 +103,17 @@ async function flush(force = false) {
 onSettingsSaved(() => {
   if (!applying && current) schedule();
 });
-addEventListener('pagehide', () => {
-  if (current && timer) void flush();
-});
+/** What's waiting goes now: the page is being closed, or hidden (a phone switching apps may never come back to it). */
+function flushNow() {
+  if (!current || !timer) return;
+  clearTimeout(timer);
+  timer = 0;
+  const f = forcing;
+  forcing = false;
+  void flush(f, true);
+}
+addEventListener('pagehide', flushNow);
+document.addEventListener('visibilitychange', () => document.hidden && flushNow());
 
 export const account = {
   get current() { return current; },
@@ -157,6 +177,7 @@ export const account = {
   async signOut() {
     await api('POST', '/api/auth/logout');
     clearTimeout(timer);
+    timer = 0; // (or the next account's saves would wait on it for good)
     current = null;
     emit('out');
   },

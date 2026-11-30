@@ -1,6 +1,9 @@
 // Makes a heavy single-mesh .glb (e.g. from Meshy) light enough for the web, using only what's already installed:
 // meshoptimizer (with three.js) to simplify the mesh, and macOS's `sips` to shrink the textures. Positions, normals and
 // texture coordinates are stored as small integers (KHR_mesh_quantization, which three.js reads).
+// A rigged (skinned) model keeps its skin: each vertex's bones and weights go through the simplification with it, its
+// positions stay as floats (a skin ignores the node transform the quantisation leans on), its skeleton is kept, and its
+// animations too unless NO_ANIMS=1.
 //   node scripts/optimize-model.mjs in.glb out.glb [triangles=150000] [baseColourSize=2048] [otherTextureSize=1024]
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -17,7 +20,7 @@ const glb = readFileSync(inPath);
 const jsonLen = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + jsonLen).toString('utf8'));
 const binStart = 20 + jsonLen + 8, bin = glb.subarray(binStart, binStart + glb.readUInt32LE(20 + jsonLen));
 const view = (i) => { const v = json.bufferViews[i]; return bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength); };
-const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 function readAccessor(i) {
   const a = json.accessors[i], v = json.bufferViews[a.bufferView], n = SIZE[a.type], src = view(a.bufferView), off = a.byteOffset ?? 0;
   const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType];
@@ -44,6 +47,9 @@ const push = (buf, target) => { // a new bufferView, 4-byte aligned
 for (const mesh of json.meshes) for (const prim of mesh.primitives) {
   const pos = readAccessor(prim.attributes.POSITION), nor = prim.attributes.NORMAL !== undefined ? readAccessor(prim.attributes.NORMAL) : null;
   const uv = prim.attributes.TEXCOORD_0 !== undefined ? readAccessor(prim.attributes.TEXCOORD_0) : null;
+  const skinned = prim.attributes.JOINTS_0 !== undefined && prim.attributes.WEIGHTS_0 !== undefined;
+  const joints = skinned ? readAccessor(prim.attributes.JOINTS_0) : null, weights = skinned ? readAccessor(prim.attributes.WEIGHTS_0) : null;
+  const wScale = skinned ? ({ 5121: 255, 5123: 65535 }[json.accessors[prim.attributes.WEIGHTS_0].componentType] ?? 1) : 1; // (normalised integers, or floats)
   const vcount = pos.length / 3, idx = prim.indices !== undefined ? Uint32Array.from(readAccessor(prim.indices)) : Uint32Array.from({ length: vcount }, (_, i) => i);
   const before = idx.length / 3;
   // A scan has a vertex per (position, texture seam): ~20% of the vertices are copies at the same spot, and the simplifier
@@ -99,7 +105,8 @@ for (const mesh of json.meshes) for (const prim of mesh.primitives) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let v = 0; v < vcount; v++) if (remap[v] >= 0) for (let c = 0; c < 3; c++) (lo[c] = Math.min(lo[c], pos[v * 3 + c])), (hi[c] = Math.max(hi[c], pos[v * 3 + c]));
   const ext = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, mid = lo.map((l, c) => (l + hi[c]) / 2);
-  const qp = new Int16Array(used * 4), qn = nor ? new Int8Array(used * 4) : null;
+  const qp = new Int16Array(used * 4), qn = nor ? new Int8Array(used * 4) : null, fp = skinned ? new Float32Array(used * 3) : null;
+  const qj = skinned ? new Uint8Array(used * 4) : null, qw = skinned ? new Uint8Array(used * 4) : null;
   let uvLo = [0, 0], uvHi = [1, 1];
   if (uv) { uvLo = [Infinity, Infinity]; uvHi = [-Infinity, -Infinity]; for (let v = 0; v < vcount; v++) if (remap[v] >= 0) for (let c = 0; c < 2; c++) (uvLo[c] = Math.min(uvLo[c], uv[v * 2 + c])), (uvHi[c] = Math.max(uvHi[c], uv[v * 2 + c])); }
   const fitsUv = uvLo[0] >= 0 && uvLo[1] >= 0 && uvHi[0] <= 1 && uvHi[1] <= 1, qt = uv ? (fitsUv ? new Uint16Array(used * 2) : new Float32Array(used * 2)) : null;
@@ -107,25 +114,52 @@ for (const mesh of json.meshes) for (const prim of mesh.primitives) {
     const o = remap[v];
     if (o < 0) continue;
     for (let c = 0; c < 3; c++) qp[o * 4 + c] = Math.round(((pos[v * 3 + c] - mid[c]) / ext) * 32767);
+    if (fp) fp.set(pos.subarray(v * 3, v * 3 + 3), o * 3);
+    if (skinned) { // (weights as bytes summing to exactly 255)
+      let sum = 0, big = 0;
+      for (let c = 0; c < 4; c++) sum += weights[v * 4 + c] / wScale;
+      let left = 255;
+      for (let c = 0; c < 4; c++) {
+        qj[o * 4 + c] = joints[v * 4 + c];
+        qw[o * 4 + c] = Math.round(((weights[v * 4 + c] / wScale) / (sum || 1)) * 255);
+        left -= qw[o * 4 + c];
+        if (qw[o * 4 + c] > qw[o * 4 + big]) big = c;
+      }
+      qw[o * 4 + big] += left;
+    }
     if (qn) for (let c = 0; c < 3; c++) qn[o * 4 + c] = Math.round(Math.max(-1, Math.min(1, nor[v * 3 + c])) * 127);
     if (qt) for (let c = 0; c < 2; c++) qt[o * 2 + c] = fitsUv ? Math.round(uv[v * 2 + c] * 65535) : uv[v * 2 + c];
   }
   const acc = (bufferView, componentType, count, type, extra = {}) => (outAccessors.push({ bufferView, componentType, count, type, ...extra }), outAccessors.length - 1);
   const qlo = [0, 1, 2].map((c) => Math.floor(((lo[c] - mid[c]) / ext) * 32767)), qhi = [0, 1, 2].map((c) => Math.ceil(((hi[c] - mid[c]) / ext) * 32767));
-  prim.attributes = { POSITION: acc(push(qp, 34962), 5122, used, 'VEC3', { min: qlo, max: qhi }) };
-  outViews[outViews.length - 1].byteStride = 8;
+  if (fp) prim.attributes = { POSITION: acc(push(fp, 34962), 5126, used, 'VEC3', { min: lo, max: hi }) };
+  else {
+    prim.attributes = { POSITION: acc(push(qp, 34962), 5122, used, 'VEC3', { min: qlo, max: qhi }) };
+    outViews[outViews.length - 1].byteStride = 8;
+  }
   if (qn) { prim.attributes.NORMAL = acc(push(qn, 34962), 5120, used, 'VEC3', { normalized: true }); outViews[outViews.length - 1].byteStride = 4; }
   if (qt) prim.attributes.TEXCOORD_0 = acc(push(qt, 34962), fitsUv ? 5123 : 5126, used, 'VEC2', fitsUv ? { normalized: true } : {});
+  if (skinned) {
+    if (joints.some((j) => j > 255)) throw new Error('more than 256 bones');
+    prim.attributes.JOINTS_0 = acc(push(qj, 34962), 5121, used, 'VEC4');
+    prim.attributes.WEIGHTS_0 = acc(push(qw, 34962), 5121, used, 'VEC4', { normalized: true });
+  }
   prim.indices = acc(push(used < 65536 ? Uint16Array.from(newIdx) : newIdx, 34963), used < 65536 ? 5123 : 5125, newIdx.length, 'SCALAR');
   // undo the quantisation on the node(s) holding this mesh
   const mi = json.meshes.indexOf(mesh);
-  for (const node of [...json.nodes]) if (node.mesh === mi) { // (on a child of its own, under whatever transform the node has)
+  if (!fp) for (const node of [...json.nodes]) if (node.mesh === mi) { // (on a child of its own, under whatever transform the node has)
     delete node.mesh;
     json.nodes.push({ name: (node.name ?? 'mesh') + '-q', mesh: mi, translation: mid, scale: [ext / 32767, ext / 32767, ext / 32767] });
     (node.children ??= []).push(json.nodes.length - 1);
   }
   console.log(`  triangles ${before} → ${newIdx.length / 3} (error ${err.toFixed(4)}), vertices ${vcount} → ${used}`);
 }
+
+// ---------- the skeleton (and animations), copied over as they are ----------
+const keep = (i) => { const a = json.accessors[i], data = readAccessor(i), out = { ...a, bufferView: push(a.componentType === 5126 ? data : Float32Array.from(data)), byteOffset: undefined, componentType: 5126 }; delete out.byteOffset; delete out.normalized; outAccessors.push(out); return outAccessors.length - 1; };
+for (const sk of json.skins ?? []) if (sk.inverseBindMatrices !== undefined) sk.inverseBindMatrices = keep(sk.inverseBindMatrices);
+if (process.env.NO_ANIMS) delete json.animations;
+for (const an of json.animations ?? []) for (const sm of an.samplers) (sm.input = keep(sm.input)), (sm.output = keep(sm.output));
 
 // ---------- shrink the textures ----------
 const tmp = mkdtempSync(join(tmpdir(), 'optmodel-'));
