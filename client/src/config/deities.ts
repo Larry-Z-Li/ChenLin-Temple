@@ -46,8 +46,8 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   cundi: { nameKey: 'deity.cundi', height: 3.4 },
   daikokuten: { nameKey: 'deity.daikokuten', height: 2.8 },
   marici: { nameKey: 'deity.marici', height: 3.0 }, // (the hall's patron, a little taller than the two either side)
-  vairocana: { nameKey: 'deity.vairocana', height: 3.6 },
-  akshobhya: { nameKey: 'deity.akshobhya', height: 3.2 },
+  vairocana: { nameKey: 'deity.vairocana', height: 3.0 }, // (was 3.6, for the old 五方佛殿's taller walls: too big under a gate hall's)
+  akshobhya: { nameKey: 'deity.akshobhya', height: 2.7 }, // (was 3.2)
   ratnasambhava: { nameKey: 'deity.ratnasambhava', height: 3.2 },
   amitabha: { nameKey: 'deity.amitabha', height: 3.2 },
   amoghasiddhi: { nameKey: 'deity.amoghasiddhi', height: 3.2 },

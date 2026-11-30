@@ -209,7 +209,7 @@ export function buildSkyChart(scene: THREE.Object3D) {
       tint.push(b, b * 0.9, b * 0.7);
       size.push(5.5 + Math.random() * 2);
     }
-  const mansionStars = twinkleStars(sPos, tint, size, 0.15, 0.5); // these glisten (gently)
+  const mansionStars = twinkleStars(sPos, tint, size, 0.26, 0.85); // these glisten
   scene.add(mansionStars.pts);
   const mat = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.BackSide });
   const mesh = new THREE.Mesh(geo, mat);

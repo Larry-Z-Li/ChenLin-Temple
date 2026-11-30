@@ -293,7 +293,10 @@ function assemble(A: Assets): Garuda {
     blend(armBones, ARMS, armW);
     LEGS.forEach((L, i) => blend([...L.straight.keys()], L, legW[i]));
     const w = flap ? (Math.PI * 2) / 1.4 : (Math.PI * 2) / 3;
-    if (flap) beats = Math.floor((w * t) / (Math.PI * 2)); // (each time the root's at the top of its beat: cos(wt) = 1, the wings about to come down)
+    // (one each time the wings, as you see them, are just over the top and coming down: the root tops out at cos(wt) = 1,
+    // the tips, which are what you see, a fifth of a second after it (they curl a phase behind); a sound started there
+    // came while they still rose, so the beat is counted 1.6 rad on, its whump in the downstroke)
+    if (flap) beats = Math.floor((w * t - 1.6) / (Math.PI * 2));
     chest.quaternion.copy(restLocal.get(chest)!).multiply(q1.setFromAxisAngle(nod.chest, (flap ? 0.03 : 0.015) * Math.sin(w * t)));
     // with each beat: the body lifted on the downstroke, the spine flexing a little behind it, the legs swaying in flight
     const ph = w * t, body = flap ? 0.4 + 0.6 * lv : 0;

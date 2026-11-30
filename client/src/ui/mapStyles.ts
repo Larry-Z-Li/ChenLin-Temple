@@ -237,7 +237,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     wheelLogo(-37, 76);
     wheelLogo(37, 76);
     label('map.pond', POND.x, POND.z);
-    label('map.waterfall', WATERFALL.x, WATERFALL.z);
+    label('map.waterfall', WATERFALL.x + 24, WATERFALL.z); // (a little in from the falls: on them, the compass's West seal covered it)
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2);
   }
 

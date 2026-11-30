@@ -122,7 +122,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     starCol.push(b * (1 + warm * 0.12), b, b * (1 - warm * 0.15));
     starSize.push(1.8 + k * 2.4);
   }
-  const stars = twinkleStars(starPos, starCol, starSize.map((v) => v * 2), 0.2, 0.35); // twinkling gently, with now and then a glint (half what it was: it was busy)
+  const stars = twinkleStars(starPos, starCol, starSize.map((v) => v * 2), 0.34, 0.6); // twinkling, with now and then a glint (gentler than it first was: it was busy)
   far.add(stars.pts);
   let starTime = 0;
   const milky = buildMilkyWay(far); // a dark-sky night: the Milky Way and a dense field of faint stars

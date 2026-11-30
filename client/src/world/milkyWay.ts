@@ -90,7 +90,7 @@ export function buildMilkyWay(scene: THREE.Object3D) {
     col.push(br * r * 1.15, br * g * 1.15, br * bl * 1.15);
     size.push((1 + k * 1.6) * 2);
   }
-  const field = twinkleStars(pos, col, size, 0.17, 0.2);
+  const field = twinkleStars(pos, col, size, 0.29, 0.34);
   field.pts.renderOrder = -0.8;
   scene.add(field.pts);
 

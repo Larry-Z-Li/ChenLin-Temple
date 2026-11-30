@@ -319,11 +319,11 @@ export class Soundscape {
     setParam(this.wind!.filter.frequency, 320 + 520 * gust, now, 0.5);
 
     const df = Math.hypot(listener.x - WATERFALL.x, listener.z - WATERFALL.z);
-    setParam(this.falls!.gain.gain, 0.9 * clamp01(1 - df / 150) ** 2 * out, now, 0.2);
+    setParam(this.falls!.gain.gain, 0.4 * clamp01(1 - df / 110) ** 2 * out, now, 0.2); // (was 0.9 out to 150 m: too loud)
     setParam(this.falls!.pan.pan, this.panFor(listener, camYaw, WATERFALL.x, WATERFALL.z), now, 0.2);
     const q = nearestRiver(listener.x, listener.z);
     if (q.d < 22) {
-      setParam(this.stream!.gain.gain, 0.2 * clamp01(1 - q.d / 22) ** 2 * out, now, 0.2); // (soft: there are rivers near most places)
+      setParam(this.stream!.gain.gain, 0.09 * clamp01(1 - q.d / 22) ** 2 * out, now, 0.2); // (soft: there are rivers near most places; was 0.2, too loud)
       setParam(this.stream!.pan.pan, this.panFor(listener, camYaw, q.px, q.pz), now, 0.2);
     } else setParam(this.stream!.gain.gain, 0, now, 0.3);
 
