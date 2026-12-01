@@ -1,7 +1,80 @@
 {
+  "folders": [
+    {
+      "id": "guanyin",
+      "title": {
+        "zh-Hant": "觀音",
+        "zh-Hans": "观音"
+      }
+    },
+    {
+      "id": "marici",
+      "title": {
+        "zh-Hant": "摩利支天",
+        "zh-Hans": "摩利支天"
+      }
+    },
+    {
+      "id": "dizang",
+      "title": {
+        "zh-Hant": "地藏",
+        "zh-Hans": "地藏"
+      }
+    },
+    {
+      "id": "cundi",
+      "title": {
+        "zh-Hant": "準提",
+        "zh-Hans": "准提"
+      }
+    },
+    {
+      "id": "changshou",
+      "title": {
+        "zh-Hant": "長壽・藥師",
+        "zh-Hans": "长寿・药师"
+      }
+    },
+    {
+      "id": "fo",
+      "title": {
+        "zh-Hant": "諸佛",
+        "zh-Hans": "诸佛"
+      }
+    },
+    {
+      "id": "dumu",
+      "title": {
+        "zh-Hant": "度母・佛母",
+        "zh-Hans": "度母・佛母"
+      }
+    },
+    {
+      "id": "mingwang",
+      "title": {
+        "zh-Hant": "明王・護法",
+        "zh-Hans": "明王・护法"
+      }
+    },
+    {
+      "id": "zhihui",
+      "title": {
+        "zh-Hant": "文殊・普賢・虛空藏",
+        "zh-Hans": "文殊・普贤・虚空藏"
+      }
+    },
+    {
+      "id": "jing",
+      "title": {
+        "zh-Hant": "經・祈願・寶號",
+        "zh-Hans": "经・祈愿・宝号"
+      }
+    }
+  ],
   "items": [
     {
       "id": "chenlin_om-mani-padme-hum",
+      "folder": "guanyin",
       "title": {
         "en": "Six-Syllable Mantra · Chenlin",
         "zh-Hant": "六字大明咒 · 辰霖老師",
@@ -13,6 +86,7 @@
     },
     {
       "id": "om-mani-padme-hum",
+      "folder": "guanyin",
       "title": {
         "en": "Six-Syllable Mantra · Oṃ Maṇi Padme Hūṃ",
         "zh-Hant": "六字大明咒",
@@ -23,7 +97,58 @@
       "file": "om-mani-padme-hum.m4a"
     },
     {
+      "id": "four-armed-guanyin-prayer",
+      "folder": "guanyin",
+      "title": {
+        "zh-Hant": "四臂觀音祈願文",
+        "zh-Hans": "四臂观音祈愿文"
+      },
+      "file": "library/four-armed-guanyin-prayer.m4a",
+      "cdn": "81d0f2b19c"
+    },
+    {
+      "id": "guanyin-tangmi",
+      "folder": "guanyin",
+      "title": {
+        "zh-Hant": "唐密觀世音菩薩真言",
+        "zh-Hans": "唐密观世音菩萨真言"
+      },
+      "file": "library/guanyin-tangmi.m4a",
+      "cdn": "9316624026"
+    },
+    {
+      "id": "dabei-liuzi-prayer",
+      "folder": "guanyin",
+      "title": {
+        "zh-Hant": "大悲六字真言急速加持祈請頌",
+        "zh-Hans": "大悲六字真言急速加持祈请颂"
+      },
+      "file": "library/dabei-liuzi-prayer.m4a",
+      "cdn": "e2567ac1ef"
+    },
+    {
+      "id": "dabei-liuzi-prayer-guanyin-day",
+      "folder": "guanyin",
+      "title": {
+        "zh-Hant": "大悲六字真言急速加持祈請頌（觀音聖誕）",
+        "zh-Hans": "大悲六字真言急速加持祈请颂（观音圣诞）"
+      },
+      "file": "library/dabei-liuzi-prayer-guanyin-day.m4a",
+      "cdn": "6431d3d7bf"
+    },
+    {
+      "id": "guanyin-treasury",
+      "folder": "guanyin",
+      "title": {
+        "zh-Hant": "觀音開庫・總攝六道觀音咒",
+        "zh-Hans": "观音开库・总摄六道观音咒"
+      },
+      "file": "library/guanyin-treasury.m4a",
+      "cdn": "cb45329ebe"
+    },
+    {
       "id": "marici",
+      "folder": "marici",
       "title": {
         "en": "Mārīcī Heart Mantra",
         "zh-Hant": "摩利支天菩薩心咒",
@@ -34,29 +159,172 @@
       "file": "marici.m4a"
     },
     {
-      "id": "shengmen-mahakala",
+      "id": "marici-sutra-mantra-song",
+      "folder": "marici",
       "title": {
-        "en": "Qimen Life Gate: Gate of Wealth · Mahākāla Mantra",
-        "zh-Hant": "奇門遁甲生門：財富之門，開運招福　大黑天財神真言",
-        "zh-Hans": "奇门遁甲生门：财富之门，开运招福　大黑天财神真言",
-        "ja": "奇門遁甲・生門：財運の門 — 大黒天真言",
-        "ko": "기문둔갑 생문: 재물의 문 — 대흑천 진언"
+        "zh-Hant": "摩利支天經真言咒歌",
+        "zh-Hans": "摩利支天经真言咒歌"
       },
-      "file": "shengmen-mahakala.mp3"
+      "file": "library/marici-sutra-mantra-song.m4a",
+      "cdn": "641b4110dd"
     },
     {
-      "id": "jingmen-akashagarbha",
+      "id": "marici-dharani-sutra",
+      "folder": "marici",
       "title": {
-        "en": "Qimen View Gate: Gate of Wisdom · Ākāśagarbha Mantra",
-        "zh-Hant": "奇門遁甲景門：智慧之門，潛能寶藏　虛空藏菩薩真言",
-        "zh-Hans": "奇门遁甲景门：智慧之门，潜能宝藏　虚空藏菩萨真言",
-        "ja": "奇門遁甲・景門：智慧の門 — 虚空蔵菩薩真言",
-        "ko": "기문둔갑 경문: 지혜의 문 — 허공장보살 진언"
+        "zh-Hant": "佛說摩利支天菩薩陀羅尼經",
+        "zh-Hans": "佛说摩利支天菩萨陀罗尼经"
       },
-      "file": "jingmen-akashagarbha.mp3"
+      "file": "library/marici-dharani-sutra.m4a",
+      "cdn": "ad04d7e633"
+    },
+    {
+      "id": "marici-three-mantras-karmapa",
+      "folder": "marici",
+      "title": {
+        "zh-Hant": "摩利支天三大咒（大寶法王念誦）",
+        "zh-Hans": "摩利支天三大咒（大宝法王念诵）"
+      },
+      "file": "library/marici-three-mantras-karmapa.m4a",
+      "cdn": "ba3a7ad80a"
+    },
+    {
+      "id": "marici-root-dharani",
+      "folder": "marici",
+      "title": {
+        "zh-Hant": "摩利支天長咒・梵音根本咒",
+        "zh-Hans": "摩利支天长咒・梵音根本咒"
+      },
+      "file": "library/marici-root-dharani.m4a",
+      "cdn": "a2af75aa57"
+    },
+    {
+      "id": "marici-six-syllable-108",
+      "folder": "marici",
+      "title": {
+        "zh-Hant": "摩利支天咒・六字真言（108遍）",
+        "zh-Hans": "摩利支天咒・六字真言（108遍）"
+      },
+      "file": "library/marici-six-syllable-108.m4a",
+      "cdn": "2efec385f0"
+    },
+    {
+      "id": "marici-dunjia-practice",
+      "folder": "marici",
+      "title": {
+        "zh-Hant": "遁甲本尊摩利支天修法",
+        "zh-Hans": "遁甲本尊摩利支天修法"
+      },
+      "file": "library/marici-dunjia-practice.m4a",
+      "cdn": "364d8ffdfe"
+    },
+    {
+      "id": "marici-karmapa-empowerment",
+      "folder": "marici",
+      "title": {
+        "zh-Hant": "摩利支天心咒（大寶法王灌頂）",
+        "zh-Hans": "摩利支天心咒（大宝法王灌顶）"
+      },
+      "file": "library/marici-karmapa-empowerment.m4a",
+      "cdn": "3e655bd693"
+    },
+    {
+      "id": "ksitigarbha-ten-wheels",
+      "folder": "dizang",
+      "title": {
+        "en": "Kṣitigarbha Ten Wheels Mantra",
+        "zh-Hant": "地藏十輪咒",
+        "zh-Hans": "地藏十轮咒",
+        "ja": "地蔵十輪咒",
+        "ko": "지장십륜주"
+      },
+      "file": "ksitigarbha-ten-wheels.m4a"
+    },
+    {
+      "id": "ksitigarbha-zhaofu",
+      "folder": "dizang",
+      "title": {
+        "zh-Hant": "地藏招福儀軌・天物妙鉤",
+        "zh-Hans": "地藏招福仪轨・天物妙钩"
+      },
+      "file": "library/ksitigarbha-zhaofu.m4a",
+      "cdn": "a6892bb3be"
+    },
+    {
+      "id": "ksitigarbha-name-tibetan",
+      "folder": "dizang",
+      "title": {
+        "zh-Hant": "地藏王菩薩聖號（藏語108遍）",
+        "zh-Hans": "地藏王菩萨圣号（藏语108遍）"
+      },
+      "file": "library/ksitigarbha-name-tibetan.m4a",
+      "cdn": "73f5d8666d"
+    },
+    {
+      "id": "enmei-jizo-sutra",
+      "folder": "dizang",
+      "title": {
+        "zh-Hant": "佛說延命地藏菩薩經",
+        "zh-Hans": "佛说延命地藏菩萨经"
+      },
+      "file": "library/enmei-jizo-sutra.m4a",
+      "cdn": "a48f2262e3"
+    },
+    {
+      "id": "ksitigarbha-mantra",
+      "folder": "dizang",
+      "title": {
+        "zh-Hant": "地藏菩薩真言",
+        "zh-Hans": "地藏菩萨真言"
+      },
+      "file": "library/ksitigarbha-mantra.m4a",
+      "cdn": "c0392cbd7b"
+    },
+    {
+      "id": "cundi",
+      "folder": "cundi",
+      "title": {
+        "en": "Cundī Heart Mantra · Oṃ Cale Cule Cundī Svāhā",
+        "zh-Hant": "準提佛母心咒",
+        "zh-Hans": "准提佛母心咒",
+        "ja": "准胝仏母心真言 · オン・シャレイ・シュレイ・ジュンテイ・ソワカ",
+        "ko": "준제진언 · 옴 자례주례 준제 사바하"
+      },
+      "file": "cundi.m4a"
+    },
+    {
+      "id": "cundi-practice-nan",
+      "folder": "cundi",
+      "title": {
+        "zh-Hant": "準提佛母修持簡軌（南懷瑾傳授）",
+        "zh-Hans": "准提佛母修持简轨（南怀瑾传授）"
+      },
+      "file": "library/cundi-practice-nan.m4a",
+      "cdn": "f47a2822db"
+    },
+    {
+      "id": "cundi-long-nan",
+      "folder": "cundi",
+      "title": {
+        "zh-Hant": "準提佛母長咒（南懷瑾傳授）",
+        "zh-Hans": "准提佛母长咒（南怀瑾传授）"
+      },
+      "file": "library/cundi-long-nan.m4a",
+      "cdn": "26548b152c"
+    },
+    {
+      "id": "xiumen-cundi",
+      "folder": "cundi",
+      "title": {
+        "zh-Hant": "奇門遁甲休門：準提佛母咒",
+        "zh-Hans": "奇门遁甲休门：准提佛母咒"
+      },
+      "file": "library/xiumen-cundi.m4a",
+      "cdn": "d74cbc07bb"
     },
     {
       "id": "yaoshi-bhaisajyaguru",
+      "folder": "changshou",
       "title": {
         "en": "Tangmi Medicine Buddha Mantra · Bhaisajyaguru",
         "zh-Hant": "唐密藥師如來真言",
@@ -68,6 +336,7 @@
     },
     {
       "id": "changshou-amitayus",
+      "folder": "changshou",
       "title": {
         "en": "Amitāyus Heart Mantra · Buddha of Infinite Life",
         "zh-Hant": "長壽佛心咒",
@@ -78,7 +347,352 @@
       "file": "changshou-amitayus.m4a"
     },
     {
+      "id": "vajrayus-longevity",
+      "folder": "changshou",
+      "title": {
+        "zh-Hant": "金剛壽延命真言",
+        "zh-Hans": "金刚寿延命真言"
+      },
+      "file": "library/vajrayus-longevity.m4a",
+      "cdn": "a2e43baa8b"
+    },
+    {
+      "id": "usnisa-vijaya-dharani",
+      "folder": "changshou",
+      "title": {
+        "zh-Hant": "佛頂尊勝陀羅尼（僧眾七誦）",
+        "zh-Hans": "佛顶尊胜陀罗尼（僧众七诵）"
+      },
+      "file": "library/usnisa-vijaya-dharani.m4a",
+      "cdn": "e156b4d020"
+    },
+    {
+      "id": "amitayus-prayer",
+      "folder": "changshou",
+      "title": {
+        "zh-Hant": "無量長壽佛祈禱文",
+        "zh-Hans": "无量长寿佛祈祷文"
+      },
+      "file": "library/amitayus-prayer.m4a",
+      "cdn": "ddca06aeef"
+    },
+    {
+      "id": "amitayus-long-dharani",
+      "folder": "changshou",
+      "title": {
+        "zh-Hant": "長壽佛長咒",
+        "zh-Hans": "长寿佛长咒"
+      },
+      "file": "library/amitayus-long-dharani.m4a",
+      "cdn": "a2abb6c75b"
+    },
+    {
+      "id": "shakyamuni",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "釋迦牟尼佛心咒",
+        "zh-Hans": "释迦牟尼佛心咒"
+      },
+      "file": "library/shakyamuni.m4a",
+      "cdn": "31332e17bd"
+    },
+    {
+      "id": "vajrasattva",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "金剛薩埵心咒",
+        "zh-Hans": "金刚萨埵心咒"
+      },
+      "file": "library/vajrasattva.m4a",
+      "cdn": "75bd043d56"
+    },
+    {
+      "id": "akshobhya-tangmi",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "唐密阿閦佛（不動如來）真言",
+        "zh-Hans": "唐密阿閦佛（不动如来）真言"
+      },
+      "file": "library/akshobhya-tangmi.m4a",
+      "cdn": "54980ee959"
+    },
+    {
+      "id": "amitabha-tangmi",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "唐密阿彌陀如來真言",
+        "zh-Hans": "唐密阿弥陀如来真言"
+      },
+      "file": "library/amitabha-tangmi.m4a",
+      "cdn": "b922ad7b4e"
+    },
+    {
+      "id": "amitabha-wuhui-guzheng",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "五會念佛（古箏佛樂）",
+        "zh-Hans": "五会念佛（古筝佛乐）"
+      },
+      "file": "library/amitabha-wuhui-guzheng.m4a",
+      "cdn": "b243763afd"
+    },
+    {
+      "id": "light-mantra",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "大日如來光明真言",
+        "zh-Hans": "大日如来光明真言"
+      },
+      "file": "library/light-mantra.m4a",
+      "cdn": "17d395e8d1"
+    },
+    {
+      "id": "light-mantra-vairocana",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "毗盧遮那佛大灌頂光真言",
+        "zh-Hans": "毗卢遮那佛大灌顶光真言"
+      },
+      "file": "library/light-mantra-vairocana.m4a",
+      "cdn": "49fd1d2d4d"
+    },
+    {
+      "id": "vairocana-108",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "大日如來真言（108遍）",
+        "zh-Hans": "大日如来真言（108遍）"
+      },
+      "file": "library/vairocana-108.m4a",
+      "cdn": "e3336b35c6"
+    },
+    {
+      "id": "samantabhadra-buddha-prayer",
+      "folder": "fo",
+      "title": {
+        "zh-Hant": "普賢王如來祈願文",
+        "zh-Hans": "普贤王如来祈愿文"
+      },
+      "file": "library/samantabhadra-buddha-prayer.m4a",
+      "cdn": "cab0179880"
+    },
+    {
+      "id": "tara-prayer-atisha",
+      "folder": "dumu",
+      "title": {
+        "zh-Hant": "聖度母祈請文（阿底峽尊者）",
+        "zh-Hans": "圣度母祈请文（阿底峡尊者）"
+      },
+      "file": "library/tara-prayer-atisha.m4a",
+      "cdn": "7bae3e3191"
+    },
+    {
+      "id": "green-tara",
+      "folder": "dumu",
+      "title": {
+        "zh-Hant": "綠度母心咒",
+        "zh-Hans": "绿度母心咒"
+      },
+      "file": "library/green-tara.m4a",
+      "cdn": "dc21637586"
+    },
+    {
+      "id": "sitatapatra",
+      "folder": "dumu",
+      "title": {
+        "zh-Hant": "大白傘蓋佛母咒（一）",
+        "zh-Hans": "大白伞盖佛母咒（一）"
+      },
+      "file": "library/sitatapatra.m4a",
+      "cdn": "5d5dd0f7a3"
+    },
+    {
+      "id": "sitatapatra-2",
+      "folder": "dumu",
+      "title": {
+        "zh-Hant": "大白傘蓋佛母咒（二）",
+        "zh-Hans": "大白伞盖佛母咒（二）"
+      },
+      "file": "library/sitatapatra-2.m4a",
+      "cdn": "27a33ad792"
+    },
+    {
+      "id": "parnashavari",
+      "folder": "dumu",
+      "title": {
+        "zh-Hant": "葉衣佛母心咒",
+        "zh-Hans": "叶衣佛母心咒"
+      },
+      "file": "library/parnashavari.m4a",
+      "cdn": "6ef8ff591b"
+    },
+    {
+      "id": "achi-chokyi-drolma",
+      "folder": "dumu",
+      "title": {
+        "zh-Hant": "阿企佛母祈請文・心咒",
+        "zh-Hans": "阿企佛母祈请文・心咒"
+      },
+      "file": "library/achi-chokyi-drolma.m4a",
+      "cdn": "4fddbdce77"
+    },
+    {
+      "id": "shengmen-mahakala",
+      "folder": "mingwang",
+      "title": {
+        "en": "Qimen Life Gate: Gate of Wealth · Mahākāla Mantra",
+        "zh-Hant": "奇門遁甲生門：財富之門，開運招福　大黑天財神真言",
+        "zh-Hans": "奇门遁甲生门：财富之门，开运招福　大黑天财神真言",
+        "ja": "奇門遁甲・生門：財運の門 — 大黒天真言",
+        "ko": "기문둔갑 생문: 재물의 문 — 대흑천 진언"
+      },
+      "file": "shengmen-mahakala.mp3"
+    },
+    {
+      "id": "sanmen-daikokuten",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "三面大黑天：大黑天・毗沙門天・弁財天",
+        "zh-Hans": "三面大黑天：大黑天・毗沙门天・弁财天"
+      },
+      "file": "library/sanmen-daikokuten.m4a",
+      "cdn": "28206b6e06"
+    },
+    {
+      "id": "acala-jikuju",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "不動明王慈救咒",
+        "zh-Hans": "不动明王慈救咒"
+      },
+      "file": "library/acala-jikuju.m4a",
+      "cdn": "1ff0ed4fe4"
+    },
+    {
+      "id": "acala-jikuju-taiko",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "不動明王慈救咒（太鼓）",
+        "zh-Hans": "不动明王慈救咒（太鼓）"
+      },
+      "file": "library/acala-jikuju-taiko.m4a",
+      "cdn": "05bd324590"
+    },
+    {
+      "id": "yamantaka-tangmi",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "唐密大威德明王真言",
+        "zh-Hans": "唐密大威德明王真言"
+      },
+      "file": "library/yamantaka-tangmi.m4a",
+      "cdn": "faf4c46b76"
+    },
+    {
+      "id": "ragaraja",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "愛染明王真言",
+        "zh-Hans": "爱染明王真言"
+      },
+      "file": "library/ragaraja.m4a",
+      "cdn": "c35a2172e9"
+    },
+    {
+      "id": "mahacakra-vajra-dharani",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "大輪金剛陀羅尼",
+        "zh-Hans": "大轮金刚陀罗尼"
+      },
+      "file": "library/mahacakra-vajra-dharani.m4a",
+      "cdn": "66fe4a4fa7"
+    },
+    {
+      "id": "vajravidarana",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "摧破金剛心咒",
+        "zh-Hans": "摧破金刚心咒"
+      },
+      "file": "library/vajravidarana.m4a",
+      "cdn": "cf8d933fb3"
+    },
+    {
+      "id": "dragon-king-rain",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "龍王祈雨咒",
+        "zh-Hans": "龙王祈雨咒"
+      },
+      "file": "library/dragon-king-rain.m4a",
+      "cdn": "4d0bbc3b3b"
+    },
+    {
+      "id": "dragon-king-mantra",
+      "folder": "mingwang",
+      "title": {
+        "zh-Hant": "龍王咒・龍王佛咒",
+        "zh-Hans": "龙王咒・龙王佛咒"
+      },
+      "file": "library/dragon-king-mantra.m4a",
+      "cdn": "0ddf87d6cb"
+    },
+    {
+      "id": "jingmen-akashagarbha",
+      "folder": "zhihui",
+      "title": {
+        "en": "Qimen View Gate: Gate of Wisdom · Ākāśagarbha Mantra",
+        "zh-Hant": "奇門遁甲景門：智慧之門，潛能寶藏　虛空藏菩薩真言",
+        "zh-Hans": "奇门遁甲景门：智慧之门，潜能宝藏　虚空藏菩萨真言",
+        "ja": "奇門遁甲・景門：智慧の門 — 虚空蔵菩薩真言",
+        "ko": "기문둔갑 경문: 지혜의 문 — 허공장보살 진언"
+      },
+      "file": "jingmen-akashagarbha.mp3"
+    },
+    {
+      "id": "manjushri",
+      "folder": "zhihui",
+      "title": {
+        "zh-Hant": "文殊菩薩心咒",
+        "zh-Hans": "文殊菩萨心咒"
+      },
+      "file": "library/manjushri.m4a",
+      "cdn": "5ffe612dfa"
+    },
+    {
+      "id": "jingmen-manjushri",
+      "folder": "zhihui",
+      "title": {
+        "zh-Hant": "奇門遁甲景門：文殊菩薩心咒",
+        "zh-Hans": "奇门遁甲景门：文殊菩萨心咒"
+      },
+      "file": "library/jingmen-manjushri.m4a",
+      "cdn": "fdacb44500"
+    },
+    {
+      "id": "akashagarbha-memory",
+      "folder": "zhihui",
+      "title": {
+        "zh-Hant": "虛空藏神咒（增強記憶）",
+        "zh-Hans": "虚空藏神咒（增强记忆）"
+      },
+      "file": "library/akashagarbha-memory.m4a",
+      "cdn": "d873926aa1"
+    },
+    {
+      "id": "samantabhadra-vows-verses",
+      "folder": "zhihui",
+      "title": {
+        "zh-Hant": "普賢行願品偈頌（莫爾根唱誦）",
+        "zh-Hans": "普贤行愿品偈颂（莫尔根唱诵）"
+      },
+      "file": "library/samantabhadra-vows-verses.m4a",
+      "cdn": "ff8f6cf92d"
+    },
+    {
       "id": "kukai-henjo-kongo",
+      "folder": "jing",
       "title": {
         "en": "Homage to Kūkai · Henjō Kongō",
         "zh-Hant": "南無大師遍照金剛御寶號",
@@ -89,26 +703,44 @@
       "file": "kukai-henjo-kongo.m4a"
     },
     {
-      "id": "cundi",
+      "id": "lamp-offering-prayer",
+      "folder": "jing",
       "title": {
-        "en": "Cundī Heart Mantra · Oṃ Cale Cule Cundī Svāhā",
-        "zh-Hant": "準提佛母心咒",
-        "zh-Hans": "准提佛母心咒",
-        "ja": "准胝仏母心真言 · オン・シャレイ・シュレイ・ジュンテイ・ソワカ",
-        "ko": "준제진언 · 옴 자례주례 준제 사바하"
+        "zh-Hant": "點燈祈願文",
+        "zh-Hans": "点灯祈愿文"
       },
-      "file": "cundi.m4a"
+      "file": "library/lamp-offering-prayer.m4a",
+      "cdn": "c43f50a9ba"
     },
     {
-      "id": "ksitigarbha-ten-wheels",
+      "id": "baoqieyin-dharani",
+      "folder": "jing",
       "title": {
-        "en": "Kṣitigarbha Ten Wheels Mantra",
-        "zh-Hant": "地藏十輪咒",
-        "zh-Hans": "地藏十轮咒",
-        "ja": "地蔵十輪咒",
-        "ko": "지장십륜주"
+        "zh-Hant": "寶篋印陀羅尼咒",
+        "zh-Hans": "宝箧印陀罗尼咒"
       },
-      "file": "ksitigarbha-ten-wheels.m4a"
+      "file": "library/baoqieyin-dharani.m4a",
+      "cdn": "8d3db1dfdb"
+    },
+    {
+      "id": "baoqieyin-dharani-21",
+      "folder": "jing",
+      "title": {
+        "zh-Hant": "寶篋印陀羅尼（教學21遍）",
+        "zh-Hans": "宝箧印陀罗尼（教学21遍）"
+      },
+      "file": "library/baoqieyin-dharani-21.m4a",
+      "cdn": "3cfc254908"
+    },
+    {
+      "id": "baoqieyin-sutra-story",
+      "folder": "jing",
+      "title": {
+        "zh-Hant": "寶篋印陀羅尼經故事",
+        "zh-Hans": "宝箧印陀罗尼经故事"
+      },
+      "file": "library/baoqieyin-sutra-story.m4a",
+      "cdn": "f9e1306572"
     }
   ]
 }

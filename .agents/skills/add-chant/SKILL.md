@@ -49,6 +49,16 @@ Hardcoded **−24.13 LUFS** (from `om-mani-padme-hum.m4a`). Do not re-measure th
    Keep JSON valid (comma before the new object). Prefer titles consistent with nearby entries (mantra / 咒 / 真言 wording).
 6. **Verify** — file exists under `chants/`; `file` in index matches; optional: LUFS ≈ −24.13 (±0.5).
 
+## The library (many, or long, recordings)
+
+The chants above live in git. A batch of full-length recordings does not: `client/public/assets/chants/library/` is
+gitignored (over a gigabyte) and reaches players from the CDN only. For one of those:
+
+1. Encode it the same way, into `chants/library/<id>.m4a`.
+2. List it in `index.json` with `"file": "library/<id>.m4a"` and a `"folder"` (one of the ids under `folders`).
+3. Run `node scripts/chant-library.mjs`: it writes the file's fingerprint into the entry (`cdn`), which is how the game links it.
+4. `node scripts/upload-assets.mjs` sends it before a push.
+
 ## Do not
 
 - Skip `index.json` (UI loads only listed tracks)

@@ -1,11 +1,13 @@
 import { saveSettings, settings } from '../config/settings';
-import { assetUrl, loadChants, ownServerUrl, type AudioEntry } from '../content/manifest';
+import { audioAltUrl, audioUrl, loadChants, type AudioEntry, type ListFolder } from '../content/manifest';
 import { damp } from '../core/math';
 import { audioCtx } from './sfx';
 
 /** Chant playback. Runs alongside silence / beads / sutra reading. */
 export class ChantPlayer {
+  /** The chants, in the list's order: those in no folder, then folder by folder (so next and previous go down the list as shown). */
   tracks: AudioEntry[] = [];
+  folders: ListFolder[] = [];
   index = -1;
   /** Repeat the current chant (on by default: a mantra goes round and round). */
   loop = true;
@@ -13,16 +15,21 @@ export class ChantPlayer {
     const el = new Audio();
     // (the chants come from the CDN, another site: without this, the browser feeds the Web Audio volume below silence)
     el.crossOrigin = 'anonymous';
-    el.addEventListener('error', () => { // (from the CDN and it failed: the same chant from our own server)
-      const own = ownServerUrl(el.src), wasPlaying = !el.paused || el.autoplay;
-      if (!own) return;
-      el.src = own;
-      if (wasPlaying) void el.play().catch(() => {});
+    el.addEventListener('error', () => { // (from the CDN and it failed: the same chant from our own server; or the other way about)
+      const tr = this.tracks[this.index], other = tr && audioAltUrl('chants', tr, el.src), wasPlaying = !el.paused || el.autoplay;
+      const alt = other ? new URL(other, location.href).href : null; // (in full, as the element gives its own back)
+      if (!alt || this.tried.has(alt)) return;
+      this.tried.add(alt);
+      el.src = alt;
+      if (wasPlaying || this.wanted) void el.play().catch(() => {});
     });
     return el;
   })();
   private level = 0;
   private fadingOut = false;
+  /** This chant's links tried so far (each once: two places that both fail must not hand it back and forth), and whether it was asked to play. */
+  private tried = new Set<string>();
+  private wanted = false;
   private listeners = new Set<() => void>();
   /** Our own volume, through the shared AudioContext: phones (iOS) ignore an audio element's volume. */
   private gain: GainNode | null = null;
@@ -34,7 +41,11 @@ export class ChantPlayer {
   }
 
   async init() {
-    this.tracks = await loadChants();
+    const { folders, items } = await loadChants();
+    const at = new Map(folders.map((f, i) => [f.id, i]));
+    const rank = (e: AudioEntry) => at.get(e.folder ?? '') ?? -1;
+    this.folders = folders;
+    this.tracks = [...items].sort((a, b) => rank(a) - rank(b)); // (a stable sort: each folder's stay in the order given)
     this.changed();
   }
 
@@ -87,7 +98,9 @@ export class ChantPlayer {
     if (!this.tracks.length) return;
     this.route();
     this.index = (i + this.tracks.length) % this.tracks.length;
-    this.el.src = assetUrl('chants', this.tracks[this.index].file);
+    this.el.src = audioUrl('chants', this.tracks[this.index]);
+    this.tried = new Set([this.el.src]);
+    this.wanted = true;
     this.level = settings.chantVolume;
     this.fadingOut = false;
     void this.el.play().catch(() => {});
@@ -99,8 +112,12 @@ export class ChantPlayer {
     if (this.index < 0) return this.play(0);
     if (this.el.paused) {
       this.fadingOut = false;
+      this.wanted = true;
       void this.el.play().catch(() => {});
-    } else this.el.pause();
+    } else {
+      this.wanted = false;
+      this.el.pause();
+    }
   }
 
   next() {

@@ -1,7 +1,20 @@
 {
+  "folders": [
+    {
+      "id": "chenlin",
+      "title": {
+        "zh-Hant": "辰霖密修法本",
+        "zh-Hans": "辰霖密修法本"
+      }
+    }
+  ],
+  "cbeta": {
+    "version": "2026-10-31"
+  },
   "items": [
     {
       "id": "qianxing",
+      "folder": "chenlin",
       "group": "qianxing",
       "lang": "zh-Hant",
       "title": {
@@ -15,6 +28,7 @@
     },
     {
       "id": "qinxing",
+      "folder": "chenlin",
       "group": "qinxing",
       "lang": "zh-Hant",
       "title": {
@@ -28,6 +42,7 @@
     },
     {
       "id": "heart",
+      "folder": "chenlin",
       "group": "heart",
       "lang": "zh-Hant",
       "title": {
@@ -41,6 +56,7 @@
     },
     {
       "id": "marici-practice",
+      "folder": "chenlin",
       "group": "marici-practice",
       "lang": "zh-Hant",
       "title": {
@@ -54,6 +70,7 @@
     },
     {
       "id": "marici",
+      "folder": "chenlin",
       "group": "marici",
       "lang": "zh-Hant",
       "title": {
@@ -67,6 +84,7 @@
     },
     {
       "id": "mahakala-practice",
+      "folder": "chenlin",
       "group": "mahakala-practice",
       "lang": "zh-Hant",
       "title": {
@@ -80,6 +98,7 @@
     },
     {
       "id": "mahakala",
+      "folder": "chenlin",
       "group": "mahakala",
       "lang": "zh-Hant",
       "title": {
@@ -93,6 +112,7 @@
     },
     {
       "id": "pumen",
+      "folder": "chenlin",
       "group": "pumen",
       "lang": "zh-Hant",
       "title": {
@@ -106,6 +126,7 @@
     },
     {
       "id": "dabei-liuzi",
+      "folder": "chenlin",
       "group": "dabei-liuzi",
       "lang": "zh-Hant",
       "title": {
@@ -119,6 +140,7 @@
     },
     {
       "id": "sanshiwufo",
+      "folder": "chenlin",
       "group": "sanshiwufo",
       "lang": "zh-Hant",
       "title": {
@@ -132,6 +154,7 @@
     },
     {
       "id": "xukongzang",
+      "folder": "chenlin",
       "group": "xukongzang",
       "lang": "zh-Hant",
       "title": {
@@ -145,6 +168,7 @@
     },
     {
       "id": "puxian",
+      "folder": "chenlin",
       "group": "puxian",
       "lang": "zh-Hant",
       "title": {
@@ -158,6 +182,7 @@
     },
     {
       "id": "dizang",
+      "folder": "chenlin",
       "group": "dizang",
       "lang": "zh-Hant",
       "title": {
@@ -171,6 +196,7 @@
     },
     {
       "id": "zhaofu",
+      "folder": "chenlin",
       "group": "zhaofu",
       "lang": "zh-Hant",
       "title": {

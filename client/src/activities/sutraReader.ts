@@ -1,4 +1,4 @@
-import { assetUrl, loadSutras, type SutraEntry } from '../content/manifest';
+import { assetUrl, fetchCanon, loadSutras, type Canon, type ListFolder, type SutraEntry } from '../content/manifest';
 import { getLocale, localized, t } from '../i18n';
 import { escapeHtml, h } from '../ui/dom';
 
@@ -33,6 +33,15 @@ function forLocale(items: SutraEntry[]) {
   return [...groups.values()].map((list) => list.find((e) => e.lang === lang) ?? list.find((e) => !e.lang || e.lang === 'en') ?? list[0]);
 }
 
+/** A work's 卷, as numbers (the catalogue keeps a count where they run 1…n). */
+const juansOf = (w: Canon['works'][string]) => (typeof w[2] === 'number' ? Array.from({ length: w[2] }, (_, i) => i + 1) : w[2]);
+const MOST = 200; // rows of a search shown (the canon has thousands of titles: type more to narrow it)
+
+/**
+ * The sutra shelf and its reader. The shelf: the temple's own texts in their folders (辰霖密修法本), then the canon
+ * (CBETA's, some 4,700 works) by CBETA's own categories (部類), with a search by title or number. A work of the canon
+ * has a page of its own (translator, 卷, length, contents) and is read a 卷 at a time.
+ */
 export class SutraReader {
   readonly el: HTMLElement;
   private body: HTMLElement;
@@ -41,6 +50,17 @@ export class SutraReader {
   private open = false;
   /** The ✕ in the corner (set by the game: puts the sutra away as the 經文 button would). */
   onClose: () => void = () => void this.show(false);
+
+  /** The shelf, once loaded (and the canon's catalogue: fetched when the shelf is first opened, kept for the visit). */
+  private shelf: { folders: ListFolder[]; items: SutraEntry[]; version: string | null } | null = null;
+  private canon: Canon | null = null;
+  private canonFailed = false;
+  private canonAsked: Promise<void> | null = null;
+  /** Folders of our own standing open (none to begin with: the shelf opens as a short list of folders and categories). */
+  private opened = new Set<string>();
+  private query = '';
+  /** What's on the page: a number that changes with every page shown, so a late answer doesn't draw over a newer page. */
+  private page = 0;
 
   constructor(parent: HTMLElement) {
     this.header = h('div', { class: 'panel-title' });
@@ -69,37 +89,216 @@ export class SutraReader {
     this.body.style.fontSize = `${this.fontSize}px`;
   }
 
-  private async showList() {
-    this.header.textContent = t('sutra.title');
-    this.body.replaceChildren(h('p', { class: 'muted' }, t('sutra.loading')));
-    const items = forLocale(await loadSutras());
-    if (!items.length) {
-      this.body.replaceChildren(h('p', { class: 'muted' }, t('sutra.empty')));
-      return;
-    }
-    this.body.replaceChildren(h('ul', { class: 'list' }, ...items.map((it) => h('li', {}, h('button', { class: 'list-btn', onclick: () => this.read(it) }, localized(it.title))))));
+  /** A new page: its header (a title, or a way back) and what's in it, from the top. */
+  private turn(head: string | { back: string; to: () => void }, ...content: (Node | null)[]) {
+    this.page++;
+    if (typeof head === 'string') this.header.textContent = head;
+    else this.header.replaceChildren(h('button', { class: 'link-btn', onclick: head.to }, `← ${head.back}`));
+    this.body.replaceChildren(...content.filter((c): c is Node => !!c));
+    this.body.scrollTop = 0;
+    this.body.style.fontSize = `${this.fontSize}px`;
+    return this.page;
   }
 
+  /** The canon's catalogue, asked for once (and again after a failure, the next time the shelf is opened). */
+  private askCanon(version: string) {
+    if (this.canon || this.canonAsked) return;
+    this.canonFailed = false;
+    this.canonAsked = fetchCanon(version, 'catalog.json')
+      .then((r) => (r.ok ? (r.json() as Promise<Canon>) : Promise.reject(new Error(String(r.status)))))
+      .then((c) => void (this.canon = c), () => void (this.canonFailed = true))
+      .finally(() => {
+        this.canonAsked = null;
+        if (this.listEl?.isConnected) this.renderList(); // (still at the shelf: its categories come in)
+      });
+  }
+
+  // ---------- the shelf
+
+  private listEl: HTMLElement | null = null;
+
+  private async showList() {
+    const at = this.turn(t('sutra.title'), h('p', { class: 'muted' }, t('sutra.loading')));
+    if (!this.shelf) {
+      const { folders, items, cbeta } = await loadSutras();
+      this.shelf = { folders, items, version: cbeta?.version ?? null };
+    }
+    if (at !== this.page) return;
+    if (this.shelf.version) this.askCanon(this.shelf.version);
+    const search = this.shelf.version
+      ? (h('input', { class: 'sutra-search', type: 'search', value: this.query, placeholder: t('sutra.search'), 'aria-label': t('sutra.search'), enterkeyhint: 'search' }) as HTMLInputElement)
+      : null;
+    search?.addEventListener('input', () => {
+      this.query = search.value.trim();
+      this.renderList();
+    });
+    this.listEl = h('div', {});
+    this.turn(t('sutra.title'), search, this.listEl);
+    this.renderList();
+  }
+
+  /** The shelf under the search box: our own folders and the canon's categories, or what the search finds. */
+  private renderList() {
+    const el = this.listEl, shelf = this.shelf;
+    if (!el || !shelf) return;
+    const own = forLocale(shelf.items), canon = this.canon;
+    const ownRow = (it: SutraEntry, sub = false) => h('li', { class: sub ? 'list-sub' : '' }, h('button', { class: 'list-btn', onclick: () => this.read(it) }, localized(it.title)));
+    if (this.query) {
+      const q = this.query.toLowerCase(), rows: HTMLElement[] = own.filter((it) => localized(it.title).toLowerCase().includes(q)).map((it) => ownRow(it));
+      let more = 0;
+      if (canon) {
+        // the title itself, then titles beginning with it, then those holding it; each in the catalogue's own order
+        const found: string[][] = [[], [], []];
+        for (const id of this.order(canon)) {
+          const title = canon.works[id][0].toLowerCase();
+          if (title === q || id.toLowerCase() === q) found[0].push(id);
+          else if (title.startsWith(q) || id.toLowerCase().startsWith(q)) found[1].push(id);
+          else if (title.includes(q)) found[2].push(id);
+        }
+        for (const id of found.flat()) {
+          if (rows.length < MOST) rows.push(this.workRow(id, () => this.showList()));
+          else more++;
+        }
+      }
+      el.replaceChildren(rows.length ? h('ul', { class: 'list' }, ...rows) : h('p', { class: 'muted sutra-note' }, t(canon || !shelf.version ? 'sutra.noMatch' : this.canonFailed ? 'sutra.canonError' : 'sutra.canonLoading')));
+      if (more) el.append(h('p', { class: 'muted sutra-note' }, t('sutra.more', { n: more })));
+      return;
+    }
+    if (!own.length && !shelf.version) return void el.replaceChildren(h('p', { class: 'muted' }, t('sutra.empty')));
+    // our own: those in no folder, then each folder (its name opens and shuts it)
+    const ids = new Set(shelf.folders.map((f) => f.id)), rows: HTMLElement[] = own.filter((it) => !it.folder || !ids.has(it.folder)).map((it) => ownRow(it));
+    for (const f of shelf.folders) {
+      const mine = own.filter((it) => it.folder === f.id);
+      if (!mine.length) continue;
+      const open = this.opened.has(f.id);
+      rows.push(this.folderRow(localized(f.title), mine.length, open, () => {
+        if (!this.opened.delete(f.id)) this.opened.add(f.id);
+        this.renderList();
+      }));
+      if (open) rows.push(...mine.map((it) => ownRow(it, true)));
+    }
+    const parts: (Node | null)[] = [rows.length ? h('ul', { class: 'list' }, ...rows) : null];
+    if (shelf.version) {
+      parts.push(h('div', { class: 'sutra-section' }, t('sutra.canon')));
+      if (canon) parts.push(h('ul', { class: 'list' }, ...canon.categories.map((c, i) => this.folderRow(c.title, c.works.length, false, () => this.showCategory(i)))));
+      else parts.push(h('p', { class: 'muted sutra-note' }, t(this.canonFailed ? 'sutra.canonError' : 'sutra.canonLoading')));
+    }
+    el.replaceChildren(...parts.filter((p): p is Node => !!p));
+  }
+
+  /** Every work once, in the catalogue's order (category by category). */
+  private ordered: string[] | null = null;
+  private order(canon: Canon) {
+    return (this.ordered ??= [...new Set(canon.categories.flatMap((c) => c.works))].filter((id) => canon.works[id]));
+  }
+
+  private folderRow(title: string, count: number, open: boolean, onclick: () => void) {
+    return h('li', {}, h('button', { class: 'list-btn list-folder', 'aria-expanded': String(open), onclick },
+      h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, title), h('span', { class: 'list-folder-count' }, String(count))));
+  }
+
+  /** A work of the canon in a list: its title, and under it its number, translator and 卷. */
+  private workRow(id: string, back: () => void) {
+    const w = this.canon!.works[id], n = juansOf(w).length;
+    return h('li', {}, h('button', { class: 'list-btn sutra-work', onclick: () => this.showWork(id, back) },
+      h('span', {}, w[0]), h('span', { class: 'sutra-work-by' }, [id, w[1], t('sutra.juans', { n })].filter(Boolean).join(' · '))));
+  }
+
+  private showCategory(i: number) {
+    const canon = this.canon;
+    if (!canon) return;
+    const c = canon.categories[i], here = () => this.showCategory(i);
+    this.listEl = null;
+    this.turn({ back: t('sutra.back'), to: () => this.showList() }, h('h2', { class: 'sutra-heading' }, c.title), h('ul', { class: 'list' }, ...c.works.filter((id) => canon.works[id]).map((id) => this.workRow(id, here))));
+  }
+
+  // ---------- a work of the canon
+
+  /** CBETA's terms, as they ask: where the text is from, its version, and that it's for non-profit use. */
+  private notice() {
+    const c = this.canon!;
+    return h('p', { class: 'sutra-notice' }, t('sutra.canonNotice', { version: c.version }), ' ', h('a', { href: c.notice, target: '_blank', rel: 'noopener' }, t('sutra.canonTerms')));
+  }
+
+  private showWork(id: string, back: () => void) {
+    const canon = this.canon, w = canon?.works[id];
+    if (!canon || !w) return;
+    const juans = juansOf(w), here = () => this.showWork(id, back);
+    const contents = h('div', {});
+    this.listEl = null;
+    const at = this.turn(
+      { back: t('sutra.backList'), to: back },
+      h('article', { class: 'sutra-text', lang: 'zh-Hant' },
+        h('h1', {}, w[0]),
+        h('dl', { class: 'sutra-meta' },
+          h('dt', {}, t('sutra.workId')), h('dd', {}, id),
+          ...(w[1] ? [h('dt', {}, t('sutra.workBy')), h('dd', {}, w[1])] : []),
+          h('dt', {}, t('sutra.workJuans')), h('dd', {}, t('sutra.juans', { n: juans.length })),
+          h('dt', {}, t('sutra.workChars')), h('dd', {}, t('sutra.chars', { n: w[3].toLocaleString() }))),
+        h('button', { class: 'primary-btn sutra-start', onclick: () => this.readJuan(id, juans[0], here) }, t('sutra.start')),
+        juans.length > 1 ? h('div', { class: 'sutra-juans' }, ...juans.map((j) => h('button', { class: 'icon-btn', onclick: () => this.readJuan(id, j, here) }, String(j)))) : null,
+        contents,
+        this.notice()),
+    );
+    if (!w[4]) return;
+    void fetchCanon(canon.version, `${id}/toc.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ toc: [number, string, number][] }>) : null))
+      .then((d) => {
+        if (!d || at !== this.page) return;
+        contents.replaceChildren(h('h3', {}, t('sutra.contents')), h('ul', { class: 'list sutra-toc' }, ...d.toc.map(([level, label, j]) =>
+          h('li', { class: level > 1 ? 'list-sub' : '' }, h('button', { class: 'list-btn sutra-toc-row', onclick: () => this.readJuan(id, j, here, label) }, h('span', {}, label), juans.length > 1 ? h('span', { class: 'sutra-work-by' }, t('sutra.juan', { n: j })) : null)))));
+      })
+      .catch(() => {}); // (no contents: the 卷 are all there above)
+  }
+
+  /** One 卷. `find`: a chapter's name from the contents, to open at (its heading, if the 卷 has one of that name). */
+  private async readJuan(id: string, juan: number, back: () => void, find?: string) {
+    const canon = this.canon, w = canon?.works[id];
+    if (!canon || !w) return;
+    const juans = juansOf(w), i = juans.indexOf(juan), title = juans.length > 1 ? `${w[0]}　${t('sutra.juan', { n: juan })}` : w[0];
+    this.listEl = null;
+    const at = this.turn({ back: w[0], to: back }, h('p', { class: 'muted' }, t('sutra.loading')));
+    try {
+      const res = await fetchCanon(canon.version, `${id}/${String(juan).padStart(3, '0')}.md`);
+      if (!res.ok) throw new Error(String(res.status));
+      const text = await res.text();
+      if (at !== this.page) return;
+      const article = h('article', { class: 'sutra-text', lang: 'zh-Hant' });
+      article.innerHTML = `<h1>${escapeHtml(title)}</h1>` + renderText(text, true);
+      const step = (to: number, key: 'sutra.prevJuan' | 'sutra.nextJuan') => (juans[to] !== undefined ? h('button', { class: 'icon-btn', onclick: () => this.readJuan(id, juans[to], back) }, t(key)) : h('span', {}));
+      this.turn({ back: w[0], to: back }, article, h('div', { class: 'sutra-nav' }, step(i - 1, 'sutra.prevJuan'), step(i + 1, 'sutra.nextJuan')), this.notice());
+      if (find) {
+        const want = find.replace(/^[\d\s.]+/, ''); // ("3 譬喻品" in the contents; 譬喻品第三 over the chapter)
+        const head = want ? [...article.querySelectorAll('h2, h3')].find((el) => el.textContent?.includes(want)) : null;
+        head?.scrollIntoView({ block: 'start' });
+      }
+    } catch {
+      if (at === this.page) this.turn({ back: w[0], to: back }, h('p', { class: 'muted' }, t('sutra.error')));
+    }
+  }
+
+  // ---------- one of our own texts
+
   private async read(entry: SutraEntry) {
-    this.header.replaceChildren(h('button', { class: 'link-btn', onclick: () => this.showList() }, `← ${t('sutra.back')}`));
-    this.body.replaceChildren(h('p', { class: 'muted' }, t('sutra.loading')));
+    this.listEl = null;
+    const head = { back: t('sutra.back'), to: () => void this.showList() };
+    const at = this.turn(head, h('p', { class: 'muted' }, t('sutra.loading')));
     try {
       const res = await fetch(assetUrl('sutras', entry.file));
       if (!res.ok) throw new Error(String(res.status));
       const text = await res.text();
+      if (at !== this.page) return;
       const article = h('article', { class: 'sutra-text', lang: entry.lang ?? 'en' });
       article.innerHTML = `<h1>${escapeHtml(localized(entry.title))}</h1>` + renderText(text, entry.file.endsWith('.md'));
-      this.body.replaceChildren(article);
-      this.body.scrollTop = 0;
-      this.body.style.fontSize = `${this.fontSize}px`;
+      this.turn(head, article);
     } catch {
-      this.body.replaceChildren(h('p', { class: 'muted' }, t('sutra.error')));
+      if (at === this.page) this.turn(head, h('p', { class: 'muted' }, t('sutra.error')));
     }
   }
 
-  /** Arrow/Page keys scroll the text while open. */
+  /** Arrow/Page keys scroll the text while open (not while typing in the search box). */
   handleKey(e: KeyboardEvent) {
-    if (!this.open) return false;
+    if (!this.open || e.target instanceof HTMLInputElement) return false;
     const page = this.body.clientHeight * 0.85;
     const map: Record<string, number> = { ArrowDown: 60, ArrowUp: -60, PageDown: page, PageUp: -page, Space: page };
     if (e.code in map) {

@@ -2,12 +2,15 @@
 // (see assetHashes.mjs): <hash>/<folder>/<file>. Only what isn't there yet is sent, so it's quick after the first run.
 // Run before pushing a change to any asset (the build links them by fingerprint; one not uploaded yet falls back to
 // our own server until it is):
-//   node scripts/upload-assets.mjs            (add --cors once to set the bucket's CORS: GET from any site)
+//   node scripts/upload-assets.mjs            (add --cors once to set the bucket's CORS: GET from any site;
+//                                              --dry to see what would be sent without sending it)
 // Credentials from the environment (in ~/.zshrc, never in the repo): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
-// R2_SECRET_ACCESS_KEY; R2_BUCKET (default temple-assets). Uploads what git tracks, so local-only files stay local.
+// R2_SECRET_ACCESS_KEY; R2_BUCKET (default temple-assets). Uploads what git tracks, so local-only files stay local,
+// and the chant library (chants/library/: not in the repository, on the CDN only; see chant-library.mjs) and the canon
+// (sutras/cbeta/: CBETA's texts, written by cbeta-import.py; on the CDN only, under the version sutras/index.json names).
 import { createHash, createHmac } from 'node:crypto';
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assetHashes, skipAsset } from './assetHashes.mjs';
@@ -58,17 +61,63 @@ for (let token; ; ) {
 
 const tracked = execSync('git ls-files -z client/public/assets', { cwd: repo, encoding: 'utf8' }).split('\0').filter(Boolean).map((p) => p.slice('client/public/assets/'.length)).filter((r) => !skipAsset(r));
 const hashes = assetHashes(root, tracked);
+// the chant library: each under the fingerprint its index entry carries (that's the link the game makes), if it's here
+for (const e of JSON.parse(readFileSync(join(root, 'chants/index.json'), 'utf8')).items ?? []) {
+  if (!e.cdn) continue;
+  const rel = `chants/${e.file}`;
+  if (!existsSync(join(root, rel))) {
+    if (!have.has(`${e.cdn}/${rel}`)) console.warn(`  ${rel}: not on this computer and not on the CDN: it won't play`);
+    continue;
+  }
+  const hash = assetHashes(root, [rel])[rel];
+  if (hash !== e.cdn) throw new Error(`${rel}: its fingerprint is ${hash}, the list says ${e.cdn} (run: node scripts/chant-library.mjs)`);
+  hashes[rel] = hash;
+}
 const todo = Object.entries(hashes).map(([rel, h]) => ({ rel, key: `${h}/${rel}` })).filter((f) => !have.has(f.key));
+// the canon: every file under sutras/cbeta/, as cbeta-<version>/sutras/cbeta/… (a version is written once and not changed:
+// a new import of CBETA's texts takes a new version, named in sutras/index.json)
+const canon = JSON.parse(readFileSync(join(root, 'sutras/index.json'), 'utf8')).cbeta?.version, canonDir = join(root, 'sutras/cbeta');
+if (canon && existsSync(join(canonDir, 'catalog.json'))) {
+  const local = JSON.parse(readFileSync(join(canonDir, 'catalog.json'), 'utf8')).version;
+  if (local !== canon) throw new Error(`sutras/cbeta is CBETA ${local}, sutras/index.json names ${canon}`);
+  let n = 0;
+  (function walk(dir) {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(md|json)$/.test(name)) {
+        const rel = `sutras/cbeta/${p.slice(canonDir.length + 1).split('\\').join('/')}`, key = `cbeta-${canon}/${rel}`;
+        n++;
+        if (!have.has(key)) todo.push({ rel, key, type: name.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8' }); // (plain text: the CDN compresses it)
+      }
+    }
+  })(canonDir);
+  console.log(`the canon (CBETA ${canon}): ${n} files`);
+} else if (canon && !have.has(`cbeta-${canon}/sutras/cbeta/catalog.json`)) console.warn(`  the canon (CBETA ${canon}) is neither on this computer nor on the CDN: the sutra menu will show our own texts only`);
 console.log(`${Object.keys(hashes).length} assets · ${todo.length} to upload (${have.size} objects already in ${bucket})`);
+if (process.argv.includes('--dry')) { // (what would be sent, without sending it)
+  console.log(`dry run: ${(todo.reduce((n, f) => n + statSync(join(root, f.rel)).size, 0) / 1e6).toFixed(0)} MB to send`);
+  process.exit(0);
+}
 
-let done = 0, bytes = 0;
+let done = 0, bytes = 0, retried = 0;
+const total = todo.length;
 async function worker() {
   for (let f; (f = todo.shift()); ) {
     const body = readFileSync(join(root, f.rel));
-    await s3('PUT', f.key, { body, headers: { 'content-type': TYPES[extname(f.rel).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
+    for (let attempt = 1; ; attempt++) { // (the store has its moments: an "internal error" in twenty thousand files stopped the lot)
+      try {
+        await s3('PUT', f.key, { body, headers: { 'content-type': f.type ?? TYPES[extname(f.rel).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
+        break;
+      } catch (e) {
+        if (attempt >= 6) throw e;
+        retried++;
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+      }
+    }
     bytes += body.length;
-    if (++done % 10 === 0 || !todo.length) console.log(`  ${done} uploaded (${(bytes / 1e6).toFixed(1)} MB)`);
+    if (++done % (total > 2000 ? 1000 : 10) === 0 || !todo.length) console.log(`  ${done} uploaded (${(bytes / 1e6).toFixed(1)} MB)`);
   }
 }
 await Promise.all(Array.from({ length: 6 }, worker));
-console.log(`done: ${done} files, ${(bytes / 1e6).toFixed(1)} MB`);
+console.log(`done: ${done} files, ${(bytes / 1e6).toFixed(1)} MB${retried ? ` (${retried} sent again after an error)` : ''}`);

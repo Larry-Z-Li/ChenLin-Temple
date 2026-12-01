@@ -13,3 +13,11 @@ client/public/assets/models/*.zip
 client/public/assets/models/Meshy_AI_*
 client/public/assets/models/*\ *
 client/public/assets/models/*.raw.glb
+
+# the chant library: full-length recordings, too large for the repository. Kept here locally (so they play in local
+# dev) and on the CDN only, linked by the fingerprint in chants/index.json (see scripts/chant-library.mjs)
+client/public/assets/chants/library/
+
+# the canon (CBETA): tens of thousands of text files, some 700 MB, written by scripts/cbeta-import.py. Here locally
+# (so it reads in local dev) and on the CDN only
+client/public/assets/sutras/cbeta/

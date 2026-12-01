@@ -1,5 +1,5 @@
 import { DEFAULT_LOCALE } from '../i18n';
-import { phoneTier } from './device';
+import { oomSuspectedThisBoot, phoneTier } from './device';
 
 /** Per-device user preferences, persisted to localStorage (best-effort). */
 export interface Settings {
@@ -106,6 +106,38 @@ let sessionLevel: 'high' | 'low' | null = null;
 export function setSessionGraphics(level: 'high' | 'low' | null) {
   sessionLevel = level;
 }
+
+/**
+ * High picked by hand, on a phone that then ran out of memory with it (the page died in view, or the graphics were
+ * lost): back to automatic, and low. A pick stands over everything else, the step down after a crash too, so the phone
+ * came back on high and died again, visit after visit. Written out at once (a reload may come before the save's own
+ * wait is over); the next time you stand in the temple it says so, once (see takeHighDropped).
+ */
+const HIGH_DROPPED = 'temple.highDropped';
+export function dropChosenHigh() {
+  if (!isTouchDevice || settings.graphics !== 'high') return;
+  settings.graphics = 'auto';
+  settings.autoHigh = false;
+  settings.autoLow = true;
+  sessionLevel = null;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings));
+    sessionStorage.setItem(HIGH_DROPPED, '1');
+  } catch {
+    /* (no storage: this page only) */
+  }
+}
+/** Was a picked high taken back for a crash, and not said yet? (True once.) */
+export function takeHighDropped(): boolean {
+  try {
+    if (sessionStorage.getItem(HIGH_DROPPED) !== '1') return false;
+    sessionStorage.removeItem(HIGH_DROPPED);
+    return true;
+  } catch {
+    return false;
+  }
+}
+if (oomSuspectedThisBoot) dropChosenHigh(); // (the last page here died in view)
 
 /** Last visit died mid-probe → remember low and don't try high again. */
 (function reclaimFailedHighProbe() {

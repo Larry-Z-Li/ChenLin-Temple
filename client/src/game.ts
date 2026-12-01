@@ -42,7 +42,7 @@ import { closeThangka, thangkaShown } from './ui/thangkaView';
 import { saveResume, type Resume } from './ui/resume';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
-import { beginHighProbe, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
+import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
 import { markCrashed, phoneTier } from './config/device';
 import { loadModelMap, loadThangkas } from './content/manifest';
 import { buildModelGallery } from './world/modelGallery';
@@ -518,7 +518,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   renderer.domElement.addEventListener('webglcontextlost', () => {
     writeBreadcrumb(); // (last snapshot before reload, in case the soft report is lost)
     hud.reportProblem('[auto] graphics context lost');
-    if (document.visibilityState === 'visible') markCrashed(); // (taken from a page in the background: not ours running out)
+    if (document.visibilityState === 'visible') { // (taken from a page in the background: not ours running out)
+      markCrashed();
+      dropChosenHigh(); // (high picked by hand stood over the tier lower: it came back on high and was lost again)
+    }
     try {
       if (Date.now() - Number(sessionStorage.getItem('temple.lostAt') || 0) > 5 * 60_000) {
         sessionStorage.setItem('temple.lostAt', String(Date.now()));
@@ -779,6 +782,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   let probeDone = settings.graphics !== 'auto' || !isTouchDevice || settings.autoLow || phoneTier !== 'mid' || settings.autoHigh;
   /** Below a 60 cap, the frame rates the graphics judge by scale down with it (capped at 30, 30 fps is all there is). */
   const capK = () => { const c = fpsCapNow(); return c > 0 && c < 60 ? c / 60 : 1; };
+  let saidDropped = false; // (a picked high taken back after a crash: said once you stand in the temple)
   const measure = () => {
     fpsFrames++;
     workMs += performance.now() - frameStart; // (this frame's own work: the game's code and handing the scene to the GPU)
@@ -789,6 +793,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     fpsT = now;
     hud.setFps(fps, renderer.info.render.calls, renderer.getPixelRatio(), work);
     workMs = 0;
+    if (!saidDropped && phase === 'play' && !landing) { // (not in the flight in: nothing is said there)
+      saidDropped = true;
+      if (takeHighDropped()) hud.toast(t('settings.highDropped'), 12000);
+    }
     // Any graphics: drop the render resolution a step when the frame rate sags, raise it again when
     // there's room. Only once it's at 1× does desktop 'auto' fall back to low graphics.
     if (span <= 2) {

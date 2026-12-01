@@ -14,6 +14,9 @@ export class ChantPanel {
   private lengthEl: HTMLElement;
   private dragging = false;
   private open = false;
+  /** The folders standing open, and the folder of the chant last seen on (it's opened as its chant comes on, once: it can be shut again). */
+  private openFolders = new Set<string>();
+  private lastFolder: string | undefined;
 
   constructor(parent: HTMLElement, private player: ChantPlayer) {
     this.list = h('ul', { class: 'list' });
@@ -86,10 +89,29 @@ export class ChantPanel {
       this.list.replaceChildren(h('li', { class: 'muted' }, t('chant.empty')));
       return;
     }
-    this.list.replaceChildren(
-      ...p.tracks.map((tr, i) =>
-        h('li', {}, h('button', { class: `list-btn${i === p.index ? ' active' : ''}`, onclick: () => p.play(i) }, `${i === p.index && p.playing ? '♪ ' : ''}${localized(tr.title)}`)),
-      ),
-    );
+    const row = (i: number, sub = false) => {
+      const tr = p.tracks[i];
+      return h('li', { class: sub ? 'list-sub' : '' }, h('button', { class: `list-btn${i === p.index ? ' active' : ''}`, onclick: () => p.play(i) }, `${i === p.index && p.playing ? '♪ ' : ''}${localized(tr.title)}`));
+    };
+    // In folders (sixty-odd chants: a list of them all was a long way to scroll, on a phone above all): a folder's name
+    // opens and shuts it, and the one holding the chant that's on is marked, and opened as its chant comes on.
+    const ids = new Set(p.folders.map((f) => f.id)), on = p.tracks[p.index]?.folder;
+    if (on !== this.lastFolder) {
+      this.lastFolder = on;
+      if (on) this.openFolders.add(on);
+    }
+    const rows: HTMLElement[] = [];
+    p.tracks.forEach((tr, i) => { if (!tr.folder || !ids.has(tr.folder)) rows.push(row(i)); });
+    for (const f of p.folders) {
+      const mine = p.tracks.map((tr, i) => (tr.folder === f.id ? i : -1)).filter((i) => i >= 0);
+      if (!mine.length) continue;
+      const open = this.openFolders.has(f.id);
+      rows.push(h('li', {}, h('button', { class: `list-btn list-folder${on === f.id ? ' has-active' : ''}`, 'aria-expanded': String(open), onclick: () => {
+        if (!this.openFolders.delete(f.id)) this.openFolders.add(f.id);
+        this.render();
+      } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));
+      if (open) rows.push(...mine.map((i) => row(i, true)));
+    }
+    this.list.replaceChildren(...rows);
   }
 }
