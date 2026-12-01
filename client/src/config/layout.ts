@@ -69,7 +69,7 @@ export interface HallDef {
   frontDoor: boolean;
   backDoor: boolean;
   seats: number;
-  /** Thangkas per side wall. */
+  /** Hanging thangkas per side wall (0 = none). Titles show when the visitor stands close. */
   thangkas: number;
   roofTiers: 1 | 2;
   /**

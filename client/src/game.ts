@@ -1025,7 +1025,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     else if (!seat.seated && !cloud.riding && !offerings.busy && !blessing.active) {
       const it = ctx.interactions.update(player.pos.x, player.pos.z);
       const p = it?.prompt();
-      hud.setPrompt(p?.text ?? null, p?.busy, p?.mash, it?.key);
+      hud.setPrompt(p?.text ?? null, p?.busy, p?.mash, it?.key, p?.label);
       if (p?.mash) hud.setMash(Math.min(1, (wheels.wheels.get(it!.id)?.speed ?? 0) / WHEEL_MAX)); // (a prayer wheel's: glowing with its speed)
     }
 

@@ -5,8 +5,8 @@ export interface Interactable {
   x: number;
   z: number;
   radius: number;
-  /** Prompt text, or null when unavailable right now. `busy` = show greyed-out text. */
-  prompt: () => { text: string; busy?: boolean; mash?: boolean } | null;
+  /** Prompt text, or null when unavailable right now. `busy` = show greyed-out text; `label` = name only (no E). */
+  prompt: () => { text: string; busy?: boolean; mash?: boolean; label?: boolean } | null;
   onInteract: () => void;
   /** Its own key (shown on the prompt), when it isn't E. */
   key?: string;
@@ -39,7 +39,7 @@ export class InteractionSystem {
   /** Use the one at hand, if `key` is its key (no key: a tap on the prompt, whatever its key). */
   trigger(key?: string) {
     const p = this.current?.prompt();
-    if (!this.current || !p || p.busy || (key && (this.current.key ?? 'E') !== key)) return false;
+    if (!this.current || !p || p.busy || p.label || (key && (this.current.key ?? 'E') !== key)) return false;
     this.current.onInteract();
     return true;
   }

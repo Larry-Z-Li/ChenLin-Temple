@@ -65,6 +65,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em
 body.touch .prompt.wheel-off, body.touch .prompt.circle-hint { bottom: 290px; }
 @media (max-height: 500px) { body.touch .prompt.wheel-off, body.touch .prompt.circle-hint { bottom: 120px; } }
 .prompt.busy { opacity: 0.7; font-style: italic; }
+.prompt.label { cursor: default; pointer-events: none; font: 15px var(--serif); }
 
 .seatbar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(8px); max-width: calc(100vw - 32px); overflow-x: auto; }
 .seat-btn { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; cursor: pointer; white-space: nowrap; }

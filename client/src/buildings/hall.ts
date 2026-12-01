@@ -6,7 +6,7 @@ import { THEME } from '../config/theme';
 import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/context';
 import { ceilingTexture, textTexture, verticalTextTexture } from '../core/textures';
 import type { ThangkaEntry } from '../content/manifest';
-import { inscription, onLocaleChange, t, type I18nKey } from '../i18n';
+import { inscription, localized, onLocaleChange, t, type I18nKey } from '../i18n';
 import { clamp } from '../core/math';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { furnishHall, hangPalaceLanterns, type CushionBlock } from './hallFurnishings';
@@ -496,7 +496,13 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   if (def.lamps) hangPalaceLanterns(g, [[hx - 2.2, hz - 1.8], [hx + 2.2, hz - 1.8], [hx - 2.2, hz + 1.8], [hx + 2.2, hz + 1.8]], F, H, [hx, hz]);
 
   // ---- Kneeling cushions, then the furnishings around them ----
-  const thangkaZs = Array.from({ length: def.thangkas }, (_, i) => back + 4 + (i * (depth - 8)) / Math.max(1, def.thangkas - 1));
+  // Side-wall slots: equal segments spanning the inner wall; each image fits inside (aspect preserved).
+  const muralN = def.thangkas;
+  const muralInset = 0.2;
+  const muralSpan = depth - muralInset * 2;
+  const slotW = muralN > 0 ? muralSpan / muralN : 0;
+  const slotH = H - 0.3; // slight margin from floor / eaves
+  const thangkaZs = Array.from({ length: muralN }, (_, i) => back + muralInset + (i + 0.5) * slotW);
   if (def.seats > 0) {
     const block = buildCushions(ctx, g, def, hx, F, tableZ + (wideAltar || def.width > 24 ? 2.6 : 3.6), front - T / 2); // one-deity gate halls: a metre more before the altar
     if (!isShrine) {
@@ -504,20 +510,35 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
-  // ---- Thangkas on the side walls ----
-  if (!isShrine && def.thangkas > 0) {
+  // ---- Thangkas on the side walls (fit wall slot, keep image proportions; title when close) ----
+  if (!isShrine && muralN > 0) {
     const pool = thangkas.filter((e) => !e.hall || e.hall === def.id);
     let k = 0;
     const next = () => (pool.length ? pool[k++ % pool.length] : null);
-    const ty = F + 4.0;
+    const ty = F + H / 2;
+    const hang = (entry: ThangkaEntry | null, x: number, tz: number, rotY: number, side: 'w' | 'e') => {
+      if (!entry) return;
+      const panel = buildThangka(entry, slotW * 0.92, slotH);
+      panel.position.set(x, ty, tz);
+      panel.rotation.y = rotY;
+      panel.userData.interiorAt = [hx, hz];
+      g.add(panel);
+      const standX = side === 'w' ? x + 1.6 : x - 1.6;
+      ctx.interactions.add({
+        id: `thangka-${def.id}-${side}-${tz.toFixed(2)}`,
+        x: standX,
+        z: tz,
+        radius: Math.max(2.0, slotW * 0.55),
+        prompt: () => {
+          const name = localized(entry.title) || entry.file;
+          return name ? { text: name, label: true } : null;
+        },
+        onInteract: () => {},
+      });
+    };
     for (const tz of thangkaZs) {
-      const west = buildThangka(next());
-      west.position.set(hx - hw + T / 2 + 0.04, ty, tz);
-      west.rotation.y = Math.PI / 2;
-      const east = buildThangka(next());
-      east.position.set(hx + hw - T / 2 - 0.04, ty, tz);
-      east.rotation.y = -Math.PI / 2;
-      g.add(west, east);
+      hang(next(), hx - hw + T / 2 + 0.04, tz, Math.PI / 2, 'w');
+      hang(next(), hx + hw - T / 2 - 0.04, tz, -Math.PI / 2, 'e');
     }
     // (the back wall is the lantern wall now: no thangkas there)
   }
