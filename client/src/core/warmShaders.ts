@@ -1,0 +1,54 @@
+import type * as THREE from 'three';
+
+/** What three keeps for each shader program it has built (renderer.info.programs). */
+type Program = { getUniforms(): unknown; isReady(): boolean };
+type Drawable = THREE.Object3D & { isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean; material?: unknown };
+
+const nextTask = () => new Promise<void>((r) => setTimeout(r, 0));
+const LOT = 24; // things asked for at a time (most share a shader already built: a lot brings a handful of new ones at most)
+
+/**
+ * Every shader the scene needs (but `skip`'s: things not drawn at this level), built a few at a time behind the loading
+ * screen, each lot finished before the next is asked for. (renderer.compile on the whole temple queued hundreds at once, and the first frame drawn then waited
+ * for every one of them: on a phone's first visit, with none cached, long enough for Safari and WeChat to give the
+ * graphics up as hung. A black screen at the start of the flight in, and again after every reload.)
+ * `onProgress`: 0–1, as it goes.
+ */
+export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, skip?: ReadonlySet<THREE.Object3D>, onProgress?: (f: number) => void) {
+  const gl = renderer.getContext();
+  const programs = (renderer.info.programs ?? []) as unknown as Program[];
+  const known = new Set(programs);
+  const things: THREE.Object3D[] = [];
+  (function walk(o: THREE.Object3D) { // (hidden ones too, but for `skip`: most are shown later, and then they'd freeze it)
+    if (skip?.has(o)) return;
+    const d = o as Drawable;
+    if (d.material && (d.isMesh || d.isPoints || d.isLine || d.isSprite)) things.push(o);
+    for (const c of o.children) walk(c);
+  })(scene);
+  // (three's compile walks `traverse` of what it's given for things to build, and `traverseVisible` of it for lights:
+  // a stand-in holding just this lot, with the scene's own lights as the scene's)
+  const lot = (of: THREE.Object3D[]) => ({ traverse: (fn: (o: THREE.Object3D) => void) => of.forEach(fn), traverseVisible: () => {} }) as unknown as THREE.Object3D;
+  let sliceAt = performance.now();
+  for (let i = 0; i < things.length; i += LOT) {
+    if (gl.isContextLost()) return;
+    renderer.compile(lot(things.slice(i, i + LOT)), camera, scene);
+    const fresh = programs.filter((p) => !known.has(p));
+    if (fresh.length) {
+      for (const p of fresh) known.add(p);
+      // Where the browser builds them alongside (KHR_parallel_shader_compile), wait without holding the page; then each
+      // is taken into use, which waits for it to be finished if it isn't yet (only this lot's: nothing else is queued).
+      const until = performance.now() + 4000;
+      while (fresh.some((p) => !p.isReady()) && performance.now() < until && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 16));
+      try {
+        for (const p of fresh) p.getUniforms();
+      } catch {
+        return; // (the graphics were lost meanwhile: the page's own handler takes it from there)
+      }
+    }
+    onProgress?.(Math.min(1, (i + LOT) / things.length));
+    if (performance.now() - sliceAt > 30) { // (the loading screen keeps moving)
+      await nextTask();
+      sliceAt = performance.now();
+    }
+  }
+}

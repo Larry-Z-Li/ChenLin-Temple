@@ -50,6 +50,7 @@ import {
   WISH_TITLE_MAX,
   wishTtlMs,
   isTestName,
+  BLESS_AGAIN_MS,
   BLESS_SPOTS,
   type Wish,
   type ClientMsg,
@@ -262,18 +263,71 @@ const traffic = { bytes: 0, frames: 0 };
 // ---------- Wish lanterns (kept in the store: Upstash Redis when configured, else a JSON file; see store.ts) ----------
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(here, '../data');
 const store = openStore(DATA_DIR);
+
+/**
+ * A stored value read surely: the store out of reach for a moment (at boot, as a deploy starts) must not look like
+ * "nothing saved", or the next save writes an empty start over what's kept. Five tries, then it throws.
+ */
+async function loadSure(key: string, what: string): Promise<string | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await store.load(key);
+    } catch (e) {
+      if (attempt >= 5) throw e;
+      console.warn(`[${what}] load failed (attempt ${attempt}): trying again`, (e as Error).message);
+      await new Promise((r) => setTimeout(r, attempt * 2000));
+    }
+  }
+}
+/** Every saver's "save now", for a shutdown (see the SIGTERM handler at the end). */
+const savers = new Set<() => Promise<void>>();
+/**
+ * A value kept in the store: `mark()` it after a change and it's saved 2 s later (changes meanwhile go with it).
+ * A failed save tries again 15 s later (before, one failed save was simply lost); saves never overlap (an older one
+ * finishing last would win); and whatever's waiting is saved on shutdown. `enabled` false (its load failed): never
+ * saved, so what's stored isn't overwritten.
+ */
+function keeper(key: () => string, what: string, value: () => string, enabled: () => boolean = () => true) {
+  let timer: NodeJS.Timeout | null = null, dirty = false, chain: Promise<void> = Promise.resolve();
+  const run = async () => {
+    if (!dirty || !enabled()) return;
+    dirty = false;
+    try {
+      await store.save(key(), value());
+    } catch (e) {
+      dirty = true;
+      console.warn(`[${what}] save failed: trying again in 15 s`, (e as Error).message);
+      timer ??= setTimeout(go, 15_000);
+    }
+  };
+  const go = () => {
+    timer = null;
+    chain = chain.then(run);
+  };
+  savers.add(async () => {
+    if (timer) clearTimeout(timer), (timer = null);
+    chain = chain.then(run);
+    await chain;
+  });
+  return () => {
+    dirty = true;
+    timer ??= setTimeout(go, 2000);
+  };
+}
 // Who hung flags when (account 'a:<id>' or a guest's address hash → times), for FLAGS_PER_WEEK in any 7 days. Kept in
 // the store, so a restart or a deploy doesn't hand everyone a fresh week.
 const WEEK_MS = 7 * 24 * 3600_000;
 const flagGivers = new Map<string, number[]>();
+let giversLoaded = false;
 try {
-  const now = Date.now();
-  for (const [who, times] of Object.entries(JSON.parse((await store.load('flag-givers.json')) ?? '{}') as Record<string, number[]>)) {
+  const now = Date.now(), saved = JSON.parse((await loadSure('flag-givers.json', 'flags')) ?? '{}') as Record<string, number[]>;
+  for (const [who, times] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
     const recent = (Array.isArray(times) ? times : []).filter((t) => Number.isFinite(t) && now - t < WEEK_MS);
     if (recent.length) flagGivers.set(who, recent);
   }
+  giversLoaded = true;
 } catch (e) {
-  console.warn('[flags] givers load failed: the weekly limit starts afresh', (e as Error).message);
+  console.warn('[flags] givers load failed: the weekly limit starts afresh this run, and is not saved (what is kept stays)', (e as Error).message);
 }
 /** Flags `who` may still hang now, and when the next frees up (0 if some are left). */
 function flagsLeft(who: string, now: number) {
@@ -284,15 +338,14 @@ function flagsLeft(who: string, now: number) {
   return { left, next: left > 0 ? 0 : Math.min(...recent) + WEEK_MS };
 }
 /** The givers kept (shared by every world: the weekly number is a person's, wherever they hang them). */
-let giverSaveTimer: NodeJS.Timeout | null = null;
-function saveGivers() {
-  giverSaveTimer ??= setTimeout(() => {
-    giverSaveTimer = null;
-    const now = Date.now();
-    for (const who of [...flagGivers.keys()]) flagsLeft(who, now); // (drop what's older than a week)
-    store.save('flag-givers.json', JSON.stringify(Object.fromEntries(flagGivers))).catch((e) => console.warn('[flags] givers save failed', (e as Error).message));
-  }, 2000);
-}
+const saveGivers = keeper(() => 'flag-givers.json', 'flags', () => {
+  const now = Date.now();
+  for (const who of [...flagGivers.keys()]) flagsLeft(who, now); // (drop what's older than a week)
+  return JSON.stringify(Object.fromEntries(flagGivers));
+}, () => giversLoaded);
+
+// When each person (`who`) last finished a blessing that counted: another (of any lamp, in any world) BLESS_AGAIN_MS later.
+const blessedAt = new Map<string, number>();
 
 // ---------- Fruit offered today: FRUIT_PER_DAY_PER_HALL a person (`who`) a hall a temple day (midnight to midnight in
 // TEMPLE_TZ), counted as offered even once it's gone from the table. Kept in the store, so a restart or a deploy doesn't
@@ -310,19 +363,15 @@ let fruitDay = templeDay();
 /** `${kind}|${who}|${hall}` -> fruit / flowers / water / incense offered there today. */
 const fruitToday = new Map<string, number>();
 const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL } as const;
+let fruitLoaded = false;
 try {
-  const saved = JSON.parse((await store.load('fruit-today.json')) ?? '{}') as { day?: string; counts?: Record<string, number> };
-  if (saved.day === fruitDay && saved.counts) for (const [k, n] of Object.entries(saved.counts)) if (Number.isFinite(n) && n > 0) fruitToday.set(k, n);
+  const saved = JSON.parse((await loadSure('fruit-today.json', 'fruit')) ?? '{}') as { day?: string; counts?: Record<string, number> } | null;
+  if (saved?.day === fruitDay && saved.counts && typeof saved.counts === 'object') for (const [k, n] of Object.entries(saved.counts)) if (Number.isFinite(n) && n > 0) fruitToday.set(k, n);
+  fruitLoaded = true;
 } catch (e) {
-  console.warn('[fruit] daily counts load failed: today starts afresh', (e as Error).message);
+  console.warn('[fruit] daily counts load failed: today starts afresh this run, and is not saved (what is kept stays)', (e as Error).message);
 }
-let fruitSaveTimer: NodeJS.Timeout | null = null;
-function saveFruitToday() {
-  fruitSaveTimer ??= setTimeout(() => {
-    fruitSaveTimer = null;
-    store.save('fruit-today.json', JSON.stringify({ day: fruitDay, counts: Object.fromEntries(fruitToday) })).catch((e) => console.warn('[fruit] daily counts save failed', (e as Error).message));
-  }, 2000);
-}
+const saveFruitToday = keeper(() => 'fruit-today.json', 'fruit', () => JSON.stringify({ day: fruitDay, counts: Object.fromEntries(fruitToday) }), () => fruitLoaded);
 /** How many more of `kind` `who` may offer at `hall` today (a new temple day clears every count). */
 function leftToday(kind: keyof typeof PER_DAY, who: string, hall: string, now: number) {
   const d = templeDay(now);
@@ -341,7 +390,7 @@ function countToday(kind: keyof typeof PER_DAY, who: string, hall: string, n: nu
 /** The salt that keeps the address hashes from being reversed; kept beside the lanterns so limits survive restarts. */
 const SALT = await (async () => {
   try {
-    const saved = await store.load('salt');
+    const saved = await loadSure('salt', 'salt');
     if (saved) return saved;
   } catch {
     return randomBytes(16).toString('hex'); // store unreachable: limits just reset on restart (don't overwrite)
@@ -428,14 +477,16 @@ async function profile(req: http.IncomingMessage, res: http.ServerResponse) {
 // Read them with the admin key: curl -H "authorization: Bearer $KEY" "https://<host>/api/bugs" ----------
 const BUG_TEXT_MAX = 1000, BUGS_KEPT = 500, BUGS_PER_HOUR = 5;
 type BugReport = { at: number; text: string; who: string; ctx: Record<string, string> };
-const bugs: BugReport[] = await store.load('bugs.json').then((v) => (JSON.parse(v ?? '[]') as BugReport[]).filter((b) => b && typeof b.text === 'string'), () => []);
-let bugSaveTimer: NodeJS.Timeout | null = null;
-function saveBugs() {
-  bugSaveTimer ??= setTimeout(() => {
-    bugSaveTimer = null;
-    store.save('bugs.json', JSON.stringify(bugs)).catch((e) => console.warn('[bug] save failed', (e as Error).message));
-  }, 2000);
-}
+// (a load that failed, or a value that isn't a list of reports: none kept this run, and none saved over what's stored;
+// before, a bad value stopped the server from starting at all)
+let bugsLoaded = false;
+const bugs: BugReport[] = await loadSure('bugs.json', 'bug').then((v) => {
+  const list: unknown = JSON.parse(v ?? '[]');
+  if (!Array.isArray(list)) throw new Error('not a list');
+  bugsLoaded = true;
+  return (list as BugReport[]).filter((b) => b && typeof b.text === 'string');
+}).catch((e) => (console.warn('[bug] reports load failed: new ones are not saved this run', (e as Error).message), []));
+const saveBugs = keeper(() => 'bugs.json', 'bug', () => JSON.stringify(bugs), () => bugsLoaded);
 /** A request's JSON body, up to `max` bytes (more: refused). */
 function readSmallJson(req: http.IncomingMessage, max: number): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
@@ -462,6 +513,7 @@ async function bugReport(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!ourOrigin(req)) return void res.writeHead(403).end(); // (our own page only)
   const ip = ipOf(req), key = `bug:${hashWho(ip)}`;
   if (!underLimit(key, BUGS_PER_HOUR, 3600_000)) return void res.writeHead(429).end();
+  noteHit(key); // (counted now, before the body arrives: many sent at once each passed the check above)
   let body: Record<string, unknown>;
   try {
     body = await readSmallJson(req, 8 * 1024);
@@ -471,7 +523,6 @@ async function bugReport(req: http.IncomingMessage, res: http.ServerResponse) {
   // (line by line: sanitizeText makes a line break a space, and a report reads better with its own)
   const text = String(body.text ?? '').split(/\r?\n/).map((l) => sanitizeText(l, BUG_TEXT_MAX)).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, BUG_TEXT_MAX);
   if (!text) return void res.writeHead(400).end();
-  noteHit(key);
   // what the page said of itself (build, server, where, device): a few short strings, nothing else
   const ctx: Record<string, string> = {};
   const raw = typeof body.ctx === 'object' && body.ctx ? (body.ctx as Record<string, unknown>) : {};
@@ -546,6 +597,19 @@ server.on('upgrade', (req, socket, head) => {
 // otherwise end the process, and with it everyone's connection at once.
 process.on('unhandledRejection', (e) => console.error('[server] unhandled rejection', e));
 process.on('uncaughtException', (e) => console.error('[server] uncaught exception', e));
+// Render stops the old server with SIGTERM on every deploy (Ctrl-C here is SIGINT): what's waiting to be saved (a lamp
+// lit, a flag hung, the counts of the last 2 s) is saved first, then it goes. Eight seconds at most.
+let closing = false;
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    if (closing) return;
+    closing = true;
+    console.log(`[server] ${sig}: saving what's waiting, then closing`);
+    const bye = () => process.exit(0);
+    setTimeout(bye, 8000).unref();
+    void Promise.allSettled([...savers].map((f) => f())).then(bye);
+  });
+}
 
 // ---------- Ten times a second: whom each person is shown, and all they're sent (see shared/view.ts) ----------
 const GRID = 32;
@@ -759,14 +823,7 @@ async function createWorld(W: number): Promise<World> {
     }
   }
   if (!wishesLoaded) console.error('[wishes] could not load the saved lanterns: new ones will NOT be saved (so the old ones are not overwritten)');
-  let saveTimer: NodeJS.Timeout | null = null;
-  function saveWishes() {
-    if (!wishesLoaded) return;
-    saveTimer ??= setTimeout(() => {
-      saveTimer = null;
-      store.save(WISHES_KEY, JSON.stringify([...wishes.values()])).catch((e) => console.warn('[wishes] save failed', (e as Error).message));
-    }, 2000);
-  }
+  const saveWishes = keeper(() => WISHES_KEY, 'wishes', () => JSON.stringify([...wishes.values()]), () => wishesLoaded);
   function pruneWishes(now = Date.now()) {
     for (const w of wishes.values()) {
       if (now - w.at >= wishTtlMs(w.board)) { // (a month on a hall's wall; six on the lamp hall's or in the garden)
@@ -781,30 +838,47 @@ async function createWorld(W: number): Promise<World> {
   // ---------- Prayer flags, hung by Garuda on the ring of lines round the temples (kept in the store like the lanterns).
   // Only each flag's colour and place are kept: what its giver wrote on it stays with them. ----------
   // [line, slot, colour, who hung it] (who: 'a:<account id>'; kept for their profile's count, never sent: the others
-  // are sent only the first three. Flags hung before this was kept have none.)
-  const hungFlags: [number, number, number, string?][] = [];
+  // are sent only the first three. Flags hung before this was kept have none), when it was hung (it comes down
+  // FLAG_TTL_MS later; one saved before this was kept counts from when this server first loaded it).
+  const FLAG_TTL_MS = 30 * 24 * 3600_000;
+  const hungFlags: [number, number, number, (string | null)?, number?][] = [];
   const flagsSent = () => hungFlags.map(([line, slot, colour]) => [line, slot, colour] as [number, number, number]);
   const flagsOn = new Array<number>(FLAG_LINES_N).fill(0), flagTaken = new Set<string>();
-  let flagsLoaded = false;
+  let flagsLoaded = false, flagsStamped = false;
   try {
-    for (const f of JSON.parse((await store.load(FLAGS_KEY)) ?? '[]') as [number, number, number, string?][]) {
+    const saved: unknown = JSON.parse((await loadSure(FLAGS_KEY, 'flags')) ?? '[]');
+    if (!Array.isArray(saved)) throw new Error('not a list');
+    const now = Date.now();
+    for (const f of saved as typeof hungFlags) {
       if (!Array.isArray(f) || f[0] >= FLAG_LINES_N || f[1] >= flagSlots(f[0]) || flagTaken.has(`${f[0]}:${f[1]}`)) continue; // (a line made shorter by a moved pole drops its extras)
+      if (typeof f[4] !== 'number') (f[3] ??= null), (f[4] = now), (flagsStamped = true); // (hung before times were kept: its month runs from now)
+      if (now - f[4]! >= FLAG_TTL_MS) { flagsStamped = true; continue; } // (its month ran out while the server was down)
       hungFlags.push(f), flagTaken.add(`${f[0]}:${f[1]}`), flagsOn[f[0]]++;
     }
     flagsLoaded = true;
     console.log(`[world ${W}] loaded ${hungFlags.length} prayer flags`);
   } catch (e) {
-    console.warn('[flags] load failed: new ones will not be saved', (e as Error).message);
+    console.warn('[flags] load failed: no flags can be hung on this server this run (what is kept stays)', (e as Error).message);
   }
-  let flagSaveTimer: NodeJS.Timeout | null = null;
+  const markFlags = keeper(() => FLAGS_KEY, 'flags', () => JSON.stringify(hungFlags), () => flagsLoaded);
   function saveFlags() {
-    if (!flagsLoaded) return;
-    flagSaveTimer ??= setTimeout(() => {
-      flagSaveTimer = null;
-      store.save(FLAGS_KEY, JSON.stringify(hungFlags)).catch((e) => console.warn('[flags] save failed', (e as Error).message));
-    }, 2000);
+    markFlags();
     saveGivers();
   }
+  if (flagsStamped) markFlags(); // (the times just given, and any taken down at load, are kept)
+  // A flag comes down a month after it was hung: its place is free for another.
+  setInterval(() => {
+    const now = Date.now();
+    let gone = false;
+    for (let i = hungFlags.length - 1; i >= 0; i--) {
+      const [line, slot, , , at] = hungFlags[i];
+      if (now - (at ?? now) < FLAG_TTL_MS) continue;
+      hungFlags.splice(i, 1), flagTaken.delete(`${line}:${slot}`), flagsOn[line]--;
+      broadcast({ t: 'flagGone', line, slot });
+      gone = true;
+    }
+    if (gone) markFlags();
+  }, 3600_000);
   /** The flag huts someone is giving a flag at (one Garuda a hut at a time), till they're done or FLAG_STATION_HOLD_MS. */
   const flagStations = new Map<number, { by: Client; until: number }>();
   function freeFlagStation(st: number) {
@@ -819,8 +893,8 @@ async function createWorld(W: number): Promise<World> {
     return FLAG_ORDER.find(([line, slot]) => !flagTaken.has(`${line}:${slot}`)) ?? null; // (nearest the table hut first, then further)
   }
 
-  /** Lanterns off the wall being blessed: wish id → who, which spot before the altar, since when. */
-  const blessings = new Map<string, { by: string; spot: number; board: string; since: number }>();
+  /** Lanterns off the wall being blessed: wish id → who (their connection, and the person: `who`), which spot before the altar, since when. */
+  const blessings = new Map<string, { by: string; who: string; spot: number; board: string; since: number }>();
   /** A blessing takes about 20 s; under this it doesn't count, over BLESS_MAX_MS the lantern goes back by itself. */
   const BLESS_MIN_MS = 8_000, BLESS_MAX_MS = 90_000;
   const SEAT_GAP_MS = 250, BLESS_GAP_MS = 1_000;
@@ -832,6 +906,7 @@ async function createWorld(W: number): Promise<World> {
     if (w && counted) {
       w.prayers = (w.prayers ?? 0) + 1;
       saveWishes();
+      blessedAt.set(b.who, Date.now()); // (their next waits BLESS_AGAIN_MS)
     }
     broadcast({ t: 'blessing', id, by: null, spot: b.spot, prayers: w?.prayers ?? 0 });
   }
@@ -1042,6 +1117,7 @@ async function createWorld(W: number): Promise<World> {
       }
       case 'strike': {
         if (typeof msg.inst !== 'string' || !ID_RE.test(msg.inst)) return;
+        if (msg.inst === 'bodhi-bell') return; // (the great bell is heard only by whoever rings it; pages still on the old client send it)
         const now = Date.now();
         if (now - c.lastStrike < 300) return;
         c.lastStrike = now;
@@ -1053,6 +1129,7 @@ async function createWorld(W: number): Promise<World> {
         if (!Number.isInteger(msg.color) || msg.color < 0 || msg.color >= FLAG_COLOURS.length) return;
         if (!c.account) return send(c, { t: 'flagDenied', reason: 'login' }); // (prayer flags need an account, like wishes)
         if (!c.account.verified) return send(c, { t: 'flagDenied', reason: 'verify' }); // (…whose email is confirmed)
+        if (!flagsLoaded) return send(c, { t: 'flagDenied', reason: 'slow' }); // (this server's flags didn't load: hung now, they'd be lost, the week's allowance spent)
         const st = Number.isInteger(msg.station) && msg.station! >= 0 && msg.station! < FLAG_STATIONS ? msg.station! : 0;
         const held = flagStations.get(st);
         if (held && held.by !== c && now < held.until) return send(c, { t: 'flagDenied', reason: 'station' }); // (one Garuda a hut: someone's is on his way)
@@ -1065,7 +1142,7 @@ async function createWorld(W: number): Promise<World> {
         flagGivers.set(c.who, [...(flagGivers.get(c.who) ?? []), now]);
         const after = flagsLeft(c.who, now);
         send(c, { t: 'flagsLeft', left: after.left, next: after.next });
-        hungFlags.push([at[0], at[1], msg.color, c.who]), flagTaken.add(`${at[0]}:${at[1]}`), flagsOn[at[0]]++;
+        hungFlags.push([at[0], at[1], msg.color, c.who, now]), flagTaken.add(`${at[0]}:${at[1]}`), flagsOn[at[0]]++;
         saveFlags();
         broadcast({ t: 'flag', line: at[0], slot: at[1], color: msg.color, by: c.id });
         flagStations.set(st, { by: c, until: now + FLAG_STATION_HOLD_MS });
@@ -1162,20 +1239,22 @@ async function createWorld(W: number): Promise<World> {
       }
       case 'bless': {
         const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
-        if (!w || w.board === 'garden') return;
+        if (!w || (w.board ?? 'garden') === 'garden') return; // (old garden lanterns carry no board)
         const b = blessings.get(w.id);
         if (msg.done) return b?.by === c.id ? endBlessing(w.id, Date.now() - b.since >= BLESS_MIN_MS) : undefined;
         if (b || [...blessings.values()].some((x) => x.by === c.id)) return; // in someone's hands already; one at a time
+        const wait = (blessedAt.get(c.who) ?? 0) + BLESS_AGAIN_MS - Date.now();
+        if (wait > 0) return send(c, { t: 'blessDenied', id: w.id, wait }); // (they blessed one a moment ago, here or on another device)
         if (Date.now() - c.lastBless < BLESS_GAP_MS) return;
         c.lastBless = Date.now();
         const taken = new Set([...blessings.values()].filter((x) => x.board === w.board).map((x) => x.spot));
         const spot = [...Array(BLESS_SPOTS).keys()].find((i) => !taken.has(i)) ?? taken.size % BLESS_SPOTS; // all taken: share
-        blessings.set(w.id, { by: c.id, spot, board: w.board ?? '', since: Date.now() });
+        blessings.set(w.id, { by: c.id, who: c.who, spot, board: w.board ?? '', since: Date.now() });
         broadcast({ t: 'blessing', id: w.id, by: c.id, spot });
         break;
       }
       case 'report': {
-        if (!c.account) return; // (signed-in only: guests' reports, from forged or borrowed addresses, could take any wish down)
+        if (!c.account?.verified) return; // (signed-in and confirmed only: guests', or throwaway sign-ups', reports could take any wish down)
         const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
         // A report is kept as who|address-hash: neither the same account (from anywhere) nor the same address (under
         // several accounts) counts twice. (Older reports are a bare address hash.)
@@ -1458,6 +1537,7 @@ async function createWorld(W: number): Promise<World> {
     for (const id of wheels.keys()) if (wheelSpeedNow(id, now) === 0) wheels.delete(id);
     for (const [id, at] of picked) if (now - at >= FRUIT_REGROW_MS) picked.delete(id);
     for (const [id, at] of flowersPicked) if (now - at >= FLOWER_REGROW_MS) flowersPicked.delete(id);
+    for (const [who, at] of blessedAt) if (now - at >= BLESS_AGAIN_MS) blessedAt.delete(who); // (their wait is over)
     for (const [hall, list] of offerings) { // (fruit and water past their hour, burnt-out incense: off the tables)
       const live = list.filter((o) => offeringLive(o.kind, now - o.at));
       if (!live.length) offerings.delete(hall);

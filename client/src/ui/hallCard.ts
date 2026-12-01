@@ -5,6 +5,7 @@ import { h } from './dom';
  * its Close button is pressed (nothing else dismisses it).
  */
 export function showCard(title: string, text: string, closeLabel: string) {
+  if (document.querySelector('.hall-card.shown')) return; // (one at a time: walking out and in again stacked them up)
   const close = () => {
     card.classList.remove('shown');
     setTimeout(() => card.remove(), 600);

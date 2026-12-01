@@ -13,12 +13,23 @@ export interface Store {
   readonly kind: string;
   /** The stored value, or null if there's none yet. Throws if the store can't be reached. */
   load(key: string): Promise<string | null>;
-  save(key: string, value: string): Promise<void>;
+  /** `ttlS`: gone by itself after that many seconds (Upstash; the files kept here locally just stay). */
+  save(key: string, value: string, ttlS?: number): Promise<void>;
 }
 
 export function openStore(dataDir: string): Store {
   const url = process.env.UPSTASH_REDIS_REST_URL?.replace(/\/+$/, ''), token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (url && token) {
+    /** A command as a JSON array, to the root (for options a path can't carry, like SET's EX). */
+    const command = async (args: string[]) => {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify(args),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`upstash ${args[0]} ${res.status}`);
+    };
     const call = async (cmd: string, key: string, body?: string) => {
       const res = await fetch(`${url}/${cmd}/${encodeURIComponent('temple:' + key)}`, {
         method: body === undefined ? 'GET' : 'POST',
@@ -34,7 +45,11 @@ export function openStore(dataDir: string): Store {
       load: (key) => call('get', key),
       // '' (used for "deleted": a spent link, an ended session) is a DEL: an empty request body isn't a value to
       // Upstash (SET with no value fails), which failed every confirmation link, sign-out and reset link
-      save: async (key, value) => void (await (value === '' ? call('del', key) : call('set', key, value))),
+      save: async (key, value, ttlS) => {
+        if (value === '') await call('del', key);
+        else if (ttlS && ttlS > 0) await command(['SET', 'temple:' + key, value, 'EX', String(Math.ceil(ttlS))]);
+        else await call('set', key, value);
+      },
     };
   }
   const file = (key: string) => path.join(dataDir, key);
@@ -48,9 +63,13 @@ export function openStore(dataDir: string): Store {
         throw e;
       }
     },
+    // (written beside it and then renamed over it: a crash halfway leaves the old file whole, not a cut-off one that
+    // then fails every load)
     save: async (key, value) => {
       fs.mkdirSync(dataDir, { recursive: true });
-      await fs.promises.writeFile(file(key), value);
+      const tmp = `${file(key)}.${process.pid}.tmp`;
+      await fs.promises.writeFile(tmp, value);
+      await fs.promises.rename(tmp, file(key));
     },
   };
 }

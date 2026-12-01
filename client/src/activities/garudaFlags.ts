@@ -170,6 +170,7 @@ export class GarudaFlags {
     });
     this.useStation(0);
     net.on('flag', (line, slot, color, by) => (by === net.id && this.phase ? (this.target = [line, slot]) : ring.hang(line, slot, color)));
+    net.on('flagGone', (line, slot) => ring.take(line, slot)); // (a month after it was hung)
     // FLAGS_PER_WEEK a person in any 7 days (the server keeps count): how many are left, and when the next frees up
     net.on('welcome', (msg) => ((this.flagsLeft = msg.flagsLeft ?? FLAGS_PER_WEEK), (this.flagsNext = msg.flagsNext ?? 0), (this.busy = new Set(msg.flagStations ?? []))));
     net.on('flagStation', (st, busy) => (busy ? this.busy.add(st) : this.busy.delete(st)));

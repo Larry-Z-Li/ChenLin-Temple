@@ -211,7 +211,11 @@ export function createAuth(opts: AuthOptions) {
       return null;
     }
   };
-  const saveJson = (key: string, value: unknown) => store.save(key, JSON.stringify(value));
+  /** `ttlS`: gone from the store by itself after that long (sessions, mailed links: before, every one was kept for good). */
+  const saveJson = (key: string, value: unknown, ttlS?: number) => store.save(key, JSON.stringify(value), ttlS);
+  const DAY_S = 86_400;
+  /** Seconds until `exp` (ms), plus `slackS`; at least a minute. */
+  const ttlTo = (exp: number, slackS: number) => Math.max(60, Math.ceil((exp - Date.now()) / 1000) + slackS);
 
   /** One thing at a time per key (e.g. two sign-ups racing for one address), within this process. */
   const locks = new Map<string, Promise<void>>();
@@ -253,10 +257,11 @@ export function createAuth(opts: AuthOptions) {
    * address a day and a few dozen an hour in all: a bot that says so can't make accounts (and send mail) by the
    * thousand. Its account still has to confirm its address before it can light a lamp.
    */
-  async function human(req: http.IncomingMessage, token: unknown, unavailable = false): Promise<boolean> {
+  async function human(req: http.IncomingMessage, token: unknown, unavailable = false, kind: 'signup' | 'forgot' = 'signup'): Promise<boolean> {
     if (!TURNSTILE_SECRET) return true;
     if ((typeof token !== 'string' || !token) && unavailable) {
-      const ok = allow(`nocheck-ip:${opts.ipOf(req)}`, 6, 24 * 3600_000) && allow('nocheck', 30, 3600_000);
+      // (each kind its own hourly budget: "forgot" requests, which need no address of their own, can't use up sign-ups')
+      const ok = allow(`nocheck-ip:${kind}:${opts.ipOf(req)}`, 6, 24 * 3600_000) && allow(`nocheck:${kind}`, 30, 3600_000);
       console.log(`[auth] robot check unavailable on their side: ${ok ? 'let through' : 'refused (over the limit)'}`);
       return ok;
     }
@@ -405,7 +410,7 @@ export function createAuth(opts: AuthOptions) {
     if (sessCache.size > 20_000) sessCache.delete(sessCache.keys().next().value!); // (the oldest)
   }
   async function writeSession(sessHash: string, s: StoredSession) {
-    await saveJson(`sess:${sessHash}`, s);
+    await saveJson(`sess:${sessHash}`, s, Number.isFinite(s.exp) ? ttlTo(s.exp, DAY_S) : undefined);
     cacheSession(sessHash, s);
   }
   async function startSession(req: http.IncomingMessage, res: http.ServerResponse, a: StoredAccount) {
@@ -533,7 +538,7 @@ export function createAuth(opts: AuthOptions) {
   /** A new one-time token: only its sha256 is stored, the token itself goes out in the mail. */
   async function newToken(kind: 'verify' | 'reset', rec: StoredToken) {
     const token = randomBytes(32).toString('base64url');
-    await saveJson(`${kind}:${sha256(token)}`, rec);
+    await saveJson(`${kind}:${sha256(token)}`, rec, ttlTo(rec.exp, 7 * DAY_S)); // (kept a week past its end: opened late, it says "expired", not "unknown")
     return token;
   }
   /** Mail to one account at most once a minute and five times a day (sign-up's counts). */
@@ -561,7 +566,19 @@ export function createAuth(opts: AuthOptions) {
     if (!allow(`signup-ip-day:${ip}`, SIGNUPS_PER_IP_DAY, 24 * 3600_000)) throw new HttpError(429, 'slow'); // (accounts made, an address a day)
     const password = body.password;
     const account = await withLock(`email:${email}`, async () => {
-      if (await store.load(`acct-email:${email}`)) throw new HttpError(400, 'taken'); // (any account's: a password one, or Google's)
+      const held = await store.load(`acct-email:${email}`);
+      if (held) { // (any account's: a password one, or Google's)
+        // ...unless it's one never confirmed in a week that the hourly sweep doesn't know of (made before its list, or
+        // its listing failed), or the account is gone: then the address is free again. Before, it was "taken" for good.
+        const stale = await withLock(`acct:${held}`, async () => {
+          const old = await loadAccount(held);
+          if (old && (old.verified || old.google || !(Date.now() - old.created >= UNCONFIRMED_MS))) return false;
+          if (old) await store.save(`acct:${held}`, ''), opts.onSessionsEnded?.(held);
+          return true;
+        });
+        if (!stale) throw new HttpError(400, 'taken');
+        console.log('[auth] an address held by a week-old unconfirmed account (or none) is free again: signed up afresh');
+      }
       const pw = await hashPassword(password);
       const a = await newAccount({ email, pw, google: null, name, color: cleanColor(body.color) ?? DEFAULT_COLOR });
       await store.save(`acct-email:${email}`, a.id);
@@ -793,8 +810,7 @@ export function createAuth(opts: AuthOptions) {
       const t = await loadJson<StoredToken>(key);
       if (!t || typeof t.acct !== 'string') throw new HttpError(400, 'expired'); // (unknown, or spent before links were kept: '')
       const first = !t.used;
-      if (first) await saveJson(key, { ...t, used: true });
-      return withLock(`acct:${t.acct}`, async () => {
+      const confirmed = await withLock(`acct:${t.acct}`, async () => {
         const a = await loadAccount(t.acct);
         if (!a || !a.pw) throw new HttpError(400, 'expired');
         if (a.verified) return null; // (already confirmed)
@@ -804,6 +820,9 @@ export function createAuth(opts: AuthOptions) {
         await saveJson(`acct:${a.id}`, a);
         return a;
       });
+      // spent only now the account is saved (before, a failed save left the link spent and the address unconfirmed)
+      if (first) await saveJson(key, { ...t, used: true }, ttlTo(t.exp, 7 * DAY_S));
+      return confirmed;
     });
     if (!account) return reply(res, 200, { already: true });
     const pub = toPublic(account);
@@ -830,7 +849,7 @@ export function createAuth(opts: AuthOptions) {
   async function forgot(req: http.IncomingMessage, res: http.ServerResponse) {
     const ip = opts.ipOf(req);
     const body = await readJson(req);
-    if (!(await human(req, body.turnstile, body.noCheck === true))) throw new HttpError(400, 'bot'); // (says nothing about the address)
+    if (!(await human(req, body.turnstile, body.noCheck === true, 'forgot'))) throw new HttpError(400, 'bot'); // (says nothing about the address)
     reply(res, 200, {}); // (before any lookup: neither the answer nor its timing tells whether the address has an account)
     const email = cleanEmail(body.email);
     if (!email || !allow(`forgot-ip:${ip}`, 10, 3600_000)) return;

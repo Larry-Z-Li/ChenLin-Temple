@@ -318,13 +318,13 @@ export class LightPool {
     this.slots.forEach((s, i) => (s.light.visible = on && i < this.active));
   }
 
-  /** Compile both shader variants (lights on, lights off) up front, so neither switch hitches mid-game. */
-  prewarm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  /** Both shader variants (lights on, lights off) built up front, by `on` and `off` in turn, so neither switch hitches mid-game. */
+  async prewarm(on: () => Promise<void>, off: () => Promise<void>) {
     const was = this.on;
     this.setOn(true);
-    renderer.compile(scene, camera);
+    await on();
     this.setOn(false);
-    renderer.compile(scene, camera);
+    await off();
     this.setOn(was);
   }
 

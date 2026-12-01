@@ -176,6 +176,7 @@ const zhHant: Record<I18nKey, string> = {
   'lantern.away': '祝福中…',
   'lantern.back': '返回',
   'lantern.busy': '有人正在祝福這盞燈。',
+  'lantern.soon': '您剛剛祝福過一盞燈，{n} 秒後可再次祝福。',
   'lantern.blessed': '您的祝福已與此願同在。',
   'wish.taken': '這盞燈剛被點亮了，請選另一盞。',
 
@@ -385,6 +386,8 @@ const zhHant: Record<I18nKey, string> = {
   'settings.autoLow': '此裝置較吃力，已改為低畫質。可在設定中更改。',
   'settings.lowPower': "您的手機正把畫面限制在每秒 30 格，這是低耗電模式或手機發熱所致。關閉低耗電模式，或讓手機降溫，畫面會更流暢。",
   'settings.gpuLost': "手機用於顯示寺院畫面的記憶體不足。請關閉其他應用程式（或在瀏覽器而非應用程式內開啟寺院），然後重新載入。",
+  'boot.failed': "寺院無法載入。請檢查網路，或換個瀏覽器開啟。",
+  'boot.reload': "重新載入",
   'settings.autoHigh': '此裝置運行順暢，已改為高畫質。',
   'settings.timeOfDay': '時間',
   'settings.templeTime': '寺院時間',

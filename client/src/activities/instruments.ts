@@ -13,8 +13,9 @@ const PROMPT: Record<Instrument['kind'], I18nKey> = {
   greatBell: 'prompt.strikeBell',
   cat: 'prompt.petCat',
 };
-/** Only you hear these (your own practice); the drum, the bell and a purring cat carry to everyone nearby. */
-const PRIVATE = new Set<Instrument['kind']>(['bowl', 'woodfish']);
+/** Only you hear these: your own practice, and the great bell (rung by anyone, as often as they liked, it rang out
+ * across the whole meadow for everyone). The drum, the small bell and a purring cat carry to everyone nearby. */
+const PRIVATE = new Set<Instrument['kind']>(['bowl', 'woodfish', 'greatBell']);
 
 const RADIUS: Record<Instrument['kind'], number> = { bowl: 1.15, woodfish: 1.15, drum: 1.5, bell: 1.5, greatBell: 3.6, cat: 1.6 };
 /** How far each instrument carries (metres until silent). */

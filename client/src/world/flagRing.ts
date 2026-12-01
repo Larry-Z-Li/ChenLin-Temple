@@ -9,6 +9,10 @@ import type { WorldContext } from '../core/context';
 export interface FlagRing {
   /** Hang a flag (a no-op if that place already has one). */
   hang(line: number, slot: number, color: number): void;
+  /** Take a flag down (its month is over): its place is free again. */
+  take(line: number, slot: number): void;
+  /** Just these flags up (a welcome: this server's as they are now; any taken down while away go, another server's too). */
+  only(list: [number, number, number][]): void;
   /** Where a place on a line is, and the line's direction there (for a flag to face along it). */
   slotAt(line: number, slot: number): { p: THREE.Vector3; along: THREE.Vector3; q: THREE.Quaternion };
   /** A free place, for when there's no server to hand one out. */
@@ -58,7 +62,7 @@ export function buildFlagRing(ctx: WorldContext): FlagRing {
   ctx.scene.add(flags);
   // Every hung flag flutters in the wind like the strings of prayer flags (prayerFlags.ts): a lean downwind about the
   // string, with gusts, each flag on its own phase. Their matrices are rewritten 20 times a second.
-  const hung: { p: THREE.Vector3; q: THREE.Quaternion; phase: number }[] = [];
+  const hung: { key: string; color: number; p: THREE.Vector3; q: THREE.Quaternion; phase: number }[] = [];
   const ONE = new THREE.Vector3(1, 1, 1), swing = new THREE.Quaternion(), fq = new THREE.Quaternion(), fm = new THREE.Matrix4(), xAxis = new THREE.Vector3(1, 0, 0);
   let lastFlutter = -1;
   ctx.updaters.push((_dt, time) => {
@@ -89,12 +93,32 @@ export function buildFlagRing(ctx: WorldContext): FlagRing {
       taken.add(key);
       const { p, along: dir } = slotAt(line, slot);
       const rest = orient(dir).clone();
-      hung.push({ p: p.clone(), q: rest, phase: (line * 7.13 + slot * 1.91) % (Math.PI * 2) });
+      hung.push({ key, color, p: p.clone(), q: rest, phase: (line * 7.13 + slot * 1.91) % (Math.PI * 2) });
       flags.setMatrixAt(flags.count, m.compose(p, rest, ONE));
       flags.setColorAt(flags.count, c.setHex(FLAG_COLOURS[color] ?? FLAG_COLOURS[0]));
       flags.count++;
       flags.instanceMatrix.needsUpdate = true;
       if (flags.instanceColor) flags.instanceColor.needsUpdate = true;
+    },
+    take(line, slot) {
+      const key = `${line}:${slot}`, i = hung.findIndex((f) => f.key === key);
+      if (i < 0) return;
+      taken.delete(key);
+      const last = hung.length - 1; // (the last flag moves into its place in the list: the flutter rewrites its matrix)
+      if (i < last) {
+        hung[i] = hung[last];
+        flags.getMatrixAt(last, m), flags.setMatrixAt(i, m);
+        flags.getColorAt(last, c), flags.setColorAt(i, c);
+      }
+      hung.pop();
+      flags.count = hung.length;
+      flags.instanceMatrix.needsUpdate = true;
+      if (flags.instanceColor) flags.instanceColor.needsUpdate = true;
+    },
+    only(list) {
+      const want = new Map(list.map(([line, slot, color]) => [`${line}:${slot}`, color]));
+      for (const f of [...hung]) if (want.get(f.key) !== f.color) this.take(...(f.key.split(':').map(Number) as [number, number]));
+      for (const [line, slot, color] of list) this.hang(line, slot, color);
     },
     slotAt,
     freeSlot() {

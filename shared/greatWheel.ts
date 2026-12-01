@@ -48,6 +48,8 @@ export const GW_QUEUE_GAP = 0.95;
 /** Walking from an opening down a staircase and aside (s, at least). */
 export const GW_EXIT_S = 4.5;
 export const GW_MAX_QUEUE = 12;
+/** A rider who hasn't pressed for this long (s) is let go: the place is for someone turning it. */
+export const GW_IDLE_S = 60;
 /** The ring on the pavilion floor just outside the riders (clear of them, the rail and the pillars) that people walk round to their place, and off (m from the axle). */
 export const GW_RING_R = 6.0;
 
@@ -86,7 +88,7 @@ export interface GreatWheelState {
 }
 
 type Phase = 'queued' | 'riding' | 'exiting';
-interface Rider { stair: number; phase: Phase; opening: number; until: number; /** When they joined the queue (s): the longest waiting go first. */ since: number }
+interface Rider { stair: number; phase: Phase; opening: number; until: number; /** When they joined the queue (s): the longest waiting go first. */ since: number; /** When they last pressed, or boarded (s). */ active: number }
 
 export interface GreatWheelEvents {
   /** From the head of the queue to opening `opening`: up the stair, round the ring to meet it, and in (it's theirs at once). */
@@ -131,7 +133,7 @@ export class GreatWheelSim {
   join(id: string, stair: number) {
     if (this.exiting(id)) this.remove(id); // (back for another turn while still walking off: fine; it used to refuse them)
     if (!Number.isInteger(stair) || stair < 0 || stair >= GW_STAIRS || this.riders.has(id) || this.queues[stair].length >= GW_MAX_QUEUE) return false;
-    this.riders.set(id, { stair, phase: 'queued', opening: -1, until: 0, since: this.time });
+    this.riders.set(id, { stair, phase: 'queued', opening: -1, until: 0, since: this.time, active: this.time });
     this.queues[stair].push(id);
     this.version++;
     return true;
@@ -139,7 +141,9 @@ export class GreatWheelSim {
 
   /** One press of E by a rider (the caller limits how often). Only those riding count. */
   press(id: string) {
-    if (this.riders.get(id)?.phase !== 'riding') return false;
+    const r = this.riders.get(id);
+    if (r?.phase !== 'riding') return false;
+    r.active = this.time;
     this.presses.push(this.time);
     return true;
   }
@@ -184,6 +188,7 @@ export class GreatWheelSim {
     this.queues[s].shift();
     r.phase = 'riding'; // (theirs from now: the walk round to it is the client's)
     r.opening = k;
+    r.active = this.time;
     this.openings[k] = id;
     this.version++;
     this.on.board(id, k, s);
@@ -194,6 +199,7 @@ export class GreatWheelSim {
     this.time += dt;
     for (const [id, r] of [...this.riders]) {
       if (r.phase === 'exiting' && this.time >= r.until) this.remove(id);
+      else if (r.phase === 'riding' && this.time - r.active >= GW_IDLE_S) this.leave(id); // (standing idle at the wheel: off, like letting go)
     }
     // The pooled press rate → the pace it eases toward
     while (this.presses.length && this.time - this.presses[0] > GW_WINDOW_S) this.presses.shift();

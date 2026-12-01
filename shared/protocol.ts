@@ -54,6 +54,9 @@ export const FLAG_TRAIL_SHIFT = 7; // the trail of light from walking round the 
 export const FLAG_WATER = 4096; // carrying a bowl of water from the release pond (供水)
 /** Places before a hall's altar where people bless lanterns (more than this share). */
 export const BLESS_SPOTS = 6;
+/** After a blessing a person waits this long before starting another (of any lamp): the count is of people's prayers,
+ * not of how fast one person can go round the altar. */
+export const BLESS_AGAIN_MS = 30_000;
 
 export interface PlayerInfo {
   id: string;
@@ -302,6 +305,8 @@ export type ServerMsg =
     }
   /** A prayer flag given to Garuda: where it will hang (`by` gave it). */
   | { t: 'flag'; line: number; slot: number; color: number; by: string }
+  /** A flag taken down (a month after it was hung): its place is free again. */
+  | { t: 'flagGone'; line: number; slot: number }
   /** Your flag wasn't hung: 'login' (accounts only), 'verify' (the account's email isn't confirmed yet), 'week' (FLAGS_PER_WEEK already this week; `next`: when one frees up), 'slow' (one at a time), 'full' (no room). */
   | { t: 'flagDenied'; reason: 'login' | 'verify' | 'week' | 'slow' | 'full' | 'station'; next?: number }
   /** A flag hut is taken (someone's Garuda is on his way from it) or free again. */
@@ -333,6 +338,8 @@ export type ServerMsg =
   | { t: 'wishUpdated'; wish: Wish }
   /** A lantern taken down to be blessed (by) or hung back (by null, with its new count). */
   | { t: 'blessing'; id: string; by: string | null; spot: number; prayers?: number }
+  /** You blessed a lantern a moment ago (from here or another device): another in `wait` ms (BLESS_AGAIN_MS after the last). */
+  | { t: 'blessDenied'; id: string; wait: number }
   /** `world`: with 'limit', when the lantern that uses up the person's place on this wall hangs in another world (a
    * person's are counted across them all). */
   | { t: 'wishDenied'; reason: WishDenyReason; world?: number }

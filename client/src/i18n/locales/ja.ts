@@ -176,6 +176,7 @@ const ja: Record<I18nKey, string> = {
   'lantern.away': '祝福しています…',
   'lantern.back': '戻る',
   'lantern.busy': '今、他の方がこの灯明を祝福しています。',
+  'lantern.soon': '先ほど灯明を祝福されました。あと{n}秒でまた祝福できます。',
   'lantern.blessed': 'あなたの祝福がこの願いに寄り添います。',
   'wish.taken': 'その灯籠はたった今灯されました。別のものを選んでください。',
 
@@ -385,6 +386,8 @@ const ja: Record<I18nKey, string> = {
   'settings.autoLow': 'この端末では動作が重いため、画質を「低」にしました。設定で変更できます。',
   'settings.lowPower': "端末が表示を毎秒30コマに制限しています。低電力モードや端末の発熱が原因です。低電力モードをオフにするか、端末を冷ますと動きがなめらかになります。",
   'settings.gpuLost': "端末のグラフィック用メモリが足りなくなりました。ほかのアプリを閉じる（またはアプリ内ではなくブラウザで開く）と、再読み込みで表示されます。",
+  'boot.failed': "寺院を読み込めませんでした。接続を確認するか、別のブラウザで開いてください。",
+  'boot.reload': "再読み込み",
   'settings.autoHigh': 'この端末は快適に動作しているため、画質を「高」にしました。',
   'settings.timeOfDay': '時間帯',
   'settings.templeTime': '寺院の時間',

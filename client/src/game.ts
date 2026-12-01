@@ -73,6 +73,7 @@ import { buildTerrain, buildTerrainSkirt } from './world/terrain';
 import { cullFar, farCulled, updateFarCull } from './core/farCull';
 import { registerDrawDistance, updateDrawDistance } from './core/drawDistance';
 import { mergeRigid, mergeStatic } from './core/staticMerge';
+import { warmShaders } from './core/warmShaders';
 import { assignInteriors, hallAt, interiorLayer, isGlow, updateInteriors } from './core/interiorCull';
 import { buildVegetation } from './world/vegetation';
 import { Wildlife } from './world/wildlife';
@@ -85,7 +86,7 @@ import { buildRocks } from './world/rocks';
  * Build the world and start rendering. It opens on the entry screen's intro (your monk pacing on the
  * mountain path); `enter()` connects you and flies him down to the plaza by cloud.
  */
-export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
+export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgress?: (f: number) => void) {
   let phase: 'intro' | 'play' = 'intro';
   let landing = false;
   /** Name and robe to join with — held back until the cloud lands at the gate, so nobody sees the walk or the flight. */
@@ -98,6 +99,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // (multisampling on phones too: their tiled GPUs do it almost for nothing, and without it every edge is jagged)
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   initModelLoading(renderer); // (the models' KTX2 textures: transcoded to what this GPU keeps compressed)
+  // (each new shader's error logs asked for, three's check, are waits on the graphics process: four a shader, hundreds
+  // of shaders on a first visit. Read here at home; on the live site a broken one shows anyway.)
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // The sun's shadow map is drawn every other frame (see the loop): a few hundred draws saved each time, and the light and
@@ -211,9 +215,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     });
   };
   applyGraphics();
-  // Every shader the temple needs, built now, behind the loading screen: built as each thing first came into view, a
-  // phone froze for seconds at a time on its first visit (nothing cached yet), mid-flight or turning a corner.
-  renderer.compile(scene, camera);
 
   // ---------- Systems ----------
   const input = new Input();
@@ -340,7 +341,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   gw.onPress = () => hud.bumpMash(); // (the mash button bounces with each press)
   const garudaFlags = new GarudaFlags(ctx, net, player, hud, flagRing);
   garudaFlags.onHung = () => addMerit(10, 'flag');
-  net.on('welcome', (msg) => msg.flags?.forEach(([line, slot, color]) => flagRing.hang(line, slot, color)));
+  net.on('welcome', (msg) => msg.flags && flagRing.only(msg.flags));
   // an update announced to everyone: a banner up top, counting down (a fresh server, after it, has none)
   net.on('notice', (_kind, inMs) => hud.setUpdateNotice(inMs));
   net.on('welcome', (msg) => hud.setUpdateNotice(msg.notice?.in ?? null));
@@ -491,8 +492,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const inside = assignInteriors(scene, new Set(farCulled()));
   // Things drawn within a fixed distance (lights from anywhere: they aren't meshes): see drawDistance
   registerDrawDistance(scene, new Set(farCulled()), staticRoots);
-  lights.prewarm(renderer, scene, camera); // (both shader variants, lights on and off, compiled now so neither switch hitches)
-  nightGlow.prewarmBoth(() => lights.prewarm(renderer, scene, camera)); // (and the lamps' night versions, clear of the fog: no freeze at dusk)
+  // Every shader the temple needs, built now behind the loading screen, a few at a time (see warmShaders): built as each
+  // thing first came into view, a phone froze for seconds on its first visit, mid-flight or turning a corner. Both
+  // variants of each, the hall lights on and off, and the lamps' night versions, clear of the fog: no freeze at dusk.
+  {
+    const skip = graphicsLevel() === 'low' ? new Set<THREE.Object3D>(ctx.detailMeshes) : undefined; // (not drawn on low)
+    const warm = (from: number) => () => warmShaders(renderer, scene, camera, skip, (f) => onProgress?.((from + f) / 4));
+    await lights.prewarm(warm(0), warm(1));
+    await nightGlow.prewarmBoth(() => lights.prewarm(warm(2), warm(3)));
+  }
   // Statues out of doors (the great stupa's Vairocana): a model of some 150 000 triangles, only drawn within reach
   // (the ones in the halls go with their hall's interior already)
   scene.traverse((o) => {
@@ -745,7 +753,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       // (a sag only counts against the resolution when the pixels could be the cause: if the frame's own work — the game's
       // code and handing the scene to the GPU — already fills most of the frame, fewer pixels won't help, so it stays sharp)
       const cpuBound = work > 0.8 * (1000 / Math.max(fps, 1));
-      sagFor = fps < 42 * capK() && !cpuBound ? sagFor + span : 0;
+      sagFor = fps < 42 * capK() && !cpuBound && !phoneHeld() ? sagFor + span : 0;
       cpuFor = cpuBound ? cpuFor + span : 0;
       // CPU-bound below the starting 1.5× while actually struggling: back up, the blur bought nothing. Not at full speed
       // (a frame filled with work at 60 is just a busy 60), and never sharper than a step that has already sagged: going
@@ -806,7 +814,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
             hud.renderGraphics();
           }
         } else {
-          if (fps < 40 * capK()) probeFailFor += span;
+          if (fps < 40 * capK() && !phoneHeld()) probeFailFor += span;
           else (probeFailFor = Math.max(0, probeFailFor - span)), (holdFor += span);
           if (probeFailFor >= 3) {
             probing = false;
@@ -830,7 +838,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       if (pixelRatio() > 1 && scaleStep < floorStep) return void (slowFor = 0); // (resolution can still give: try that first)
     }
     if (span > 2 || phase !== 'play' || playedFor < 8 || settings.graphics !== 'auto' || graphicsLevel() === 'low') return void (slowFor = 0);
-    slowFor = fps < 40 ? slowFor + span : Math.max(0, slowFor - span);
+    slowFor = fps < 40 * capK() && !phoneHeld() ? slowFor + span : Math.max(0, slowFor - span); // (a 30 cap: judged at 20)
     if (slowFor < 6) return;
     settings.autoLow = true;
     settings.autoHigh = false;
@@ -843,6 +851,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   let frameStart = 0, workMs = 0;
   let lastFrameAt = -Infinity, prevCallAt = 0, gapTick = 0, refreshMs = 1000 / 60, throttledFor = 0, toldThrottled = false;
   let dry: { left: number; gaps: number[] } | null = null;
+  /** The device itself holds frames to ~30 (Low Power Mode, a hot phone), as the dry frames found; null: not looked yet. */
+  let phoneCapped: boolean | null = null;
+  /** Frames coming every ~33 ms with a cap of 60 or more, and it's (or may be) the device holding them there, not our
+   * work: a low frame rate then says nothing about the graphics, so neither resolution nor graphics is lowered for it.
+   * (Before, Low Power Mode took a strong phone, or a MacBook in Safari, to 1× and then to low graphics for good.) */
+  const phoneHeld = () => refreshMs > 27 && refreshMs < 40 && (fpsCapNow() === 0 || fpsCapNow() >= 60) && phoneCapped !== false;
   const callGaps: number[] = [];
   let shadowTick = 0;
   const lampHall = HALLS.find((h) => h.lamps);
@@ -929,8 +943,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         // Only ~30 frames a second coming, with a cap of 60 or more: either the phone is holding the page back (an iPhone
         // in Low Power Mode, or hot, does this to every page) or our own frames take longer than a refresh (Safari then
         // waits for the next: 30 too). Which one, a few frames drawn with nothing tell (dry, below). Once a visit.
-        throttledFor = isTouchDevice && phase === 'play' && !document.hidden && refreshMs > 27 && refreshMs < 40 && (fpsCapNow() === 0 || fpsCapNow() >= 60) ? throttledFor + 1 : 0;
-        if (throttledFor === 5 && !toldThrottled) (toldThrottled = true), (dry = { left: 8, gaps: [] });
+        throttledFor = phase === 'play' && !document.hidden && refreshMs > 27 && refreshMs < 40 && (fpsCapNow() === 0 || fpsCapNow() >= 60) ? throttledFor + 1 : 0;
+        if (throttledFor === 2 && !toldThrottled) (toldThrottled = true), (dry = { left: 8, gaps: [] }); // (soon: the graphics wait on it)
       }
     }
     // A sixth of a second of frames that draw nothing: if they still come only every ~33 ms, the phone is holding it to
@@ -940,7 +954,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       prevCallAt = now;
       if (--dry.left > 0) return;
       const mid = dry.gaps.sort((a, b) => a - b)[dry.gaps.length >> 1] ?? 0;
-      if (mid > 27) hud.toast(t('settings.lowPower'), 7000);
+      phoneCapped = mid > 27;
+      if (phoneCapped && isTouchDevice) hud.toast(t('settings.lowPower'), 7000); // (the note speaks of a phone)
       dry = null;
       return;
     }
@@ -1101,7 +1116,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // lower: less to hold) and the page reloaded, back to where you stood. A second time within minutes: say so instead.
   renderer.domElement.addEventListener('webglcontextlost', () => {
     hud.reportProblem('[auto] graphics context lost');
-    markCrashed();
+    if (document.visibilityState === 'visible') markCrashed(); // (taken from a page in the background: not ours running out)
     try {
       if (Date.now() - Number(sessionStorage.getItem('temple.lostAt') || 0) > 5 * 60_000) {
         sessionStorage.setItem('temple.lostAt', String(Date.now()));

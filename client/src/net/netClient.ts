@@ -47,10 +47,14 @@ export interface NetEvents {
   wishRemoved: (id: string) => void;
   wishUpdated: (wish: Wish) => void;
   blessing: (id: string, by: string | null, spot: number, prayers?: number) => void;
+  /** You blessed a lamp a moment ago: the next in `wait` ms. */
+  blessDenied: (id: string, wait: number) => void;
   /** `world`: your lantern that fills your place on that wall hangs in that world (a person's count across them all). */
   wishDenied: (reason: WishDenyReason, world?: number) => void;
   /** A prayer flag given to Garuda, and where it will hang. */
   flag: (line: number, slot: number, color: number, by: string) => void;
+  /** A flag taken down (its month is over). */
+  flagGone: (line: number, slot: number) => void;
   /** Your flag wasn't hung ('week': the weekly number reached; `next`: when one frees up). */
   flagDenied: (reason: Extract<ServerMsg, { t: 'flagDenied' }>['reason'], next?: number) => void;
   /** Prayer flags you may still hang this week, and when the next frees up if none. */
@@ -93,6 +97,7 @@ export class NetClient {
   /** Away: the tab has been hidden a while, so we've let go of the connection (picked up again on return). */
   private asleep = false;
   private sleepTimer = 0;
+  private retryTimer = 0;
   /** Those in view, by the number their moves come under. */
   private byN = new Map<number, string>();
   /** The welcome's packed part, unpacked, until the welcome itself comes. */
@@ -161,6 +166,15 @@ export class NetClient {
 
   private open() {
     if (this.asleep) return; // (a reconnect already on its way finds us away: it waits for our return)
+    // (one socket at a time: a retry still waiting is dropped, and any socket still open is let go; before, a reconnect
+    // during the back-off opened a second one, which stayed in the temple as a ghost taking one of the 50 places)
+    clearTimeout(this.retryTimer);
+    if (this.ws) {
+      const old = this.ws;
+      this.ws = null;
+      old.onclose = null;
+      try { old.close(1000, 'replaced'); } catch { /* (already closing) */ }
+    }
     const base = import.meta.env.VITE_WS_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
     const url = `${base}${base.includes('?') ? '&' : '?'}w=${this.worldNo}`; // (VITE_WS_URL may carry a query already)
     let ws: WebSocket;
@@ -184,13 +198,14 @@ export class NetClient {
       else this.take(e.data, ws);
     };
     ws.onclose = (e) => {
+      if (this.ws !== ws) return; // (an old socket closing late: this one's state isn't its to touch)
       this.ws = null;
       this.waiting = null;
       this.goOffline();
       // turned away for our version: if the server's is newer, reload into it; if older (it's mid-deploy), just retry
       if (e.code === 4000 && Number(/^v(\d+)$/.exec(e.reason)?.[1] ?? 0) > PROTOCOL_VERSION) return this.emit('outdated');
       if (this.asleep) return; // (away: we'll reconnect when the tab is looked at again)
-      setTimeout(() => this.open(), this.retry * (0.5 + Math.random())); // (spread out: after a deploy, everyone at once)
+      this.retryTimer = window.setTimeout(() => this.open(), this.retry * (0.5 + Math.random())); // (spread out: after a deploy, everyone at once)
       this.retry = Math.min(this.retry * 2, 30_000);
     };
   }
@@ -287,8 +302,10 @@ export class NetClient {
       case 'wishRemoved': return this.emit('wishRemoved', msg.id);
       case 'wishUpdated': return this.emit('wishUpdated', msg.wish);
       case 'blessing': return this.emit('blessing', msg.id, msg.by, msg.spot, msg.prayers);
+      case 'blessDenied': return this.emit('blessDenied', msg.id, msg.wait);
       case 'wishDenied': return this.emit('wishDenied', msg.reason, msg.world);
       case 'flag': return this.emit('flag', msg.line, msg.slot, msg.color, msg.by);
+      case 'flagGone': return this.emit('flagGone', msg.line, msg.slot);
       case 'flagDenied': return this.emit('flagDenied', msg.reason, msg.next);
       case 'flagsLeft': return this.emit('flagsLeft', msg.left, msg.next);
       case 'flagStation': return this.emit('flagStation', msg.station, msg.busy);

@@ -18,6 +18,7 @@ let turnstileKey: string | null = null; // Cloudflare Turnstile's site key, when
 /** The robot check's outcome for a request: its token, or none, and `unavailable` when it couldn't run here at all. */
 type Human = { token: string; unavailable?: boolean };
 let refreshing: Promise<void> | null = null;
+let refreshTries = 0;
 
 /** In-app browsers (WeChat, QQ, Weibo, DingTalk, Alipay, Feishu, Douyin, Xiaohongshu, Facebook, Instagram, LINE…):
  * Google's sign-in popup can't hand its result back to the page there (WeChat leaves it white), so Google's button
@@ -143,6 +144,11 @@ export const account = {
   refresh() {
     refreshing ??= (async () => {
       const r = await api('GET', '/api/auth/me');
+      if (r.status === 0 || r.status >= 500) { // (couldn't ask: offline a moment, the server restarting. Not "a guest":
+        refreshing = null; // asked again shortly. Before, the whole visit was a guest's, and its merit lost later)
+        if (++refreshTries <= 5) setTimeout(() => void account.refresh(), 3000 * refreshTries);
+        return;
+      }
       const acc = (r.data.account as AccountPublic | null | undefined) ?? null;
       if (acc) {
         current = acc;
@@ -383,7 +389,7 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
       const tok = tsWidget?.ts.getResponse(tsWidget.id);
       if (tok) return tickNote(false), { token: tok };
       if (tsMode === 'failed') break;
-      if (tsNeedsTick) tickNote(true);
+      if (tsNeedsTick) tickNote(true), (i = 0); // (ticking can take a while: the 10 s below count from the tick)
       else if (i >= 40) break; // (10 s, and neither a token nor a box to tick: it isn't working here)
       await new Promise((r) => setTimeout(r, 250));
     }

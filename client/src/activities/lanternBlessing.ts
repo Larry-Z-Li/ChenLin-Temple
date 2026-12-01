@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FLAG_GLOW_SHIFT, FLAG_LANTERN } from '../../../shared/protocol';
+import { BLESS_AGAIN_MS, FLAG_GLOW_SHIFT, FLAG_LANTERN } from '../../../shared/protocol';
 import type { WorldContext } from '../core/context';
 import { t } from '../i18n';
 import type { NetClient } from '../net/netClient';
@@ -38,6 +38,8 @@ export class LanternBlessing {
   readonly held = new Map<string, { by: string; spot: number }>();
   private job: { id: string; color: number; route: BlessRoute; phase: Phase; t: number; path: { x: number; z: number }[]; leg: number; yaw: number; back: { x: number; z: number }[] } | null = null;
   private glow = 1;
+  /** Till when you wait before blessing another (performance.now(); BLESS_AGAIN_MS after your last, the server keeps it too). */
+  private waitUntil = 0;
   private floaters = {} as Record<LampKind, { g: THREE.Group; mat: THREE.MeshStandardMaterial }>;
   /** The one floating down / back up for the current blessing (a lantern, or a lamp). */
   private get floater() {
@@ -81,6 +83,16 @@ export class LanternBlessing {
         else this.cancel(t('lantern.busy'));
       }
     });
+    net.on('blessDenied', (id, wait) => { // (blessed one a moment ago, perhaps on another device)
+      this.waitUntil = performance.now() + wait;
+      const j = this.job;
+      if (j && j.id === id && j.phase === 'wait') this.cancel(t('lantern.soon', { n: this.waitS }));
+    });
+  }
+
+  /** Whole seconds until you may bless another lamp (0: now). */
+  get waitS() {
+    return Math.max(0, Math.ceil((this.waitUntil - performance.now()) / 1000));
   }
 
   get active() {
@@ -117,7 +129,11 @@ export class LanternBlessing {
     this.job = { id, color, route, phase: 'wait', t: 0, path: [], leg: 0, yaw: route.start.yaw, back: [] };
     this.player.anchor(route.start.x, this.ground(route.start), route.start.z, route.start.yaw, 'ritual', 'idle');
     this.ctx.interactions.enabled = false;
-    if (!this.net.bless(id)) this.begin(0); // offline: nobody to wait for
+    if (!this.net.bless(id)) return this.begin(0); // offline: nobody to wait for
+    // No answer in 5 s (a connection half-dead after the phone slept, a lamp gone meanwhile; the server answers those
+    // with silence): let go, rather than hold the player still with no way out on a phone.
+    const job = this.job;
+    setTimeout(() => this.job === job && job.phase === 'wait' && this.cancel(t('lantern.busy')), 5000);
   }
 
   /** Esc: hang it straight back. */
@@ -229,6 +245,7 @@ export class LanternBlessing {
         this.floater.position.lerpVectors(this.handAt(v), j.route.hook, e);
         if (k >= 1) {
           this.net.bless(j.id, true);
+          this.waitUntil = performance.now() + BLESS_AGAIN_MS;
           this.hud.toast(t('lantern.blessed'));
           this.onBlessed();
           this.finish();

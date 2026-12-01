@@ -31,7 +31,12 @@ const loader = {
         else fail(e);
       });
     })))));
-    p.then((g) => onLoad({ ...g, scene: g.scene.clone(true) }), (e) => onError?.(e));
+    p.then((g) => onLoad({ ...g, scene: g.scene.clone(true) }), (e) => {
+      // (forgotten a minute later, so a next try fetches it again: kept, one bad moment on the network left that statue
+      // bare for the visit, and every half-second's retry only met the same failure)
+      setTimeout(() => fetched.get(url) === p && fetched.delete(url), 60_000);
+      onError?.(e);
+    });
   },
 };
 

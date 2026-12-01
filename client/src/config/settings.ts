@@ -120,17 +120,35 @@ export function setSessionGraphics(level: 'high' | 'low' | null) {
   }
 })();
 
+/** The trial's mark is up only while this page is in view: a reload, another app, a locked screen takes it down (and
+ * coming back puts it up again), so only the page dying in view during the trial counts as high being too much. Before,
+ * a reload or a tab discarded in the background mid-trial also stuck the phone to low graphics for good. */
+let probing = false;
+function probeMark() {
+  try {
+    if (probing && document.visibilityState === 'visible') sessionStorage.setItem(PROBE_KEY, '1');
+    else sessionStorage.removeItem(PROBE_KEY);
+  } catch {
+    /* sessionStorage blocked */
+  }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', probeMark);
+  addEventListener('pageshow', probeMark);
+  addEventListener('pagehide', () => {
+    try { sessionStorage.removeItem(PROBE_KEY); } catch { /* blocked */ }
+  });
+}
+
 /** Call just before enabling high on a phone so a tab kill sticks to low next time. */
 export function beginHighProbe() {
-  try {
-    sessionStorage.setItem(PROBE_KEY, '1');
-  } catch {
-    /* ignore */
-  }
+  probing = true;
+  probeMark();
 }
 
 /** Probe finished without a kill: persist the outcome and clear the crash flag. */
 export function endHighProbe(ok: boolean) {
+  probing = false;
   try {
     sessionStorage.removeItem(PROBE_KEY);
   } catch {

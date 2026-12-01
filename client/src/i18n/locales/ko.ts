@@ -176,6 +176,7 @@ const ko: Record<I18nKey, string> = {
   'lantern.away': '축원 중…',
   'lantern.back': '뒤로',
   'lantern.busy': '다른 분이 지금 이 등을 축원하고 있습니다.',
+  'lantern.soon': '방금 등을 축원하셨습니다. {n}초 뒤에 다시 하실 수 있습니다.',
   'lantern.blessed': '당신의 축원이 이 소원과 함께합니다.',
   'wish.taken': '방금 다른 분이 그 등을 밝혔습니다. 다른 등을 골라 주세요.',
 
@@ -385,6 +386,8 @@ const ko: Record<I18nKey, string> = {
   'settings.autoLow': '이 기기가 버거워해서 그래픽을 낮음으로 바꿨습니다. 설정에서 바꿀 수 있습니다.',
   'settings.lowPower': "기기가 화면을 초당 30프레임으로 제한하고 있습니다. 저전력 모드나 기기 발열 때문이며, 저전력 모드를 끄거나 기기를 식히면 움직임이 더 부드러워집니다.",
   'settings.gpuLost': "휴대폰의 그래픽 메모리가 부족합니다. 다른 앱을 닫거나(또는 앱 안이 아닌 브라우저에서 열고) 새로고침하세요.",
+  'boot.failed': "사원을 불러오지 못했습니다. 연결을 확인하거나 다른 브라우저에서 열어 주세요.",
+  'boot.reload': "다시 시도",
   'settings.autoHigh': '이 기기가 잘 따라오고 있어 그래픽을 높음으로 바꿨습니다.',
   'settings.timeOfDay': '시간대',
   'settings.templeTime': '절의 시계',

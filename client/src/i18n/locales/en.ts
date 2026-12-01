@@ -174,6 +174,7 @@ const en = {
   'lantern.away': 'Being blessed…',
   'lantern.back': 'Back',
   'lantern.busy': 'Someone else is blessing this lamp right now.',
+  'lantern.soon': 'You blessed a lamp a moment ago. Again in {n} s.',
   'lantern.blessed': 'Your blessing is with this wish.',
   'wish.taken': 'Someone just lit that lantern. Pick another.',
 
@@ -383,6 +384,8 @@ const en = {
   'settings.autoLow': 'This device was struggling, so graphics are now on Low. You can change it in Settings.',
   'settings.lowPower': "Your phone is holding the temple to 30 frames a second. Low Power Mode does this, and so does a hot phone: turn it off, or let the phone cool, for smoother motion.",
   'settings.gpuLost': "This phone ran out of memory for the temple's graphics. Close other apps (or open the temple in your browser rather than in an app), then reload.",
+  'boot.failed': "The temple couldn't load. Check your connection, or open it in another browser.",
+  'boot.reload': "Try again",
   'settings.autoHigh': 'This device is keeping up — graphics are now on High.',
   'settings.timeOfDay': 'Time of day',
   'settings.templeTime': 'Temple clock',

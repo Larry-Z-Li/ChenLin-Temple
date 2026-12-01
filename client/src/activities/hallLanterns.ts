@@ -52,6 +52,9 @@ export class HallLanterns {
   private hooks: THREE.Vector3[] = [];
   private panel: HTMLElement;
   private pending: string | null = null;
+  /** What was last sent, a new lamp's ('new') or an edit's (its id), till it's taken: refused (too soon, the hook just
+   * taken, a word not allowed), the form opens with it again rather than empty. */
+  private draft: { key: string; title: string; text: string; color: number; anon: boolean } | null = null;
   /** The wall (0 left, 1 right) the lamp being written is for: a refusal goes back to its menu. */
   private pendingSide = 0;
   /** The server your lamp in this hall hangs on, when it's another one (one a person in each hall, across them all), else 0. */
@@ -230,7 +233,7 @@ export class HallLanterns {
       if (this.chalices && !yours) this.shakes.set(w.slot, performance.now()); // lit: it swirls (yours when the camera gets there)
       if (yours) {
         this.owned.add(w.id);
-        this.pending = null;
+        this.pending = this.draft = null;
         this.close(); // hung: back to the hall (the "six months" note comes after the bell)
         this.onHung(this.shotFor(w.slot));
       }
@@ -239,7 +242,7 @@ export class HallLanterns {
       if (!onWall(w)) return;
       this.update(w);
       if (this.editing === w.id) {
-        this.editing = null;
+        this.editing = this.draft = null;
         this.openWish(w.id);
         this.say(t('wish.saved'));
       } else this.refresh();
@@ -250,9 +253,9 @@ export class HallLanterns {
       this.refresh();
     });
     net.on('wishDenied', (reason, world) => {
-      if (reason === 'limit' && world) this.elsewhere = world; // (lit on another server meanwhile)
       if (reason === 'limit' && this.pending !== null) { // (yours is already up in this hall: said in the wall's menu, as on a tap)
-        this.pending = null;
+        if (world) this.elsewhere = world; // (lit on another server meanwhile: only this wall's, every hall's wall hears it)
+        this.pending = this.draft = null; // (no second lamp here, whatever it said)
         this.openGrid(this.pendingSide);
         return this.sayLimit();
       }
@@ -509,12 +512,14 @@ export class HallLanterns {
     if (account.unverified) return this.say(t('account.verifyFirst'));
     this.said = null; // (on to the form: what was said is done with)
     this.view = null;
+    const d = this.draft?.key === 'new' ? this.draft : undefined;
     showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color, anon) => {
+      this.draft = { key: 'new', title, text, color, anon };
       this.pending = title;
       this.pendingSide = side;
       this.net.hangWish(title, text, color, this.myName, slot, this.hallId, side, anon);
       this.player.gesture('reach', 0.8);
-    }, () => this.openGrid(side));
+    }, () => this.openGrid(side), d && { title: d.title, text: d.text, color: d.color, anon: d.anon });
   }
 
   /** A claimed lantern: the wish, how often it's been blessed, and 祝福願望 (or Edit, if this address owns it). */
@@ -536,6 +541,8 @@ export class HallLanterns {
     });
     const bless = h('button', { class: 'primary-btn', disabled: !!holder || this.blessing.active }, holder ? t('lantern.away') : t('lantern.bless')) as HTMLButtonElement;
     bless.addEventListener('click', () => {
+      const n = this.blessing.waitS;
+      if (n) return this.say(t('lantern.soon', { n })); // (blessed one a moment ago: said here, the menu stays)
       this.close();
       const r = this.routes[side];
       const route: BlessRoute = { hook: this.root.localToWorld(this.chalices ? this.hooks[w.slot].clone() : this.hooks[w.slot].clone().add(new THREE.Vector3(0, -0.5 * this.scale, 0))), scale: this.scale, kind: this.chalices ? 'chalice' : 'lantern', start: r.start, to: (spot) => this.spotAt(spot, r.side) };
@@ -568,17 +575,19 @@ export class HallLanterns {
     const w = this.wishes.get(id);
     if (!w || !this.owned.has(id)) return;
     this.view = null;
+    const was = this.draft?.key === id ? this.draft : w; // (an edit refused a moment ago: what you'd written)
     showWishForm(
       this.panel,
       this.hud,
       'hallWish.heading',
       (title, text, color, anon) => {
+        this.draft = { key: id, title, text, color, anon };
         this.editing = id;
         this.net.editWish(id, title, text, color, w, anon);
       },
       () => this.openWish(id),
       {
-        title: w.title, text: w.text, color: w.color, anon: !!w.anon, submitKey: 'wish.save',
+        title: was.title, text: was.text, color: was.color, anon: !!was.anon, submitKey: 'wish.save',
         // take it down for good (not while it's off the wall being blessed)
         onDelete: this.blessing.holder(id) ? undefined : () => {
           this.net.deleteWish(id);

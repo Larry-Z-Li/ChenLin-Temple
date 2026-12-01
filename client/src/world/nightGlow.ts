@@ -30,10 +30,10 @@ export const nightGlow = {
    * with the lamps the other way round, then they're put back. Switching later just picks the other one (three keeps
    * every version a material has used), so dusk and dawn don't freeze the game while it compiles.
    */
-  prewarmBoth(run: () => void) {
+  async prewarmBoth(run: () => Promise<void>) {
     const set = (clear: boolean) => { for (const m of [this.lanternBody, this.stoneWindow, this.paper, ...lampBodies]) (m.fog = !clear), (m.needsUpdate = true); };
     set(!lampsClear);
-    run();
+    await run();
     set(lampsClear);
   },
   update(night: number) {
