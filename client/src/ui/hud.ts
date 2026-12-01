@@ -384,14 +384,15 @@ export class Hud {
     this.renderInventory(); // (the chips' names)
   }
 
-  setPrompt(text: string | null, busy = false, mash = false, key = 'E') {
+  setPrompt(text: string | null, busy = false, mash = false, key = 'E', label = false) {
     if (!text) return this.prompt.classList.add('hidden');
     this.prompt.classList.remove('hidden');
-    this.prompt.classList.toggle('busy', busy);
+    this.prompt.classList.toggle('busy', busy && !label);
     this.prompt.classList.toggle('mash', mash); // (the great wheel's: gold)
-    if (this.prompt.dataset.text === `${busy}|${key}|${text}`) return; // avoid rebuilding every frame (keeps taps reliable)
-    this.prompt.dataset.text = `${busy}|${key}|${text}`;
-    this.prompt.replaceChildren(...(busy ? [] : [h('kbd', {}, key)]), h('span', {}, text));
+    this.prompt.classList.toggle('label', label); // name-only (thangka / mural): no E key
+    if (this.prompt.dataset.text === `${busy}|${label}|${key}|${text}`) return; // avoid rebuilding every frame (keeps taps reliable)
+    this.prompt.dataset.text = `${busy}|${label}|${key}|${text}`;
+    this.prompt.replaceChildren(...(busy || label ? [] : [h('kbd', {}, key)]), h('span', {}, text));
   }
 
   private wheelOffSpan: HTMLSpanElement | null = null;

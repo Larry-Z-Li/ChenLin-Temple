@@ -118,6 +118,8 @@ const en = {
   'prompt.beatDrum': 'Beat the drum',
   'prompt.strikeBell': 'Strike the bell',
   'prompt.viewMap': 'View the temple map',
+  'prompt.viewThangka': 'View {name}',
+  'prompt.thangka': 'the thangka',
   'prompt.qimenDoor': 'Fo-Jia Qimen audiobook · {char} →',
   'prompt.feedDeer': 'Feed the deer ({fruit})',
   'prompt.deerWantsApple': 'The deer would love some fruit (pick some in the orchard)',

@@ -1,17 +1,47 @@
 import * as THREE from 'three';
 import { assetUrl, type ThangkaEntry } from '../content/manifest';
+import { isTouchDevice } from '../config/settings';
 import { box, cylinder, mat } from './materials';
 
 const loader = new THREE.TextureLoader();
+/** On a phone a painting is drawn at most this many pixels on its long side (a scroll 2.3 m tall needs no more; the
+ * full 1280 × 1900 is some 13 MB of graphics memory each). */
+const PHONE_MAX_PX = 768;
+/** One texture a painting, however many scrolls show it (each loaded its own copy). */
+const paintings = new Map<string, Promise<THREE.Texture>>();
+function painting(file: string) {
+  let p = paintings.get(file);
+  if (!p) {
+    p = new Promise<THREE.Texture>((resolve, reject) => loader.load(assetUrl('thangkas', file), resolve, undefined, reject)).then((tex) => {
+      const img = tex.image as HTMLImageElement;
+      const k = PHONE_MAX_PX / Math.max(img.width, img.height);
+      if (isTouchDevice && k < 1) {
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+        tex.dispose();
+        tex = new THREE.CanvasTexture(c);
+      }
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    });
+    p.catch(() => paintings.delete(file)); // (failed: the next scroll to want it tries again)
+    paintings.set(file, p);
+  }
+  return p;
+}
 
 /**
  * A hanging scroll mount: brocade border, silk panel, top & bottom rods.
- * The panel is blank silk until an image is supplied via /assets/thangkas/index.json.
+ * The panel is blank silk until its painting (from /assets/thangkas/index.json) arrives, set in the silk at its own
+ * proportions.
  * Built facing +Z; the caller rotates it onto a wall.
  */
 export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2.3) {
   const g = new THREE.Group();
-  const border = 0.16;
+  const k = width / 1.5, border = 0.16 * k; // (the mount and rods in proportion: a 1.5 m scroll's)
   // (box() is placed by its foot: each from its bottom edge, the frame from the bottom rod up to the top one, the mount
   // centred on the painting. Placed by their middles, both stood half their height above the rods and the painting.)
   g.add(box(width + border * 2, height + border * 2.6, 0.03, mat(0x7a1f1f, { roughness: 0.7 }), 0, -(height + border * 2.6)));
@@ -25,7 +55,7 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
   g.add(panel);
 
   const rodMat = mat(0xc9a24a, { metalness: 0.6, roughness: 0.4 });
-  const top = cylinder(0.035, 0.035, width + border * 3, rodMat, 0, 0, 0.02, 8);
+  const top = cylinder(0.035 * k, 0.035 * k, width + border * 3, rodMat, 0, 0, 0.02, 8);
   top.rotation.z = Math.PI / 2;
   top.position.y = 0.02;
   const bottom = top.clone();
@@ -33,11 +63,8 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
   g.add(top, bottom);
 
   if (entry) {
-    loader.load(
-      assetUrl('thangkas', entry.file),
+    painting(entry.file).then(
       (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 8;
         // Letterbox inside the frame to preserve the image's aspect ratio.
         const img = tex.image as { width: number; height: number };
         const aspect = img.width / img.height, frame = width / height;
@@ -46,8 +73,7 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
         panelMat.color.set(0xffffff);
         panelMat.needsUpdate = true;
       },
-      undefined,
-      () => console.warn(`[thangka] could not load ${entry.file}`),
+      () => console.warn(`[thangka] could not load ${entry.file}`), // (the scroll stays blank silk)
     );
   }
   return g;

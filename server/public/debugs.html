@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Temple debugs</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #111; --fg: #e8e4dc; --muted: #9a9488; --line: #2a2a2a; --card: #1a1a1a; --accent: #c4a574; --bad: #e07060; }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #f4f1ea; --fg: #1c1814; --muted: #6a635a; --line: #ddd6c8; --card: #fff; --accent: #7a4e1d; --bad: #a33; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+    header { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 16px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
+    h1 { margin: 0 12px 0 0; font-size: 18px; font-weight: 650; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    input, select, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+    button { cursor: pointer; background: var(--accent); color: #111; border: 0; font-weight: 600; }
+    button.secondary { background: var(--card); color: var(--fg); border: 1px solid var(--line); }
+    main { padding: 16px 20px 40px; max-width: 1100px; margin: 0 auto; }
+    .meta { color: var(--muted); margin: 0 0 12px; }
+    .err { color: var(--bad); margin: 0 0 12px; }
+    article { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 10px; }
+    article h2 { margin: 0 0 6px; font-size: 14px; font-weight: 650; word-break: break-word; }
+    .who { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; font-size: 12px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    empty { display: block; color: var(--muted); padding: 24px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Temple debugs</h1>
+    <label>Read key
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="DEBUGS_KEY" style="min-width: 220px" />
+    </label>
+    <label>Kind
+      <select id="kind">
+        <option value="auto">auto (crashes / OOM)</option>
+        <option value="oom">oom-suspected only</option>
+        <option value="all">all bugs</option>
+      </select>
+    </label>
+    <label>Limit
+      <input id="limit" type="number" min="1" max="500" value="100" style="width: 5rem" />
+    </label>
+    <button id="load" type="button">Load</button>
+    <button id="clear" class="secondary" type="button">Forget key</button>
+  </header>
+  <main>
+    <p class="meta" id="meta">Enter DEBUGS_KEY (read-only) and load. This page has no 3D / temple client.</p>
+    <p class="err" id="err" hidden></p>
+    <div id="list"></div>
+  </main>
+  <script>
+    const KEY = 'temple.debugs.key';
+    const keyEl = document.getElementById('key');
+    const kindEl = document.getElementById('kind');
+    const limitEl = document.getElementById('limit');
+    const listEl = document.getElementById('list');
+    const metaEl = document.getElementById('meta');
+    const errEl = document.getElementById('err');
+    try { keyEl.value = sessionStorage.getItem(KEY) || ''; } catch (_) {}
+
+    document.getElementById('clear').onclick = () => {
+      keyEl.value = '';
+      try { sessionStorage.removeItem(KEY); } catch (_) {}
+    };
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function when(at) {
+      try { return new Date(at).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' Z'); }
+      catch { return String(at); }
+    }
+
+    async function load() {
+      errEl.hidden = true;
+      errEl.textContent = '';
+      const key = keyEl.value.trim();
+      if (!key) {
+        errEl.hidden = false;
+        errEl.textContent = 'Read key required (DEBUGS_KEY).';
+        return;
+      }
+      try { sessionStorage.setItem(KEY, key); } catch (_) {}
+      const kind = kindEl.value;
+      const limit = Math.min(500, Math.max(1, Number(limitEl.value) || 100));
+      const url = `/api/debugs?kind=${encodeURIComponent(kind)}&limit=${limit}`;
+      metaEl.textContent = 'Loading…';
+      listEl.innerHTML = '';
+      let res;
+      try {
+        res = await fetch(url, { headers: { authorization: `Bearer ${key}` }, cache: 'no-store' });
+      } catch (e) {
+        errEl.hidden = false;
+        errEl.textContent = 'Network error.';
+        metaEl.textContent = '';
+        return;
+      }
+      if (res.status === 403) {
+        errEl.hidden = false;
+        errEl.textContent = 'Forbidden (check DEBUGS_KEY).';
+        metaEl.textContent = '';
+        return;
+      }
+      if (!res.ok) {
+        errEl.hidden = false;
+        errEl.textContent = `HTTP ${res.status}`;
+        metaEl.textContent = '';
+        return;
+      }
+      const data = await res.json();
+      const rows = Array.isArray(data.reports) ? data.reports : [];
+      metaEl.textContent = `${rows.length} report(s)${data.total != null ? ` (of ${data.total} matching)` : ''}.`;
+      if (!rows.length) {
+        listEl.innerHTML = '<empty>No reports.</empty>';
+        return;
+      }
+      listEl.innerHTML = rows.map((r) => {
+        const ctx = r.ctx && typeof r.ctx === 'object' ? r.ctx : {};
+        const keys = Object.keys(ctx).sort();
+        const dl = keys.length
+          ? `<dl>${keys.map((k) => `<dt>${esc(k)}</dt><dd>${esc(ctx[k])}</dd>`).join('')}</dl>`
+          : '<p class="who">No ctx.</p>';
+        return `<article>
+          <h2>${esc(r.text || '')}</h2>
+          <div class="who">${esc(when(r.at))} · ${esc(r.who || '?')}</div>
+          ${dl}
+        </article>`;
+      }).join('');
+    }
+
+    document.getElementById('load').onclick = () => void load();
+    keyEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') void load(); });
+  </script>
+</body>
+</html>

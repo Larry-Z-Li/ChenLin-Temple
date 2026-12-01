@@ -105,6 +105,10 @@ interface Slot { g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object
 const slots: Slot[] = [];
 /** How many statues hold each full model now (it's freed when none does). */
 const holders = new Map<string, number>();
+/** How many statue slots currently hold a full model (for crash breadcrumbs). */
+export function fullStatueCount() {
+  return slots.reduce((n, s) => n + (s.full ? 1 : 0), 0);
+}
 function loadFull(s: Slot) {
   s.loading = true;
   loader.load(s.url, (gltf) => {

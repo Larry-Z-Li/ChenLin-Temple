@@ -69,7 +69,7 @@ export interface HallDef {
   frontDoor: boolean;
   backDoor: boolean;
   seats: number;
-  /** Thangkas per side wall. */
+  /** Hanging thangkas per side wall (0 = none). Titles show when the visitor stands close. */
   thangkas: number;
   roofTiers: 1 | 2;
   /**
@@ -103,7 +103,7 @@ export const hallBay = (h: HallDef) => {
 /** An inner-ring hall on one of the eight gates. */
 const gateHall = (id: HallId, px: number, pz: number, deities: DeityId[], extra: Partial<HallDef> = {}): HallDef => ({
   id, kind: 'hall', nameKey: `hall.${id}`, ...at(px, pz), width: 24, depth: 19, wallHeight: 6.2,
-  deities, frontDoor: true, backDoor: false, seats: 48, thangkas: 2, roofTiers: 1, ...extra,
+  deities, frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1, ...extra, // (three thangkas a side wall: six a hall)
 });
 /**
  * A hall resized for 48 cushions with room for full prostrations: four rows of twelve (six each side of the aisle), the

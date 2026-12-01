@@ -5,8 +5,9 @@ import { hallBay, hallYaw, PLATFORM_H, type HallDef } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/context';
 import { ceilingTexture, textTexture, verticalTextTexture } from '../core/textures';
-import type { ThangkaEntry } from '../content/manifest';
-import { inscription, onLocaleChange, t, type I18nKey } from '../i18n';
+import { assetUrl, type ThangkaEntry } from '../content/manifest';
+import { showThangka } from '../ui/thangkaView';
+import { inscription, localized, onLocaleChange, t, type I18nKey } from '../i18n';
 import { clamp } from '../core/math';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { furnishHall, hangPalaceLanterns, type CushionBlock } from './hallFurnishings';
@@ -504,26 +505,42 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
-  // ---- Thangkas on the side walls ----
+  // ---- Thangkas on the side walls: hanging scrolls, each with its painting set in the silk; before one, E shows it
+  // whole (see ui/thangkaView) ----
   if (!isShrine && def.thangkas > 0) {
     const pool = thangkas.filter((e) => !e.hall || e.hall === def.id);
     let k = 0;
     const next = () => (pool.length ? pool[k++ % pool.length] : null);
-    const ty = F + 4.0;
+    // (a large scroll, 2.4 × 3.6 m of painting, the paintings' own proportions, from just under the eaves: its foot
+    // some 1.7 m up, over the lamp table)
+    const ty = F + Math.min(H - 0.5, 5.8);
+    /** `wallX`: the wall's inner face; `n`: into the room (+1 the west wall, -1 the east). */
+    const hang = (entry: ThangkaEntry | null, wallX: number, n: 1 | -1, tz: number, side: 'w' | 'e') => {
+      const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
+      scroll.position.set(wallX + n * 0.04, ty, tz);
+      scroll.rotation.y = (n * Math.PI) / 2;
+      g.add(scroll);
+      if (!entry) return;
+      ctx.interactions.add({
+        id: `thangka-${def.id}-${side}-${tz.toFixed(2)}`,
+        x: wallX + n * 1.6,
+        z: tz,
+        radius: 2.4,
+        prompt: () => ({ text: t('prompt.viewThangka', { name: localized(entry.title) || t('prompt.thangka') }) }),
+        onInteract: () => showThangka(assetUrl('thangkas', entry.file), localized(entry.title) || t('prompt.thangka')),
+      });
+    };
     for (const tz of thangkaZs) {
-      const west = buildThangka(next());
-      west.position.set(hx - hw + T / 2 + 0.04, ty, tz);
-      west.rotation.y = Math.PI / 2;
-      const east = buildThangka(next());
-      east.position.set(hx + hw - T / 2 - 0.04, ty, tz);
-      east.rotation.y = -Math.PI / 2;
-      g.add(west, east);
+      hang(next(), hx - hw + T / 2, 1, tz, 'w');
+      hang(next(), hx + hw - T / 2, -1, tz, 'e');
     }
     // (the back wall is the lantern wall now: no thangkas there)
   }
   return g;
 }
 
+/** A side-wall thangka's painting (m): see the thangkas in buildHallSouth. */
+const THANGKA_W = 2.4, THANGKA_H = 3.6;
 const CUSHION_R = 0.5;
 /** Plump round kneeling cushion (蒲團), base at y = 0. */
 const CUSHION_PROFILE = [[0, 0], [0.44, 0], [0.49, 0.04], [0.5, 0.1], [0.485, 0.16], [0.44, 0.205], [0.3, 0.228], [0, 0.235]];

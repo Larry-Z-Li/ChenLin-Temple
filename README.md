@@ -106,6 +106,7 @@ Render builds from `main` (`render.yaml`, Starter plan). Settings live in Render
 |---|---|
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | wishes, accounts, sessions and daily counts (Upstash Redis) |
 | `ADMIN_KEY` | admin endpoints (remove a wish, post an update notice) |
+| `DEBUGS_KEY` | read-only: `/debugs` and `GET /api/debugs` (crash / bug reports); `ADMIN_KEY` also works |
 | `GOOGLE_CLIENT_ID` | Google sign-in (the Web client ID; without it only email sign-in shows) |
 | `RESEND_API_KEY`, `MAIL_FROM` | confirmation and password-reset emails (Resend; chenlin9.com verified there) |
 | `MAIL_PER_DAY`, `MAIL_PER_HOUR` | mail ceilings (default 100 a day, 40 an hour: Resend's free plan; raise both on a paid plan) |
