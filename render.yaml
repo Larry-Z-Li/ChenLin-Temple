@@ -26,6 +26,9 @@ services:
       # Optional: lets you take a lantern down by hand (see README). Render asks for the value.
       - key: ADMIN_KEY
         sync: false
+      # Optional: read-only key for /debugs and GET /api/debugs (OOM / bug reports). Not for remove-wish.
+      - key: DEBUGS_KEY
+        sync: false
       # Optional: Google sign-in. The Web client ID from Google Cloud (APIs & Services → Credentials); without it
       # the Google button is hidden and email + password sign-in still works.
       - key: GOOGLE_CLIENT_ID

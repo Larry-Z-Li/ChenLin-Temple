@@ -23,7 +23,7 @@ import { ChantPlayer } from './audio/chantPlayer';
 import { unlockAudio } from './audio/sfx';
 import { Soundscape } from './audio/soundscape';
 import { buildBenches } from './buildings/benches';
-import { updateStatueDetail } from './buildings/statue';
+import { fullStatueCount, updateStatueDetail } from './buildings/statue';
 import { initModelLoading } from './core/modelLoader';
 import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
@@ -40,6 +40,7 @@ import { buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
 import { saveResume, type Resume } from './ui/resume';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
+import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { beginHighProbe, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
 import { markCrashed, phoneTier } from './config/device';
 import { loadModelMap, loadThangkas } from './content/manifest';
@@ -209,11 +210,17 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       const mat = (o as THREE.Mesh).material;
       if (mat) (Array.isArray(mat) ? mat : [mat]).forEach((m) => (m.needsUpdate = true));
     });
+    patchBreadcrumb({ scale: SCALES[scaleStep], low });
+    writeBreadcrumb();
   };
   applyGraphics();
   // Every shader the temple needs, built now, behind the loading screen: built as each thing first came into view, a
   // phone froze for seconds at a time on its first visit (nothing cached yet), mid-flight or turning a corner.
+  patchBreadcrumb({ step: 'compile' });
+  writeBreadcrumb();
   renderer.compile(scene, camera);
+  patchBreadcrumb({ step: 'ready' });
+  writeBreadcrumb();
 
   // ---------- Systems ----------
   const input = new Input();
@@ -277,7 +284,17 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   const worldListeners = new Set<(list: typeof worlds, mine: number) => void>();
   const lowestOpen = (list: typeof worlds) => list.findIndex((w) => !w.full) + 1; // (0: none has room)
   // (sent with a bug report from Settings: which server, where you stood, what you were at)
-  hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase });
+  hud.bugContext = () => ({
+    world: myWorld,
+    x: player.pos.x.toFixed(1),
+    z: player.pos.z.toFixed(1),
+    y: player.pos.y.toFixed(1),
+    phase: landing ? 'landing' : phase,
+    tier: phoneTier ?? 'desk',
+    lvl: graphicsLevel(),
+    scale: SCALES[scaleStep],
+    full: fullStatueCount(),
+  });
   const useWorld = (n: number) => {
     myWorld = n;
     net.setWorld(n);
@@ -966,6 +983,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
       updateStatueDetail(dt, camera.position);
+      patchBreadcrumb({ scale: SCALES[scaleStep], full: fullStatueCount(), world: myWorld });
       renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
       renderer.render(scene, camera);
       livedFor += dt;
@@ -977,8 +995,18 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       document.body.classList.remove('intro'); // landed: show the HUD
       skirt.visible = false;
       rig.lookAlong(landYaw, 0.3, 6); // one slow pan round to face the temple (or the hall) — only after the start trip
+      notePhase('play');
       join();
     }
+    patchBreadcrumb({
+      world: myWorld,
+      x: +player.pos.x.toFixed(1),
+      z: +player.pos.z.toFixed(1),
+      y: +player.pos.y.toFixed(1),
+      scale: SCALES[scaleStep],
+      full: fullStatueCount(),
+      land: landing,
+    });
 
     cloud.update(dt);
     lights.update(dt, player.pos);
@@ -1100,6 +1128,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // The phone ran out of memory for the graphics (the canvas goes black and stays so): counted as a crash (a tier
   // lower: less to hold) and the page reloaded, back to where you stood. A second time within minutes: say so instead.
   renderer.domElement.addEventListener('webglcontextlost', () => {
+    writeBreadcrumb(); // (last snapshot before reload, in case the soft report is lost)
     hud.reportProblem('[auto] graphics context lost');
     markCrashed();
     try {
@@ -1173,6 +1202,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       landing = false;
       document.body.classList.remove('intro');
       skirt.visible = false;
+      notePhase('resume');
       join();
     },
     /** Enter: fly the monk down from the mountain to the gate (or a hall) by cloud, then go online. */
@@ -1199,10 +1229,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         landing = false;
         document.body.classList.remove('intro');
         skirt.visible = false;
+        notePhase('play');
         join();
         return;
       }
       landing = true;
+      notePhase('landing');
       // Keep facing the way the start screen looked (out over the valley); the flight doesn't turn the view.
       const f = camera.getWorldDirection(new THREE.Vector3());
       rig.setYaw(Math.atan2(-f.x, -f.z));
@@ -1214,6 +1246,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         landing = false;
         document.body.classList.remove('intro');
         skirt.visible = false;
+        notePhase('play');
         join();
       }
     },

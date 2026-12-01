@@ -87,6 +87,8 @@ const REPORTS_TO_REMOVE = 3;
 const REPORTS_PER_HOUR = 10;
 /** Set ADMIN_KEY to take a lantern down by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/remove-wish?id=…" */
 const ADMIN_KEY = process.env.ADMIN_KEY ?? '';
+/** Read-only key for bug / OOM debugs (GET /api/debugs, /api/bugs, /debugs). Does not allow remove-wish or notices. */
+const DEBUGS_KEY = process.env.DEBUGS_KEY ?? '';
 /** The temple's time zone (day and night). */
 const TEMPLE_TZ = process.env.TEMPLE_TZ ?? DEFAULT_TEMPLE_TZ;
 
@@ -135,9 +137,11 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/api/profile') return void profile(req, res);
   if (req.method === 'POST' && req.url === '/api/bug') return void bugReport(req, res);
   if (req.method === 'GET' && req.url === '/api/bugs') {
-    if (!isAdmin(req)) return void res.writeHead(403).end();
+    if (!canReadDebugs(req)) return void res.writeHead(403).end();
     return void res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(bugs));
   }
+  if (req.method === 'GET' && (req.url === '/api/debugs' || req.url?.startsWith('/api/debugs?'))) return void listDebugs(req, res);
+  if (req.method === 'GET' && (req.url === '/debugs' || req.url?.startsWith('/debugs?'))) return void serveDebugsPage(res);
   if (req.url === '/api/status') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     // each world's: present, those actually in it (placed, so others can see them; testers go unseen, so aren't
@@ -393,10 +397,23 @@ function underLimit(key: string, max: number, windowMs: number, now = Date.now()
 }
 const noteHit = (key: string, now = Date.now()) => recent.get(key)?.push(now) ?? recent.set(key, [now]);
 
-/** The admin key, from `authorization: Bearer <key>` only (one in the URL ends up in shell history and request logs). */
+/** Bearer token from `authorization: Bearer <key>` only (one in the URL ends up in shell history and request logs). */
+function bearerKey(req: http.IncomingMessage) {
+  return /^Bearer (.+)$/i.exec(String(req.headers.authorization ?? ''))?.[1].trim() ?? '';
+}
+function keyMatches(got: string, want: string) {
+  if (!want) return false;
+  const a = Buffer.from(got), b = Buffer.from(want);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+/** The admin key: remove-wish, notices, and (also) reading debugs. */
 function isAdmin(req: http.IncomingMessage) {
-  const key = Buffer.from(/^Bearer (.+)$/i.exec(String(req.headers.authorization ?? ''))?.[1].trim() ?? ''), want = Buffer.from(ADMIN_KEY);
-  return !!ADMIN_KEY && key.length === want.length && timingSafeEqual(key, want);
+  return keyMatches(bearerKey(req), ADMIN_KEY);
+}
+/** Read bug / OOM reports: DEBUGS_KEY, or ADMIN_KEY as a fallback. */
+function canReadDebugs(req: http.IncomingMessage) {
+  const got = bearerKey(req);
+  return keyMatches(got, DEBUGS_KEY) || keyMatches(got, ADMIN_KEY);
 }
 
 /** An update announced to everyone (curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/notice?minutes=10";
@@ -425,7 +442,8 @@ async function profile(req: http.IncomingMessage, res: http.ServerResponse) {
 }
 
 // ---------- Bug reports (Settings → Report a bug): kept in the store (the latest BUGS_KEPT) and written to the log.
-// Read them with the admin key: curl -H "authorization: Bearer $KEY" "https://<host>/api/bugs" ----------
+// Read with DEBUGS_KEY (or ADMIN_KEY): curl -H "authorization: Bearer $KEY" "https://<host>/api/bugs"
+// Auto / OOM debugs: GET /api/debugs?kind=auto|oom|all&limit=100 — or open /debugs (no 3D client). ----------
 const BUG_TEXT_MAX = 1000, BUGS_KEPT = 500, BUGS_PER_HOUR = 5;
 type BugReport = { at: number; text: string; who: string; ctx: Record<string, string> };
 const bugs: BugReport[] = await store.load('bugs.json').then((v) => (JSON.parse(v ?? '[]') as BugReport[]).filter((b) => b && typeof b.text === 'string'), () => []);
@@ -435,6 +453,28 @@ function saveBugs() {
     bugSaveTimer = null;
     store.save('bugs.json', JSON.stringify(bugs)).catch((e) => console.warn('[bug] save failed', (e as Error).message));
   }, 2000);
+}
+const DEBUGS_HTML = path.resolve(here, '../public/debugs.html');
+function serveDebugsPage(res: http.ServerResponse) {
+  if (!fs.existsSync(DEBUGS_HTML)) return void res.writeHead(404).end('debugs page missing');
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+  fs.createReadStream(DEBUGS_HTML).pipe(res);
+}
+/** Auto crash / OOM breadcrumbs (and optionally all bugs). DEBUGS_KEY (or ADMIN_KEY). Newest first. */
+function listDebugs(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!canReadDebugs(req)) return void res.writeHead(403).end();
+  const q = new URL(req.url ?? '', 'http://x').searchParams;
+  const kind = (q.get('kind') || 'auto').toLowerCase();
+  const limit = Math.min(500, Math.max(1, Number(q.get('limit') ?? 100) || 100));
+  const match = (b: BugReport) => {
+    const t = b.text.trim();
+    if (kind === 'all') return true;
+    if (kind === 'oom') return /^\[auto\]\s*oom-suspected\b/i.test(t);
+    return t.startsWith('[auto]'); // crashes, context lost, frame errors, oom
+  };
+  const matched = bugs.filter(match);
+  const reports = matched.slice().reverse().slice(0, limit);
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ kind, total: matched.length, reports }));
 }
 /** A request's JSON body, up to `max` bytes (more: refused). */
 function readSmallJson(req: http.IncomingMessage, max: number): Promise<Record<string, unknown>> {
@@ -472,10 +512,10 @@ async function bugReport(req: http.IncomingMessage, res: http.ServerResponse) {
   const text = String(body.text ?? '').split(/\r?\n/).map((l) => sanitizeText(l, BUG_TEXT_MAX)).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, BUG_TEXT_MAX);
   if (!text) return void res.writeHead(400).end();
   noteHit(key);
-  // what the page said of itself (build, server, where, device): a few short strings, nothing else
+  // what the page said of itself (build, server, where, device, OOM breadcrumb): short strings only
   const ctx: Record<string, string> = {};
   const raw = typeof body.ctx === 'object' && body.ctx ? (body.ctx as Record<string, unknown>) : {};
-  for (const k of Object.keys(raw).slice(0, 12)) if (/^[a-z]{1,12}$/i.test(k)) ctx[k] = sanitizeText(String(raw[k]), 200);
+  for (const k of Object.keys(raw).slice(0, 24)) if (/^[a-z][a-z0-9]{0,11}$/i.test(k)) ctx[k] = sanitizeText(String(raw[k]), 400);
   const s = await auth.upgradeSession(req);
   const report: BugReport = { at: Date.now(), text, who: s ? `a:${s.account.id}` : `ip:${hashWho(ip)}`, ctx };
   bugs.push(report);
