@@ -379,6 +379,7 @@ const ko: Record<I18nKey, string> = {
   'settings.show': '표시',
   'settings.hide': '숨김',
   'settings.autoLow': '이 기기가 버거워해서 그래픽을 낮음으로 바꿨습니다. 설정에서 바꿀 수 있습니다.',
+  'settings.lowPower': "기기가 화면을 초당 30프레임으로 제한하고 있습니다. 저전력 모드 때문이며, 끄면 움직임이 더 부드러워집니다.",
   'settings.autoHigh': '이 기기가 잘 따라오고 있어 그래픽을 높음으로 바꿨습니다.',
   'settings.timeOfDay': '시간대',
   'settings.templeTime': '절의 시계',

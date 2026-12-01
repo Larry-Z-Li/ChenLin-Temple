@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { phoneTier } from '../config/device';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { queueLoad } from '../core/loadQueue';
 import { modelLoader } from '../core/modelLoader';
@@ -93,7 +94,8 @@ const NEAR_LOAD = 28, FAR_DROP = 55;
 /** And never more than this many full models at once (the nearest), in a big hall or the model gallery: on a phone, the
  * three nearest (their textures KTX2, kept compressed: three cost what one unpacked JPEG-textured model did). */
 const PHONE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
-const MAX_FULL = PHONE ? 3 : 12;
+/** Full statues held at once: a computer 12; a phone by how able it is (config/device.ts: weak 1, mid 3, strong 5). */
+const MAX_FULL = !PHONE ? 12 : phoneTier === 'weak' ? 1 : phoneTier === 'strong' ? 5 : 3;
 interface Slot { g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void }
 const slots: Slot[] = [];
 /** How many statues hold each full model now (it's freed when none does). */

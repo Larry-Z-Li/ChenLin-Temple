@@ -64,6 +64,8 @@ const SCRYPT_N = 1 << 15, SCRYPT_R = 8, SCRYPT_P = 1, SALT_BYTES = 32, KEY_BYTES
 const EMAIL_RE = /^[^\s@/\\<>()[\]"'`,;:]+@[^\s@/\\<>()[\]"'`,;:]+\.[^\s@/\\<>()[\]"'`,;:.]+$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const ID_RE = /^[A-Za-z0-9_-]{16}$/;
+/** Where Google's whole-page sign-in leaves its credential for the page (sessionStorage; see googleReturn). */
+const GOOGLE_RETURN_KEY = 'temple.gsi';
 const GOOGLE_ISS = new Set(['accounts.google.com', 'https://accounts.google.com']);
 const VERIFY_MS = 24 * 3600_000;
 const RESET_MS = 3600_000;
@@ -461,6 +463,16 @@ export function createAuth(opts: AuthOptions) {
     res.end(JSON.stringify(body));
   }
   function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+    return readText(req).then((text) => {
+      if (!text.trim()) return {};
+      try {
+        const v = JSON.parse(text, (k, val) => (k === '__proto__' ? undefined : val)); // (no '__proto__' keys kept anywhere)
+        if (isPlainObject(v)) return v;
+      } catch { /* (below) */ }
+      throw new HttpError(400, 'body');
+    });
+  }
+  function readText(req: http.IncomingMessage): Promise<string> {
     return new Promise((resolve, reject) => {
       if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return reject(new HttpError(413, 'big'));
       const chunks: Buffer[] = [];
@@ -482,15 +494,7 @@ export function createAuth(opts: AuthOptions) {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        const text = Buffer.concat(chunks).toString('utf8');
-        if (!text.trim()) return resolve({});
-        try {
-          const v = JSON.parse(text, (k, val) => (k === '__proto__' ? undefined : val)); // (no '__proto__' keys kept anywhere)
-          if (isPlainObject(v)) resolve(v);
-          else reject(new HttpError(400, 'body'));
-        } catch {
-          reject(new HttpError(400, 'body'));
-        }
+        resolve(Buffer.concat(chunks).toString('utf8'));
       });
     });
   }
@@ -610,6 +614,24 @@ export function createAuth(opts: AuthOptions) {
     if (linked) opts.onAccountChange?.(pub);
     await startSession(req, res, account);
     reply(res, 200, { account: pub });
+  }
+
+  /**
+   * Google's sign-in as a whole-page trip (in-app browsers such as WeChat's, where its popup can't hand the result back
+   * to the page and is left white): Google posts the credential here as a form, from its own site. Nothing is signed in
+   * here: the credential is handed to our page (this tab's sessionStorage), which checks it carries the nonce it made
+   * before leaving (so no other site can sign this browser in to an account of its choosing) and then sends it to
+   * /api/auth/google like the popup's. This address must be among the Google client's authorized redirect URIs.
+   */
+  async function googleReturn(req: http.IncomingMessage, res: http.ServerResponse) {
+    const cred = allow(`google-ret-ip:${opts.ipOf(req)}`, 30) ? new URLSearchParams(await readText(req).catch(() => '')).get('credential') ?? '' : '';
+    const ok = cred.length <= 4096 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(cred); // (nothing that could break out of the script below)
+    const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
+    if (!ok) return void res.writeHead(303, { ...headers, location: '/' }).end(); // (too many, or none: back to the page, as it was)
+    res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>…</title>`
+      + `<style>html,body{margin:0;height:100%;background:#fff}</style></head><body>`
+      + `<script>try{sessionStorage.setItem(${JSON.stringify(GOOGLE_RETURN_KEY)},${JSON.stringify(cred)})}catch(e){}location.replace("/")</script></body></html>`);
   }
 
   /** Google answers for this address, so whoever signs in to Google with it owns the mailbox now: a Gmail address, or
@@ -860,6 +882,7 @@ export function createAuth(opts: AuthOptions) {
     ['/api/auth/signup', ['POST', signup]],
     ['/api/auth/login', ['POST', login]],
     ['/api/auth/google', ['POST', google]],
+    ['/api/auth/google/return', ['POST', googleReturn]],
     ['/api/auth/logout', ['POST', logout]],
     ['/api/auth/verify', ['POST', verify]],
     ['/api/auth/resend', ['POST', resend]],
@@ -881,8 +904,9 @@ export function createAuth(opts: AuthOptions) {
         if (!route) throw new HttpError(404, 'not found');
         const [want, fn] = route;
         if (method !== want) throw new HttpError(405, 'method');
-        // Anything that changes state must come from our own page (CSRF); only GETs may come without an Origin.
-        if (method !== 'GET' && !sameOrigin(req)) throw new HttpError(403, 'origin');
+        // Anything that changes state must come from our own page (CSRF); only GETs may come without an Origin. (Google's
+        // return comes from Google's site, but changes nothing: it only hands the credential back to our page.)
+        if (method !== 'GET' && p !== '/api/auth/google/return' && !sameOrigin(req)) throw new HttpError(403, 'origin');
         await fn(req, res);
       } catch (e) {
         if (e instanceof HttpError) {

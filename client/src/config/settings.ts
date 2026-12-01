@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE } from '../i18n';
+import { phoneTier } from './device';
 
 /** Per-device user preferences, persisted to localStorage (best-effort). */
 export interface Settings {
@@ -18,8 +19,10 @@ export interface Settings {
   autoHigh: boolean;
   /** Frame rate and draw calls under the headcount (also `?fps` in the address). */
   showFps: boolean;
-  /** Most frames a second (0: as many as the screen shows). 60 by default: a 120 Hz screen otherwise does twice the work. */
+  /** Most frames a second (0: as many as the screen shows), once picked (`fpsCapChosen`); till then the device's
+   * default (fpsCapNow: 30 on a weak phone, else 60, as a 120 Hz screen otherwise does twice the work). */
   fpsCap: number;
+  fpsCapChosen: boolean;
   /** 'temple' = sky follows the temple's clock (day and night); 'day' = always daytime. */
   timeOfDay: 'temple' | 'day' | 'night';
   musicOn: boolean;
@@ -47,6 +50,7 @@ const DEFAULTS: Settings = {
   autoHigh: false,
   showFps: false,
   fpsCap: 60,
+  fpsCapChosen: false,
   timeOfDay: 'temple',
   musicOn: true,
   musicVolume: 0.5,
@@ -61,8 +65,11 @@ function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const s: Settings = { ...DEFAULTS, ...JSON.parse(raw) };
+      const saved = JSON.parse(raw) as Partial<Settings>;
+      const s: Settings = { ...DEFAULTS, ...saved };
       if (!s.langChosen) s.lang = DEFAULTS.lang;
+      // (saved before a cap had to be picked: anything but the old default of 60 was picked, and stays)
+      if (saved.fpsCapChosen === undefined && typeof saved.fpsCap === 'number' && saved.fpsCap !== 60) s.fpsCapChosen = true;
       return s;
     }
   } catch {
@@ -138,7 +145,14 @@ export function graphicsLevel(): 'high' | 'low' {
   if (settings.graphics === 'high') return 'high';
   if (settings.graphics === 'low') return 'low';
   if (sessionLevel) return sessionLevel;
-  // Auto: phones always boot low (OOM-safe); desktop starts high unless a past visit stuck autoLow.
-  if (settings.autoLow || isTouchDevice) return 'low';
+  // Auto: phones boot low (memory-safe) and may try high (see game.ts), except a strong one that has held high before;
+  // desktop starts high unless a past visit stuck autoLow.
+  if (settings.autoLow) return 'low';
+  if (isTouchDevice) return phoneTier === 'strong' && settings.autoHigh ? 'high' : 'low';
   return 'high';
+}
+
+/** The frame cap in force: the one picked, or the device's (a weak phone runs cooler and longer at 30). */
+export function fpsCapNow(): number {
+  return settings.fpsCapChosen ? settings.fpsCap : phoneTier === 'weak' ? 30 : 60;
 }

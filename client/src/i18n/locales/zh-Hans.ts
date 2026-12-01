@@ -379,6 +379,7 @@ const zhHans: Record<I18nKey, string> = {
   'settings.show': '显示',
   'settings.hide': '隐藏',
   'settings.autoLow': '此设备较吃力，已改为低画质。可在设置中更改。',
+  'settings.lowPower': "您的手机正把画面限制在每秒 30 帧，这是低电量模式所致。关闭它，画面会更流畅。",
   'settings.autoHigh': '此设备运行流畅，已改为高画质。',
   'settings.timeOfDay': '时间',
   'settings.templeTime': '寺院时间',

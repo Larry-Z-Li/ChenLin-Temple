@@ -40,7 +40,8 @@ import { buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
 import { saveResume, type Resume } from './ui/resume';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
-import { beginHighProbe, endHighProbe, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
+import { beginHighProbe, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
+import { phoneTier } from './config/device';
 import { loadModelMap, loadThangkas } from './content/manifest';
 import { buildModelGallery } from './world/modelGallery';
 import { buildCourtLights } from './world/courtLights';
@@ -194,7 +195,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // High / low graphics: pixel ratio, shadows, grass & flowers, how many lamps really light.
   // On high the resolution adapts (see measure): sharpness gives way first, before shadows or lights.
   const SCALES = [2, 1.75, 1.5, 1.25, 1];
-  let scaleStep = 2; // (every device starts at 1.5x, and steps up to 2x after a sustained high frame rate, or down when it sags)
+  // (every device starts at 1.5x, a weak phone at 1x, and steps up after a sustained high frame rate, or down when it sags)
+  let scaleStep = phoneTier === 'weak' ? 4 : 2;
   const pixelRatio = () => Math.min(window.devicePixelRatio, SCALES[scaleStep]);
   const applyGraphics = () => {
     const low = graphicsLevel() === 'low';
@@ -259,6 +261,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (phase !== 'play' || !me || tester === 'model') return;
     saveResume({ name: me.name, color: me.color, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw });
   };
+  account.beforeLeave = hud.beforeReload; // (Google's whole-page sign-in, in WeChat and such: back to the same spot too)
   onLocaleChange(() => hud.refreshText());
   // Start page: how many are in the temple right now (you only join once you land at the gate).
   const inIntro = () => document.body.classList.contains('intro');
@@ -718,9 +721,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // down and, a minute or two later, trying again: 30 one moment, 60 the next, from the same spot)
   let ceilStep = 0, upAt = -Infinity, cpuFor = 0;
   const fpsHist: { fps: number; span: number }[] = []; // (the last ~2 s of readings: the baseline a resolution trial is judged against)
-  let probeDone = settings.graphics !== 'auto' || !isTouchDevice || settings.autoLow;
+  // (a weak phone never tries high; a strong one that has held high before starts there: see graphicsLevel)
+  let probeDone = settings.graphics !== 'auto' || !isTouchDevice || settings.autoLow || phoneTier === 'weak' || (phoneTier === 'strong' && settings.autoHigh);
   /** Below a 60 cap, the frame rates the graphics judge by scale down with it (capped at 30, 30 fps is all there is). */
-  const capK = () => (settings.fpsCap > 0 && settings.fpsCap < 60 ? settings.fpsCap / 60 : 1);
+  const capK = () => { const c = fpsCapNow(); return c > 0 && c < 60 ? c / 60 : 1; };
   const measure = () => {
     fpsFrames++;
     workMs += performance.now() - frameStart; // (this frame's own work: the game's code and handing the scene to the GPU)
@@ -784,8 +788,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       }
       // Touch 'auto': after Low is stable, try High; remember the outcome (crash mid-probe → autoLow next visit).
       if (!probeDone && settings.graphics === 'auto') {
-        const warmNeed = settings.autoHigh ? 1.5 : 3;
-        const holdNeed = settings.autoHigh ? 4 : 6;
+        // (a strong phone tries high almost at once; others wait for low to run smoothly a while)
+        const warmNeed = phoneTier === 'strong' ? 0.5 : settings.autoHigh ? 1.5 : 3;
+        const holdNeed = phoneTier === 'strong' ? 3 : settings.autoHigh ? 4 : 6;
         if (!probing) {
           warmFor = fps > 55 * capK() ? warmFor + span : 0;
           if (livedFor >= warmNeed && warmFor >= warmNeed) {
@@ -832,7 +837,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     hud.toast(t('settings.autoLow'));
   };
   let frameStart = 0, workMs = 0;
-  let lastFrameAt = -Infinity, prevCallAt = 0, gapTick = 0, refreshMs = 1000 / 60;
+  let lastFrameAt = -Infinity, prevCallAt = 0, gapTick = 0, refreshMs = 1000 / 60, throttledFor = 0, toldThrottled = false;
   const callGaps: number[] = [];
   let shadowTick = 0;
   const lampHall = HALLS.find((h) => h.lamps);
@@ -914,10 +919,16 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     if (prevCallAt) {
       callGaps.push(now - prevCallAt);
       if (callGaps.length > 40) callGaps.shift();
-      if (++gapTick % 30 === 0) refreshMs = [...callGaps].sort((a, b) => a - b)[callGaps.length >> 1];
+      if (++gapTick % 30 === 0) {
+        refreshMs = [...callGaps].sort((a, b) => a - b)[callGaps.length >> 1];
+        // The browser itself handing us only ~30 frames a second, with a cap of 60 or more: the phone is holding the page
+        // back (an iPhone in Low Power Mode does this to every page), not the temple's work. Said once a visit.
+        throttledFor = isTouchDevice && phase === 'play' && !document.hidden && refreshMs > 27 && refreshMs < 40 && (fpsCapNow() === 0 || fpsCapNow() >= 60) ? throttledFor + 1 : 0;
+        if (throttledFor === 5 && !toldThrottled) (toldThrottled = true), hud.toast(t('settings.lowPower'), 7000);
+      }
     }
     prevCallAt = now;
-    const cap = settings.fpsCap;
+    const cap = fpsCapNow();
     if (cap > 0) {
       if (now - lastFrameAt < 1000 / cap - refreshMs / 2) return;
       lastFrameAt = now;

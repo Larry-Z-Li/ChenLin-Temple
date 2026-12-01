@@ -379,6 +379,7 @@ const ja: Record<I18nKey, string> = {
   'settings.show': '表示',
   'settings.hide': '非表示',
   'settings.autoLow': 'この端末では動作が重いため、画質を「低」にしました。設定で変更できます。',
+  'settings.lowPower': "端末が表示を毎秒30コマに制限しています。低電力モードが原因です。オフにすると動きがなめらかになります。",
   'settings.autoHigh': 'この端末は快適に動作しているため、画質を「高」にしました。',
   'settings.timeOfDay': '時間帯',
   'settings.templeTime': '寺院の時間',

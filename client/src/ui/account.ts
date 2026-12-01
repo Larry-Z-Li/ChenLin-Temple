@@ -17,6 +17,12 @@ let googleId: string | null | undefined; // undefined: not asked yet
 let turnstileKey: string | null = null; // Cloudflare Turnstile's site key, when the server checks it (sign-up, forgot)
 let refreshing: Promise<void> | null = null;
 
+/** In-app browsers (WeChat, QQ, Weibo, DingTalk, Alipay, Feishu, Douyin, Xiaohongshu, Facebook, Instagram, LINE…):
+ * Google's sign-in popup can't hand its result back to the page there (WeChat leaves it white), so Google's button
+ * takes the whole page there and back instead (see googleReturn in server/src/auth.ts). */
+const IN_APP = /MicroMessenger|WeChat|\bQQ\/|Weibo|DingTalk|AlipayClient|Lark\/|Feishu|aweme|BytedanceWebview|XiaoHongShu|baiduboxapp|FBAN|FBAV|Instagram|\bLine\//i.test(navigator.userAgent);
+const GSI_RETURN = 'temple.gsi', GSI_NONCE = 'temple.gsiNonce'; // (the server's GOOGLE_RETURN_KEY; the nonce we made)
+
 const emit = (kind: AuthChange) => listeners.forEach((fn) => fn(current, kind));
 
 async function api(method: string, path: string, body?: unknown, keepalive = false): Promise<{ status: number; data: Record<string, unknown> }> {
@@ -36,7 +42,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
 }
 
 /** Settings kept on the account: not the device's graphics choices, nor the fields the account holds itself. */
-const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'fpsCap', 'world']);
+const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'fpsCap', 'fpsCapChosen', 'world']);
 
 /** Take the account's name, robe, settings and merit over the local ones (a guest's merit is carried over if the account has none). */
 function adopt(acc: AccountPublic) {
@@ -167,8 +173,9 @@ export const account = {
     const r = await api('POST', '/api/auth/forgot', { email, lang: getLocale(), turnstile });
     return r.status === 200 ? null : typeof r.data.error === 'string' ? r.data.error : r.status === 0 ? 'network' : 'generic';
   },
-  /** Handle ?verify= / ?reset= in the address bar (once, on load). */
+  /** Handle ?verify= / ?reset= in the address bar, or a return from Google's whole-page sign-in (once, on load). */
   async handleLink() {
+    await googleReturn();
     const q = new URLSearchParams(location.search);
     const v = q.get('verify'), rs = q.get('reset');
     if (!v && !rs) return;
@@ -204,6 +211,8 @@ export const account = {
     current.progress ??= {};
     current.progress[key] = (current.progress[key] ?? 0) + n;
   },
+  /** Runs just before Google's whole-page sign-in leaves the page (the game keeps where you stand, to come back to it). */
+  beforeLeave: null as (() => void) | null,
   /** Merge fields into the account (debounced). Settings, name, robe and merit are picked up on their own from saveSettings. */
   save() { schedule(); },
   /** The sign-in card. `note`: a line above the form (e.g. "Sign in to hang a wish"). `onDone` runs once signed in. */
@@ -211,6 +220,24 @@ export const account = {
     openPanel(opts);
   },
 };
+
+/** Back from Google's whole-page sign-in: the credential Google posted (handed over by the server in sessionStorage)
+ * counts only if it carries the nonce this browser made before it left, so no other site can post one of its own. */
+async function googleReturn() {
+  let cred: string | null = null, nonce: string | null = null;
+  try {
+    cred = sessionStorage.getItem(GSI_RETURN);
+    sessionStorage.removeItem(GSI_RETURN);
+    nonce = cred && localStorage.getItem(GSI_NONCE);
+    if (cred) localStorage.removeItem(GSI_NONCE);
+  } catch { /* (no storage: nothing came back) */ }
+  if (!cred) return;
+  let carried: unknown;
+  try { carried = JSON.parse(atob(cred.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).nonce; } catch { /* (below) */ }
+  if (!nonce || carried !== nonce) return notice(t('account.err.generic'));
+  const code = await account.google(cred);
+  notice(code ? t((code !== 'invalid' && ERR[code]) || 'account.err.generic') : t('account.signedInAs', { name: current?.name ?? '' })); // ('invalid' reads "wrong email or password")
+}
 
 function finish(r: { status: number; data: Record<string, unknown> }): string | null {
   const acc = r.data.account as AccountPublic | undefined;
@@ -463,6 +490,15 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
     try { await loadGsi(); } catch { return; }
     const g = (window as unknown as { google?: { accounts: { id: { initialize(o: unknown): void; renderButton(el: HTMLElement, o: unknown): void } } } }).google;
     if (!g || !overlay.isConnected) return;
+    // In an in-app browser the button takes the whole page to Google and back (see IN_APP), with a nonce kept here
+    // that the credential must come back carrying. (No storage: the popup, as everywhere else.)
+    let nonce = '';
+    if (IN_APP) {
+      try {
+        nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem(GSI_NONCE, nonce);
+      } catch { nonce = ''; }
+    }
     g.accounts.id.initialize({
       client_id: id,
       callback: async (resp: { credential?: string }) => {
@@ -471,9 +507,13 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
         if (code) showErr(code);
         else done();
       },
+      ...(nonce ? { ux_mode: 'redirect', login_uri: `${location.origin}/api/auth/google/return`, nonce } : {}),
     });
     gbox.classList.remove('hidden');
     or.classList.remove('hidden');
-    g.accounts.id.renderButton(gbox, { theme: 'filled_black', size: 'large', shape: 'pill', width: Math.min(300, innerWidth - 90), locale: document.documentElement.lang || undefined });
+    g.accounts.id.renderButton(gbox, {
+      theme: 'filled_black', size: 'large', shape: 'pill', width: Math.min(300, innerWidth - 90), locale: document.documentElement.lang || undefined,
+      click_listener: () => nonce && account.beforeLeave?.(),
+    });
   })();
 }

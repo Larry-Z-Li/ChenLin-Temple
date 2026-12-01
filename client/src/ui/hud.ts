@@ -1,5 +1,5 @@
 import type { Flower, Fruit } from '../../../shared/protocol';
-import { graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from '../config/settings';
+import { fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from '../config/settings';
 import { FRUIT_TYPES } from '../config/theme';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
 import type { NetStatus } from '../net/netClient';
@@ -106,9 +106,10 @@ export class Hud {
         this.renderFps();
       } });
     this.fpsBtns = { on: fps(true, 'settings.show'), off: fps(false, 'settings.hide') };
-    // the frame-rate cap: 30, 60 (the default), 120, or none
+    // the frame-rate cap: 30, 60, 120, or none (till one is picked, the device's: 30 on a weak phone, else 60)
     this.capBtns = [30, 60, 120, 0].map((v) => [v, h('button', { class: 'seg-btn', ...(v ? {} : { i18n: 'settings.noLimit' }), onclick: () => {
       settings.fpsCap = v;
+      settings.fpsCapChosen = true;
       saveSettings();
       this.renderFpsCap();
     } }, v ? String(v) : '')] as [number, HTMLElement]);
@@ -277,7 +278,8 @@ export class Hud {
   }
 
   private renderFpsCap() {
-    for (const [v, b] of this.capBtns) b.classList.toggle('active', settings.fpsCap === v);
+    const cap = fpsCapNow();
+    for (const [v, b] of this.capBtns) b.classList.toggle('active', cap === v);
   }
 
   private renderFps() {
