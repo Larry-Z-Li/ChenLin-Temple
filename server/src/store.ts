@@ -52,7 +52,9 @@ export function openStore(dataDir: string): Store {
       },
     };
   }
-  const file = (key: string) => path.join(dataDir, key);
+  // Keys use ':' (acct:id, sess:hash…): fine in Redis, but on Windows `acct:foo` is an NTFS alternate stream and rename
+  // fails with EINVAL. Map those characters to ones that are legal in a file name.
+  const file = (key: string) => path.join(dataDir, key.replace(/[<>:"/\\|?*]/g, '_'));
   let tmpN = 0;
   return {
     kind: `files in ${dataDir}`,

@@ -149,7 +149,13 @@ export const account = {
         if (++refreshTries <= 5) setTimeout(() => void account.refresh(), 3000 * refreshTries);
         return;
       }
-      const acc = (r.data.account as AccountPublic | null | undefined) ?? null;
+      let acc = (r.data.account as AccountPublic | null | undefined) ?? null;
+      // Localhost: auto sign in as a verified dummy (POST /api/auth/dev) so 点灯 works without real mail.
+      if (!acc && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+        const d = await api('POST', '/api/auth/dev');
+        if (d.status === 200) acc = (d.data.account as AccountPublic | null | undefined) ?? null;
+        else refreshing = null; // (dev login failed: allow another try after reload / HMR)
+      }
       if (acc) {
         current = acc;
         adopt(acc);

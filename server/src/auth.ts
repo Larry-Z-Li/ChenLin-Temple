@@ -866,6 +866,40 @@ export function createAuth(opts: AuthOptions) {
     }
   }
 
+  /** Localhost play only: a verified dummy account so 点灯 / flags work without real sign-up mail. */
+  const DEV_EMAIL = 'dev@localhost';
+  const isLoopbackIp = (ip: string) => {
+    const s = ip.replace(/^::ffff:/i, '').toLowerCase();
+    return s === '127.0.0.1' || s === '::1' || s === 'localhost';
+  };
+  async function devLogin(req: http.IncomingMessage, res: http.ServerResponse) {
+    if (!isLoopbackIp(opts.ipOf(req))) throw new HttpError(403, 'forbidden');
+    if (!allow(`dev-login:${opts.ipOf(req)}`, 20)) throw new HttpError(429, 'slow');
+    const account = await withLock(`email:${DEV_EMAIL}`, async () => {
+      const held = await store.load(`acct-email:${DEV_EMAIL}`);
+      if (held) {
+        const a = await loadAccount(held);
+        if (a) {
+          if (!a.verified) {
+            a.verified = true;
+            a.updated = Date.now();
+            await saveJson(`acct:${a.id}`, a);
+          }
+          return a;
+        }
+      }
+      const a = await newAccount({ email: DEV_EMAIL, pw: null, google: null, name: 'Local Dev', color: DEFAULT_COLOR });
+      a.verified = true;
+      a.updated = Date.now();
+      await saveJson(`acct:${a.id}`, a);
+      await store.save(`acct-email:${DEV_EMAIL}`, a.id);
+      return a;
+    });
+    await endSession(req);
+    await startSession(req, res, account);
+    reply(res, 200, { account: toPublic(account) });
+  }
+
   /** The link from the reset mail: { token, password } → the new password is set (a Google account's first one: it then
    * has both ways in), every other session of the account ends, the address counts as confirmed (they read its mail),
    * and this browser is signed in. */
@@ -918,6 +952,7 @@ export function createAuth(opts: AuthOptions) {
     ['/api/auth/resend', ['POST', resend]],
     ['/api/auth/forgot', ['POST', forgot]],
     ['/api/auth/reset', ['POST', reset]],
+    ['/api/auth/dev', ['POST', devLogin]],
     ['/api/account', ['PUT', update]],
   ]);
 
