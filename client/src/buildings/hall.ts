@@ -18,6 +18,7 @@ import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { buildOfferingTable, TABLE_LENGTH } from './offeringTable';
 import { buildStatueSlot } from './statue';
 import { haloPoints, nightGlow } from '../world/nightGlow';
+import { brocadePanel } from './brocade';
 import { buildThangka } from './thangka';
 import { addLamp, addLampAt } from '../world/lightPool';
 
@@ -510,6 +511,20 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
+  // ---- Mustard-gold brocade on the inner side walls (floor → eaves; thangkas unchanged above) ----
+  if (!isShrine) {
+    const paper = (x: number, rotY: number) => {
+      const p = brocadePanel(depth + 0.02, H);
+      p.position.set(x, F + H / 2, hz);
+      p.rotation.y = rotY;
+      p.userData.interiorAt = [hx, hz];
+      g.add(p);
+    };
+    // Past the dark-wood skirting (~+0.03) so mustard reads to the floor; thangkas sit further out
+    paper(hx - hw + T / 2 + 0.045, Math.PI / 2);
+    paper(hx + hw - T / 2 - 0.045, -Math.PI / 2);
+  }
+
   // ---- Thangkas on the side walls (fit wall slot, keep image proportions; title when close) ----
   if (!isShrine && muralN > 0) {
     const pool = thangkas.filter((e) => !e.hall || e.hall === def.id);
@@ -537,8 +552,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       });
     };
     for (const tz of thangkaZs) {
-      hang(next(), hx - hw + T / 2 + 0.04, tz, Math.PI / 2, 'w');
-      hang(next(), hx + hw - T / 2 - 0.04, tz, -Math.PI / 2, 'e');
+      hang(next(), hx - hw + T / 2 + 0.06, tz, Math.PI / 2, 'w');
+      hang(next(), hx + hw - T / 2 - 0.06, tz, -Math.PI / 2, 'e');
     }
     // (the back wall is the lantern wall now: no thangkas there)
   }

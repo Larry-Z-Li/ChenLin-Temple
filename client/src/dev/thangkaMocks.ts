@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { brocadePanel } from '../buildings/brocade';
 import { buildThangka } from '../buildings/thangka';
 import { HALLS } from '../config/layout';
 import { loadThangkas, type ThangkaEntry } from '../content/manifest';
@@ -47,6 +48,15 @@ scene.add(new THREE.Mesh(new THREE.PlaneGeometry(def.width + 4, depth + 4).rotat
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(def.width, H).translate(0, H / 2, back + T / 2), plaster));
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(depth, H).rotateY(Math.PI / 2).translate(-hw + T / 2, H / 2, 0), plaster));
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(depth, H).rotateY(-Math.PI / 2).translate(hw - T / 2, H / 2, 0), plaster));
+{
+  const westPaper = brocadePanel(depth + 0.02, H);
+  westPaper.position.set(-hw + T / 2 + 0.045, H / 2, 0);
+  westPaper.rotation.y = Math.PI / 2;
+  const eastPaper = brocadePanel(depth + 0.02, H);
+  eastPaper.position.set(hw - T / 2 - 0.045, H / 2, 0);
+  eastPaper.rotation.y = -Math.PI / 2;
+  scene.add(westPaper, eastPaper);
+}
 
 const pick = (t: ThangkaEntry['title'], lang: 'zh-Hant' | 'en') => {
   if (!t) return '';
@@ -66,7 +76,7 @@ for (const tz of thangkaZs) {
   const westEntry = next();
   if (westEntry) {
     const west = buildThangka(westEntry, slotW * 0.92, slotH);
-    west.position.set(-hw + T / 2 + 0.04, H / 2, tz);
+    west.position.set(-hw + T / 2 + 0.06, H / 2, tz);
     west.rotation.y = Math.PI / 2;
     scene.add(west);
     slots.push({ entry: westEntry, side: '西', pos: new THREE.Vector3(-hw + 1.4, 1.2, tz) });
@@ -74,7 +84,7 @@ for (const tz of thangkaZs) {
   const eastEntry = next();
   if (eastEntry) {
     const east = buildThangka(eastEntry, slotW * 0.92, slotH);
-    east.position.set(hw - T / 2 - 0.04, H / 2, tz);
+    east.position.set(hw - T / 2 - 0.06, H / 2, tz);
     east.rotation.y = -Math.PI / 2;
     scene.add(east);
     slots.push({ entry: eastEntry, side: '東', pos: new THREE.Vector3(hw - 1.4, 1.2, tz) });
