@@ -431,6 +431,10 @@ html[lang='en'] .entry-signin { letter-spacing: 0.04em; font-size: 15px; }
 .account-msg { text-align: center; font-size: 14px; line-height: 1.5; }
 .account-forgot { text-align: center; }
 .setting-row .account-btn + .account-btn { margin-left: 6px; }
+.bug-text { grid-column: 1 / -1; width: 100%; box-sizing: border-box; min-height: 76px; resize: vertical; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--panel-border); background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 16px/1.45 var(--sans); } /* (16 px: an iPhone doesn't zoom in on it) */
+.bug-text:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bug-note { grid-column: 1 / -1; font-size: 12px; opacity: 0.75; }
+.bug-note:empty { display: none; }
 .account-notice { position: fixed; z-index: 70; left: 50%; top: 22%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px; border-radius: 12px; text-align: center; font-size: 15px; line-height: 1.5; background: var(--panel); border: 1px solid rgba(243, 220, 170, 0.5); color: #f6efe0; cursor: pointer; }
 
 /* ---------- Entry: server row (under the account row; same width, same look as the chip) ---------- */

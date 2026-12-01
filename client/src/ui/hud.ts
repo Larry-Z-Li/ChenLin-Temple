@@ -123,11 +123,33 @@ export class Hud {
       acctBtn.textContent = t('account.signOut');
       acctBtn.hidden = !a;
     };
-    acctBtn.addEventListener('click', () => void (account.current && account.signOut()));
+    // (signed out in the temple: back to the start page, to come in again as a guest or someone else; on the start page
+    // itself its account row just changes)
+    acctBtn.addEventListener('click', () => void (account.current && account.signOut().then(() => document.body.classList.contains('intro') || location.reload())));
     renderAcct();
     account.onChange(renderAcct);
     onLocaleChange(renderAcct);
     const row = (label: I18nKey, ...ctl: HTMLElement[]) => h('label', { class: 'setting-row' }, h('span', { i18n: label }), ...ctl);
+    // Bugs & suggestions: a few words, sent with where things stand (the build, the server, where you are, the device).
+    const bugText = h('textarea', { class: 'bug-text', maxlength: '1000', rows: '3', 'data-i18n-placeholder': 'bug.placeholder' }) as HTMLTextAreaElement;
+    bugText.placeholder = t('bug.placeholder');
+    onLocaleChange(() => (bugText.placeholder = t('bug.placeholder')));
+    const bugNote = h('span', { class: 'bug-note', role: 'status' });
+    const bugSend = h('button', { class: 'seg-btn account-btn', type: 'button', i18n: 'bug.send' }) as HTMLButtonElement;
+    bugText.addEventListener('input', () => (bugNote.textContent = ''));
+    bugSend.addEventListener('click', () => {
+      const text = bugText.value.trim();
+      if (!text) return bugText.focus();
+      bugSend.disabled = true;
+      const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', lang: getLocale(), screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent, ...this.bugContext() };
+      void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }) })
+        .then((r) => r.ok, () => false)
+        .then((ok) => {
+          bugNote.textContent = t(ok ? 'bug.thanks' : 'bug.failed');
+          if (ok) bugText.value = '';
+          bugSend.disabled = false;
+        });
+    });
     this.settingsPanel = h(
       'div',
       { class: 'panel settings hidden' },
@@ -143,6 +165,7 @@ export class Hud {
         row('settings.effectsVolume', slider('sfxVolume')),
         row('hud.language', lang),
         h('div', { class: 'setting-row account-row' }, h('span', { i18n: 'account.title' }), h('div', { class: 'seg' }, resendBtn, acctBtn), acctInfo),
+        h('div', { class: 'setting-row bug-row' }, h('span', { i18n: 'bug.title' }), h('div', { class: 'seg' }, bugSend), bugText, bugNote),
       ),
     );
 
@@ -514,6 +537,8 @@ export class Hud {
   private reloading = false;
   /** Run just before the update's reload (the game keeps where you stand, to put you back there). */
   beforeReload: () => void = () => {};
+  /** Where things stand, sent with a bug report (which server, where you are): game.ts fills it in. */
+  bugContext: () => Record<string, string | number> = () => ({});
   reloadForUpdate() {
     if (this.reloading) return;
     this.reloading = true;

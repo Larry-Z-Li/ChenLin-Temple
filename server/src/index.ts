@@ -133,6 +133,11 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
   if (req.method === 'GET' && req.url === '/api/profile') return void profile(req, res);
+  if (req.method === 'POST' && req.url === '/api/bug') return void bugReport(req, res);
+  if (req.method === 'GET' && req.url === '/api/bugs') {
+    if (!isAdmin(req)) return void res.writeHead(403).end();
+    return void res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(bugs));
+  }
   if (req.url === '/api/status') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     // each world's: present, those actually in it (placed, so others can see them; testers go unseen, so aren't
@@ -417,6 +422,67 @@ async function profile(req: http.IncomingMessage, res: http.ServerResponse) {
   const lamps = worlds.flatMap((w) => w.lampsOf(who, now).map((l) => ({ world: w.id, ...l })));
   const { left, next } = flagsLeft(who, now);
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ lamps, flags: { worlds: worlds.map((w) => w.flagsOf(who)), left, next } }));
+}
+
+// ---------- Bug reports (Settings → Report a bug): kept in the store (the latest BUGS_KEPT) and written to the log.
+// Read them with the admin key: curl -H "authorization: Bearer $KEY" "https://<host>/api/bugs" ----------
+const BUG_TEXT_MAX = 1000, BUGS_KEPT = 500, BUGS_PER_HOUR = 5;
+type BugReport = { at: number; text: string; who: string; ctx: Record<string, string> };
+const bugs: BugReport[] = await store.load('bugs.json').then((v) => (JSON.parse(v ?? '[]') as BugReport[]).filter((b) => b && typeof b.text === 'string'), () => []);
+let bugSaveTimer: NodeJS.Timeout | null = null;
+function saveBugs() {
+  bugSaveTimer ??= setTimeout(() => {
+    bugSaveTimer = null;
+    store.save('bugs.json', JSON.stringify(bugs)).catch((e) => console.warn('[bug] save failed', (e as Error).message));
+  }, 2000);
+}
+/** A request's JSON body, up to `max` bytes (more: refused). */
+function readSmallJson(req: http.IncomingMessage, max: number): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > max) return void (reject(new Error('too big')), req.destroy());
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        const v = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (typeof v === 'object' && v && !Array.isArray(v)) resolve(v);
+        else reject(new Error('not an object'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+async function bugReport(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!ourOrigin(req)) return void res.writeHead(403).end(); // (our own page only)
+  const ip = ipOf(req), key = `bug:${hashWho(ip)}`;
+  if (!underLimit(key, BUGS_PER_HOUR, 3600_000)) return void res.writeHead(429).end();
+  let body: Record<string, unknown>;
+  try {
+    body = await readSmallJson(req, 8 * 1024);
+  } catch {
+    return void res.writeHead(400).end();
+  }
+  // (line by line: sanitizeText makes a line break a space, and a report reads better with its own)
+  const text = String(body.text ?? '').split(/\r?\n/).map((l) => sanitizeText(l, BUG_TEXT_MAX)).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, BUG_TEXT_MAX);
+  if (!text) return void res.writeHead(400).end();
+  noteHit(key);
+  // what the page said of itself (build, server, where, device): a few short strings, nothing else
+  const ctx: Record<string, string> = {};
+  const raw = typeof body.ctx === 'object' && body.ctx ? (body.ctx as Record<string, unknown>) : {};
+  for (const k of Object.keys(raw).slice(0, 12)) if (/^[a-z]{1,12}$/i.test(k)) ctx[k] = sanitizeText(String(raw[k]), 200);
+  const s = await auth.upgradeSession(req);
+  const report: BugReport = { at: Date.now(), text, who: s ? `a:${s.account.id}` : `ip:${hashWho(ip)}`, ctx };
+  bugs.push(report);
+  if (bugs.length > BUGS_KEPT) bugs.splice(0, bugs.length - BUGS_KEPT);
+  saveBugs();
+  console.log(`[bug] ${report.who} (world ${ctx.world ?? '?'}, build ${ctx.build ?? '?'}): ${text.replace(/\n/g, ' / ').slice(0, 300)}`);
+  res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
 }
 
 function removeWishByHand(req: http.IncomingMessage, res: http.ServerResponse) {

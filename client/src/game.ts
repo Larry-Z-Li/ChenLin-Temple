@@ -270,6 +270,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   let myWorld = settings.world >= 1 && settings.world <= WORLDS ? settings.world : 1;
   const worldListeners = new Set<(list: typeof worlds, mine: number) => void>();
   const lowestOpen = (list: typeof worlds) => list.findIndex((w) => !w.full) + 1; // (0: none has room)
+  // (sent with a bug report from Settings: which server, where you stood, what you were at)
+  hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase });
   const useWorld = (n: number) => {
     myWorld = n;
     net.setWorld(n);

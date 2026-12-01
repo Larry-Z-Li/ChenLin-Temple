@@ -185,6 +185,13 @@ export const account = {
     } else if (rs) openReset(rs);
   },
   async signOut() {
+    if (current && timer) { // (what's waiting to be saved goes first: the last half-minute's merit isn't lost)
+      clearTimeout(timer);
+      timer = 0;
+      const f = forcing;
+      forcing = false;
+      await flush(f);
+    }
     await api('POST', '/api/auth/logout');
     clearTimeout(timer);
     timer = 0; // (or the next account's saves would wait on it for good)
