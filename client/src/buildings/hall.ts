@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEITIES } from '../config/deities';
 import { hallBay, hallYaw, PLATFORM_H, type HallDef } from '../config/layout';
+import { graphicsLevel } from '../config/settings';
 import { THEME } from '../config/theme';
 import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/context';
 import { ceilingTexture, textTexture, verticalTextTexture } from '../core/textures';
@@ -511,51 +512,52 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
-  // ---- Mustard-gold brocade on the inner side walls (floor → eaves; thangkas unchanged above) ----
-  if (!isShrine) {
+  // ---- Brocade + thangkas: high graphics only (textures + fill rate); toggled with detailMeshes ----
+  if (!isShrine && graphicsLevel() === 'high') {
     const paper = (x: number, rotY: number) => {
       const p = brocadePanel(depth + 0.02, H);
       p.position.set(x, F + H / 2, hz);
       p.rotation.y = rotY;
       p.userData.interiorAt = [hx, hz];
       g.add(p);
+      ctx.detailMeshes.push(p);
     };
-    // Past the dark-wood skirting (~+0.03) so mustard reads to the floor; thangkas sit further out
+    // Past the dark-wood skirting so mustard reads to the floor; thangkas sit further out
     paper(hx - hw + T / 2 + 0.045, Math.PI / 2);
     paper(hx + hw - T / 2 - 0.045, -Math.PI / 2);
-  }
 
-  // ---- Thangkas on the side walls (fit wall slot, keep image proportions; title when close) ----
-  if (!isShrine && muralN > 0) {
-    const pool = thangkas.filter((e) => !e.hall || e.hall === def.id);
-    let k = 0;
-    const next = () => (pool.length ? pool[k++ % pool.length] : null);
-    const ty = F + H / 2;
-    const hang = (entry: ThangkaEntry | null, x: number, tz: number, rotY: number, side: 'w' | 'e') => {
-      if (!entry) return;
-      const panel = buildThangka(entry, slotW * 0.92, slotH);
-      panel.position.set(x, ty, tz);
-      panel.rotation.y = rotY;
-      panel.userData.interiorAt = [hx, hz];
-      g.add(panel);
-      const standX = side === 'w' ? x + 1.6 : x - 1.6;
-      ctx.interactions.add({
-        id: `thangka-${def.id}-${side}-${tz.toFixed(2)}`,
-        x: standX,
-        z: tz,
-        radius: Math.max(2.0, slotW * 0.55),
-        prompt: () => {
-          const name = localized(entry.title) || entry.file;
-          return name ? { text: name, label: true } : null;
-        },
-        onInteract: () => {},
-      });
-    };
-    for (const tz of thangkaZs) {
-      hang(next(), hx - hw + T / 2 + 0.06, tz, Math.PI / 2, 'w');
-      hang(next(), hx + hw - T / 2 - 0.06, tz, -Math.PI / 2, 'e');
+    if (muralN > 0) {
+      const pool = thangkas.filter((e) => !e.hall || e.hall === def.id);
+      let k = 0;
+      const next = () => (pool.length ? pool[k++ % pool.length] : null);
+      const ty = F + H / 2;
+      const hang = (entry: ThangkaEntry | null, x: number, tz: number, rotY: number, side: 'w' | 'e') => {
+        if (!entry) return;
+        const panel = buildThangka(entry, slotW * 0.92, slotH);
+        panel.position.set(x, ty, tz);
+        panel.rotation.y = rotY;
+        panel.userData.interiorAt = [hx, hz];
+        g.add(panel);
+        ctx.detailMeshes.push(panel);
+        const standX = side === 'w' ? x + 1.6 : x - 1.6;
+        ctx.interactions.add({
+          id: `thangka-${def.id}-${side}-${tz.toFixed(2)}`,
+          x: standX,
+          z: tz,
+          radius: Math.max(2.0, slotW * 0.55),
+          prompt: () => {
+            if (graphicsLevel() !== 'high') return null;
+            const name = localized(entry.title) || entry.file;
+            return name ? { text: name, label: true } : null;
+          },
+          onInteract: () => {},
+        });
+      };
+      for (const tz of thangkaZs) {
+        hang(next(), hx - hw + T / 2 + 0.06, tz, Math.PI / 2, 'w');
+        hang(next(), hx + hw - T / 2 - 0.06, tz, -Math.PI / 2, 'e');
+      }
     }
-    // (the back wall is the lantern wall now: no thangkas there)
   }
   return g;
 }
