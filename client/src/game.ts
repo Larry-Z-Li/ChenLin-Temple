@@ -74,6 +74,7 @@ import { cullFar, farCulled, updateFarCull } from './core/farCull';
 import { registerDrawDistance, updateDrawDistance } from './core/drawDistance';
 import { mergeRigid, mergeStatic } from './core/staticMerge';
 import { warmShaders } from './core/warmShaders';
+import { viewer } from './core/viewer';
 import { assignInteriors, hallAt, interiorLayer, isGlow, updateInteriors } from './core/interiorCull';
 import { buildVegetation } from './world/vegetation';
 import { Wildlife } from './world/wildlife';
@@ -278,7 +279,18 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const worldListeners = new Set<(list: typeof worlds, mine: number) => void>();
   const lowestOpen = (list: typeof worlds) => list.findIndex((w) => !w.full) + 1; // (0: none has room)
   // (sent with a bug report from Settings: which server, where you stood, what you were at)
-  hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase });
+  // `gfx`: what the graphics held (to tell a phone running out of graphics memory from one whose graphics gave up mid-frame).
+  hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase, gfx: gfxNote() });
+  const gfxNote = () => {
+    try {
+      const m = renderer.info.memory, lost = Number(sessionStorage.getItem('temple.lostAt') || 0);
+      return [phoneTier ?? 'desktop', graphicsLevel(), `px ${renderer.getPixelRatio()}`, `tex ${m.textures}`, `geo ${m.geometries}`, `progs ${renderer.info.programs?.length ?? '?'}`,
+        `draws ${renderer.info.render.calls}`, `up ${Math.round(performance.now() / 1000)} s`, `drawn ${livedFor.toFixed(1)} s`, lost ? `lost ${Math.round((Date.now() - lost) / 1000)} s ago` : 'first loss',
+        `mem ${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? '?'}`].join(' · ');
+    } catch {
+      return '?';
+    }
+  };
   const useWorld = (n: number) => {
     myWorld = n;
     net.setWorld(n);
@@ -492,6 +504,26 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const inside = assignInteriors(scene, new Set(farCulled()));
   // Things drawn within a fixed distance (lights from anywhere: they aren't meshes): see drawDistance
   registerDrawDistance(scene, new Set(farCulled()), staticRoots);
+  // The merged world never moves (its pieces were baked where they stood) and nor does the scene itself: three need not
+  // work their matrices out again every frame. (Just measured above, so they're current; everything else still updates itself.)
+  scene.matrixAutoUpdate = false;
+  for (const c of scene.children) if (c.name === 'merged') c.matrixAutoUpdate = false;
+  // The phone ran out of memory for the graphics (the canvas goes black and stays so): counted as a crash (a tier
+  // lower: less to hold) and the page reloaded, back to where you stood. A second time within minutes: say so instead.
+  // (listening from before the shaders are built: lost while they were, nobody heard it, and the temple opened black)
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    hud.reportProblem('[auto] graphics context lost');
+    if (document.visibilityState === 'visible') markCrashed(); // (taken from a page in the background: not ours running out)
+    try {
+      if (Date.now() - Number(sessionStorage.getItem('temple.lostAt') || 0) > 5 * 60_000) {
+        sessionStorage.setItem('temple.lostAt', String(Date.now()));
+        hud.beforeReload?.();
+        setTimeout(() => location.reload(), 300); // (the report goes first)
+        return;
+      }
+    } catch { /* (no storage: no reload, or it might never stop) */ }
+    hud.toast(t('settings.gpuLost'), 20000);
+  });
   // Every shader the temple needs, built now behind the loading screen, a few at a time (see warmShaders): built as each
   // thing first came into view, a phone froze for seconds on its first visit, mid-flight or turning a corner. Both
   // variants of each, the hall lights on and off, and the lamps' night versions, clear of the fog: no freeze at dusk.
@@ -673,8 +705,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const MAP_DOTS_UP_TO = 15;
   const mapOthers = () => {
     if (present > MAP_DOTS_UP_TO) return [];
-    const shown: { x: number; z: number }[] = remotes.positions(), out = shown.slice();
-    shown.push({ x: player.pos.x, z: player.pos.z });
+    const others = remotes.positions(), out: { x: number; z: number }[] = others.slice();
+    const shown: { x: number; z: number }[] = [...others, { x: player.pos.x, z: player.pos.z }]; // (a copy: that list is reused)
     for (let i = 0; i < crowd.length; i += 2) {
       const x = crowd[i], z = crowd[i + 1], dx = x - player.pos.x, dz = z - player.pos.z;
       if (dx * dx + dz * dz < FAR2 && shown.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < HIDE2)) continue;
@@ -968,6 +1000,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     frameStart = performance.now();
     if (stall) (stall.t = frameStart), (stall.parts.length = 0);
     const dt = Math.min(clock.getDelta(), 0.1);
+    viewer.copy(camera.position); // (for the updaters: what's too far to see isn't animated)
     const time = clock.elapsedTime;
 
     if (phase === 'intro') {
@@ -1111,21 +1144,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       if (++frameErrors <= 3) console.error('[frame]', e);
       if (frameErrors === 1) hud.reportProblem(`[auto] frame: ${e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e)}`);
     }
-  });
-  // The phone ran out of memory for the graphics (the canvas goes black and stays so): counted as a crash (a tier
-  // lower: less to hold) and the page reloaded, back to where you stood. A second time within minutes: say so instead.
-  renderer.domElement.addEventListener('webglcontextlost', () => {
-    hud.reportProblem('[auto] graphics context lost');
-    if (document.visibilityState === 'visible') markCrashed(); // (taken from a page in the background: not ours running out)
-    try {
-      if (Date.now() - Number(sessionStorage.getItem('temple.lostAt') || 0) > 5 * 60_000) {
-        sessionStorage.setItem('temple.lostAt', String(Date.now()));
-        hud.beforeReload?.();
-        setTimeout(() => location.reload(), 300); // (the report goes first)
-        return;
-      }
-    } catch { /* (no storage: no reload, or it might never stop) */ }
-    hud.toast(t('settings.gpuLost'), 20000);
   });
 
   /** Go online (others start seeing you) — only once you're standing at the gate. */

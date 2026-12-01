@@ -268,12 +268,17 @@ const store = openStore(DATA_DIR);
  * A stored value read surely: the store out of reach for a moment (at boot, as a deploy starts) must not look like
  * "nothing saved", or the next save writes an empty start over what's kept. Five tries, then it throws.
  */
+// (once a load has failed every try, the store is taken for down and the rest try once each: with 14 keys loaded one
+// after another, five tries apiece kept a server restarted during an outage from listening for a quarter of an hour)
+let storeDown = false;
 async function loadSure(key: string, what: string): Promise<string | null> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await store.load(key);
+      const v = await store.load(key);
+      storeDown = false;
+      return v;
     } catch (e) {
-      if (attempt >= 5) throw e;
+      if (attempt >= (storeDown ? 1 : 5)) throw ((storeDown = true), e);
       console.warn(`[${what}] load failed (attempt ${attempt}): trying again`, (e as Error).message);
       await new Promise((r) => setTimeout(r, attempt * 2000));
     }
@@ -281,16 +286,58 @@ async function loadSure(key: string, what: string): Promise<string | null> {
 }
 /** Every saver's "save now", for a shutdown (see the SIGTERM handler at the end). */
 const savers = new Set<() => Promise<void>>();
+/*
+ * A deploy's overlap. The new server loads every list while the old one is still taking lamps, flags and offerings for
+ * a few seconds more, and saving them as it closes (its SIGTERM). Each list is saved as one value, so the new one's
+ * first save wrote over all that. So the new one saves nothing till it has caught up: 15 s after its first visitor (the
+ * old one had its SIGTERM as the visitors came over, and is gone within 8 s), or two minutes after it started, it reads
+ * each list again and takes in what it didn't have (each keeper's `merge`), then saves.
+ */
+let caughtUp = false;
+const catchers: { what: string; key: () => string; merge: (stored: string | null) => boolean; mark: () => void; kick: () => void }[] = [];
+let catching: Promise<void> | null = null;
+function catchUp() {
+  return (catching ??= (async () => {
+    const changed: boolean[] = [];
+    for (const c of catchers) {
+      try {
+        changed.push(c.merge(await store.load(c.key())));
+      } catch (e) {
+        changed.push(false);
+        console.warn(`[${c.what}] catch-up read failed: what's here is saved as it is`, (e as Error).message);
+      }
+    }
+    caughtUp = true;
+    catchers.forEach((c, i) => (changed[i] ? c.mark() : c.kick()));
+    console.log(`[server] caught up with the store: ${changed.filter(Boolean).length} of ${catchers.length} lists had more from the server before`);
+  })());
+}
+let catchUpArmed = false;
+/** A visitor came: catch up 15 s on (the first one only). */
+function armCatchUp() {
+  if (catchUpArmed) return;
+  catchUpArmed = true;
+  setTimeout(() => void catchUp(), 15_000).unref();
+}
+setTimeout(() => void catchUp(), 120_000).unref();
+/** A JSON value, or `fallback` when there's none or it doesn't parse (a merge never throws over a damaged value). */
+function parsed<T>(v: string | null, fallback: T): T {
+  try {
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 /**
  * A value kept in the store: `mark()` it after a change and it's saved 2 s later (changes meanwhile go with it).
  * A failed save tries again 15 s later (before, one failed save was simply lost); saves never overlap (an older one
  * finishing last would win); and whatever's waiting is saved on shutdown. `enabled` false (its load failed): never
  * saved, so what's stored isn't overwritten.
  */
-function keeper(key: () => string, what: string, value: () => string, enabled: () => boolean = () => true) {
+function keeper(key: () => string, what: string, value: () => string, enabled: () => boolean = () => true, merge: (stored: string | null) => boolean = () => false) {
   let timer: NodeJS.Timeout | null = null, dirty = false, chain: Promise<void> = Promise.resolve();
   const run = async () => {
-    if (!dirty || !enabled()) return;
+    if (!dirty || !enabled() || !caughtUp) return; // (not caught up yet: kept, and saved once it is)
     dirty = false;
     try {
       await store.save(key(), value());
@@ -309,10 +356,12 @@ function keeper(key: () => string, what: string, value: () => string, enabled: (
     chain = chain.then(run);
     await chain;
   });
-  return () => {
+  const mark = () => {
     dirty = true;
     timer ??= setTimeout(go, 2000);
   };
+  catchers.push({ what, key, merge, mark, kick: () => dirty && mark() });
+  return mark;
 }
 // Who hung flags when (account 'a:<id>' or a guest's address hash → times), for FLAGS_PER_WEEK in any 7 days. Kept in
 // the store, so a restart or a deploy doesn't hand everyone a fresh week.
@@ -342,10 +391,24 @@ const saveGivers = keeper(() => 'flag-givers.json', 'flags', () => {
   const now = Date.now();
   for (const who of [...flagGivers.keys()]) flagsLeft(who, now); // (drop what's older than a week)
   return JSON.stringify(Object.fromEntries(flagGivers));
-}, () => giversLoaded);
+}, () => giversLoaded, (stored) => { // (flags hung on the server before: each person's times, both servers')
+  const now = Date.now();
+  let more = false;
+  for (const [who, times] of Object.entries(parsed<Record<string, unknown>>(stored, {}))) {
+    const have = flagGivers.get(who) ?? [];
+    const add = (Array.isArray(times) ? times : []).filter((t): t is number => Number.isFinite(t) && now - (t as number) < WEEK_MS && !have.includes(t as number));
+    if (add.length) flagGivers.set(who, [...have, ...add].sort((a, b) => a - b)), (more = true);
+  }
+  return more;
+});
 
 // When each person (`who`) last finished a blessing that counted: another (of any lamp, in any world) BLESS_AGAIN_MS later.
 const blessedAt = new Map<string, number>();
+/** Who is blessing one now, in any world (one at a time a person: several tabs or worlds each held one, and all counted). */
+const blessingNow = new Set<string>();
+/** Whose blessing it is: an account's, or a guest's connection (a guest's address is shared by everyone behind it: a
+ * campus, an office, a phone network; keyed by that, one guest's blessing made all of them wait). */
+const blesser = (c: { account: unknown; who: string; id: string }) => (c.account ? c.who : `c:${c.id}`);
 
 // ---------- Fruit offered today: FRUIT_PER_DAY_PER_HALL a person (`who`) a hall a temple day (midnight to midnight in
 // TEMPLE_TZ), counted as offered even once it's gone from the table. Kept in the store, so a restart or a deploy doesn't
@@ -371,7 +434,13 @@ try {
 } catch (e) {
   console.warn('[fruit] daily counts load failed: today starts afresh this run, and is not saved (what is kept stays)', (e as Error).message);
 }
-const saveFruitToday = keeper(() => 'fruit-today.json', 'fruit', () => JSON.stringify({ day: fruitDay, counts: Object.fromEntries(fruitToday) }), () => fruitLoaded);
+const saveFruitToday = keeper(() => 'fruit-today.json', 'fruit', () => JSON.stringify({ day: fruitDay, counts: Object.fromEntries(fruitToday) }), () => fruitLoaded, (stored) => {
+  const saved = parsed<{ day?: string; counts?: Record<string, unknown> }>(stored, {});
+  if (saved?.day !== fruitDay || !saved.counts || typeof saved.counts !== 'object') return false;
+  let more = false; // (offered on the server before: the larger count of the two)
+  for (const [k, n] of Object.entries(saved.counts)) if (typeof n === 'number' && n > (fruitToday.get(k) ?? 0)) fruitToday.set(k, n), (more = true);
+  return more;
+});
 /** How many more of `kind` `who` may offer at `hall` today (a new temple day clears every count). */
 function leftToday(kind: keyof typeof PER_DAY, who: string, hall: string, now: number) {
   const d = templeDay(now);
@@ -400,10 +469,11 @@ const SALT = await (async () => {
   return s;
 })();
 const hashWho = (ip: string) => createHash('sha256').update(SALT + ip).digest('hex').slice(0, 16);
-/** The visitor's address: True-Client-IP, which Render's (Cloudflare) edge sets, else the first X-Forwarded-For entry
- * (which a visitor can forge: Render adds to the header rather than replacing it), else the socket's. */
+/** The visitor's address: CF-Connecting-IP, which Render's Cloudflare edge always sets (it replaces any a visitor sends:
+ * the one that can't be forged; Render's logs show it on every request, the same as True-Client-IP and the single
+ * X-Forwarded-For entry), else True-Client-IP, else the first X-Forwarded-For entry (forgeable), else the socket's. */
 const ipOf = (req: http.IncomingMessage) =>
-  String(req.headers['true-client-ip'] ?? '').trim() || String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+  String(req.headers['cf-connecting-ip'] ?? '').trim() || String(req.headers['true-client-ip'] ?? '').trim() || String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 let ipShapeLogged = false;
 /** Once a run, the shape of the address headers (never the addresses), to confirm which one the edge sets. */
 function logIpShape(req: http.IncomingMessage) {
@@ -486,7 +556,17 @@ const bugs: BugReport[] = await loadSure('bugs.json', 'bug').then((v) => {
   bugsLoaded = true;
   return (list as BugReport[]).filter((b) => b && typeof b.text === 'string');
 }).catch((e) => (console.warn('[bug] reports load failed: new ones are not saved this run', (e as Error).message), []));
-const saveBugs = keeper(() => 'bugs.json', 'bug', () => JSON.stringify(bugs), () => bugsLoaded);
+const bugsLoadedUpTo = bugs.reduce((m, b) => Math.max(m, b.at || 0), 0);
+const saveBugs = keeper(() => 'bugs.json', 'bug', () => JSON.stringify(bugs), () => bugsLoaded, (stored) => {
+  const have = new Set(bugs.map((b) => `${b.at}|${b.who}`)); // (sent to the server before after this one loaded)
+  const add = parsed<unknown>(stored, []);
+  const more = (Array.isArray(add) ? (add as BugReport[]) : []).filter((b) => b && typeof b.text === 'string' && b.at > bugsLoadedUpTo && !have.has(`${b.at}|${b.who}`));
+  if (!more.length) return false;
+  bugs.push(...more);
+  bugs.sort((a, b) => a.at - b.at);
+  if (bugs.length > BUGS_KEPT) bugs.splice(0, bugs.length - BUGS_KEPT);
+  return true;
+});
 /** A request's JSON body, up to `max` bytes (more: refused). */
 function readSmallJson(req: http.IncomingMessage, max: number): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
@@ -589,7 +669,7 @@ server.on('upgrade', (req, socket, head) => {
   const w = Number(new URL(req.url ?? '/', 'http://x').searchParams.get('w')), world = worlds[(Number.isInteger(w) && w >= 1 && w <= worlds.length ? w : 1) - 1];
   void auth.upgradeSession(req).then((s) => {
     if (s) upgradeSessions.set(req, s);
-    wss.handleUpgrade(req, socket, head, (ws) => world.accept(ws, req));
+    wss.handleUpgrade(req, socket, head, (ws) => (armCatchUp(), world.accept(ws, req)));
   });
 });
 
@@ -607,7 +687,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     console.log(`[server] ${sig}: saving what's waiting, then closing`);
     const bye = () => process.exit(0);
     setTimeout(bye, 8000).unref();
-    void Promise.allSettled([...savers].map((f) => f())).then(bye);
+    void catchUp().then(() => Promise.allSettled([...savers].map((f) => f()))).then(bye); // (caught up first, if it wasn't)
   });
 }
 
@@ -823,7 +903,38 @@ async function createWorld(W: number): Promise<World> {
     }
   }
   if (!wishesLoaded) console.error('[wishes] could not load the saved lanterns: new ones will NOT be saved (so the old ones are not overwritten)');
-  const saveWishes = keeper(() => WISHES_KEY, 'wishes', () => JSON.stringify([...wishes.values()]), () => wishesLoaded);
+  /** The lanterns as loaded: one of these gone from the store when catching up was taken down on the server before. */
+  const loadedWishIds = new Set(wishes.keys());
+  const saveWishes = keeper(() => WISHES_KEY, 'wishes', () => JSON.stringify([...wishes.values()]), () => wishesLoaded, (stored) => {
+    if (!wishesLoaded) return false;
+    const list = parsed<unknown>(stored, null);
+    if (!Array.isArray(list)) return false;
+    let more = false;
+    const inStore = new Set<string>(), hooks = new Set([...wishes.values()].map((w) => `${w.board}|${w.slot}`));
+    for (const raw of list as StoredWish[]) {
+      if (!raw || typeof raw.id !== 'string') continue;
+      const s = raw.board === 'hall' ? { ...raw, board: 'baosheng' as const } : raw;
+      inStore.add(s.id);
+      const w = wishes.get(s.id);
+      if (w) { // blessed or reported there meanwhile
+        let seen = false;
+        if ((s.prayers ?? 0) > (w.prayers ?? 0)) (w.prayers = s.prayers), (seen = more = true);
+        for (const r of s.reports ?? []) if (!w.reports?.includes(r)) (w.reports = [...(w.reports ?? []), r]), (more = true);
+        if (seen) broadcast({ t: 'wishUpdated', wish: pub(w) });
+      } else if (!loadedWishIds.has(s.id) && Date.now() - s.at < wishTtlMs(s.board) && !hooks.has(`${s.board}|${s.slot}`)) { // lit there meanwhile (its hook still free here)
+        wishes.set(s.id, s);
+        hooks.add(`${s.board}|${s.slot}`);
+        broadcast({ t: 'wishAdded', wish: pub(s) });
+        more = true;
+      }
+    }
+    for (const id of loadedWishIds) if (wishes.has(id) && !inStore.has(id)) { // taken down there meanwhile
+      wishes.delete(id);
+      broadcast({ t: 'wishRemoved', id });
+      more = true;
+    }
+    return more;
+  });
   function pruneWishes(now = Date.now()) {
     for (const w of wishes.values()) {
       if (now - w.at >= wishTtlMs(w.board)) { // (a month on a hall's wall; six on the lamp hall's or in the garden)
@@ -860,7 +971,24 @@ async function createWorld(W: number): Promise<World> {
   } catch (e) {
     console.warn('[flags] load failed: no flags can be hung on this server this run (what is kept stays)', (e as Error).message);
   }
-  const markFlags = keeper(() => FLAGS_KEY, 'flags', () => JSON.stringify(hungFlags), () => flagsLoaded);
+  /** The flags' places as loaded (one hung there since, on the server before, is taken in when catching up). */
+  const loadedFlagPlaces = new Set(flagTaken);
+  const markFlags = keeper(() => FLAGS_KEY, 'flags', () => JSON.stringify(hungFlags), () => flagsLoaded, (stored) => {
+    if (!flagsLoaded) return false;
+    const saved = parsed<unknown>(stored, null);
+    if (!Array.isArray(saved)) return false;
+    let more = false;
+    for (const f of saved as typeof hungFlags) {
+      if (!Array.isArray(f) || !(f[0] >= 0 && f[0] < FLAG_LINES_N) || !(f[1] >= 0 && f[1] < flagSlots(f[0]))) continue;
+      const place = `${f[0]}:${f[1]}`;
+      if (flagTaken.has(place) || loadedFlagPlaces.has(place)) continue;
+      if (typeof f[4] !== 'number') f[4] = Date.now();
+      hungFlags.push(f), flagTaken.add(place), flagsOn[f[0]]++;
+      broadcast({ t: 'flag', line: f[0], slot: f[1], color: f[2], by: '' });
+      more = true;
+    }
+    return more;
+  });
   function saveFlags() {
     markFlags();
     saveGivers();
@@ -902,6 +1030,7 @@ async function createWorld(W: number): Promise<World> {
     const b = blessings.get(id);
     if (!b) return;
     blessings.delete(id);
+    blessingNow.delete(b.who);
     const w = wishes.get(id);
     if (w && counted) {
       w.prayers = (w.prayers ?? 0) + 1;
@@ -1243,13 +1372,16 @@ async function createWorld(W: number): Promise<World> {
         const b = blessings.get(w.id);
         if (msg.done) return b?.by === c.id ? endBlessing(w.id, Date.now() - b.since >= BLESS_MIN_MS) : undefined;
         if (b || [...blessings.values()].some((x) => x.by === c.id)) return; // in someone's hands already; one at a time
-        const wait = (blessedAt.get(c.who) ?? 0) + BLESS_AGAIN_MS - Date.now();
+        const who = blesser(c);
+        if (blessingNow.has(who)) return; // (one in their hands already, in another tab or world)
+        const wait = (blessedAt.get(who) ?? 0) + BLESS_AGAIN_MS - Date.now();
         if (wait > 0) return send(c, { t: 'blessDenied', id: w.id, wait }); // (they blessed one a moment ago, here or on another device)
         if (Date.now() - c.lastBless < BLESS_GAP_MS) return;
         c.lastBless = Date.now();
         const taken = new Set([...blessings.values()].filter((x) => x.board === w.board).map((x) => x.spot));
         const spot = [...Array(BLESS_SPOTS).keys()].find((i) => !taken.has(i)) ?? taken.size % BLESS_SPOTS; // all taken: share
-        blessings.set(w.id, { by: c.id, who: c.who, spot, board: w.board ?? '', since: Date.now() });
+        blessings.set(w.id, { by: c.id, who, spot, board: w.board ?? '', since: Date.now() });
+        blessingNow.add(who);
         broadcast({ t: 'blessing', id: w.id, by: c.id, spot });
         break;
       }

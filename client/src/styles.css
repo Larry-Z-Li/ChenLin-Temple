@@ -467,6 +467,38 @@ html[lang='en'] .entry-signin { letter-spacing: 0.04em; font-size: 15px; }
 .entry-server-item:disabled { opacity: 0.5; cursor: not-allowed; }
 html[lang='en'] .entry-server-btn, html[lang='en'] .entry-server-item { letter-spacing: 0.04em; }
 
+/* Portrait phones: the start menu pared down to what's needed, so the temple and the monk fill most of the screen. No
+ * kicker or hint, the name on one line with its label, the robe's colours without one, signing in and the server side
+ * by side, lower buttons. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .entry { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .entry-panel { gap: 12px; }
+  .entry-kicker, .entry-hint { display: none; }
+  .entry-titlerow { gap: 10px; }
+  .entry-title { font-size: 34px; }
+  .entry-seal { width: 26px; }
+  .entry-sub { margin-top: -8px; font-size: 16px; }
+  html[lang='en'] .entry-sub { letter-spacing: 0.04em; }
+  html[lang='en'] .entry-title { font-size: clamp(24px, 7.4vw, 34px); }
+  .entry-name { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; font-size: 12px; }
+  .entry-panel .entry-name .text-input { width: 100%; height: 34px; font-size: 17px; }
+  .entry-robe > span { display: none; }
+  .entry-panel .swatches { gap: 8px; }
+  .entry-panel .swatch { width: 24px; height: 24px; }
+  .entry-acctgroup:has(.entry-signin) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .entry-account { margin-top: 0; }
+  .entry-signin, html[lang='en'] .entry-signin { min-height: 42px; padding: 0 10px; font-size: 13px; letter-spacing: 0.04em; }
+  .entry-signin-ico { display: none; } /* (half the width: the words alone, whole) */
+  .entry-server-btn { min-height: 42px; padding: 0 10px 0 12px; gap: 6px; font-size: 13px; letter-spacing: 0.04em; }
+  .entry-server-name, .entry-server-count { white-space: nowrap; }
+  .entry-chip { min-height: 42px; }
+  .entry-cta, html[lang='en'] .entry-cta { width: 100%; margin-top: 2px; gap: 6px; }
+  .entry-cta { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* (the whole width, like the name's line above) */
+  .entry-go { height: 44px; font-size: 15px; gap: 8px; }
+  .entry-arrow { font-size: 17px; }
+  .entry-hall { padding: 5px 8px; font-size: 13px; }
+}
+
 /* ---------- Profile (start page, signed in): a .wish-card like the account's ---------- */
 .profile-card { width: min(420px, calc(100vw - 32px)); gap: 14px; }
 .profile-card .wish-actions { padding-top: 14px; background: linear-gradient(to bottom, rgba(22, 24, 30, 0), rgba(22, 24, 30, 0.97) 12px); } /* (a short fade: the button sits on solid, not over the last lines) */

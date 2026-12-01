@@ -153,6 +153,7 @@ export function buildLanterns(ctx: WorldContext) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
   const place = (time: number) => {
     for (const st of sets) {
+      if (time > 0 && !st.bodies.visible && !st.trims.visible) continue; // (too far to be drawn, see drawDistance: no sway to work out; back in reach, it's placed within a 30th of a second)
       st.list.forEach((i, k) => {
         const ph = phases[i];
         q.setFromEuler(e.set(Math.sin(time * 1.3 + ph) * 0.05, ph, Math.sin(time * 1.05 + ph * 1.7) * 0.06));

@@ -117,7 +117,12 @@ export class RemotePlayers {
     return [...this.map.values()].filter((r) => r.circling && !r.hidden).map((r) => r.avatar.root.position);
   }
 
+  /** Where those shown stand: one list, refilled each call (asked for every frame: three new arrays each time were garbage). */
   positions() {
-    return [...this.map.values()].filter((r) => !r.hidden).map((r) => r.avatar.root.position);
+    const out = this.shown;
+    out.length = 0;
+    for (const r of this.map.values()) if (!r.hidden) out.push(r.avatar.root.position);
+    return out;
   }
+  private shown: THREE.Vector3[] = [];
 }

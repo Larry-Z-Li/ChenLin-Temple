@@ -20,6 +20,7 @@ export class CameraRig {
     r.layers.enableAll(); // hall interiors live on their own layers (see interiorCull)
     return r;
   })();
+  private hits: THREE.Intersection[] = [];
   private dragging = false;
   private last = { x: 0, y: 0 };
   /** Active touches, for pinch-to-zoom. */
@@ -113,7 +114,8 @@ export class CameraRig {
     let allowed = this.dist;
     this.ray.set(this.focus, dir);
     this.ray.far = this.dist + 0.3;
-    const hit = this.ray.intersectObjects(blockers, false)[0];
+    this.hits.length = 0; // (one array for every frame's hits)
+    const hit = this.ray.intersectObjects(blockers, false, this.hits)[0];
     if (hit) allowed = Math.max(0.4, hit.distance - 0.3);
     // …and where the ground rises steeply across the way (a cliff), rather than lifting the camera up over it
     for (let s = 0.6; s < allowed; s += 1.0) {

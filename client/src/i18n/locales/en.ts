@@ -180,7 +180,7 @@ const en = {
 
   'account.title': 'Account',
   'account.signIn': 'Sign in',
-  'account.signInUp': 'Sign in · Create account',
+  'account.signInUp': 'Sign in · Sign up',
   'account.create': 'Create account',
   'account.signOut': 'Sign out',
   'account.signedInAs': 'Signed in as {name}',

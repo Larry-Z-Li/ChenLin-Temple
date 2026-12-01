@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Offerings } from '../activities/offerings';
 import { hallHalf, spreadPoint, PLAZA, ABBOT, BODHI_TREE, CAT_SPOTS, CHERRY_GROVE, DEER_RANGES, DORM, DRAGON_POOL, DRAGON_SPRING, FOOTPATHS, HALLS, ORCHARD, PAVED, POND, STUPA_COURT } from '../config/layout';
 import type { WorldContext } from '../core/context';
+import { farFromViewer } from '../core/viewer';
 import type { Interactable } from '../core/interaction';
 import { mulberry32, range } from '../core/math';
 import { canvasTexture } from '../core/textures';
@@ -210,7 +211,10 @@ function buildButterflies(ctx: WorldContext) {
     const vis = Math.max(0, (lighting.daylight - 0.35) / 0.65);
     mesh.visible = vis > 0;
     if (!mesh.visible) return;
+    let moved = false;
     bs.forEach((b, i) => {
+      if (farFromViewer(b.x, b.y, b.z, 110)) return; // (a wing 10 cm across: out there, under a pixel; it flies on as it comes near)
+      moved = true;
       const tt = time + b.ph * 10;
       p.set(b.x + Math.sin(tt * b.w1) * b.R, b.y + 0.8 + Math.sin(tt * 1.3) * 0.35 + Math.sin(tt * 0.31) * 0.3, b.z + Math.cos(tt * b.w2) * b.R);
       const dx = Math.cos(tt * b.w1) * b.w1, dz = -Math.sin(tt * b.w2) * b.w2;
@@ -218,7 +222,7 @@ function buildButterflies(ctx: WorldContext) {
       sc.set((0.15 + 0.85 * Math.abs(Math.sin(tt * 16))) * 1.4 * vis, 1.4 * vis, 1.4 * vis);
       mesh.setMatrixAt(i, m.compose(p, q, sc));
     });
-    mesh.instanceMatrix.needsUpdate = true;
+    if (moved) mesh.instanceMatrix.needsUpdate = true;
   });
 }
 
@@ -245,7 +249,10 @@ function buildFireflies(ctx: WorldContext) {
     matl.opacity = Math.max(0, (lighting.night - 0.4) / 0.6);
     pts.visible = matl.opacity > 0;
     if (!pts.visible) return;
+    let moved = false;
     base.forEach((b, i) => {
+      if (farFromViewer(b.x, b.y, b.z, 120)) return; // (a 22 cm spark: out there, under a pixel)
+      moved = true;
       const tt = time * b.sp + b.ph;
       pos[i * 3] = b.x + Math.sin(tt * 0.5) * 1.2;
       pos[i * 3 + 1] = b.y + Math.sin(tt * 0.9) * 0.4;
@@ -255,7 +262,7 @@ function buildFireflies(ctx: WorldContext) {
       col[i * 3 + 1] = 1.0 * blink;
       col[i * 3 + 2] = 0.35 * blink;
     });
-    geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
+    if (moved) geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
   });
 }
 
@@ -362,7 +369,9 @@ export class Wildlife {
   private everyone(time: number) {
     if (time !== this.everyoneAt) {
       this.everyoneAt = time;
-      this.everyoneList = [this.player.pos, ...this.others()];
+      const list = this.everyoneList; // (refilled, not made anew, each frame)
+      list.length = 0;
+      list.push(this.player.pos, ...this.others());
     }
     return this.everyoneList;
   }

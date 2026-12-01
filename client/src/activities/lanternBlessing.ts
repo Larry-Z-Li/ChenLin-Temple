@@ -81,7 +81,7 @@ export class LanternBlessing {
       if (j && j.id === id && j.phase === 'wait') {
         if (by === net.id) this.begin(spot);
         else this.cancel(t('lantern.busy'));
-      }
+      } else if (by === net.id && j?.id !== id) this.net.bless(id, true); // (granted after we'd given up waiting: hang it straight back, or it's ours for 90 s)
     });
     net.on('blessDenied', (id, wait) => { // (blessed one a moment ago, perhaps on another device)
       this.waitUntil = performance.now() + wait;

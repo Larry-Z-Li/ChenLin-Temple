@@ -4,7 +4,12 @@ import type * as THREE from 'three';
 type Program = { getUniforms(): unknown; isReady(): boolean };
 type Drawable = THREE.Object3D & { isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean; material?: unknown };
 
-const nextTask = () => new Promise<void>((r) => setTimeout(r, 0));
+/** The next task (a message, not a timer: a tab in the background runs timers once a second, so its loading crawled). */
+const nextTask = () => new Promise<void>((r) => {
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => r();
+  ch.port2.postMessage(0);
+});
 const LOT = 24; // things asked for at a time (most share a shader already built: a lot brings a handful of new ones at most)
 
 /**

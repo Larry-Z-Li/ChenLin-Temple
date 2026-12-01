@@ -260,11 +260,14 @@ export class Offerings {
         b.last = what;
         if (b.timer) clearTimeout(b.timer);
         b.timer = setTimeout(() => {
-          if (b.quiet) b.quiet = false;
-          else if (kind === 'fruit' && this.together) this.hud.toast(t('offer.fruitAndWaterDone', { n: b.n }));
-          else if (kind === 'fruit') this.hud.toast(b.n === 1 ? t('offer.fruitDone', { fruit: fruitName(b.last as Fruit) }) : t('offer.fruitsDone', { n: b.n }));
-          if (kind === 'fruit') this.together = false;
-          else this.hud.toast(b.n === 1 ? t('offer.flowerDone', { flower: flowerName(b.last as Flower) }) : t('offer.flowersDone', { n: b.n }));
+          const quiet = b.quiet; // (flowers too: their toast came regardless)
+          b.quiet = false;
+          if (kind === 'fruit') {
+            if (quiet) { /* (said by the part-offered note) */ }
+            else if (this.together) this.hud.toast(t('offer.fruitAndWaterDone', { n: b.n }));
+            else this.hud.toast(b.n === 1 ? t('offer.fruitDone', { fruit: fruitName(b.last as Fruit) }) : t('offer.fruitsDone', { n: b.n }));
+            this.together = false;
+          } else if (!quiet) this.hud.toast(b.n === 1 ? t('offer.flowerDone', { flower: flowerName(b.last as Flower) }) : t('offer.flowersDone', { n: b.n }));
           this.onOffered(kind, b.n);
           b.n = 0;
           b.timer = null;
@@ -285,7 +288,8 @@ export class Offerings {
       this.hud.toast(t(({ noFruit: 'offer.noFruit', noFlower: 'offer.noFlower', noWater: 'offer.noWater', daily: this.lastKind === 'flower' ? 'offer.dailyFlower' : this.lastKind === 'water' ? 'offer.dailyWater' : this.lastKind === 'incense' ? 'offer.dailyIncense' : 'offer.daily', full } as const)[reason] ?? full), reason === 'daily' ? 5000 : 2800);
     });
     net.on('offerPartial', (_hall, offered, kept) => {
-      if (this.batches.fruit.timer) this.batches.fruit.quiet = true; // (instead of "Offered n fruit")
+      // (instead of "Offered n": it comes before the offered ones, so before their batch has started)
+      if (offered > 0) this.batches[this.lastKind === 'flower' ? 'flower' : 'fruit'].quiet = true;
       this.hud.toast(t(this.lastKind === 'flower' ? 'offer.partialFlower' : 'offer.partial', { n: offered, kept }), 5500);
     });
     net.on('newDay', () => this.clearOfferings());

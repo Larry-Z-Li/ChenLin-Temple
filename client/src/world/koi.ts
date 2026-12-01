@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { POND } from '../config/layout';
 import type { WorldContext } from '../core/context';
+import { farFromViewer } from '../core/viewer';
 import { mulberry32, range } from '../core/math';
 
 /** Koi gliding in slow loops under the lotus pond's surface. Model faces −Z (head forward). */
@@ -28,6 +29,7 @@ export function buildKoi(ctx: WorldContext) {
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3();
   ctx.updaters.push((_dt, time) => {
+    if (farFromViewer(POND.x, 0, POND.z, POND.radius + 70)) return; // (under the water and 30 cm long: past this, less than a pixel)
     fish.forEach((f, i) => {
       const a = f.phase + f.w * time;
       const wob = Math.sin(time * 0.5 + f.phase) * 1.2;

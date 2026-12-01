@@ -27,8 +27,8 @@ export class InteractionSystem {
     if (!this.enabled) return null;
     let best = Infinity;
     for (const it of this.items) {
-      const d = Math.hypot(it.x - x, it.z - z);
-      if (d < it.radius && d < best && it.prompt()) {
+      const d = (it.x - x) ** 2 + (it.z - z) ** 2; // (squared: no root for every item, every frame)
+      if (d < it.radius * it.radius && d < best && it.prompt()) {
         best = d;
         this.current = it;
       }

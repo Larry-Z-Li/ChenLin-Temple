@@ -53,6 +53,7 @@ export function openStore(dataDir: string): Store {
     };
   }
   const file = (key: string) => path.join(dataDir, key);
+  let tmpN = 0;
   return {
     kind: `files in ${dataDir}`,
     load: async (key) => {
@@ -67,7 +68,7 @@ export function openStore(dataDir: string): Store {
     // then fails every load)
     save: async (key, value) => {
       fs.mkdirSync(dataDir, { recursive: true });
-      const tmp = `${file(key)}.${process.pid}.tmp`;
+      const tmp = `${file(key)}.${process.pid}.${++tmpN}.tmp`; // (its own: two saves of one key at once shared one, and the second rename failed)
       await fs.promises.writeFile(tmp, value);
       await fs.promises.rename(tmp, file(key));
     },

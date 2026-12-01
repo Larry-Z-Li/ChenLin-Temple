@@ -229,7 +229,9 @@ export class HallLanterns {
       if (!onWall(w)) return;
       this.add(w);
       this.refresh();
-      const yours = this.pending !== null && w.title === this.pending && (mine || w.name === this.myName); // ('mine' from the server; the name check: older servers)
+      // ('mine' from the server; the title and name: older servers. Not the title when it says mine: the server tidies a
+      // title, spaces and invisible marks such as an emoji's joiner, so it can come back not quite as sent)
+      const yours = this.pending !== null && (mine || (w.title === this.pending && w.name === this.myName));
       if (this.chalices && !yours) this.shakes.set(w.slot, performance.now()); // lit: it swirls (yours when the camera gets there)
       if (yours) {
         this.owned.add(w.id);

@@ -85,12 +85,13 @@ export class SeatSession {
       if (this.pending === seat) {
         this.pending = null;
         d.hud.toast(t('seat.denied'));
-      }
+      } else if (this.seat?.id === seat) this.leave(); // (re-claimed after a reconnect, and someone sat there meanwhile: up)
     });
     d.net.on('welcome', (msg) => {
       for (const s of d.ctx.seats.values()) s.occupiedBy = msg.seats[s.id] ?? null;
-      // Reconnected while seated: re-claim the seat.
-      if (this.seat) d.net.requestSeat(this.seat.id, null);
+      // Reconnected while seated: re-claim the seat; taken meanwhile (or another server's), stand up rather than sit on them.
+      if (this.seat && msg.seats[this.seat.id]) this.leave();
+      else if (this.seat) d.net.requestSeat(this.seat.id, null);
     });
     d.mala.onCount = (n, round) => this.renderBeads(n, round);
   }
