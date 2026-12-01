@@ -41,6 +41,8 @@ index.html
 2. **`game.ts`** — creates renderer/scene/camera, builds the world, wires HUD/net/player, runs `setAnimationLoop`.
 3. **`game.enter(...)`** — cloud flight (or gallery test names), then WebSocket `join` so others see you.
 
+Today the ensō waits on a **full** world build before the start page unlocks. Phone OOM / Safari “problem repeatedly occurred” / progressive-boot plan: [PHONE-OOM-PROGRESSIVE-BOOT.md](./PHONE-OOM-PROGRESSIVE-BOOT.md).
+
 ---
 
 ## `client/src/` by folder
