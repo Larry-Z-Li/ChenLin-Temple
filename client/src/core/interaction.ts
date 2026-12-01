@@ -25,14 +25,19 @@ export class InteractionSystem {
   update(x: number, z: number) {
     this.current = null;
     if (!this.enabled) return null;
-    let best = Infinity;
+    // The nearest that does something; a name only (a thangka's title) when nothing that does is in reach: standing at an
+    // offering table or a cushion by a wall, its E isn't taken by the painting behind.
+    let best = Infinity, label: Interactable | null = null, labelAt = Infinity;
     for (const it of this.items) {
       const d = Math.hypot(it.x - x, it.z - z);
-      if (d < it.radius && d < best && it.prompt()) {
-        best = d;
-        this.current = it;
-      }
+      if (d >= it.radius || (d >= best && d >= labelAt)) continue;
+      const p = it.prompt();
+      if (!p) continue;
+      if (p.label) {
+        if (d < labelAt) (labelAt = d), (label = it);
+      } else if (d < best) (best = d), (this.current = it);
     }
+    this.current ??= label;
     return this.current;
   }
 

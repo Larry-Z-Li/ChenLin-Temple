@@ -1,11 +1,10 @@
 /**
  * Dev page (npm run dev → http://localhost:5173/thangka-mocks.html): one hall's side-wall thangkas
- * (開門觀音殿 · guanyin) fitted to wall slots with aspect preserved — same as hall.ts.
+ * (開門觀音殿 · guanyin), hanging scrolls with each painting set in the silk — placed as hall.ts places them.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { brocadePanel } from '../buildings/brocade';
 import { buildThangka } from '../buildings/thangka';
 import { HALLS } from '../config/layout';
 import { loadThangkas, type ThangkaEntry } from '../content/manifest';
@@ -18,10 +17,6 @@ const depth = def.depth;
 const back = -depth / 2;
 const front = depth / 2;
 const H = def.wallHeight;
-const muralN = def.thangkas;
-const muralInset = 0.2;
-const slotW = (depth - muralInset * 2) / muralN;
-const slotH = H - 0.3;
 
 const canvas = document.querySelector('canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -48,15 +43,6 @@ scene.add(new THREE.Mesh(new THREE.PlaneGeometry(def.width + 4, depth + 4).rotat
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(def.width, H).translate(0, H / 2, back + T / 2), plaster));
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(depth, H).rotateY(Math.PI / 2).translate(-hw + T / 2, H / 2, 0), plaster));
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(depth, H).rotateY(-Math.PI / 2).translate(hw - T / 2, H / 2, 0), plaster));
-{
-  const westPaper = brocadePanel(depth + 0.02, H);
-  westPaper.position.set(-hw + T / 2 + 0.045, H / 2, 0);
-  westPaper.rotation.y = Math.PI / 2;
-  const eastPaper = brocadePanel(depth + 0.02, H);
-  eastPaper.position.set(hw - T / 2 - 0.045, H / 2, 0);
-  eastPaper.rotation.y = -Math.PI / 2;
-  scene.add(westPaper, eastPaper);
-}
 
 const pick = (t: ThangkaEntry['title'], lang: 'zh-Hant' | 'en') => {
   if (!t) return '';
@@ -68,23 +54,24 @@ const all = await loadThangkas();
 const pool = all.filter((e) => !e.hall || e.hall === HALL_ID);
 let k = 0;
 const next = () => (pool.length ? pool[k++ % pool.length] : null);
-const thangkaZs = Array.from({ length: muralN }, (_, i) => back + muralInset + (i + 0.5) * slotW);
+const thangkaZs = Array.from({ length: def.thangkas }, (_, i) => back + 4 + (i * (depth - 8)) / Math.max(1, def.thangkas - 1));
+const TY = Math.min(H - 0.5, 5.8); // (the scroll's top, above the floor: as hall.ts hangs it)
 
 type Slot = { entry: ThangkaEntry | null; side: '西' | '東'; pos: THREE.Vector3 };
 const slots: Slot[] = [];
 for (const tz of thangkaZs) {
   const westEntry = next();
   if (westEntry) {
-    const west = buildThangka(westEntry, slotW * 0.92, slotH);
-    west.position.set(-hw + T / 2 + 0.06, H / 2, tz);
+    const west = buildThangka(westEntry, 2.4, 3.6);
+    west.position.set(-hw + T / 2 + 0.04, TY, tz);
     west.rotation.y = Math.PI / 2;
     scene.add(west);
     slots.push({ entry: westEntry, side: '西', pos: new THREE.Vector3(-hw + 1.4, 1.2, tz) });
   }
   const eastEntry = next();
   if (eastEntry) {
-    const east = buildThangka(eastEntry, slotW * 0.92, slotH);
-    east.position.set(hw - T / 2 - 0.06, H / 2, tz);
+    const east = buildThangka(eastEntry, 2.4, 3.6);
+    east.position.set(hw - T / 2 - 0.04, TY, tz);
     east.rotation.y = -Math.PI / 2;
     scene.add(east);
     slots.push({ entry: eastEntry, side: '東', pos: new THREE.Vector3(hw - 1.4, 1.2, tz) });
@@ -105,7 +92,7 @@ slots.forEach((s) => {
 });
 
 (document.getElementById('caption') as HTMLElement).textContent =
-  `開門觀音殿 · guanyin — fit wall slot, keep aspect (${slotW.toFixed(1)} × ${slotH.toFixed(1)} m)`;
+  `開門觀音殿 · guanyin — hanging scrolls, each painting in its silk at its own proportions`;
 document.title = `唐卡 · guanyin (${pool.length})`;
 
 let view = -1;

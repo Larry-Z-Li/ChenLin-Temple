@@ -56,15 +56,6 @@ function detect(): PhoneTier {
 const ALIVE = 'temple.alive', CRASHED_AT = 'temple.crashedAt', CRASH_MEMORY_MS = 14 * 86_400_000;
 /** True only when this boot found the previous page's alive mark (a silent kill / OOM), not for the whole 14-day demotion window. */
 export let oomSuspectedThisBoot = false;
-/** When the last in-view death was marked (`temple.crashedAt`), or null. Used so an OOM breadcrumb is reported once. */
-export function crashedAtMs(): number | null {
-  try {
-    const n = Number(localStorage.getItem(CRASHED_AT) || 0);
-    return n > 0 ? n : null;
-  } catch {
-    return null;
-  }
-}
 function crashedLately(): boolean {
   try {
     // (the mark names its page, so this module run twice in one page, as a dev hot reload does, isn't taken for a crash)

@@ -1,13 +1,13 @@
 /**
  * Last-known snapshot before a silent tab kill (Safari OOM): one blob overwritten in sessionStorage. Dense for the
  * first half-minute (load + lander), then calmer; also written at once on phase changes. Next boot, if the alive mark
- * said the last page died in view, that blob is POSTed to /api/bug once.
+ * said the last page died in view, that blob is POSTed to /api/bug (kept until it's taken).
  */
-import { crashedAtMs, oomSuspectedThisBoot, phoneTier } from './device';
+import { oomSuspectedThisBoot, phoneTier } from './device';
 import { fpsCapNow, graphicsLevel, settings } from './settings';
 
 const KEY = 'temple.breadcrumb';
-const REPORTED = 'temple.oomReported';
+const PENDING = 'temple.oomPending';
 const DENSE_MS = 1000;
 const CALM_MS = 4000;
 const DENSE_FOR_MS = 30_000;
@@ -94,47 +94,49 @@ function readBreadcrumb(): Record<string, unknown> | null {
 }
 
 /**
- * If this boot detected a silent in-view death, send the last breadcrumb once via /api/bug (same path as Settings).
- * Fire-and-forget; never blocks boot.
+ * If this boot detected a silent in-view death, send the last breadcrumb via /api/bug (same path as Settings). Kept
+ * (localStorage) until the server has it: one that couldn't be sent (offline, or the hour's reports used up) goes with
+ * the next visit instead of being lost when this visit's breadcrumb overwrites it. Fire-and-forget; never blocks boot.
  */
 export function reportOomBreadcrumb() {
-  if (!oomSuspectedThisBoot) return;
-  const at = crashedAtMs();
-  if (!at) return;
+  let body: string | null = null;
   try {
-    if (localStorage.getItem(REPORTED) === String(at)) return;
+    body = localStorage.getItem(PENDING);
   } catch {
-    /* (no storage: still try once this visit) */
+    /* (no storage: only this boot's, if any) */
   }
-  const crumb = readBreadcrumb();
-  const flat: Record<string, string> = {
-    build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev',
-    screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`,
-    ua: navigator.userAgent.slice(0, 180),
-  };
-  if (crumb) {
-    for (const [k, v] of Object.entries(crumb)) {
-      if (!/^[a-z][a-z0-9]{0,11}$/i.test(k)) continue;
-      flat[k] = String(v).slice(0, 200);
+  if (oomSuspectedThisBoot) {
+    const crumb = readBreadcrumb();
+    const flat: Record<string, string> = {
+      build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev',
+      screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`,
+      ua: navigator.userAgent.slice(0, 180),
+    };
+    if (crumb) {
+      for (const [k, v] of Object.entries(crumb)) {
+        if (!/^[a-z][a-z0-9]{0,11}$/i.test(k)) continue;
+        flat[k] = String(v).slice(0, 200);
+      }
+    }
+    body = JSON.stringify({ text: '[auto] oom-suspected', ctx: flat });
+    try {
+      localStorage.setItem(PENDING, body);
+    } catch {
+      /* (sent once, this visit) */
     }
   }
-  const body = JSON.stringify({ text: '[auto] oom-suspected', ctx: flat });
-  void fetch('/api/bug', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body,
-    keepalive: true,
-  }).then(
+  if (!body) return;
+  void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).then(
     (r) => {
-      if (!r.ok) return;
+      if (r.status === 429) return; // (the hour's reports used up: next visit)
       try {
-        localStorage.setItem(REPORTED, String(at));
+        localStorage.removeItem(PENDING); // (taken, or refused for good)
       } catch {
         /* ignore */
       }
     },
     () => {
-      /* offline / blocked */
+      /* offline / blocked: next visit */
     },
   );
 }

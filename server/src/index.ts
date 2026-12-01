@@ -456,9 +456,11 @@ function saveBugs() {
 }
 const DEBUGS_HTML = path.resolve(here, '../public/debugs.html');
 function serveDebugsPage(res: http.ServerResponse) {
-  if (!fs.existsSync(DEBUGS_HTML)) return void res.writeHead(404).end('debugs page missing');
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-  fs.createReadStream(DEBUGS_HTML).pipe(res);
+  // (read whole, its failure answered: an unread stream's error had no handler, and took down every world with it)
+  fs.readFile(DEBUGS_HTML, (e, html) => {
+    if (e) return void res.writeHead((e as NodeJS.ErrnoException).code === 'ENOENT' ? 404 : 500).end('debugs page missing');
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html);
+  });
 }
 /** Auto crash / OOM breadcrumbs (and optionally all bugs). DEBUGS_KEY (or ADMIN_KEY). Newest first. */
 function listDebugs(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -519,7 +521,12 @@ async function bugReport(req: http.IncomingMessage, res: http.ServerResponse) {
   const s = await auth.upgradeSession(req);
   const report: BugReport = { at: Date.now(), text, who: s ? `a:${s.account.id}` : `ip:${hashWho(ip)}`, ctx };
   bugs.push(report);
-  if (bugs.length > BUGS_KEPT) bugs.splice(0, bugs.length - BUGS_KEPT);
+  // Over the limit: the oldest automatic one goes first (anyone can send one calling itself '[auto]': a flood of them
+  // mustn't push out what people wrote), else the oldest
+  while (bugs.length > BUGS_KEPT) {
+    const i = bugs.findIndex((b) => b.text.startsWith('[auto]'));
+    bugs.splice(i >= 0 && i < bugs.length - 1 ? i : 0, 1);
+  }
   saveBugs();
   console.log(`[bug] ${report.who} (world ${ctx.world ?? '?'}, build ${ctx.build ?? '?'}): ${text.replace(/\n/g, ' / ').slice(0, 300)}`);
   res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');

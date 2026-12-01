@@ -120,6 +120,8 @@ const ko: Record<I18nKey, string> = {
   'prompt.beatDrum': '북 치기',
   'prompt.strikeBell': '종 치기',
   'prompt.viewMap': '절 지도 보기',
+  'prompt.viewThangka': '{name} 보기',
+  'prompt.thangka': '탱화',
   'prompt.qimenDoor': '불가기문 오디오북 · {char} →',
   'prompt.feedDeer': '사슴에게 먹이 주기 ({fruit})',
   'prompt.deerWantsApple': '사슴이 과일을 좋아합니다 (과수원에서 따 오세요)',

@@ -7,7 +7,7 @@ All content lives in `client/public/assets/`. Each folder has an `index.json` ma
 | `sutras/` | `.md`, `.txt` | `{ "id", "title": {"en": "…"}, "file", "lang", "group" }` |
 | `chants/` | `.mp3`, `.m4a`, `.ogg` | `{ "id", "title": {"en": "…"}, "file" }` |
 | `ambient/` | `.mp3`, `.m4a`, `.ogg` | `{ "id", "title", "file" }` (shuffled, looped) |
-| `thangkas/` | `.jpg`, `.webp`, `.png` (≤ 2048 px; fitted to a side-wall slot, aspect preserved) | `{ "file", "title"?, "hall"? }`: `hall` pins to a hall id; walk close to see `title` |
+| `thangkas/` | `.jpg`, `.webp`, `.png` (portrait, ≤ 2048 px tall; set in a hanging scroll's silk, aspect preserved; ≤ 768 px on phones) | `{ "file", "title"?, "hall"? }`: `hall` pins to a hall id; walk close to see `title` |
 | `models/` | `.glb` | `{ "vairocana": "vairocana.glb", … }` (deity id → file) |
 | `sfx/` | `.mp3`, `.m4a`, `.ogg` | `{ "waterfall", "stream", "bell": file, "birds": [files], "chimes": [files] }` (each optional; synthesized when absent) |
 

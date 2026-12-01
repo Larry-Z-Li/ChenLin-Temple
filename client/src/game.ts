@@ -38,6 +38,7 @@ import { PrayerWheels } from './buildings/prayerWheels';
 import { GreatWheels } from './buildings/greatWheel';
 import { buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
+import { closeThangka, thangkaShown } from './ui/thangkaView';
 import { saveResume, type Resume } from './ui/resume';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
@@ -695,6 +696,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // Global keys (lowest priority — the seat handler, registered after, gets first pick while seated)
   input.onKey((e) => {
     if (phase !== 'play' || landing || bodhiBell.active) return false; // the entry screen, the flight down, the bell
+    if (thangkaShown() && (e.code === 'KeyE' || e.code === 'Escape')) return !e.repeat && closeThangka(), true; // (a thangka seen whole: put away)
     if (e.code === 'KeyE') {
       if (!e.repeat) circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : useInteraction('E'); // each tap counts; holding doesn't auto-push
       return true;
@@ -857,6 +859,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     hud.renderGraphics();
     hud.toast(t('settings.autoLow'));
   };
+  // What the breadcrumb (see breadcrumb.ts) knows of where you are, twice a second: it's written out at most once a
+  // second, and building it every frame was garbage and a pass over every statue, sixty times a second, on a phone.
+  let crumbAt = 0;
+  const crumb = (fields: () => Parameters<typeof patchBreadcrumb>[0]) => {
+    const now = performance.now();
+    if (now - crumbAt < 500) return;
+    crumbAt = now;
+    patchBreadcrumb(fields());
+  };
   let frameStart = 0, workMs = 0;
   let lastFrameAt = -Infinity, prevCallAt = 0, gapTick = 0, refreshMs = 1000 / 60, throttledFor = 0, toldThrottled = false;
   let dry: { left: number; gaps: number[] } | null = null;
@@ -983,7 +994,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
       updateStatueDetail(dt, camera.position);
-      patchBreadcrumb({ scale: SCALES[scaleStep], full: fullStatueCount(), world: myWorld });
+      crumb(() => ({ scale: SCALES[scaleStep], full: fullStatueCount(), world: myWorld }));
       renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
       renderer.render(scene, camera);
       livedFor += dt;
@@ -998,7 +1009,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       notePhase('play');
       join();
     }
-    patchBreadcrumb({
+    crumb(() => ({
       world: myWorld,
       x: +player.pos.x.toFixed(1),
       z: +player.pos.z.toFixed(1),
@@ -1006,7 +1017,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       scale: SCALES[scaleStep],
       full: fullStatueCount(),
       land: landing,
-    });
+    }));
 
     cloud.update(dt);
     lights.update(dt, player.pos);

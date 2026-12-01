@@ -120,6 +120,8 @@ const zhHant: Record<I18nKey, string> = {
   'prompt.beatDrum': '擊鼓',
   'prompt.strikeBell': '敲鐘',
   'prompt.viewMap': '觀看寺院全圖',
+  'prompt.viewThangka': '觀看{name}',
+  'prompt.thangka': '唐卡',
   'prompt.qimenDoor': '佛家奇門有聲書 · {char} →',
   'prompt.feedDeer': '餵小鹿吃{fruit}',
   'prompt.deerWantsApple': '小鹿想吃水果（可到果園摘）',
