@@ -743,7 +743,8 @@ async function createWorld(W: number): Promise<World> {
   /** Saved with who hung it and who reported it (hashes); `pub` strips those before anything is sent. */
   type StoredWish = Wish & { owner?: string; reports?: string[] };
   const wishes = new Map<string, StoredWish>();
-  const pub = ({ owner: _o, reports: _r, ...w }: StoredWish): Wish => w;
+  /** A lantern as everyone sees it: no owner or reports, and a private one without its name. */
+  const pub = ({ owner: _o, reports: _r, ...w }: StoredWish): Wish => (w.anon ? { ...w, name: '' } : w);
   /** Only once the saved lanterns are in may we save: saving after a failed load would wipe them. */
   let wishesLoaded = false;
   for (let attempt = 1; attempt <= 5 && !wishesLoaded; attempt++) {
@@ -1124,10 +1125,11 @@ async function createWorld(W: number): Promise<World> {
           slot = oldest.slot;
         }
         const color = Number.isInteger(msg.color) && msg.color >= 0 && msg.color < WISH_COLOURS ? msg.color : 0;
-        const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: c.account.name || c.info.name, at: now, owner: c.who }; // (the account's name: not whatever the socket says)
+        const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: c.account.name || c.info.name, at: now, owner: c.who, ...(msg.anon === true ? { anon: true as const } : {}) }; // (the account's name: not whatever the socket says; kept on a private one too, never sent)
         wishes.set(wish.id, wish);
         saveWishes();
-        broadcast({ t: 'wishAdded', wish: pub(wish) });
+        broadcast({ t: 'wishAdded', wish: pub(wish) }, c.id);
+        send(c, { t: 'wishAdded', wish: pub(wish), mine: true });
         break;
       }
       case 'wishEdit': {
@@ -1142,6 +1144,8 @@ async function createWorld(W: number): Promise<World> {
         w.title = title;
         w.text = text;
         w.color = color;
+        if (msg.anon === true) w.anon = true;
+        else if (msg.anon === false) delete w.anon;
         saveWishes();
         broadcast({ t: 'wishUpdated', wish: pub(w) });
         break;

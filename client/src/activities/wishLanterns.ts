@@ -56,11 +56,11 @@ export const lanternHex = (color: number) => LOTUS_COLOURS[color] ?? LOTUS_COLOU
  */
 export function showWishForm(
   panel: HTMLElement,
-  hud: Hud,
+  _hud: Hud, // (its messages are said in the form itself now)
   headingKey: I18nKey,
-  onHang: (title: string, text: string, color: number) => void,
+  onHang: (title: string, text: string, color: number, anon: boolean) => void,
   close: () => void,
-  opts?: { title?: string; text?: string; color?: number; submitKey?: I18nKey; onDelete?: () => void },
+  opts?: { title?: string; text?: string; color?: number; anon?: boolean; submitKey?: I18nKey; onDelete?: () => void },
 ) {
   // Delete (your own, when editing): a second click to be sure
   const onDelete = opts?.onDelete;
@@ -88,11 +88,32 @@ export function showWishForm(
       },
     }),
   );
+  // Private: hung without your name (others see "Anonymous" and can pray for it all the same)
+  let anon = !!opts?.anon;
+  const sw = h('button', { class: `wish-switch${anon ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(anon), 'aria-labelledby': 'wish-private-l' }) as HTMLButtonElement;
+  sw.addEventListener('click', () => {
+    anon = !anon;
+    sw.classList.toggle('on', anon);
+    sw.setAttribute('aria-checked', String(anon));
+  });
+  const privacy = h('div', { class: 'wish-private' },
+    h('div', { class: 'wish-private-text' },
+      h('span', { class: 'wish-private-l', id: 'wish-private-l', i18n: 'wish.private', onclick: () => sw.click() }),
+      h('span', { class: 'wish-private-hint', i18n: 'wish.privateHint' })),
+    sw);
+  // (what's wrong with it is said here in the form, where you're writing, not in a toast)
+  const note = h('div', { class: 'wish-note hidden', role: 'status' });
+  const say = (msg: string) => {
+    note.textContent = msg;
+    note.classList.remove('hidden', 'flash');
+    void note.offsetWidth; // restart the flash
+    note.classList.add('flash');
+  };
   const submit = () => {
     const tt = title.value.trim();
-    if (!tt) return hud.toast(t('wish.empty'));
-    if (isBlocked(`${tt} ${text.value}`)) return hud.toast(t('wish.blocked'));
-    onHang(tt.slice(0, WISH_TITLE_MAX), text.value.trim(), color);
+    if (!tt) return say(t('wish.empty'));
+    if (isBlocked(`${tt} ${text.value}`)) return say(t('wish.blocked'));
+    onHang(tt.slice(0, WISH_TITLE_MAX), text.value.trim(), color, anon);
     close();
   };
   panel.replaceChildren(
@@ -100,6 +121,8 @@ export function showWishForm(
       h('div', { class: 'wish-heading', i18n: headingKey }),
       title, text,
       h('div', { class: 'wish-swatches' }, ...swatches),
+      privacy,
+      note,
       h('div', { class: 'wish-actions' },
         del,
         h('button', { class: 'pill-btn', i18n: 'wish.cancel', onclick: close }),
@@ -114,7 +137,12 @@ export function showWishForm(
 /** "— name · date · N days left" for a wish. */
 export function wishMeta(w: Wish) {
   const days = Math.max(0, Math.ceil((w.at + wishTtlMs(w.board) - Date.now()) / 86400000));
-  return t('wish.by', { name: w.name, date: new Date(w.at).toLocaleDateString(), days });
+  return t('wish.by', { name: wishName(w), date: new Date(w.at).toLocaleDateString(), days });
+}
+
+/** Who hung it, as shown: "Anonymous" for a private one. */
+export function wishName(w: Wish) {
+  return w.anon || !w.name ? t('wish.anon') : w.name;
 }
 
 function paint(geo: THREE.BufferGeometry, hex: number) {

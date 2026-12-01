@@ -15,6 +15,8 @@ const listeners = new Set<Listener>();
 let current: AccountPublic | null = null;
 let googleId: string | null | undefined; // undefined: not asked yet
 let turnstileKey: string | null = null; // Cloudflare Turnstile's site key, when the server checks it (sign-up, forgot)
+/** The robot check's outcome for a request: its token, or none, and `unavailable` when it couldn't run here at all. */
+type Human = { token: string; unavailable?: boolean };
 let refreshing: Promise<void> | null = null;
 
 /** In-app browsers (WeChat, QQ, Weibo, DingTalk, Alipay, Feishu, Douyin, Xiaohongshu, Facebook, Instagram, LINE…):
@@ -154,8 +156,8 @@ export const account = {
   async signIn(email: string, password: string) {
     return finish(await api('POST', '/api/auth/login', { email, password }));
   },
-  async signUp(email: string, password: string, name: string, turnstile?: string) {
-    return finish(await api('POST', '/api/auth/signup', { email, password, name, lang: getLocale(), turnstile }));
+  async signUp(email: string, password: string, name: string, human: Human = { token: '' }) {
+    return finish(await api('POST', '/api/auth/signup', { email, password, name, lang: getLocale(), turnstile: human.token, noCheck: human.unavailable || undefined }));
   },
   async google(credential: string) {
     return finish(await api('POST', '/api/auth/google', { credential }));
@@ -169,8 +171,8 @@ export const account = {
     notice(t(code ? (ERR[code] ?? 'account.err.generic') : 'account.resent'));
     return code;
   },
-  async forgot(email: string, turnstile?: string): Promise<string | null> {
-    const r = await api('POST', '/api/auth/forgot', { email, lang: getLocale(), turnstile });
+  async forgot(email: string, human: Human = { token: '' }): Promise<string | null> {
+    const r = await api('POST', '/api/auth/forgot', { email, lang: getLocale(), turnstile: human.token, noCheck: human.unavailable || undefined });
     return r.status === 200 ? null : typeof r.data.error === 'string' ? r.data.error : r.status === 0 ? 'network' : 'generic';
   },
   /** Handle ?verify= / ?reset= in the address bar, or a return from Google's whole-page sign-in (once, on load). */
@@ -366,15 +368,29 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
   // Turnstile (when the server asks for it): unseen unless it wants a click; its token goes with sign-up and "forgot"
   const tbox = h('div', { class: 'account-turnstile' });
   let tsWidget: { ts: Turnstile; id: string } | null = null;
-  /** A fresh token (waiting a few seconds for one), or '' when there's no check or none came. */
-  const humanToken = async () => {
-    if (!tsWidget) return '';
-    for (let i = 0; i < 40; i++) {
-      const tok = tsWidget.ts.getResponse(tsWidget.id);
-      if (tok) return tok;
+  let tsNeedsTick = false; // (it's showing its "verify you are human" box, waiting for a tick)
+  let tsMode: 'wait' | 'off' | 'failed' = 'wait'; // (off: the server doesn't check; failed: it couldn't load or run here)
+  const tickNote = (on: boolean) => {
+    if (on) msg.textContent = t('account.tickFirst');
+    if (on || msg.textContent === t('account.tickFirst')) msg.classList.toggle('hidden', !on);
+  };
+  /** A fresh token, or '' when there's no check or none came. Mostly it comes by itself within seconds; when the check
+   * wants its box ticked, that's said here and waited for (two minutes at most), going on by itself once it is: before,
+   * pressing Create account without ticking gave up after 10 s with "couldn't confirm you're not a robot". */
+  const humanToken = async (): Promise<Human> => {
+    for (let i = 0; i < 480 && overlay.isConnected; i++) {
+      if (tsMode === 'off') return { token: '' };
+      const tok = tsWidget?.ts.getResponse(tsWidget.id);
+      if (tok) return tickNote(false), { token: tok };
+      if (tsMode === 'failed') break;
+      if (tsNeedsTick) tickNote(true);
+      else if (i >= 40) break; // (10 s, and neither a token nor a box to tick: it isn't working here)
       await new Promise((r) => setTimeout(r, 250));
     }
-    return '';
+    tickNote(false);
+    // It couldn't run here (WeChat's browser, often; or Cloudflare out of reach): the server lets a few such through.
+    // Not when its box is showing, unticked: that one's the person's to do.
+    return tsNeedsTick && tsMode !== 'failed' ? { token: '' } : { token: '', unavailable: true };
   };
   const freshToken = () => { if (tsWidget) tsWidget.ts.reset(tsWidget.id); }; // (each token is good once)
   const forgot = h('div', { class: 'account-forgot' }, h('button', { class: 'account-link', type: 'button', i18n: 'account.forgot' }));
@@ -483,9 +499,17 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
       const key = turnstileKey;
       void loadTurnstile().then((ts) => {
         if (!overlay.isConnected || tsWidget) return;
-        tsWidget = { ts, id: ts.render(tbox, { sitekey: key, appearance: 'interaction-only', theme: 'dark', language: document.documentElement.lang || 'auto', 'refresh-expired': 'auto' }) };
-      }, () => {});
-    }
+        const failed = () => { tsMode = 'failed'; };
+        try {
+          tsWidget = { ts, id: ts.render(tbox, {
+            sitekey: key, appearance: 'interaction-only', theme: 'dark', language: document.documentElement.lang || 'auto', 'refresh-expired': 'auto',
+            'before-interactive-callback': () => { tsNeedsTick = true; },
+            'after-interactive-callback': () => { tsNeedsTick = false; },
+            'error-callback': failed, 'unsupported-callback': failed,
+          }) };
+        } catch { failed(); }
+      }, () => { tsMode = 'failed'; });
+    } else tsMode = 'off';
     if (!id) return;
     try { await loadGsi(); } catch { return; }
     const g = (window as unknown as { google?: { accounts: { id: { initialize(o: unknown): void; renderButton(el: HTMLElement, o: unknown): void } } } }).google;

@@ -43,7 +43,7 @@ export interface NetEvents {
   gwDo: (wheel: string, ev: 'board' | 'exit' | 'denied', opening: number, stair: number) => void;
   picked: (fruit: string, by: string) => void;
   strike: (inst: string, by: string) => void;
-  wishAdded: (wish: Wish) => void;
+  wishAdded: (wish: Wish, mine?: boolean) => void;
   wishRemoved: (id: string) => void;
   wishUpdated: (wish: Wish) => void;
   blessing: (id: string, by: string | null, spot: number, prayers?: number) => void;
@@ -283,7 +283,7 @@ export class NetClient {
       case 'gwDo': return this.emit('gwDo', msg.wheel, msg.ev, msg.ev === 'board' ? msg.opening : -1, msg.ev === 'board' ? msg.stair : -1);
       case 'picked': return this.emit('picked', msg.fruit, msg.by);
       case 'strike': return this.emit('strike', msg.inst, msg.by);
-      case 'wishAdded': return this.emit('wishAdded', msg.wish);
+      case 'wishAdded': return this.emit('wishAdded', msg.wish, !!msg.mine);
       case 'wishRemoved': return this.emit('wishRemoved', msg.id);
       case 'wishUpdated': return this.emit('wishUpdated', msg.wish);
       case 'blessing': return this.emit('blessing', msg.id, msg.by, msg.spot, msg.prayers);
@@ -361,13 +361,18 @@ export class NetClient {
   }
 
   /** Offline the lantern goes up locally (lost on reload). */
-  hangWish(title: string, text: string, color: number, name: string, slot: number, board: WishBoard = 'garden', side?: number) {
-    if (!this.send({ t: 'wish', title, text, color, board, side, slot })) this.emit('wishAdded', { id: `l${++this.localSeq}`, board, slot, title, text, color, name, at: Date.now() });
+  hangWish(title: string, text: string, color: number, name: string, slot: number, board: WishBoard = 'garden', side?: number, anon = false) {
+    if (!this.send({ t: 'wish', title, text, color, board, side, slot, anon })) {
+      this.emit('wishAdded', { id: `l${++this.localSeq}`, board, slot, title, text, color, name: anon ? '' : name, at: Date.now(), ...(anon ? { anon: true as const } : {}) }, true);
+    }
   }
 
-  /** Change title, wish text or light colour on a lantern you hung (offline: applied locally). */
-  editWish(id: string, title: string, text: string, color: number, prev: Wish) {
-    if (!this.send({ t: 'wishEdit', id, title, text, color })) this.emit('wishUpdated', { ...prev, title, text, color });
+  /** Change title, wish text, light colour or privacy on a lantern you hung (offline: applied locally). */
+  editWish(id: string, title: string, text: string, color: number, prev: Wish, anon = !!prev.anon) {
+    if (!this.send({ t: 'wishEdit', id, title, text, color, anon })) {
+      const { anon: _a, ...rest } = prev;
+      this.emit('wishUpdated', { ...rest, title, text, color, ...(anon ? { anon: true as const, name: '' } : {}) });
+    }
   }
 
   /** Take down a lantern you hung, for good (offline: removed locally). */

@@ -41,7 +41,7 @@ import { showCard } from './ui/hallCard';
 import { saveResume, type Resume } from './ui/resume';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { beginHighProbe, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from './config/settings';
-import { phoneTier } from './config/device';
+import { markCrashed, phoneTier } from './config/device';
 import { loadModelMap, loadThangkas } from './content/manifest';
 import { buildModelGallery } from './world/modelGallery';
 import { buildCourtLights } from './world/courtLights';
@@ -906,7 +906,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       }).observe({ type: 'longtask', buffered: false });
     } catch { /* (not in every browser) */ }
   }
-  renderer.setAnimationLoop((now: number) => {
+  const frame = (now: number) => {
     if (stall) {
       // (with the JS heap before and after: a big drop during the gap means it was garbage collection)
       const heap = ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576;
@@ -1084,6 +1084,33 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     livedFor += dt;
     playedFor += dt;
     measure();
+  };
+  // One frame that throws mustn't stop the temple: three asks for the next frame only once this one has returned, so a
+  // single uncaught error froze the picture for good (in WeChat on an iPhone: a black screen from the start). It's
+  // logged, and the first of a visit is sent in as a bug report (with the build, phone and place), to be found and fixed.
+  let frameErrors = 0;
+  renderer.setAnimationLoop((now: number) => {
+    try {
+      frame(now);
+    } catch (e) {
+      if (++frameErrors <= 3) console.error('[frame]', e);
+      if (frameErrors === 1) hud.reportProblem(`[auto] frame: ${e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e)}`);
+    }
+  });
+  // The phone ran out of memory for the graphics (the canvas goes black and stays so): counted as a crash (a tier
+  // lower: less to hold) and the page reloaded, back to where you stood. A second time within minutes: say so instead.
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    hud.reportProblem('[auto] graphics context lost');
+    markCrashed();
+    try {
+      if (Date.now() - Number(sessionStorage.getItem('temple.lostAt') || 0) > 5 * 60_000) {
+        sessionStorage.setItem('temple.lostAt', String(Date.now()));
+        hud.beforeReload?.();
+        setTimeout(() => location.reload(), 300); // (the report goes first)
+        return;
+      }
+    } catch { /* (no storage: no reload, or it might never stop) */ }
+    hud.toast(t('settings.gpuLost'), 20000);
   });
 
   /** Go online (others start seeing you) — only once you're standing at the gate. */

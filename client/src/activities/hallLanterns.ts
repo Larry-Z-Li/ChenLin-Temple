@@ -17,7 +17,7 @@ import type { Hud } from '../ui/hud';
 import { addLamp, type Lamp } from '../world/lightPool';
 import { colourGlowMaterial, haloPoints } from '../world/nightGlow';
 import { account } from '../ui/account';
-import { chaliceGeometries, lanternGeometries, lanternHex, showWishForm, wishMeta } from './wishLanterns';
+import { chaliceGeometries, lanternGeometries, lanternHex, showWishForm, wishMeta, wishName } from './wishLanterns';
 import { surface } from '../buildings/surfaces';
 
 const GRID = 7; // 7 × 7 per side
@@ -57,7 +57,10 @@ export class HallLanterns {
   /** The server your lamp in this hall hangs on, when it's another one (one a person in each hall, across them all), else 0. */
   private elsewhere = 0;
   /** The open wall menu's note: says where your lamp in this hall is, when you try for a second. */
-  private gridNote: HTMLElement | null = null;
+  /** The open menu's note (the wall's grid, or a lamp's card): where what you tried gets its answer (see say). */
+  private menuNote: HTMLElement | null = null;
+  /** What was last said there, kept a few seconds so a menu redrawn meanwhile (a lamp lit by someone) still says it. */
+  private said: { text: string; until: number } | null = null;
   /** Wish id whose title/text/colour you're saving (so a deny toast lands here). */
   private editing: string | null = null;
   /** Ids the server says this address owns (Edit / no Report) — not matched by display name. */
@@ -219,11 +222,11 @@ export class HallLanterns {
       for (const w of msg.wishes) if (onWall(w)) this.add(w);
       this.refresh();
     });
-    net.on('wishAdded', (w) => {
+    net.on('wishAdded', (w, mine) => {
       if (!onWall(w)) return;
       this.add(w);
       this.refresh();
-      const yours = this.pending !== null && w.title === this.pending && w.name === this.myName;
+      const yours = this.pending !== null && w.title === this.pending && (mine || w.name === this.myName); // ('mine' from the server; the name check: older servers)
       if (this.chalices && !yours) this.shakes.set(w.slot, performance.now()); // lit: it swirls (yours when the camera gets there)
       if (yours) {
         this.owned.add(w.id);
@@ -237,8 +240,8 @@ export class HallLanterns {
       this.update(w);
       if (this.editing === w.id) {
         this.editing = null;
-        this.hud.toast(t('wish.saved'));
         this.openWish(w.id);
+        this.say(t('wish.saved'));
       } else this.refresh();
     });
     net.on('wishRemoved', (id) => {
@@ -253,26 +256,11 @@ export class HallLanterns {
         this.openGrid(this.pendingSide);
         return this.sayLimit();
       }
-      if ((reason as string) === 'login') { // not signed in: the sign-in card, not an error
-        if (this.editing === null && this.pending === null) return; // another wall's
-        this.editing = null;
-        this.pending = null;
-        return this.hud.toast(t('account.wishNote'), 5000); // (signing in is on the start screen only)
-      }
-      if ((reason as string) === 'verify') {
-        if (this.editing === null && this.pending === null) return;
-        this.editing = null;
-        this.pending = null;
-        return this.hud.toast(t('account.verifyFirst'), 5000);
-      }
-      const toast = () => this.hud.toast(t(reason === 'full' ? 'hallWish.full' : reason === 'limit' ? 'hallWish.limit' : reason === 'empty' ? 'wish.empty' : (`wish.${reason}` as 'wish.slow' | 'wish.blocked' | 'wish.limit' | 'wish.busy' | 'wish.taken')));
-      if (this.editing !== null) {
-        this.editing = null;
-        return toast();
-      }
-      if (this.pending === null) return; // another wall's
-      this.pending = null;
-      toast();
+      // (said in the menu the form went back to: the lamp's card when editing, the wall's grid when lighting)
+      if (this.editing === null && this.pending === null) return; // another wall's
+      this.editing = this.pending = null;
+      this.say(t(reason === 'login' ? 'account.wishNote' : reason === 'verify' ? 'account.verifyFirst' : reason === 'full' ? 'hallWish.full'
+        : reason === 'limit' ? 'hallWish.limit' : reason === 'empty' ? 'wish.empty' : (`wish.${reason}` as 'wish.slow' | 'wish.blocked' | 'wish.busy' | 'wish.taken')));
     });
 
     // Gentle sway (lit lanterns only); every frame while one is shaking or swirling.
@@ -459,7 +447,7 @@ export class HallLanterns {
       const slot = side * PER_WALL + i, w = this.bySlot.get(slot), away = w && this.blessing.holder(w.id);
       const cell = h('button', { class: `lg-cell${w ? ' claimed' : ''}${w && this.owned.has(w.id) ? ' mine' : ''}${away ? ' away' : ''}`, title: w ? w.title : t('lantern.free') },
         h('span', { class: 'lg-num' }, String(i + 1)),
-        h('span', { class: 'lg-name' }, w ? w.name : '–'),
+        h('span', { class: 'lg-name' }, w ? wishName(w) : '–'),
       ) as HTMLButtonElement;
       if (w) cell.style.setProperty('--lc', `#${lanternHex(w.color).toString(16).padStart(6, '0')}`);
       cell.addEventListener('click', () => (w ? this.openWish(w.id) : this.claim(side, slot)));
@@ -467,7 +455,8 @@ export class HallLanterns {
     });
     // always in the menu: where your lamp in this hall is (outlined here, or on another server), flashing each time you
     // try a free place; or, with none yet, the rule (one a person in each hall, across every server)
-    const mineNote = (this.gridNote = h('div', { class: `wish-note${this.hasLampHere() ? '' : ' quiet'}` }, this.noteText()));
+    const mineNote = (this.menuNote = h('div', { class: `wish-note${this.hasLampHere() ? '' : ' quiet'}`, role: 'status' }, this.noteText()));
+    this.sayAgain();
     this.panel.replaceChildren(
       h('div', { class: 'wish-card lantern-card' },
         h('div', { class: 'wish-heading' }, t('lantern.gridTitle', { name: t(lampName(this.hallId, side).key), wall: t(side ? 'lantern.right' : 'lantern.left'), n: this.onWall(side).length, max: PER_WALL })),
@@ -490,12 +479,25 @@ export class HallLanterns {
   }
   /** You tried for a second lamp in this hall: the open menu's note says where yours is, flashing again; else a toast. */
   private sayLimit() {
-    const text = this.noteText(), note = this.gridNote;
-    if (!note?.isConnected) return this.hud.toast(text, 5000);
+    this.say(this.noteText());
+  }
+  /** An answer to what you just tried (signing in needed, your lamp saved, a hook just taken…): in the open menu's note,
+   * flashing, where you're looking; a toast only when no menu is open. */
+  private say(text: string) {
+    this.said = { text, until: performance.now() + 8000 };
+    const note = this.menuNote;
+    if (!note?.isConnected || !this.isOpen) return void this.hud.toast(text, 5000);
     note.textContent = text;
-    note.classList.remove('quiet', 'flash');
+    note.classList.remove('quiet', 'hidden', 'flash');
     void note.offsetWidth; // restart the flash
     note.classList.add('flash');
+  }
+  /** A menu just drawn: what was said a moment ago stays said (without flashing again). */
+  private sayAgain() {
+    const s = this.said, note = this.menuNote;
+    if (!s || performance.now() > s.until || !note) return;
+    note.textContent = s.text;
+    note.classList.remove('quiet', 'hidden');
   }
 
   /** A free hook: write a wish and light its lantern. */
@@ -503,13 +505,14 @@ export class HallLanterns {
     // one lamp a person in each hall (WISHES_PER_PERSON_HALL), across every server: yours is already up (here, or on
     // another), so no form for a new one
     if (this.hasLampHere()) return this.sayLimit();
-    if (!account.current) return this.hud.toast(t('account.wishNote'), 5000); // (signing in is on the start screen only)
-    if (account.unverified) return this.hud.toast(t('account.verifyFirst'), 5000);
+    if (!account.current) return this.say(t('account.wishNote')); // (signing in is on the start screen only)
+    if (account.unverified) return this.say(t('account.verifyFirst'));
+    this.said = null; // (on to the form: what was said is done with)
     this.view = null;
-    showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color) => {
+    showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color, anon) => {
       this.pending = title;
       this.pendingSide = side;
-      this.net.hangWish(title, text, color, this.myName, slot, this.hallId, side);
+      this.net.hangWish(title, text, color, this.myName, slot, this.hallId, side, anon);
       this.player.gesture('reach', 0.8);
     }, () => this.openGrid(side));
   }
@@ -518,17 +521,18 @@ export class HallLanterns {
   private openWish(id: string) {
     const w = this.wishes.get(id);
     if (!w) return;
+    if (this.view && 'side' in this.view) this.said = null; // (from the grid to a lamp: the grid's answer was for there)
     this.view = { wish: id };
     const side = wallOf(w.slot), holder = this.blessing.holder(id), mine = this.owned.has(w.id);
     const report = mine ? null : (h('button', { class: 'wish-report', disabled: this.reported.has(w.id), i18n: this.reported.has(w.id) ? 'wish.reported' : 'wish.report' }) as HTMLButtonElement);
     report?.addEventListener('click', () => {
-      if (!account.current) return this.hud.toast(t('account.reportNote'), 5000); // (reports are signed-in only)
+      if (!account.current) return this.say(t('account.reportNote')); // (reports are signed-in only)
       this.reported.add(w.id);
       this.net.reportWish(w.id);
       report.disabled = true;
       report.dataset.i18n = 'wish.reported';
       report.textContent = t('wish.reported');
-      this.hud.toast(t('wish.reportThanks'));
+      this.say(t('wish.reportThanks'));
     });
     const bless = h('button', { class: 'primary-btn', disabled: !!holder || this.blessing.active }, holder ? t('lantern.away') : t('lantern.bless')) as HTMLButtonElement;
     bless.addEventListener('click', () => {
@@ -547,6 +551,7 @@ export class HallLanterns {
         h('div', { class: 'wish-meta' }, wishMeta(w)),
         h('div', { class: 'wish-meta' }, t('lantern.prayers', { n: w.prayers ?? 0 })),
         report,
+        (this.menuNote = h('div', { class: 'wish-note hidden', role: 'status' })),
         h('div', { class: 'wish-actions' },
           h('button', { class: 'pill-btn', i18n: 'lantern.back', onclick: () => this.openGrid(side) }),
           edit,
@@ -554,6 +559,7 @@ export class HallLanterns {
         ),
       ),
     );
+    this.sayAgain();
     this.panel.classList.remove('hidden');
   }
 
@@ -566,18 +572,18 @@ export class HallLanterns {
       this.panel,
       this.hud,
       'hallWish.heading',
-      (title, text, color) => {
+      (title, text, color, anon) => {
         this.editing = id;
-        this.net.editWish(id, title, text, color, w);
+        this.net.editWish(id, title, text, color, w, anon);
       },
       () => this.openWish(id),
       {
-        title: w.title, text: w.text, color: w.color, submitKey: 'wish.save',
+        title: w.title, text: w.text, color: w.color, anon: !!w.anon, submitKey: 'wish.save',
         // take it down for good (not while it's off the wall being blessed)
         onDelete: this.blessing.holder(id) ? undefined : () => {
           this.net.deleteWish(id);
-          this.hud.toast(t('wish.deleted'));
           this.openGrid(wallOf(w.slot));
+          this.say(t('wish.deleted'));
         },
       },
     );

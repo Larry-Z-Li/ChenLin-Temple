@@ -206,6 +206,8 @@ export interface Wish {
   at: number;
   /** How many times people have blessed it (祝福願望). */
   prayers?: number;
+  /** Private: hung without a name. Everyone else gets `name` empty (shown as "Anonymous"); it's prayed for all the same. */
+  anon?: true;
 }
 
 /** slow: your cooldown · busy: many lanterns just went up · limit: you have enough up already · blocked: the word filter · taken: someone just claimed that hook · login: hanging a wish needs an account (sign in, then reconnect) · verify: the account's email isn't confirmed yet. */
@@ -231,9 +233,9 @@ export type ClientMsg =
   /** Strike a hall instrument (bell, drum, singing bowl, wooden fish). */
   | { t: 'strike'; inst: string }
   /** `side`: the hall's left (0) or right (1) wall. */
-  | { t: 'wish'; title: string; text: string; color: number; board?: WishBoard; side?: number; slot?: number }
+  | { t: 'wish'; title: string; text: string; color: number; board?: WishBoard; side?: number; slot?: number; anon?: boolean }
   /** Change the title, wish text, or light colour of a lantern you hung. */
-  | { t: 'wishEdit'; id: string; title: string; text: string; color: number }
+  | { t: 'wishEdit'; id: string; title: string; text: string; color: number; anon?: boolean }
   /** Take down a lantern you hung, for good (its hook is free again). */
   | { t: 'wishDelete'; id: string }
   /** Take a lantern down to bless it (and, done, hang it back: the blessing counts). */
@@ -324,7 +326,8 @@ export type ServerMsg =
   | { t: 'gwDo'; wheel: string; ev: 'denied' }
   | { t: 'picked'; fruit: string; by: string }
   | { t: 'strike'; inst: string; by: string }
-  | { t: 'wishAdded'; wish: Wish }
+  /** `mine`: to the one who hung it (a private one carries no name to know it by). */
+  | { t: 'wishAdded'; wish: Wish; mine?: true }
   | { t: 'wishRemoved'; id: string }
   /** Title, wish or light colour changed on an existing lantern. */
   | { t: 'wishUpdated'; wish: Wish }

@@ -69,6 +69,12 @@ function crashedLately(): boolean {
     return false; // (no storage: no way to tell)
   }
 }
+/** The page is going because the phone ran out of graphics memory: counted as a crash (a tier lower from the next load). */
+export function markCrashed() {
+  try {
+    localStorage.setItem(CRASHED_AT, String(Date.now()));
+  } catch { /* (no storage) */ }
+}
 const LOWER: Record<PhoneTier, PhoneTier> = { strong: 'mid', mid: 'weak', weak: 'weak' };
 
 /** This phone's tier, or null on a computer (a mouse: its own defaults, unchanged). */

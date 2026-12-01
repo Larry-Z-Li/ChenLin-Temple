@@ -142,9 +142,7 @@ export class Hud {
       const text = bugText.value.trim();
       if (!text) return bugText.focus();
       bugSend.disabled = true;
-      const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', lang: getLocale(), screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent, ...this.bugContext() };
-      void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }) })
-        .then((r) => r.ok, () => false)
+      void this.sendBug(text)
         .then((ok) => {
           bugNote.textContent = t(ok ? 'bug.thanks' : 'bug.failed');
           if (ok) bugText.value = '';
@@ -541,6 +539,20 @@ export class Hud {
   beforeReload: () => void = () => {};
   /** Where things stand, sent with a bug report (which server, where you are): game.ts fills it in. */
   bugContext: () => Record<string, string | number> = () => ({});
+  /** Send a bug report (Settings' box, or one the game files itself), with the build, phone, language and place. */
+  sendBug(text: string): Promise<boolean> {
+    let place: Record<string, string | number> = {};
+    try { place = this.bugContext(); } catch { /* (the game half-broken: the report still goes) */ }
+    const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', lang: getLocale(), screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent, ...place };
+    return fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }), keepalive: true })
+      .then((r) => r.ok, () => false);
+  }
+  /** A problem the game ran into by itself (an error, the graphics lost): sent in like a report, at most 3 a visit. */
+  reportProblem(text: string) {
+    if (++this.problemsSent > 3) return;
+    void this.sendBug(text.slice(0, 1000));
+  }
+  private problemsSent = 0;
   reloadForUpdate() {
     if (this.reloading) return;
     this.reloading = true;

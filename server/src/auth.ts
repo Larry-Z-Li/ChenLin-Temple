@@ -246,9 +246,20 @@ export function createAuth(opts: AuthOptions) {
     for (const [k, h] of hits) if (!h.t.some((t) => now - t < h.win)) hits.delete(k); // (each kept as long as its own window: a day for daily limits)
   }, 60_000).unref();
 
-  /** Turnstile's answer for this request's token. Cloudflare out of reach (not the token's fault): let it through. */
-  async function human(req: http.IncomingMessage, token: unknown): Promise<boolean> {
+  /**
+   * Turnstile's answer for this request's token. Cloudflare out of reach (not the token's fault): let it through.
+   * `unavailable`: the page says the check couldn't run there at all (in WeChat's browser it often doesn't: no box, or
+   * a box that fails, and no token ever, so nobody there could sign up). Let through, but only a few such from one
+   * address a day and a few dozen an hour in all: a bot that says so can't make accounts (and send mail) by the
+   * thousand. Its account still has to confirm its address before it can light a lamp.
+   */
+  async function human(req: http.IncomingMessage, token: unknown, unavailable = false): Promise<boolean> {
     if (!TURNSTILE_SECRET) return true;
+    if ((typeof token !== 'string' || !token) && unavailable) {
+      const ok = allow(`nocheck-ip:${opts.ipOf(req)}`, 6, 24 * 3600_000) && allow('nocheck', 30, 3600_000);
+      console.log(`[auth] robot check unavailable on their side: ${ok ? 'let through' : 'refused (over the limit)'}`);
+      return ok;
+    }
     if (typeof token !== 'string' || !token || token.length > 2048) return false;
     try {
       const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -545,7 +556,7 @@ export function createAuth(opts: AuthOptions) {
     const name = strictName(body.name);
     if (!name) throw new HttpError(400, 'name');
     if (!allow(`signup-email:${email}`, 5)) throw new HttpError(429, 'slow');
-    if (!(await human(req, body.turnstile))) throw new HttpError(400, 'bot');
+    if (!(await human(req, body.turnstile, body.noCheck === true))) throw new HttpError(400, 'bot');
     if (!(await mailable(email))) throw new HttpError(400, 'email'); // (a domain that takes no mail, or a throwaway inbox)
     if (!allow(`signup-ip-day:${ip}`, SIGNUPS_PER_IP_DAY, 24 * 3600_000)) throw new HttpError(429, 'slow'); // (accounts made, an address a day)
     const password = body.password;
@@ -819,7 +830,7 @@ export function createAuth(opts: AuthOptions) {
   async function forgot(req: http.IncomingMessage, res: http.ServerResponse) {
     const ip = opts.ipOf(req);
     const body = await readJson(req);
-    if (!(await human(req, body.turnstile))) throw new HttpError(400, 'bot'); // (says nothing about the address)
+    if (!(await human(req, body.turnstile, body.noCheck === true))) throw new HttpError(400, 'bot'); // (says nothing about the address)
     reply(res, 200, {}); // (before any lookup: neither the answer nor its timing tells whether the address has an account)
     const email = cleanEmail(body.email);
     if (!email || !allow(`forgot-ip:${ip}`, 10, 3600_000)) return;
