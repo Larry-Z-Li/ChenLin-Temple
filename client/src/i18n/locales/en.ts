@@ -377,7 +377,7 @@ const en = {
   'settings.show': 'Show',
   'settings.hide': 'Hide',
   'settings.autoLow': 'This device was struggling, so graphics are now on Low. You can change it in Settings.',
-  'settings.lowPower': "Your phone is holding the temple to 30 frames a second. Low Power Mode does this: turn it off for smoother motion.",
+  'settings.lowPower': "Your phone is holding the temple to 30 frames a second. Low Power Mode does this, and so does a hot phone: turn it off, or let the phone cool, for smoother motion.",
   'settings.autoHigh': 'This device is keeping up — graphics are now on High.',
   'settings.timeOfDay': 'Time of day',
   'settings.templeTime': 'Temple clock',

@@ -4,8 +4,11 @@
  * hides its model and memory, its screen (the 375-point-wide, 2× ones are the iPhone 6, 7, 8 and SE: older chips and
  * 2–3 GB). Defaults only: whatever the player picks in Settings stands, and every tier still falls back when it sags.
  *  - 'weak': stays on low graphics (never tries high), 30 frames a second, starts at 1× sharpness, 1 detailed statue.
- *  - 'mid': starts low and tries high once it runs smoothly (as every phone did), 60 a second, 3 detailed statues.
- *  - 'strong': tries high almost at once (and starts high once it has held), 60 a second, 5 detailed statues.
+ *  - 'mid': starts low and, the first time, tries high once it runs smoothly (standing in the temple); once that has
+ *    held, it starts high. 60 a second, 3 detailed statues.
+ *  - 'strong': starts high, 60 a second, 5 detailed statues.
+ * A phone on which the page has died while in view (out of memory: Safari reloads it) is taken a tier lower from then
+ * on, for two weeks: see crashedLately.
  */
 export type PhoneTier = 'weak' | 'mid' | 'strong';
 
@@ -32,7 +35,9 @@ function detect(): PhoneTier {
   const w = Math.min(screen.width, screen.height), dpr = window.devicePixelRatio || 1;
   if (/iPhone|iPod/.test(ua)) {
     if (w <= 375 && dpr <= 2) return 'weak'; // (iPhone 6/7/8/SE: 375 wide at 2×)
-    return w >= 390 && dpr >= 3 ? 'strong' : 'mid'; // (390 and wider at 3×: iPhone 12 and later; X/XS/11 Pro, 375 at 3×: mid)
+    // 393 and wider at 3×: iPhone 14 Pro, 15, 16 and later, and the 12/13 Pro Max and 14 Plus (428): 6–8 GB. The rest are
+    // mid: 390 (iPhone 12, 13, 14, 16e: mostly 4 GB, and the 12s crashed as strong), 375 at 3× (X–11 Pro, minis), 414 (XR, 11, XS/11 Pro Max).
+    return dpr >= 3 && w >= 393 && w !== 414 ? 'strong' : 'mid';
   }
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 0, cores = navigator.hardwareConcurrency || 0;
   const gpu = gpuName();
@@ -43,5 +48,28 @@ function detect(): PhoneTier {
   return 'mid';
 }
 
+/**
+ * Did the page die on this phone lately? While a page is in view, this tab keeps a mark (sessionStorage, which outlives
+ * a crashed page: Safari reloads it in the same tab); it's taken off whenever the page is hidden or left (another app,
+ * the screen locked, a reload, closing), so finding it on arrival means the last page here died in view: out of memory.
+ */
+const ALIVE = 'temple.alive', CRASHED_AT = 'temple.crashedAt', CRASH_MEMORY_MS = 14 * 86_400_000;
+function crashedLately(): boolean {
+  try {
+    // (the mark names its page, so this module run twice in one page, as a dev hot reload does, isn't taken for a crash)
+    const page = String(performance.timeOrigin), left = sessionStorage.getItem(ALIVE);
+    if (left && left !== page) localStorage.setItem(CRASHED_AT, String(Date.now()));
+    const mark = () => (document.visibilityState === 'visible' ? sessionStorage.setItem(ALIVE, page) : sessionStorage.removeItem(ALIVE));
+    mark();
+    document.addEventListener('visibilitychange', () => { try { mark(); } catch { /* (no storage) */ } });
+    addEventListener('pageshow', () => { try { mark(); } catch { /* (no storage) */ } });
+    addEventListener('pagehide', () => { try { sessionStorage.removeItem(ALIVE); } catch { /* (no storage) */ } });
+    return Date.now() - Number(localStorage.getItem(CRASHED_AT) || 0) < CRASH_MEMORY_MS;
+  } catch {
+    return false; // (no storage: no way to tell)
+  }
+}
+const LOWER: Record<PhoneTier, PhoneTier> = { strong: 'mid', mid: 'weak', weak: 'weak' };
+
 /** This phone's tier, or null on a computer (a mouse: its own defaults, unchanged). */
-export const phoneTier: PhoneTier | null = coarse && typeof window !== 'undefined' ? detect() : null;
+export const phoneTier: PhoneTier | null = coarse && typeof window !== 'undefined' ? (crashedLately() ? LOWER[detect()] : detect()) : null;

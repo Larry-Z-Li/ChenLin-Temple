@@ -379,7 +379,7 @@ const zhHant: Record<I18nKey, string> = {
   'settings.show': '顯示',
   'settings.hide': '隱藏',
   'settings.autoLow': '此裝置較吃力，已改為低畫質。可在設定中更改。',
-  'settings.lowPower': "您的手機正把畫面限制在每秒 30 格，這是低耗電模式所致。關閉它，畫面會更流暢。",
+  'settings.lowPower': "您的手機正把畫面限制在每秒 30 格，這是低耗電模式或手機發熱所致。關閉低耗電模式，或讓手機降溫，畫面會更流暢。",
   'settings.autoHigh': '此裝置運行順暢，已改為高畫質。',
   'settings.timeOfDay': '時間',
   'settings.templeTime': '寺院時間',

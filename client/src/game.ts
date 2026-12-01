@@ -211,6 +211,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
     });
   };
   applyGraphics();
+  // Every shader the temple needs, built now, behind the loading screen: built as each thing first came into view, a
+  // phone froze for seconds at a time on its first visit (nothing cached yet), mid-flight or turning a corner.
+  renderer.compile(scene, camera);
 
   // ---------- Systems ----------
   const input = new Input();
@@ -721,8 +724,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   // down and, a minute or two later, trying again: 30 one moment, 60 the next, from the same spot)
   let ceilStep = 0, upAt = -Infinity, cpuFor = 0;
   const fpsHist: { fps: number; span: number }[] = []; // (the last ~2 s of readings: the baseline a resolution trial is judged against)
-  // (a weak phone never tries high; a strong one that has held high before starts there: see graphicsLevel)
-  let probeDone = settings.graphics !== 'auto' || !isTouchDevice || settings.autoLow || phoneTier === 'weak' || (phoneTier === 'strong' && settings.autoHigh);
+  // (only a mid phone that hasn't tried high yet tries it: a weak one never does, a strong one starts there, and so does
+  // a mid one once a try held: see graphicsLevel)
+  let probeDone = settings.graphics !== 'auto' || !isTouchDevice || settings.autoLow || phoneTier !== 'mid' || settings.autoHigh;
   /** Below a 60 cap, the frame rates the graphics judge by scale down with it (capped at 30, 30 fps is all there is). */
   const capK = () => { const c = fpsCapNow(); return c > 0 && c < 60 ? c / 60 : 1; };
   const measure = () => {
@@ -786,14 +790,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
         if (step < 0) upAt = now;
         if (step > 0) return void (slowFor = 0);
       }
-      // Touch 'auto': after Low is stable, try High; remember the outcome (crash mid-probe → autoLow next visit).
+      // Touch 'auto', a mid phone's first time: after Low is stable, try High once; remember the outcome (crash mid-try →
+      // autoLow next visit; held → it starts high from then on). The switch rebuilds every shader, a freeze of seconds:
+      // so only standing in the temple, never on the start page or in the flight down.
       if (!probeDone && settings.graphics === 'auto') {
-        // (a strong phone tries high almost at once; others wait for low to run smoothly a while)
-        const warmNeed = phoneTier === 'strong' ? 0.5 : settings.autoHigh ? 1.5 : 3;
-        const holdNeed = phoneTier === 'strong' ? 3 : settings.autoHigh ? 4 : 6;
+        const warmNeed = 3, holdNeed = 6;
         if (!probing) {
           warmFor = fps > 55 * capK() ? warmFor + span : 0;
-          if (livedFor >= warmNeed && warmFor >= warmNeed) {
+          if (phase === 'play' && !landing && livedFor >= warmNeed && warmFor >= warmNeed) {
             probing = true;
             holdFor = probeFailFor = 0;
             beginHighProbe();
@@ -838,6 +842,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
   };
   let frameStart = 0, workMs = 0;
   let lastFrameAt = -Infinity, prevCallAt = 0, gapTick = 0, refreshMs = 1000 / 60, throttledFor = 0, toldThrottled = false;
+  let dry: { left: number; gaps: number[] } | null = null;
   const callGaps: number[] = [];
   let shadowTick = 0;
   const lampHall = HALLS.find((h) => h.lamps);
@@ -921,11 +926,23 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement) {
       if (callGaps.length > 40) callGaps.shift();
       if (++gapTick % 30 === 0) {
         refreshMs = [...callGaps].sort((a, b) => a - b)[callGaps.length >> 1];
-        // The browser itself handing us only ~30 frames a second, with a cap of 60 or more: the phone is holding the page
-        // back (an iPhone in Low Power Mode does this to every page), not the temple's work. Said once a visit.
+        // Only ~30 frames a second coming, with a cap of 60 or more: either the phone is holding the page back (an iPhone
+        // in Low Power Mode, or hot, does this to every page) or our own frames take longer than a refresh (Safari then
+        // waits for the next: 30 too). Which one, a few frames drawn with nothing tell (dry, below). Once a visit.
         throttledFor = isTouchDevice && phase === 'play' && !document.hidden && refreshMs > 27 && refreshMs < 40 && (fpsCapNow() === 0 || fpsCapNow() >= 60) ? throttledFor + 1 : 0;
-        if (throttledFor === 5 && !toldThrottled) (toldThrottled = true), hud.toast(t('settings.lowPower'), 7000);
+        if (throttledFor === 5 && !toldThrottled) (toldThrottled = true), (dry = { left: 8, gaps: [] });
       }
+    }
+    // A sixth of a second of frames that draw nothing: if they still come only every ~33 ms, the phone is holding it to
+    // 30, not our work: say so. (Coming at 60, it's our frames: nothing to say; the sharpness steps handle that.)
+    if (dry) {
+      if (prevCallAt && dry.left < 8) dry.gaps.push(now - prevCallAt);
+      prevCallAt = now;
+      if (--dry.left > 0) return;
+      const mid = dry.gaps.sort((a, b) => a - b)[dry.gaps.length >> 1] ?? 0;
+      if (mid > 27) hud.toast(t('settings.lowPower'), 7000);
+      dry = null;
+      return;
     }
     prevCallAt = now;
     const cap = fpsCapNow();

@@ -145,10 +145,11 @@ export function graphicsLevel(): 'high' | 'low' {
   if (settings.graphics === 'high') return 'high';
   if (settings.graphics === 'low') return 'low';
   if (sessionLevel) return sessionLevel;
-  // Auto: phones boot low (memory-safe) and may try high (see game.ts), except a strong one that has held high before;
-  // desktop starts high unless a past visit stuck autoLow.
+  // Auto: a strong phone starts high; a mid one starts high once a try at it has held (see game.ts), else low; a weak
+  // one stays low. Desktop starts high. Any of them low for good once high proved too much (autoLow). Starting high
+  // matters: switching to it rebuilds every shader at once, a freeze of seconds on a phone (half a minute, first visit).
   if (settings.autoLow) return 'low';
-  if (isTouchDevice) return phoneTier === 'strong' && settings.autoHigh ? 'high' : 'low';
+  if (isTouchDevice) return phoneTier === 'strong' || (phoneTier === 'mid' && settings.autoHigh) ? 'high' : 'low';
   return 'high';
 }
 
