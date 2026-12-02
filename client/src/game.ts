@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
+import type { Flower, Fruit } from '../../shared/protocol';
 import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX, WORLDS } from '../../shared/protocol';
 import { VIEW_R_OUT } from '../../shared/view';
 import { Circumambulation } from './activities/circumambulation';
@@ -493,6 +494,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const planted = (garden = new Garden(ctx, net, hud, player, camera, () => settings.merit, offerings));
   planted.onMerit = (n) => addMerit(n, 'garden');
   planted.onPurse = () => (hud.setMerit(meritLeft()), hud.setSeeds(planted.seeds));
+  // the inventory's "discard": gone from the hands here at once, and the server told
+  hud.onDiscard = (what, kind) => {
+    if (what === 'fruit' && kind) offerings.removeFruit(kind as Fruit);
+    else if (what === 'flower' && kind) offerings.takeFlower(kind as Flower);
+    net.discard(what, kind);
+  };
   // incense 5, a fruit 1 each (a basketful: one "+n"), a flower 3 each, a bowl of water 5
   offerings.onOffered = (kind, n) => (addMerit(kind === 'incense' || kind === 'water' || kind === 'perfume' ? 5 : 3 * n, kind), tally(kind, n)); // (flowers and fruit: 3 each; incense, water, a bottle of perfume: 5)
   const waterTable = new WaterTable(ctx, net, player, hud, offerings, waterTableBuilt);

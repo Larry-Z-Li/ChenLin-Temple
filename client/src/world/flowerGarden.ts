@@ -246,6 +246,8 @@ export function buildFlowerGarden(ctx: WorldContext) {
     [axisX - 1.2, axisZ - 8], [axisX + 1.2, axisZ + 8], [axisX + 1.2, axisZ - 8], [axisX - 1.2, axisZ + 8],
     [axisX - 8, axisZ - 1.2], [axisX + 8, axisZ + 1.2], [axisX + 8, axisZ - 1.2], [axisX - 8, axisZ + 1.2],
     [minX - 1.6, gateZ - 2.6], [minX - 1.6, gateZ + 2.6],
+    // the north part: either side of the walk up it, and on the strip of grass between the first beds and the new
+    [axisX - 1.2, minZ + 6.5], [axisX + 1.2, minZ + 6.5], [axisX - 8, minZ + 13.6], [axisX + 8, minZ + 13.6],
   ];
   const haloPos: number[] = [], haloCol: number[] = [];
   for (const [x, z] of spots) {

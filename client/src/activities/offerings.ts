@@ -1,3 +1,4 @@
+import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import * as THREE from 'three';
 import {
   FLOWER_REGROW_MS, FLOWERS_PER_VASE, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, MAX_PERFUME_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, offeringLive,
@@ -11,12 +12,13 @@ import { getLocale, t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Hud } from '../ui/hud';
-import { buildBouquets, type FlowerPlant } from '../world/flowerBeds';
+import { buildBouquets, flowerColour, type FlowerPlant } from '../world/flowerBeds';
 import type { FruitSpot, Orchard } from '../world/vegetation';
 import { pour as pourSound } from '../audio/sfx';
 import { PERFUME_TINTS, perfumeBottleKit } from './perfumeKit';
 import { waterChaliceKit, waterJugKit } from './waterTable';
 
+const WHITE = new THREE.Color(1, 1, 1);
 /** 0 = empty-handed, 1 = holding unlit incense, 2 = holding lit incense. */
 export type IncenseState = 0 | 1 | 2;
 
@@ -102,6 +104,8 @@ export class Offerings {
   /** An almond in the hand (0 or 1: off the almond trees, for the perfume hut), and bottles of perfume carried (made there: perfume.ts). */
   almond = 0;
   perfume = 0;
+  /** …and the flower each bottle was made with (its colour, its name). */
+  perfumes: Flower[] = [];
   /** The hall table you stand before (its three offer buttons are up), if any. */
   private before: TableVisual | null = null;
   /** Offering water: asked of the server ('ask'), then, taken, the jug poured along the chalices ('pour': `t` seconds in, raising them `from` → `to`). */
@@ -163,6 +167,7 @@ export class Offerings {
   /** You made an offering: incense, `n` fruit or flowers at once (they arrive one each: gathered into one), or a bowl of water. */
   onOffered: (kind: Offering['kind'], n: number) => void = () => {};
   /** `quiet`: its toast said already (a part of the basket offered: the daily limit's note says how many). */
+  private m4c = new THREE.Color();
   private batches: Record<'fruit' | 'flower', { n: number; last: string; timer: ReturnType<typeof setTimeout> | null; quiet?: boolean }> = {
     fruit: { n: 0, last: '', timer: null },
     flower: { n: 0, last: '', timer: null },
@@ -233,15 +238,19 @@ export class Offerings {
     ctx.scene.add(this.smoke);
 
     net.on('welcome', (msg) => {
-      // A fresh connection starts empty-handed on the server; mirror that.
-      this.inventory = [];
-      this.flowers = [];
-      this.water = 0;
-      this.almond = this.perfume = 0;
+      // A fresh connection has what the server says it carries: nothing, or what this tab carried on its last
+      // connection (a change of server, a reload, a deploy: the hands aren't emptied).
+      const had = msg.carried, spread = <K extends string>(counts: Partial<Record<K, number>> = {}) => (Object.entries(counts) as [K, number][]).flatMap(([k, n]) => Array.from({ length: n ?? 0 }, () => k));
+      this.inventory = spread(had?.fruit);
+      this.flowers = spread(had?.flowers);
+      this.water = had?.water ?? 0;
+      this.almond = had?.almond ?? 0;
+      this.perfumes = had?.perfumes ?? [];
+      this.perfume = this.perfumes.length;
       this.hud.setInventory(this.inventory);
       this.hud.setFlowers(this.flowers);
-      this.hud.setWater(0);
-      this.hud.setPerfume(0, 0);
+      this.hud.setWater(this.water);
+      this.hud.setPerfume(this.almond, this.perfumes);
       for (const id of [...this.picked.keys()]) this.regrow(id);
       for (const id of [...this.flowerPicked.keys()]) this.bloom(id);
       this.flowerAsked.clear();
@@ -257,11 +266,12 @@ export class Offerings {
       if (n > this.almond) this.hud.toast(t('pick.gotAlmond'));
       else if (n === this.almond && n > 0) this.hud.toast(t('pick.oneAlmond'));
       this.almond = n;
-      this.hud.setPerfume(this.almond, this.perfume);
+      this.hud.setPerfume(this.almond, this.perfumes);
     });
-    net.on('perfume', (n) => {
+    net.on('perfume', (n, kinds) => {
       this.perfume = n;
-      this.hud.setPerfume(this.almond, this.perfume);
+      this.perfumes = kinds;
+      this.hud.setPerfume(this.almond, this.perfumes);
     });
     net.on('waterLevel', (hall, level, next) => {
       const vis = this.tables.get(hall);
@@ -308,8 +318,8 @@ export class Offerings {
       this.hud.setWater(n);
     });
     net.on('waterDenied', () => {
-      this.water = 1; // (the server says you carry one already)
-      this.hud.setWater(1);
+      this.water = WATER_CARRY_MAX; // (the server says you carry all you may already)
+      this.hud.setWater(this.water);
       this.hud.toast(t('prompt.carryingWater'));
     });
     net.on('offered', (hall, o, by) => {
@@ -339,8 +349,8 @@ export class Offerings {
         }, 150);
       } else if (o.kind === 'water') {
         // taken: your jug is the table's now, and is poured along the chalices (its toast when it's done)
-        this.water = 0;
-        this.hud.setWater(0);
+        this.water = Math.max(0, this.water - 1);
+        this.hud.setWater(this.water);
         this.onOffered('water', 1);
         const w = this.pouring;
         if (w?.phase === 'ask' && w.vis.table.hallId === hall) {
@@ -351,7 +361,7 @@ export class Offerings {
           w.vis.water.shown.fill(w.from);
         } else this.hud.toast(t('offer.waterDone'));
       } else if (o.kind === 'perfume') {
-        this.hud.toast(t('offer.perfumeDone'));
+        this.hud.toast(o.flower ? `${t('perfume.named', { flower: flowerName(o.flower) })}: ${t('offer.perfumeDone')}` : t('offer.perfumeDone'));
         this.onOffered('perfume', 1);
       } else if (o.kind === 'incense') {
         this.hud.toast(t('offer.incenseDone'));
@@ -385,28 +395,64 @@ export class Offerings {
   }
 
   /** One of the offer buttons pressed. */
-  offer(kind: 'fruit' | 'flower' | 'water' | 'perfume') {
+  /**
+   * An offer button pressed (or its key). Water is poured at once (there's only the one kind). Fruit, flowers and
+   * perfume open a menu of what you carry of it: press one to offer one of that kind, or "Offer all" (`which`: the
+   * menu's answer).
+   */
+  offer(kind: 'fruit' | 'flower' | 'water' | 'perfume', which?: string) {
     const vis = this.before;
     if (!vis || this.busy || this.player.mode !== 'free') return;
     const hall = vis.table.hallId;
     this.lastOffer = this.lastKind = kind;
-    if (kind === 'fruit') {
-      if (!this.inventory.length) return this.hud.toast(t('offer.noFruit'));
-      this.net.offerFruits(hall, [...this.inventory], this.sideOf(vis.table, this.player.pos.x, this.player.pos.z)); // (onto the plates at your end of the table)
-    } else if (kind === 'flower') {
-      const free = MAX_FLOWERS_PER_HALL - vis.flowers.size;
-      if (!this.flowers.length) return this.hud.toast(t('offer.noFlower'));
-      if (free <= 0) return this.hud.toast(t('offer.vasesFull'));
-      this.net.offerFlowers(hall, this.flowers.slice(0, free));
-    } else if (kind === 'perfume') {
-      if (!this.perfume) return this.hud.toast(t('offer.noPerfume'));
-      if (vis.perfume.size >= MAX_PERFUME_PER_HALL) return this.hud.toast(t('offer.traysFull'));
-      this.net.offerPerfume(hall);
-    } else {
+    if (kind === 'water') {
       if (!this.water) return this.hud.toast(t('offer.noWater'));
       if (vis.water.level >= WATER_FIFTHS) return this.hud.toast(t('offer.rackFull'));
-      this.startPour(vis);
+      return this.startPour(vis);
     }
+    const held: string[] = kind === 'fruit' ? this.inventory : kind === 'flower' ? this.flowers : this.perfumes;
+    if (!held.length) return this.hud.toast(t(kind === 'fruit' ? 'offer.noFruit' : kind === 'flower' ? 'offer.noFlower' : 'offer.noPerfume'));
+    if (which === undefined) return void this.openMenu(kind);
+    const chosen = which === 'all' ? [...held] : held.includes(which) ? [which] : [];
+    if (!chosen.length) return;
+    if (kind === 'fruit') this.net.offerFruits(hall, chosen as Fruit[], this.sideOf(vis.table, this.player.pos.x, this.player.pos.z)); // (onto the plates at your end of the table)
+    else if (kind === 'flower') {
+      const free = MAX_FLOWERS_PER_HALL - vis.flowers.size;
+      if (free <= 0) return this.hud.toast(t('offer.vasesFull'));
+      this.net.offerFlowers(hall, (chosen as Flower[]).slice(0, free));
+    } else {
+      if (vis.perfume.size >= MAX_PERFUME_PER_HALL) return this.hud.toast(t('offer.traysFull'));
+      this.net.offerPerfume(hall, chosen[0] as Flower);
+    }
+  }
+
+  /** The menu of what's carried of one kind, open at a table (kept in step as things are offered; shut on walking off). */
+  private menu: { kind: 'fruit' | 'flower' | 'perfume'; shown: string } | null = null;
+  private openMenu(kind: 'fruit' | 'flower' | 'perfume') {
+    const held: string[] = kind === 'fruit' ? this.inventory : kind === 'flower' ? this.flowers : this.perfumes;
+    if (!held.length || !this.before) return this.closeMenu();
+    const counts = new Map<string, number>();
+    for (const k of held) counts.set(k, (counts.get(k) ?? 0) + 1);
+    const items = [...counts].map(([k, n]) => ({
+      key: k, n,
+      name: kind === 'fruit' ? fruitName(k as Fruit) : kind === 'flower' ? flowerName(k as Flower) : t('perfume.named', { flower: flowerName(k as Flower) }),
+      colour: kind === 'fruit' ? FRUIT_TYPES[k as Fruit].color : flowerColour(k as Flower),
+    }));
+    this.menu = { kind, shown: held.join() };
+    this.hud.choose(t(kind === 'fruit' ? 'offer.btnFruit' : kind === 'flower' ? 'offer.btnFlowers' : 'offer.btnPerfume'), items, kind !== 'perfume' && held.length > 1, (key) => (key === null ? this.closeMenu() : this.offer(kind, key)));
+  }
+  private closeMenu() {
+    if (!this.menu) return;
+    this.menu = null;
+    this.hud.choose(null);
+  }
+  /** Each frame: the menu follows what's left in the hands, and goes when you leave the table. */
+  private tendMenu() {
+    const m = this.menu;
+    if (!m) return;
+    const held: string[] = m.kind === 'fruit' ? this.inventory : m.kind === 'flower' ? this.flowers : this.perfumes;
+    if (!this.before || this.player.mode !== 'free' || !held.length) return this.closeMenu();
+    if (held.join() !== m.shown) this.openMenu(m.kind);
   }
 
   private cell(x: number, z: number) {
@@ -649,7 +695,7 @@ export class Offerings {
       const p = places[spot];
       this.m.makeRotationY(spot * 1.7).setPosition(p.x, p.y, p.z);
       for (const mesh of meshes) mesh.setMatrixAt(spot, this.m);
-      meshes[0].setColorAt(spot, PERFUME_TINTS[spot % PERFUME_TINTS.length]);
+      meshes[0].setColorAt(spot, o.flower ? this.m4c.set(flowerColour(o.flower)).lerp(WHITE, 0.25) : PERFUME_TINTS[spot % PERFUME_TINTS.length]); // (its flower's colour, a little paler in the glass)
       for (const mesh of meshes) this.changed(mesh, vis.perfume.size);
     } // (water: not a thing on the table any more, but the chalices' level, told on its own: see setLevel)
   }
@@ -877,6 +923,7 @@ export class Offerings {
   private ambientAcc = 0;
 
   update(dt: number) {
+    this.tendMenu();
     const now = Date.now();
     this.updateRitual(dt);
     this.updatePour(dt);

@@ -2,6 +2,7 @@ import type { GreatWheelState } from '../../../shared/greatWheel';
 import {
   ALMOND_MAX,
   PERFUME_CARRY_MAX,
+  WATER_CARRY_MAX,
   PROTOCOL_VERSION,
   WATER_DROP_MS,
   WATER_FIFTHS,
@@ -79,7 +80,7 @@ export interface NetEvents {
   harvested: (p: string, seed: Seed, by: string) => void;
   /** The seeds you hold and the merit you've spent on seeds. */
   purse: (purse: Purse) => void;
-  gardenDenied: (reason: Extract<ServerMsg, { t: 'gardenDenied' }>['reason']) => void;
+  gardenDenied: (reason: Extract<ServerMsg, { t: 'gardenDenied' }>['reason'], wait?: number) => void;
   /** Others picked what you planted: so many flowers and fruit (`live`: just now; else all that waited for you). */
   gardenNews: (flowers: number, fruit: number, live: boolean) => void;
   /** The bowls of water you carry now (0 or 1); or none drawn, as you carry one already. */
@@ -89,7 +90,7 @@ export interface NetEvents {
   waterLevel: (hall: string, level: number, next: number) => void;
   /** Almonds in your hand now (0 or 1), and bottles of perfume you carry. */
   almond: (n: number) => void;
-  perfume: (n: number) => void;
+  perfume: (n: number, kinds: Flower[]) => void;
   /** A mortar in the perfume hut: who is at it (null: free). */
   mortar: (n: number, by: string | null) => void;
   /** Where your perfume stands: 0 nothing in the mortar, 1 the almond in, 2 the flower in too (`flower`: which went in). */
@@ -107,6 +108,17 @@ export interface NetEvents {
  * WebSocket client. When the server is unreachable it falls back to offline mode and
  * answers requests locally, so the temple is always usable.
  */
+/** This tab's own word for what it carries (made up once, kept for the tab): the server gives the hands back under it after a change of server, a reload or a deploy. */
+function carryWord() {
+  try {
+    let w = sessionStorage.getItem('temple.carry');
+    if (!w || !/^[A-Za-z0-9_-]{16,64}$/.test(w)) sessionStorage.setItem('temple.carry', (w = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62]).join('')));
+    return w;
+  } catch {
+    return undefined;
+  }
+}
+
 export class NetClient {
   id = 'local';
   status: NetStatus = 'connecting';
@@ -149,7 +161,7 @@ export class NetClient {
   }
 
   connect(name: string, color: string) {
-    this.hello = { t: 'hello', v: PROTOCOL_VERSION, name, color, gz: canUnpack };
+    this.hello = { t: 'hello', v: PROTOCOL_VERSION, name, color, gz: canUnpack, carry: carryWord() };
     this.open();
     // A tab left hidden (another tab, a minimised window, a locked phone) for 5 minutes lets go of its connection, so
     // it isn't sent everyone's movements for hours unseen (the server's bandwidth is limited); back on it, we rejoin
@@ -340,13 +352,13 @@ export class NetClient {
       case 'plot': return this.emit('plot', msg.p, msg.plot);
       case 'harvested': return this.emit('harvested', msg.p, msg.seed, msg.by);
       case 'purse': return this.emit('purse', msg.purse);
-      case 'gardenDenied': return this.emit('gardenDenied', msg.reason);
+      case 'gardenDenied': return this.emit('gardenDenied', msg.reason, msg.wait);
       case 'gardenNews': return this.emit('gardenNews', msg.flowers, msg.fruit, msg.live === true);
       case 'water': return this.emit('water', msg.n);
       case 'waterDenied': return this.emit('waterDenied', msg.reason);
       case 'waterLevel': return this.emit('waterLevel', msg.hall, msg.level, msg.next);
       case 'almond': return this.emit('almond', msg.n);
-      case 'perfume': return this.emit('perfume', msg.n);
+      case 'perfume': return this.emit('perfume', msg.n, msg.kinds ?? []);
       case 'mortar': return this.emit('mortar', msg.n, msg.by);
       case 'perfumeStage': return this.emit('perfumeStage', msg.stage, msg.flower);
       case 'offered': return this.emit('offered', msg.hall, msg.offering, msg.by);
@@ -468,6 +480,10 @@ export class NetClient {
   harvest(plot: string) {
     if (!this.send({ t: 'harvest', plot })) this.emit('gardenDenied', 'busy');
   }
+  /** Put down for good one thing you carry (the inventory's discard). */
+  discard(what: 'fruit' | 'flower' | 'almond' | 'perfume' | 'seed', kind?: string) {
+    this.send({ t: 'discard', what, kind });
+  }
   gardenAck(flowers: number, fruit: number) {
     this.send({ t: 'gardenAck', flowers, fruit });
   }
@@ -484,11 +500,11 @@ export class NetClient {
 
   /** A bowl of water from the release pond (offline: granted locally). */
   drawWater() {
-    if (!this.send({ t: 'drawWater' })) this.emit('water', 1);
+    if (!this.send({ t: 'drawWater' })) this.emit('water', (this.localJugs = Math.min(WATER_CARRY_MAX, this.localJugs + 1)));
   }
 
   pourWater() {
-    if (!this.send({ t: 'pourWater' })) this.emit('water', 0);
+    if (!this.send({ t: 'pourWater' })) this.emit('water', (this.localJugs = Math.max(0, this.localJugs - 1)));
   }
 
   /** The jug of water you carry, poured into a hall's seven chalices (each a fifth fuller). */
@@ -505,7 +521,8 @@ export class NetClient {
 
   // ---- perfume: an almond off the trees, a mortar in the hut, the steps of making it, a bottle onto a hall's trays.
   // (With no server, what you hold and where the perfume stands are kept here, by the same rules.)
-  private local = { almond: 0, perfume: 0, stage: 0 as 0 | 1 | 2 };
+  private localJugs = 0;
+  private local = { almond: 0, perfume: 0, stage: 0 as 0 | 1 | 2, flower: 'peony' as Flower, kinds: [] as Flower[] };
 
   pickAlmond() {
     if (this.send({ t: 'pickAlmond' })) return;
@@ -527,17 +544,17 @@ export class NetClient {
     const l = this.local;
     if (step === 'reset') l.stage = 0;
     else if (step === 'almond' && l.stage === 0 && l.almond > 0) (l.almond--, (l.stage = 1), this.emit('almond', l.almond));
-    else if (step === 'flower' && l.stage === 1 && flower) return void ((l.stage = 2), this.emit('perfumeStage', 2, flower));
-    else if (step === 'bottle' && l.stage === 2 && l.perfume < PERFUME_CARRY_MAX) (l.perfume++, (l.stage = 0), this.emit('perfume', l.perfume));
+    else if (step === 'flower' && l.stage === 1 && flower) return void ((l.stage = 2), (l.flower = flower), this.emit('perfumeStage', 2, flower));
+    else if (step === 'bottle' && l.stage === 2 && l.perfume < PERFUME_CARRY_MAX) (l.perfume++, l.kinds.push(l.flower), (l.stage = 0), this.emit('perfume', l.perfume, [...l.kinds]));
     this.emit('perfumeStage', l.stage);
   }
 
   /** A bottle of the perfume you carry, onto a hall's trays. */
-  offerPerfume(hall: string) {
-    if (this.send({ t: 'offer', hall, kind: 'perfume' })) return;
+  offerPerfume(hall: string, flower?: Flower) {
+    if (this.send({ t: 'offer', hall, kind: 'perfume', flower })) return;
     if (this.local.perfume < 1) return this.emit('offerDenied', 'noPerfume');
     this.local.perfume--;
-    this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'perfume', ago: 0 }, this.id);
-    this.emit('perfume', this.local.perfume);
+    this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'perfume', flower: this.local.kinds.shift(), ago: 0 }, this.id);
+    this.emit('perfume', this.local.perfume, [...this.local.kinds]);
   }
 }

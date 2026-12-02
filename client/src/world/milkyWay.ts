@@ -3,6 +3,7 @@ import { firstTexture } from '../core/loadQueue';
 import { mulberry32 } from '../core/math';
 import { twinkleStars } from './skyChart';
 import { assetUrl } from '../content/manifest';
+import { isTouchDevice } from '../config/settings';
 
 /**
  * A dark-sky night: the Milky Way (ESO's all-sky panorama, wrapped round the sky) and a field of faint twinkling
@@ -15,7 +16,8 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   // ---- the Milky Way: ESO's 360° panorama (ESO/S. Brunier, CC BY 4.0) wrapped round the sky ----
   // It's in galactic coordinates (the band along its middle, the core at its centre): turned so the core stands low
   // in the north, above the halls, and the band climbs the sky on a slant. Added over our dark sky; night only.
-  const pano = firstTexture(assetUrl('sky', 'milkyway-eso.jpg'));
+  // (a phone's is the half-size copy: 11 MB of graphics memory, not 43)
+  const pano = firstTexture(assetUrl('sky', isTouchDevice ? 'milkyway-eso.2k.jpg' : 'milkyway-eso.jpg'));
   pano.colorSpace = THREE.SRGBColorSpace;
   pano.wrapS = THREE.RepeatWrapping;
   // (looked up per pixel from the direction, not from the sphere's own UVs, so it doesn't smear where they pinch

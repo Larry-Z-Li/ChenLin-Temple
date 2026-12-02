@@ -217,14 +217,19 @@ const ORCHARD_OLD = { ...ORCHARD_FIRST, minZ: ORCHARD_FIRST.minZ + 7.5, maxZ: OR
 export const ORCHARD_AS_PLANNED: Rect = ORCHARD_FIRST;
 
 /**
- * 花園, the flower garden: a walled 28 × 24.5 m garden beyond the east river's footbridge, the tree garden against its
+ * 花園, the flower garden: a walled 28 × 37.5 m garden (24.5 m long at first: it grew north) beyond the east river's footbridge, the tree garden against its
  * south wall. Two paths cross at the round pool (a fountain in it); the moon gate (月洞門) in the west wall faces the
  * walk in from the bridge, the south gate opens into the tree garden. `gateHalf` is half the clear width of an opening.
  * Its four beds are planted by the people (shared/garden.ts: FLOWER_BED_COLS × FLOWER_BED_ROWS plots each).
  */
 const FG_MAX_Z = ORCHARD_OLD.almondZ - 3, FG_MIN_X = ORCHARD_OLD.minX + 1.65;
+/** The gardens' old east wall line (the tree garden's still; the flower garden's as it was planned and planted round). */
+const GARDEN_EAST = FG_MIN_X + 28;
+/** The flower garden as the valley was planted round it (world/zones.ts, `asPlanted`): before it grew east. */
+export const FLOWER_GARDEN_PLANTED: Rect = { minX: FG_MIN_X, maxX: GARDEN_EAST, minZ: FG_MAX_Z - 24.5, maxZ: FG_MAX_Z };
 export const FLOWER_GARDEN = {
-  minX: FG_MIN_X, maxX: FG_MIN_X + 28, minZ: FG_MAX_Z - 24.5, maxZ: FG_MAX_Z,
+  /** (It grew 13 m north of its first wall: two more beds there, the walk carried on between them to the bench at the new north wall.) */
+  minX: FG_MIN_X, maxX: GARDEN_EAST, minZ: FG_MAX_Z - 24.5 - 13, maxZ: FG_MAX_Z,
   /** x of the north–south path and z of the east–west one (they cross at the pool). */
   axisX: FG_MIN_X + 14, axisZ: FG_MAX_Z - 12.25,
   pathHalf: 1.1, poolR: 1.9, gateHalf: 0.85,
@@ -236,8 +241,10 @@ export const FLOWER_GARDEN_GATES = {
 /** The flower garden's four beds (west then east, north then south), and where each plot stands: FLOWER_BED_COLS along x, FLOWER_BED_ROWS along z; plot `f<n>`: n = bed × (cols × rows) + row × cols + col. */
 export const FLOWER_PLOT_BEDS: Rect[] = (() => {
   const G = FLOWER_GARDEN, wx0 = G.minX + 1.2, wx1 = G.axisX - 1.4, ex0 = G.axisX + 1.4, ex1 = G.maxX - 1.2;
-  const n0 = G.minZ + 1.2, n1 = G.axisZ - G.pathHalf - 0.3, s0 = G.axisZ + G.pathHalf + 0.3, s1 = G.maxZ - 1.2;
-  return [[wx0, wx1, n0, n1], [ex0, ex1, n0, n1], [wx0, wx1, s0, s1], [ex0, ex1, s0, s1]].map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ }));
+  const n0 = FLOWER_GARDEN_PLANTED.minZ + 1.2, n1 = G.axisZ - G.pathHalf - 0.3, s0 = G.axisZ + G.pathHalf + 0.3, s1 = G.maxZ - 1.2;
+  const f0 = G.minZ + 1.2, f1 = n0 - 1.6; // (the north part's beds: a strip of grass between them and the first four)
+  // (the north part's two last: plots are numbered bed by bed, and what's planted in the first four stays where it is)
+  return [[wx0, wx1, n0, n1], [ex0, ex1, n0, n1], [wx0, wx1, s0, s1], [ex0, ex1, s0, s1], [wx0, wx1, f0, f1], [ex0, ex1, f0, f1]].map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ }));
 })();
 export const FLOWER_PLOT_SPOTS: { x: number; z: number }[] = FLOWER_PLOT_BEDS.flatMap((b) => {
   const out: { x: number; z: number }[] = [];
@@ -254,7 +261,7 @@ export const FLOWER_PLOT_SPOTS: { x: number; z: number }[] = FLOWER_PLOT_BEDS.fl
  */
 export const ORCHARD: Rect & { spacing: number; rowSpacing: number; almondZ: number; alleyX: number } = (() => {
   const spacing = 3.8, rowSpacing = 4.4, reach = TREE_ALLEY + (TREE_COLS / 2 - 1) * spacing, almondZ = ORCHARD_OLD.almondZ, minZ = almondZ + 4.65;
-  const alleyX = (ORCHARD_OLD.minX - 4.35 + 1.64 + FLOWER_GARDEN.maxX - 1.24) / 2; // (midway between the west and east borders' fronts)
+  const alleyX = (ORCHARD_OLD.minX - 4.35 + 1.64 + GARDEN_EAST - 1.24) / 2; // (midway between the west and east borders' fronts)
   return { minX: alleyX - reach, maxX: alleyX + reach, minZ, maxZ: minZ + (TREE_ROWS - 1) * rowSpacing, spacing, rowSpacing, almondZ, alleyX };
 })();
 /** All the tree garden's trees stand in this: the almond row and the plots. */
@@ -275,7 +282,7 @@ export const TREE_PLOT_SPOTS: { x: number; z: number }[] = Array.from({ length: 
  */
 export const ORCHARD_GROUNDS = {
   /** The walls' lines (the old orchard's): west (its moon gate faces the bridge), east (the flower garden's own, carried straight on), north (the flower garden's south wall), south. */
-  west: ORCHARD_OLD.minX - 4.35, east: FLOWER_GARDEN.maxX, north: FLOWER_GARDEN.maxZ, south: ORCHARD_OLD.maxZ + 3.8,
+  west: ORCHARD_OLD.minX - 4.35, east: GARDEN_EAST, north: FLOWER_GARDEN.maxZ, south: ORCHARD_OLD.maxZ + 3.8,
   /** A wall's face from its middle (0.4 m thick, its stone course 2 cm proud): the garden's wall too. */
   face: 0.24,
   /** The borders' depths: west and south (a hedge at the back), east (narrow), north (under the garden's wall). */
@@ -403,6 +410,7 @@ const E = Math.PI / 2, W = -Math.PI / 2, N = Math.PI;
 const ring = (cx: number, cz: number, r: number, angles: number[]): BenchDef[] =>
   angles.map((a) => ({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }));
 
+/** (BENCHES_PLANTED, below it: the benches as the valley was planted round them.) */
 export const BENCHES: BenchDef[] = [
   { x: FLOWER_GARDEN.axisX, z: FLOWER_GARDEN.minZ + 0.8, face: 0 }, { x: FLOWER_GARDEN.maxX - 0.8, z: FLOWER_GARDEN.axisZ, face: W }, // flower garden (at the paths' ends, looking over the beds)
   { x: 7.4, z: 117 + DZ, face: W }, // arrival (the left one gave way to the stele)
@@ -422,6 +430,7 @@ export const BENCHES: BenchDef[] = [
   { x: 70.6, z: -14.5, face: 3.12 }, { x: 96.6, z: -17.9, face: -0.022 }, { x: 129.9, z: -13.8, face: 3.142 }, { x: 70.8, z: 29.5, face: -0.125 },
   { x: -83.6, z: 100.2, face: -2.66 }, { x: -99.7, z: 114.8, face: -2.159 }, { x: 83.6, z: 100.2, face: 2.66 }, { x: 101.5, z: 113.9, face: 2.322 },
 ];
+export const BENCHES_PLANTED: BenchDef[] = BENCHES.map((b, i) => (i === 0 ? { ...b, z: FLOWER_GARDEN_PLANTED.minZ + 0.8 } : b)); // (the flower garden's north bench at its first wall)
 
 /**
  * A loose string of ~10 m stupas along the western mountain tops. Bearings are measured from the
@@ -748,11 +757,11 @@ export const GARDEN_ROUNDS: { x: number; z: number; r: number; hole: number }[] 
  */
 export const GARDEN_PLANTED: { walks: GardenWalk[]; rounds: { x: number; z: number; r: number }[] } = (() => {
   const O = ORCHARD_OLD, W = O.minX - 4.35, x = (i: number) => O.minX + i * O.spacing, z0 = O.almondZ + O.spacing / 2, alleyX = (x(1) + x(2)) / 2;
-  const F: [number, number] = [GARDEN_FORK.x, GARDEN_FORK.z], eastKerb = FG.maxX - OG.face - OG.eastBorder - 0.12;
+  const F: [number, number] = [GARDEN_FORK.x, GARDEN_FORK.z], eastKerb = GARDEN_EAST - OG.face - OG.eastBorder - 0.12;
   return {
     walks: [
       { pts: [ORCHARD_BRIDGE_END, F, [W - 4.7, F[1] + 4.2], [W - 3.5, z0 - 3.7], [W - 2.2, z0 - 0.55], [W - 0.8, z0], [W + 0.4, z0], [eastKerb - 1.4, z0]], half: WALK_HALF },
-      GARDEN_WALKS[1], { pts: [[FG.axisX, FG.minZ + OG.face], [FG.axisX, O.almondZ - 1.7]], half: WALK_HALF },
+      GARDEN_WALKS[1], { pts: [[FG.axisX, FLOWER_GARDEN_PLANTED.minZ + OG.face], [FG.axisX, O.almondZ - 1.7]], half: WALK_HALF },
       { pts: [[alleyX, z0], [alleyX, ORCHARD_FIRST.maxZ + 3.8 - OG.face - OG.border - 0.12]], half: WALK_HALF - 0.1 },
     ],
     rounds: [
@@ -769,7 +778,8 @@ export const GARDEN_WALK_STOPS: { discs: { x: number; z: number; r: number }[]; 
 };
 
 /** Picnic tables with benches (you can sit at them). yaw turns the table. */
-export const PICNIC_TABLES = [
+/** The picnic tables as the valley was planted round them (world/zones.ts, `asPlanted`): one stood where the flower garden grew north. */
+export const PICNIC_TABLES_PLANTED = [
   { x: 16, z: 90 + DZ, yaw: 0 }, { x: 16, z: 102 + DZ, yaw: 0 }, // plaza (east side)
   { ...at(-88, 42), yaw: Math.PI / 2 }, // west meadow
   { ...at(-82, 78), yaw: 0.3 }, // south-west meadow
@@ -787,6 +797,8 @@ export const PICNIC_TABLES = [
   { x: 128, z: -72, yaw: 0.6 }, { x: -8, z: 52, yaw: 0 }, { x: 116, z: 96, yaw: -0.9 }, { x: -92, z: -184, yaw: 0.35 },
   { x: 52, z: 132, yaw: 0.15 }, { x: -80, z: -76, yaw: -0.3 }, { x: 8, z: 100, yaw: Math.PI / 2 }, { x: 48, z: -136, yaw: 0.5 },
 ];
+/** Picnic tables with benches (you can sit at them): all of those but what the flower garden has grown over. */
+export const PICNIC_TABLES = PICNIC_TABLES_PLANTED.filter((t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2));
 
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */
 export const TABLE_HUT = { x: -8.5, z: 152, yaw: Math.PI / 2, reach: 4.2 };

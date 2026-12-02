@@ -90,7 +90,7 @@ export class Perfume {
     this.at = stations.map(() => null);
     stations.forEach((st, i) => ctx.interactions.add({
       id: `perfume-mortar-${i}`, x: st.x, z: st.z, radius: 0.75,
-      prompt: () => (this.active ? null : this.at[i] && this.at[i] !== net.id ? { text: t('prompt.mortarBusy'), busy: true } : { text: t('prompt.makePerfume') }),
+      prompt: () => (this.active ? null : this.at[i] && this.at[i] !== net.id ? { text: t('prompt.mortarBusy'), busy: true } : this.offerings.perfume >= PERFUME_CARRY_MAX ? { text: t('perfume.full'), busy: true } : { text: t('prompt.makePerfume') }), // (as many bottles carried as may be: no pestle till some are offered)
       onInteract: () => this.ask(i),
     }));
     net.on('welcome', (msg) => {
@@ -241,7 +241,7 @@ export class Perfume {
   }
 
   /** E, or the card's button: this step's doing. */
-  act() {
+  act(chosen?: Flower) {
     if (!this.active || this.waiting || this.busyFor >= 0) return;
     const s = this.step;
     if (s === 1) {
@@ -250,7 +250,7 @@ export class Perfume {
       this.waiting = true;
       this.net.perfumeStep('almond');
     } else if (s === 4) {
-      const f = this.offerings.flowers[0];
+      const f = chosen && this.offerings.flowers.includes(chosen) ? chosen : this.offerings.flowers[0]; // (the one picked on the card; E alone: the first you carry)
       if (!f) return this.hud.toast(t('perfume.needFlower'));
       this.waiting = true;
       this.flower = f;
@@ -304,7 +304,7 @@ export class Perfume {
   private render() {
     const s = this.step, crush = CRUSH.has(s), o = this.offerings;
     const lacks = (s === 1 && !o.almond) || (s === 4 && !o.flowers.length);
-    const key = `${s}|${crush}|${lacks}|${this.waiting}|${this.busyFor >= 0}|${o.perfume}`;
+    const key = `${s}|${crush}|${lacks}|${this.waiting}|${this.busyFor >= 0}|${o.perfume}|${s === 4 ? o.flowers.join() : ''}`;
     if (key === this.shown) return;
     this.shown = key;
     this.stepsEl.replaceChildren(...([1, 2, 3, 4, 5, 6, 7] as Step[]).map((n) => h('li', { class: n === s ? 'now' : n < s ? 'done' : '' }, t(`perfume.s${n}` as I18nKey))));
@@ -314,6 +314,10 @@ export class Perfume {
     this.barEl.classList.toggle('hidden', !crush);
     (this.barEl.firstElementChild as HTMLElement).style.width = `${Math.round(this.crushed * 100)}%`;
     this.hintEl.textContent = lacks ? t(s === 1 ? 'perfume.needAlmond' : 'perfume.needFlower') : crush ? t('perfume.mash') : '';
+    // which flower goes in: one button for each kind you carry (the perfume takes its colour and its name)
+    const kinds = s === 4 && !this.waiting ? [...new Set(o.flowers)] : [];
+    if (kinds.length) this.hintEl.replaceChildren(h('div', { class: 'perfume-pick-title' }, t('perfume.whichFlower')), h('div', { class: 'perfume-pick' },
+      ...kinds.map((f) => h('button', { class: 'fruit-chip', onclick: () => this.act(f) }, h('span', { class: 'fruit-dot', style: `background:#${flowerColour(f).toString(16).padStart(6, '0')}` }), t(`flower.${f}` as I18nKey)))));
   }
 
   /**

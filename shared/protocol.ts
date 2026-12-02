@@ -129,8 +129,10 @@ export const FRUITS = ['orange', 'apple', 'peach', 'pear', 'pomegranate', 'persi
 export type Fruit = (typeof FRUITS)[number];
 /** Picked fruit grows back after this long. */
 export const FRUIT_REGROW_MS = 10 * 60 * 1000;
-/** Most fruit one person can carry at once (and, separately, most flowers). */
+/** Most fruit one person can carry at once. */
 export const INVENTORY_MAX = 5;
+/** Most flowers (herbs among them) one person can carry at once. */
+export const FLOWERS_CARRY_MAX = 10;
 /** A stick of incense burns this long, then is gone. */
 export const INCENSE_BURN_MS = 30 * 60 * 1000;
 /** Offered fruit stays on the table this long, then is gone (its place frees up). */
@@ -162,6 +164,8 @@ export const MAX_FLOWERS_PER_HALL = 8 * FLOWERS_PER_VASE;
 export const FLOWER_ID_RE = /^(\d{1,2}):(\d{1,4})$/;
 
 // ---- Water (供水): a jug drawn at the release pond, poured into the seven chalices on a hall's table ----
+/** Jugs of water carried at once (drawn at a water table, one at a time). */
+export const WATER_CARRY_MAX = 3;
 /** The chalices on each hall's table, behind the incense bowl: the seven waters of an offering, all filled alike. */
 export const WATER_CHALICES = 7;
 /** A jug poured along them raises each a fifth: five jugs and they're full. */
@@ -181,14 +185,14 @@ export const ALMOND_MAX = 1;
 /** Mortars in the perfume hut: one person at each. */
 export const PERFUME_MORTARS = 3;
 /** Bottles of perfume carried at once. */
-export const PERFUME_CARRY_MAX = 5;
+export const PERFUME_CARRY_MAX = 3;
 /** Each hall's table has two trays for perfume, twenty bottles to a tray. */
 export const PERFUME_TRAYS = 2, PERFUME_PER_TRAY = 20;
 export const MAX_PERFUME_PER_HALL = PERFUME_TRAYS * PERFUME_PER_TRAY;
 /** An offered bottle stays this long, then is gone (its place frees up), as fruit does. */
 export const PERFUME_LAST_MS = 60 * 60 * 1000;
 /** Bottles one person may offer at one hall in a temple day. */
-export const PERFUME_PER_DAY_PER_HALL = 5;
+export const PERFUME_PER_DAY_PER_HALL = 1;
 
 export interface Offering {
   id: string;
@@ -250,7 +254,8 @@ export type WishDenyReason = 'slow' | 'empty' | 'full' | 'blocked' | 'limit' | '
 
 export type ClientMsg =
   /** `gz`: this browser can unpack gzip (DecompressionStream), so the welcome's lanterns and offerings come packed (view.ts BIN_WORLD). */
-  | { t: 'hello'; v: number; name: string; color: string; gz?: boolean }
+  /** `carry`: this tab's own made-up word (16–64 letters and digits): what it carried on its last connection, to this server or another, is in its hands again. */
+  | { t: 'hello'; v: number; name: string; color: string; gz?: boolean; carry?: string }
   | { t: 'move'; tr: Transform }
   | { t: 'seat'; seat: string | null }
   | { t: 'push'; wheel: string }
@@ -289,8 +294,10 @@ export type ClientMsg =
   | { t: 'offer'; hall: string; kind: 'flower'; flowers: Flower[] }
   /** The bowl of water you carry, onto the hall's water rack. */
   | { t: 'offer'; hall: string; kind: 'water' }
-  /** A bottle of the perfume you carry, onto a hall's trays. */
-  | { t: 'offer'; hall: string; kind: 'perfume' }
+  /** A bottle of the perfume you carry, onto a hall's trays (`flower`: which bottle, by the flower it was made with; none: the first). */
+  | { t: 'offer'; hall: string; kind: 'perfume'; flower?: Flower }
+  /** Put down for good one thing you carry (the inventory's "discard"): a fruit, a flower, the almond, a bottle of perfume (`kind`: its flower), or a seed you hold. */
+  | { t: 'discard'; what: 'fruit' | 'flower' | 'almond' | 'perfume' | 'seed'; kind?: string }
   /** An almond off one of the almond trees (ALMOND_MAX in the hand). */
   | { t: 'pickAlmond' }
   /** Step up to a mortar in the perfume hut (`on`), or leave it: one person at each. */
@@ -344,6 +351,8 @@ export type ServerMsg =
       garden?: GardenPlot[];
       /** Signed in: the seeds you hold and the merit you've spent on seeds. */
       purse?: Purse;
+      /** What you carry as you come in (from your last connection, to this server or another): none listed, empty hands. */
+      carried?: { fruit: Partial<Record<Fruit, number>>; flowers: Partial<Record<Flower, number>>; water: number; almond: number; perfumes: Flower[] };
       wishes: Wish[];
       /** Wish ids this connection owns (its account's; a guest's: same address hash as when they were hung) — for Edit, not the display name. */
       myWishes: string[];
@@ -418,8 +427,8 @@ export type ServerMsg =
   | { t: 'offerDenied'; reason: 'noFruit' | 'noFlower' | 'noWater' | 'noPerfume' | 'full' | 'daily' }
   /** Almonds in your hand now (0 or 1). */
   | { t: 'almond'; n: number }
-  /** Bottles of perfume you carry now. */
-  | { t: 'perfume'; n: number }
+  /** Bottles of perfume you carry now, and the flower each was made with (its colour and its name). */
+  | { t: 'perfume'; n: number; kinds?: Flower[] }
   /** A mortar in the perfume hut: who is at it (null: free). */
   | { t: 'mortar'; n: number; by: string | null }
   /**
@@ -436,9 +445,10 @@ export type ServerMsg =
   /**
    * login: the gardens' seeds need an account · merit: not enough · held: you hold SEEDS_MAX of it already · noSeed: you
    * hold none of it · taken: the plot isn't empty · limit: you have as many growing as one person may · unripe: not grown
-   * yet · gone: nothing there (or today's fruit is all picked) · full: your hands are full · busy: try again in a moment.
+   * yet · gone: nothing there (or today's fruit is all picked) · full: your hands are full · busy: try again in a moment ·
+   * hour: PICKS_PER_HOUR fruit (or flowers) picked in the last hour already (`wait`: ms till you may pick another).
    */
-  | { t: 'gardenDenied'; reason: 'login' | 'merit' | 'held' | 'noSeed' | 'taken' | 'limit' | 'unripe' | 'gone' | 'full' | 'busy' }
+  | { t: 'gardenDenied'; reason: 'login' | 'merit' | 'held' | 'noSeed' | 'taken' | 'limit' | 'unripe' | 'gone' | 'full' | 'busy' | 'hour'; wait?: number }
   /**
    * To you only: others picked what you planted: this many flowers (FLOWER_PLUCK_MERIT each) and fruit (FRUIT_PICK_MERIT
    * each). `live`: just now (one more); otherwise all that's waiting for you (said as you come in). Answer with gardenAck.

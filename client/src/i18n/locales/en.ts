@@ -673,11 +673,22 @@ const en = {
   'lectern.garden.l1': "Buy seeds with merit at the seed hut",
   'lectern.garden.l2': "Plant one in an empty plot",
   'lectern.garden.l3': "Pick anyone's flowers and fruit: they earn merit",
-  'lectern.garden.body': "The flower garden and the fruit garden are planted by everyone. At the seed hut, seeds cost merit: 10 for a flower or a medicinal herb, 100 for a tree. Step onto an empty plot, press E and choose a seed. A flower blooms in 12 hours; a tree is grown in a day and bears 10 fruit a day for 3 days.\n\nPlease pick what others have grown. That is what it is for, and nobody minds: every flower you pick gives its planter 20 merit, every fruit 10, and what you pick you can offer at the altars. Stand over a plant to see whose it is and when it will be ready.",
+  'lectern.garden.body': "The flower garden and the fruit garden are planted by everyone. At the seed hut, seeds cost merit: 10 for a flower or a medicinal herb, 100 for a tree. Step onto an empty plot, press E and choose a seed. A flower blooms in 12 hours; a tree is grown in a day and bears 10 fruit a day for 3 days. You can hold 5 seeds at a time and have 5 plants in the ground at once, and you may pick 10 flowers and 10 fruit an hour.\n\nPlease pick what others have grown. That is what it is for, and nobody minds: every flower you pick gives its planter 20 merit, every fruit 10, and what you pick you can offer at the altars. Stand over a plant to see whose it is and when it will be ready.",
   'lectern.garden.k1': "At the seed hut: buy seeds",
   'lectern.garden.k2': "On an empty plot: choose a seed to plant",
   'lectern.garden.k3': "On a flower in bloom or a tree in fruit, whoever planted it: pick it",
   'lectern.garden.pick': "Pick",
+  'perfume.named': "{flower} perfume",
+  'perfume.whichFlower': "Which flower?",
+  'bag.discardAsk': "Discard {item}?",
+  'bag.discard': "Discard",
+  'garden.hour': "You have picked {n} this hour. More in {time}.",
+  'garden.limit': "You have {n} plants in the ground: the most one person may",
+  'garden.heldMax': "You can hold only {n} seeds at a time",
+  'seed.holding': "Seeds held: {n} of {max}. Each person may have {plants} plants growing at once.",
+  'seed.almondGroup': "Almond tree",
+  'seed.almondNote': "Plant it in the tree garden: grown in a day, then 10 almonds a day for 3 days. An almond and a flower make a bottle of perfume at the perfume hut. Each almond someone picks earns you 10 merit.",
+  'offer.all': "Offer all",
 } as const;
 
 export type I18nKey = keyof typeof en;

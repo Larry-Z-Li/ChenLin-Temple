@@ -633,3 +633,13 @@ body.touch .bag-n { right: 2px; top: 1px; }
 body.touch .bag-panel { bottom: 80px; }
 @media (orientation: landscape) and (max-height: 540px) { body.touch .bag-panel { bottom: 70px; max-height: 60vh; } }
 body.touch:has(.panel.bag-panel:not(.hidden)) .joystick { display: none; }
+
+.perfume-pick-title { font-size: 12.5px; opacity: 0.85; margin-bottom: 4px; }
+.perfume-pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: auto; }
+.perfume-pick .fruit-chip { font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
+
+/* The menu of what to offer at a hall's table (which fruit, flower or bottle). */
+.choice-panel { z-index: 25; bottom: 150px; }
+body.touch .choice-panel { bottom: 300px; }
+.choice-chip { font: inherit; font-size: 14px; color: inherit; cursor: pointer; padding: 6px 12px; pointer-events: auto; }
+.choice-all { align-self: flex-start; margin-top: 4px; pointer-events: auto; }

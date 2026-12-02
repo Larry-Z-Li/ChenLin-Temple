@@ -674,11 +674,22 @@ const vi: Record<I18nKey, string> = {
   'lectern.garden.l1': "Mua hạt giống bằng công đức ở quầy hạt giống",
   'lectern.garden.l2': "Gieo một hạt vào ô đất trống",
   'lectern.garden.l3': "Hoa và quả của ai cũng được hái: người trồng được công đức",
-  'lectern.garden.body': "Vườn hoa và vườn cây do mọi người cùng trồng. Ở quầy hạt giống, hạt được đổi bằng công đức: 10 cho hoa hoặc thảo dược, 100 cho cây. Bước vào ô đất trống, nhấn E và chọn một hạt. Hoa nở sau 12 giờ; cây lớn sau một ngày rồi mỗi ngày ra 10 quả trong 3 ngày.\n\nXin cứ hái những gì người khác đã trồng. Chúng được trồng để như vậy và không ai phiền lòng: mỗi bông hoa bạn hái, người trồng được 20 công đức; mỗi quả, 10 công đức. Những gì hái được có thể đem dâng cúng trong điện. Đứng trên một cây để xem ai trồng và khi nào thu hoạch được.",
+  'lectern.garden.body': "Vườn hoa và vườn cây do mọi người cùng trồng. Ở quầy hạt giống, hạt được đổi bằng công đức: 10 cho hoa hoặc thảo dược, 100 cho cây. Bước vào ô đất trống, nhấn E và chọn một hạt. Hoa nở sau 12 giờ; cây lớn sau một ngày rồi mỗi ngày ra 10 quả trong 3 ngày. Mỗi lần bạn giữ được 5 hạt giống và trồng cùng lúc 5 cây; mỗi giờ hái được 10 bông hoa và 10 quả.\n\nXin cứ hái những gì người khác đã trồng. Chúng được trồng để như vậy và không ai phiền lòng: mỗi bông hoa bạn hái, người trồng được 20 công đức; mỗi quả, 10 công đức. Những gì hái được có thể đem dâng cúng trong điện. Đứng trên một cây để xem ai trồng và khi nào thu hoạch được.",
   'lectern.garden.k1': "Ở quầy hạt giống: mua hạt",
   'lectern.garden.k2': "Ở ô đất trống: chọn hạt để gieo",
   'lectern.garden.k3': "Ở hoa đang nở hoặc cây đang có quả, của bất kỳ ai: hái",
   'lectern.garden.pick': "Hái",
+  'perfume.named': "Nước hoa {flower}",
+  'perfume.whichFlower': "Dùng hoa nào?",
+  'bag.discardAsk': "Bỏ {item}?",
+  'bag.discard': "Bỏ",
+  'garden.hour': "Bạn đã hái {n} trong giờ này. Hái tiếp sau {time}.",
+  'garden.limit': "Bạn đang trồng {n} cây: nhiều nhất cho một người",
+  'garden.heldMax': "Mỗi lần chỉ giữ được {n} hạt giống",
+  'seed.holding': "Hạt đang giữ: {n}/{max}. Mỗi người trồng cùng lúc tối đa {plants} cây.",
+  'seed.almondGroup': "Cây hạnh nhân",
+  'seed.almondNote': "Trồng trong vườn cây: lớn sau một ngày, rồi mỗi ngày ra 10 hạt hạnh nhân trong 3 ngày. Một hạt hạnh nhân và một bông hoa làm thành một lọ nước hoa ở quầy chế hương. Mỗi hạt được hái, bạn được 10 công đức.",
+  'offer.all': "Dâng tất cả",
 };
 
 export default vi;

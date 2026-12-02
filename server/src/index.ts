@@ -26,6 +26,8 @@ import {
   ALMOND_MAX,
   MAX_PERFUME_PER_HALL,
   PERFUME_CARRY_MAX,
+  WATER_CARRY_MAX,
+  FLOWERS_CARRY_MAX,
   PERFUME_MORTARS,
   PERFUME_PER_DAY_PER_HALL,
   isFlower,
@@ -63,7 +65,7 @@ import {
   type WelcomeMsg,
 } from '../../shared/protocol';
 import {
-  FLOWERS_PER_PERSON, SEEDS_MAX, TREE_FRUIT_PER_DAY, TREES_PER_PERSON, isSeed, isTreeSeed, plotKind, plotStage, seedCost, treeDay,
+  PICKS_PER_HOUR, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT_PER_DAY, isSeed, isTreeSeed, plotKind, plotStage, seedCost, treeDay,
   type GardenPlot, type Purse, type Seed,
 } from '../../shared/garden';
 import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
@@ -237,7 +239,10 @@ interface Client {
    * mortar's: it waits while they're away from the hut, and is taken up again at whichever mortar they come back to.
    */
   almond: number;
-  perfume: number;
+  /** The bottles of perfume carried: the flower each was made with. */
+  perfumes: Flower[];
+  /** This tab's word for what it carries (hello's `carry`): kept under it when the socket closes, given back on its next. */
+  carry: string | null;
   perfumeStage: 0 | 1 | 2;
   perfumeFlower: Flower | null;
   /** The mortar in the perfume hut this person is at (-1: none). */
@@ -460,6 +465,19 @@ const saveNews = keeper(() => 'garden-news.json', 'garden', () => JSON.stringify
   }
   return more;
 });
+/** What a tab carried when its socket closed, under the word it gave in hello: its hands on its next connection (any server's), within the half-hour. */
+const carriedOver = new Map<string, { inventory: Partial<Record<Fruit, number>>; flowers: Partial<Record<Flower, number>>; water: number; almond: number; perfumes: Flower[]; at: number }>();
+const CARRY_KEPT_MS = 30 * 60_000;
+/**
+ * A person picks at most PICKS_PER_HOUR fruit (almonds too) off the trees in any hour, and as many flowers: counted for an
+ * account, or a guest's own connection (an address is shared by many). False: refused, and told how long to wait.
+ */
+function pickAllowed(c: { account: unknown; who: string; id: string; ws: unknown }, what: 'fruit' | 'flower', now: number) {
+  const key = `pick-${what}:${c.account ? c.who : `c:${c.id}`}`;
+  if (underLimit(key, PICKS_PER_HOUR, 3600_000, now)) return noteHit(key, now), true;
+  send(c as Parameters<typeof send>[0], { t: 'gardenDenied', reason: 'hour', wait: Math.max(0, (recent.get(key)?.[0] ?? now) + 3600_000 - now) });
+  return false;
+}
 /** Someone else picked what `owner` ('a:<account id>') planted: counted for them, and said at once if they're here (in any world). */
 function gardenPicked(owner: string, tree: boolean) {
   if (!owner.startsWith('a:')) return;
@@ -1338,6 +1356,11 @@ async function createWorld(W: number): Promise<World> {
       };
       c.tester = isTestName(c.info.name);
       c.gz = msg.gz === true;
+      // What this tab carried on its last connection (another server's, or this one before a reload or a deploy): in its hands again.
+      c.carry = typeof msg.carry === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(msg.carry) ? msg.carry : null;
+      const kept = c.carry ? carriedOver.get(c.carry) : undefined;
+      if (kept && Date.now() - kept.at < CARRY_KEPT_MS) Object.assign(c, { inventory: kept.inventory, flowers: kept.flowers, water: kept.water, almond: kept.almond, perfumes: kept.perfumes });
+      if (c.carry) carriedOver.delete(c.carry);
       const now = Date.now();
       // (those near come as 'join's once they've said where they are: see refreshView)
       const welcome: Omit<WelcomeMsg, 'wishes' | 'offerings'> = {
@@ -1356,6 +1379,7 @@ async function createWorld(W: number): Promise<World> {
         mortars: [...mortars],
         garden: [...plots].filter(([, pl]) => plotStage(pl.k, now - pl.at) !== 'over').map(([p, pl]) => plotMsg(p, pl, now, !!c.account && pl.o === c.who)),
         purse: c.account ? c.purse ?? { seeds: {}, spent: 0 } : undefined,
+        carried: inventoryCount(c) || Object.values(c.flowers).some((n) => n) || c.water || c.almond || c.perfumes.length ? { fruit: c.inventory, flowers: c.flowers, water: c.water, almond: c.almond, perfumes: c.perfumes } : undefined,
         flags: flagsSent(),
         ...(({ left, next }) => ({ flagsLeft: left, flagsNext: next }))(flagsLeft(c.who, now)),
         flagStations: [...flagStations.keys()],
@@ -1614,7 +1638,7 @@ async function createWorld(W: number): Promise<World> {
         const seed = msg.seed, n = msg.n, cost = seedCost(seed) * n;
         let why: 'merit' | 'held' | null = null as 'merit' | 'held' | null;
         void auth.purse(c.account.id, typeof msg.merit === 'number' ? msg.merit : null, (a) => {
-          if ((a.seeds[seed] ?? 0) + n > SEEDS_MAX) return (why = 'held'), false;
+          if (Object.values(a.seeds).reduce((sum, k) => sum + k, 0) + n > SEEDS_MAX) return (why = 'held'), false; // (of all kinds together)
           if (a.merit - a.spent < cost) return (why = 'merit'), false;
           a.spent += cost;
           a.seeds[seed] = (a.seeds[seed] ?? 0) + n;
@@ -1637,9 +1661,9 @@ async function createWorld(W: number): Promise<World> {
         const plot = msg.plot, seed = msg.seed, owner = c.who, name = c.account.name || c.info.name, id = c.account.id;
         if (plots.has(plot) || planting.has(plot)) return denied('taken');
         let mine = 0; // (what they have in the ground in this garden, and on its way in)
-        for (const [p, pl] of plots) if (pl.o === owner && p[0] === kind) mine++;
-        for (const [p, o] of planting) if (o === owner && p[0] === kind) mine++;
-        if (mine >= (kind === 't' ? TREES_PER_PERSON : FLOWERS_PER_PERSON)) return denied('limit');
+        for (const pl of plots.values()) if (pl.o === owner) mine++;
+        for (const o of planting.values()) if (o === owner) mine++;
+        if (mine >= PLANTS_PER_PERSON) return denied('limit'); // (flowers and trees together)
         c.pursing = true;
         planting.set(plot, owner);
         let had = false;
@@ -1677,13 +1701,15 @@ async function createWorld(W: number): Promise<World> {
           const day = treeDay(age), taken = pl.d === day ? pl.c ?? 0 : 0;
           if (taken >= TREE_FRUIT_PER_DAY) return denied('gone');
           if (pl.k === 'almond' ? c.almond >= ALMOND_MAX : inventoryCount(c) >= INVENTORY_MAX) return denied('full');
+          if (!pickAllowed(c, 'fruit', now)) return;
           pl.d = day;
           pl.c = taken + 1;
           if (pl.k === 'almond') send(c, { t: 'almond', n: ++c.almond }); // (an almond: one in the hand, for the perfume hut)
           else c.inventory[pl.k] = (c.inventory[pl.k] ?? 0) + 1;
           broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
         } else {
-          if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= INVENTORY_MAX) return denied('full');
+          if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= FLOWERS_CARRY_MAX) return denied('full');
+          if (!pickAllowed(c, 'flower', now)) return;
           plots.delete(p);
           c.flowers[pl.k] = (c.flowers[pl.k] ?? 0) + 1;
           broadcast({ t: 'plot', p, plot: null });
@@ -1691,6 +1717,24 @@ async function createWorld(W: number): Promise<World> {
         saveGarden();
         broadcast({ t: 'harvested', p, seed: pl.k, by: c.id });
         if (pl.o !== c.who) gardenPicked(pl.o, isTreeSeed(pl.k)); // (their own: theirs to pick, and nothing earned)
+        break;
+      }
+      case 'discard': {
+        // The inventory's "discard": one thing put down for good.
+        if (msg.what === 'fruit' && isFruit(msg.kind) && (c.inventory[msg.kind] ?? 0) > 0) c.inventory[msg.kind]!--;
+        else if (msg.what === 'flower' && isFlower(msg.kind) && (c.flowers[msg.kind] ?? 0) > 0) c.flowers[msg.kind]!--;
+        else if (msg.what === 'almond' && c.almond > 0) send(c, { t: 'almond', n: --c.almond });
+        else if (msg.what === 'perfume' && isFlower(msg.kind) && c.perfumes.includes(msg.kind)) {
+          c.perfumes.splice(c.perfumes.indexOf(msg.kind), 1);
+          send(c, { t: 'perfume', n: c.perfumes.length, kinds: c.perfumes });
+        } else if (msg.what === 'seed' && c.account && isSeed(msg.kind) && !c.pursing) {
+          const seed = msg.kind;
+          c.pursing = true;
+          void auth.purse(c.account.id, null, (a) => ((a.seeds[seed] ?? 0) > 0 ? (a.seeds[seed]--, true) : false)).then((purse) => {
+            c.pursing = false;
+            if (purse) send(c, { t: 'purse', purse: (c.purse = purse) });
+          });
+        }
         break;
       }
       case 'gardenAck': {
@@ -1722,7 +1766,7 @@ async function createWorld(W: number): Promise<World> {
         // away doesn't (it's there when you step back up). The bottle is yours only once both are in.
         if (c.mortar < 0 || mortars[c.mortar] !== c.id) return send(c, { t: 'perfumeStage', stage: c.perfumeStage });
         if (msg.step === 'reset') (c.perfumeStage = 0), (c.perfumeFlower = null);
-        else if (msg.step === 'almond' && c.perfumeStage === 0 && c.almond >= 1) {
+        else if (msg.step === 'almond' && c.perfumeStage === 0 && c.almond >= 1 && c.perfumes.length < PERFUME_CARRY_MAX) { // (no room for another bottle: nothing is begun)
           c.almond--;
           c.perfumeStage = 1;
           send(c, { t: 'almond', n: c.almond });
@@ -1731,11 +1775,11 @@ async function createWorld(W: number): Promise<World> {
           c.perfumeStage = 2;
           c.perfumeFlower = msg.flower;
           return send(c, { t: 'perfumeStage', stage: 2, flower: msg.flower });
-        } else if (msg.step === 'bottle' && c.perfumeStage === 2 && c.perfume < PERFUME_CARRY_MAX) {
-          c.perfume++;
+        } else if (msg.step === 'bottle' && c.perfumeStage === 2 && c.perfumeFlower && c.perfumes.length < PERFUME_CARRY_MAX) {
+          c.perfumes.push(c.perfumeFlower); // (the bottle is that flower's: its colour, its name)
           c.perfumeStage = 0;
           c.perfumeFlower = null;
-          send(c, { t: 'perfume', n: c.perfume });
+          send(c, { t: 'perfume', n: c.perfumes.length, kinds: c.perfumes });
         }
         send(c, { t: 'perfumeStage', stage: c.perfumeStage }); // (where it stands now: also the answer to a step that wasn't taken)
         break;
@@ -1744,14 +1788,14 @@ async function createWorld(W: number): Promise<World> {
         const now = Date.now();
         if (now - c.lastWater < 500) return;
         c.lastWater = now;
-        if (c.water >= 1) return send(c, { t: 'waterDenied', reason: 'carrying' }); // (one bowl at a time)
-        c.water = 1;
+        if (c.water >= WATER_CARRY_MAX) return send(c, { t: 'waterDenied', reason: 'carrying' }); // (as many jugs as may be carried)
+        c.water++;
         send(c, { t: 'water', n: c.water });
         break;
       }
       case 'pourWater': {
-        c.water = 0;
-        send(c, { t: 'water', n: 0 });
+        c.water = Math.max(0, c.water - 1); // (one jug poured out)
+        send(c, { t: 'water', n: c.water });
         break;
       }
       case 'offer': {
@@ -1804,13 +1848,13 @@ async function createWorld(W: number): Promise<World> {
           if (added.length < wanted && added.length >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: added.length, kept: wanted - added.length });
         } else if (msg.kind === 'perfume') {
           // A bottle of perfume, onto the table's two trays (twenty to a tray); it stays an hour, as fruit does.
-          if (c.perfume < 1) return send(c, { t: 'offerDenied', reason: 'noPerfume' });
+          if (c.perfumes.length < 1) return send(c, { t: 'offerDenied', reason: 'noPerfume' });
           if (leftToday('perfume', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
           if (count('perfume') >= MAX_PERFUME_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
-          c.perfume--;
+          const chosen = isFlower(msg.flower) ? c.perfumes.indexOf(msg.flower) : -1, made = c.perfumes.splice(Math.max(0, chosen), 1)[0]; // (the bottle asked for, if they carry it; else the first)
           countToday('perfume', c.who, msg.hall, 1);
-          added.push({ id: `o${++offeringSeq}`, kind: 'perfume' });
-          send(c, { t: 'perfume', n: c.perfume });
+          added.push({ id: `o${++offeringSeq}`, kind: 'perfume', flower: made });
+          send(c, { t: 'perfume', n: c.perfumes.length, kinds: c.perfumes });
         } else if (msg.kind === 'water') {
           // A jug, poured along the table's seven chalices: each a fifth fuller (see waterAt). Not one of the table's
           // listed offerings any more (a bowl on a rack, for an hour): the chalices' level is told on its own.
@@ -1818,7 +1862,7 @@ async function createWorld(W: number): Promise<World> {
           if (leftToday('water', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
           const w = waterAt(msg.hall, now);
           if (w.level >= WATER_FIFTHS) return send(c, { t: 'offerDenied', reason: 'full' });
-          c.water = 0;
+          c.water--;
           countToday('water', c.who, msg.hall, 1);
           c.lastOffer = now;
           const next = w.level ? w.next : WATER_DROP_MS;
@@ -1861,7 +1905,8 @@ async function createWorld(W: number): Promise<World> {
       flowers: {},
       water: 0,
       almond: 0,
-      perfume: 0,
+      perfumes: [],
+      carry: null,
       perfumeStage: 0,
       perfumeFlower: null,
       mortar: -1,
@@ -1908,6 +1953,11 @@ async function createWorld(W: number): Promise<World> {
       }
     });
     ws.on('close', () => {
+      // (what they carried waits a while under their tab's word: changing servers, a reload, a deploy don't empty the hands)
+      if (c.carry && (inventoryCount(c) || Object.values(c.flowers).some((v) => v) || c.water || c.almond || c.perfumes.length)) {
+        if (carriedOver.size >= 5000) carriedOver.clear();
+        carriedOver.set(c.carry, { inventory: c.inventory, flowers: c.flowers, water: c.water, almond: c.almond, perfumes: c.perfumes, at: Date.now() });
+      }
       const n = (connsByIp.get(c.ip) ?? 1) - 1;
       if (n > 0) connsByIp.set(c.ip, n);
       else connsByIp.delete(c.ip);

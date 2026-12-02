@@ -21,8 +21,8 @@ import * as THREE from 'three';
  */
 
 /** How far round a point is looked at (m), and how dark full shade goes. */
-const RADIUS = 0.35, STRENGTH = 0.65; // (a wider reach laid broad grey smudges on the wall behind every lamp cup and shelf)
-const SAMPLES = 12;
+const RADIUS = 0.35, STRENGTH = 0.55; // (a wider reach laid broad grey smudges on the wall behind every lamp cup and shelf)
+const SAMPLES = 20;
 
 const VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
 
@@ -76,7 +76,7 @@ void main() {
 	// The same looks round from every dot, in a fixed spread (a sunflower's: the golden angle, evenly over the disc).
 	// No turn of its own for each dot: any pattern tied to the screen's dots stays put while the scene moves under it,
 	// and along outlines, where it can't be smoothed out, it crawled as you walked: shade on the edges moving.
-	float aspect = uTexel.x / uTexel.y, r2 = reach * reach, sum = 0.0, proud = ( 0.03 + 0.002 * z ) * reach / uRadius;
+	float aspect = uTexel.x / uTexel.y, r2 = reach * reach, sum = 0.0, proud = ( 0.03 + 0.001 * z ) * reach / uRadius;
 	for ( int i = 0; i < ${SAMPLES}; i ++ ) {
 		float a = sqrt( ( float( i ) + 0.5 ) / ${SAMPLES}.0 ), ang = float( i ) * 2.3999632;
 		vec2 uv = dot0( at + vec2( cos( ang ) * aspect, sin( ang ) ) * r * a );
@@ -87,6 +87,10 @@ void main() {
 		sum += f * f * f * max( vn / ( 0.05 + vv ), 0.0 );
 	}
 	float shade = max( 0.0, 1.0 - sum * 9.0 / ( r2 * r2 * r2 * ${SAMPLES}.0 ) );
+	// Lighter close to the eye. A corner seen from two or three metres is many dots wide and takes the shade at its
+	// full strength, where the same corner a few metres on, a dot or two wide, is smoothed half away: so the steps of a
+	// bridge under your feet wore dark bands and the steps ahead none. Under half strength at 2 m, full from 8 m.
+	shade = mix( 1.0, shade, mix( 0.45, 1.0, smoothstep( 2.0, 8.0, z ) ) );
 	gl_FragColor = vec4( mix( shade, 1.0, smoothstep( 45.0, 85.0, z ) ) ); // (fading out with distance)
 }`;
 
@@ -104,10 +108,14 @@ void main() {
 	float z = eyeZ( vUv ), sum = 0.0, weight = 0.0;
 	float zl = eyeZ( vUv - uStep ), zr = eyeZ( vUv + uStep );
 	float slope = abs( zr - z ) < abs( z - zl ) ? zr - z : z - zl; // (the nearer side's: the other may be across an edge)
+	// Far off, smoothed over less: the shade's whole reach is then only a few dots of the picture, and smoothed over
+	// nine it was spread away to nothing. A bridge's steps had shade in their corners near you and none a few steps
+	// on, coming in as you walked up to them. (By the reach's size on the picture: all nine dots' width from 24 dots up.)
+	float narrow = clamp( ${RADIUS.toFixed(2)} * uProj.y * 0.5 / z * uSize.y / 24.0, 0.3, 1.0 );
 	for ( int i = -4; i <= 4; i ++ ) {
-		vec2 uv = vUv + float( i ) * uStep;
+		vec2 uv = vUv + float( i ) * narrow * uStep;
 		float g = exp( - float( i * i ) / 8.0 );
-		float w = g * max( 0.0, 1.0 - abs( eyeZ( uv ) - z - float( i ) * slope ) * 6.0 / ( 0.3 + 0.06 * z ) ) + 0.0001 * g;
+		float w = g * max( 0.0, 1.0 - abs( eyeZ( uv ) - z - float( i ) * narrow * slope ) * 6.0 / ( 0.3 + 0.06 * z ) ) + 0.0001 * g;
 		sum += texture2D( tShade, uv ).r * w;
 		weight += w;
 	}

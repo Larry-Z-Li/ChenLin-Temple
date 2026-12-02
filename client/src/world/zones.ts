@@ -1,4 +1,4 @@
-import { hallHalf, FLAG_LECTERNS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT } from '../config/layout';
+import { hallHalf, FLAG_LECTERNS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BENCHES_PLANTED, FLOWER_GARDEN_PLANTED, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, PICNIC_TABLES_PLANTED, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT } from '../config/layout';
 import { FOOTPATH_HALF, nearSteppingStone } from './paths';
 import { allBridges, bridgeSpurs, inBridge } from './bridgePlan';
 import { occupied } from './caveFalls';
@@ -29,6 +29,7 @@ export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   if (Math.abs(x - PERFUME_HUT.x) < PERFUME_HUT.reach + margin && Math.abs(z - PERFUME_HUT.z) < PERFUME_HUT.reach + margin) return true; // (the perfume hut)
   if (Math.abs(x - SEED_HUT.x) < SEED_HUT.reach + margin && Math.abs(z - SEED_HUT.z) < SEED_HUT.reach + margin) return true; // (the seed hut)
   if (Math.hypot(x - GARDEN_LECTERN.x, z - GARDEN_LECTERN.z) < 1 + margin) return true; // (the gardens' lectern)
+  if (inRect(x, z, { minX: FLOWER_GARDEN.minX, maxX: FLOWER_GARDEN.maxX, minZ: FLOWER_GARDEN.minZ, maxZ: FLOWER_GARDEN_PLANTED.minZ }, Math.min(margin, 2) + 0.5)) return true; // (the flower garden's north part)
   const g = ORCHARD_GROUNDS;
   return orchard && inRect(x, z, { minX: g.west, maxX: g.east, minZ: g.north, maxZ: g.south }, Math.min(margin, 2)); // (the orchard, wall to wall, and a little outside)
 }
@@ -49,11 +50,11 @@ export function isReserved(x: number, z: number, margin = 1.5, includeOrchard = 
   for (const w of WATER_TABLES) if (Math.hypot(x - w.x, z - w.z) < 2 + margin) return true; // the water tables (取水) round the pond
   if (caveFallsTaken(x, z, margin)) return true;
   if (includeOrchard && inRect(x, z, ORCHARD_AS_PLANNED, margin + 2)) return true; // (its first six rows: the seventh is builtSince's)
-  if (inRect(x, z, { minX: FLOWER_GARDEN.minX - 4, maxX: FLOWER_GARDEN.maxX, minZ: FLOWER_GARDEN.minZ, maxZ: FLOWER_GARDEN.maxZ + 3 }, margin + 1.5)) return true; // the flower garden (and its way in from the bridge, the gap to the orchard)
+  { const fg = asPlanted ? FLOWER_GARDEN_PLANTED : FLOWER_GARDEN; if (inRect(x, z, { minX: fg.minX - 4, maxX: fg.maxX, minZ: fg.minZ, maxZ: fg.maxZ + 3 }, margin + 1.5)) return true; } // the flower garden (and its way in from the bridge, the gap to the orchard)
   if (Math.hypot(x - BODHI_TREE.x, z - BODHI_TREE.z) < 6 + margin) return true;
   if (Math.hypot(x - BODHI_BELL.x, z - BODHI_BELL.z) < 4.5 + margin) return true;
   if (Math.abs(x - MOUNTAIN_GATE.x) < MOUNTAIN_GATE.width && Math.abs(z - MOUNTAIN_GATE.z) < 2 + margin) return true;
-  for (const b of BENCHES) if (Math.hypot(x - b.x, z - b.z) < 1.4 + margin * 0.5) return true;
+  for (const b of asPlanted ? BENCHES_PLANTED : BENCHES) if (Math.hypot(x - b.x, z - b.z) < 1.4 + margin * 0.5) return true;
   for (const p of POLES) if (Math.hypot(x - p.x, z - p.z) < 0.8 + margin * 0.5) return true;
   for (const [lx, lz] of STONE_LANTERNS) if (Math.hypot(x - lx, z - lz) < 0.9 + margin * 0.5) return true;
   if (Math.abs(x - MAP_BOARD.x) < 1.2 + margin && Math.abs(z - MAP_BOARD.z) < 2.2 + margin) return true;
@@ -70,7 +71,7 @@ export function isReserved(x: number, z: number, margin = 1.5, includeOrchard = 
   if ((asPlanted ? GARDEN_PLANTED.rounds : GARDEN_ROUNDS).some((r) => Math.hypot(x - r.x, z - r.z) < r.r + 0.6 + margin * 0.5)) return true;
   if (nearSteppingStone(x, z, Math.min(4, 0.6 + margin * 0.4))) return true;
   for (const t of FLAG_TABLES) if (Math.abs(x - t.x) < t.reach + margin && Math.abs(z - t.z) < t.reach + margin) return true; // (the tea hut and the open flag tables)
-  for (const t of PICNIC_TABLES) if (Math.hypot(x - t.x, z - t.z) < 2.2 + margin) return true;
+  for (const t of asPlanted ? PICNIC_TABLES_PLANTED : PICNIC_TABLES) if (Math.hypot(x - t.x, z - t.z) < 2.2 + margin) return true;
   for (const w of HALL_WHEELS) if (Math.hypot(x - w.x, z - w.z) < 1.4 + margin) return true;
   for (const l of STUPA_LECTERNS) if (Math.hypot(x - l.x, z - l.z) < 1 + margin) return true;
   for (const l of HALL_LECTERNS) if (Math.hypot(x - l.x, z - l.z) < 1 + margin) return true;

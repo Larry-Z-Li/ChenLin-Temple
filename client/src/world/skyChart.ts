@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { assetUrl } from '../content/manifest';
+import { isTouchDevice } from '../config/settings';
 
 /**
  * The night sky's chart: the twenty-eight lunar mansions (二十八宿) joined by lines and shining brightest,
@@ -190,13 +191,20 @@ export function buildSkyChart(scene: THREE.Object3D) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   drawChart(canvas, []);
-  const map = new THREE.CanvasTexture(canvas);
+  // (on a phone the chart is kept at half its size: 5 MB of graphics memory, not 21. Drawn full size as ever, then
+  // drawn down: phones were running out of graphics memory while flying in)
+  const shown = isTouchDevice ? Object.assign(document.createElement('canvas'), { width: S / 2, height: S / 2 }) : canvas;
+  const fit = () => { if (shown !== canvas) shown.getContext('2d')!.clearRect(0, 0, S / 2, S / 2), shown.getContext('2d')!.drawImage(canvas, 0, 0, S / 2, S / 2); };
+  fit();
+  const map = new THREE.CanvasTexture(shown);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   // the Four Symbols arrive as images: redraw the chart with them once they're in
   const images = SYMBOLS.map((sym) => Object.assign(new Image(), { crossOrigin: 'anonymous', src: assetUrl('sky', sym.file) }) /* (crossOrigin first: from the CDN, into a canvas) */);
   void Promise.allSettled(images.map((im) => im.decode())).then(() => {
     drawChart(canvas, images);
+    fit();
+    if (shown !== canvas) canvas.width = canvas.height = 0; // (the full-size drawing isn't needed again: let it go)
     map.needsUpdate = true;
   });
   // the mansions' stars, on the dome just inside the chart: canvas → the direction it maps to

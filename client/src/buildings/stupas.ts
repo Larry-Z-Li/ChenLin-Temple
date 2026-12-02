@@ -571,8 +571,8 @@ function plainStupaGeometry() {
  * and the gold glowing warm in their own colours (floodlit from its foot: brightest low on the body), so the garland
  * of them shows round the whole valley at night.
  */
-function plainStupaMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+function plainStupaMaterial(flags = false) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: flags ? 0.9 : 0.82, side: flags ? THREE.DoubleSide : THREE.FrontSide });
   const level = { value: 0 }, nightLight = THREE.MeshStandardMaterial.prototype.onBeforeCompile;
   nightGlow.track((n) => (level.value = n));
   m.onBeforeCompile = (shader, renderer) => {
@@ -582,9 +582,9 @@ function plainStupaMaterial() {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vStupaY;\nuniform float uStupaLit;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.86, 0.66 ) * uStupaLit * mix( 1.15, 0.8, smoothstep( 0.0, ${(STUPA_H * 0.8).toFixed(2)}, vStupaY ) ) * step( -0.3, vStupaY );`);
+	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.86, 0.66 ) * uStupaLit * ${flags ? '1.25' : `mix( 1.15, 0.8, smoothstep( 0.0, ${(STUPA_H * 0.8).toFixed(2)}, vStupaY ) ) * step( -0.3, vStupaY )`};`);
   };
-  m.customProgramCacheKey = () => 'stupaPlainLit';
+  m.customProgramCacheKey = () => (flags ? 'stupaFlagsLit' : 'stupaPlainLit');
   return m;
 }
 
@@ -674,7 +674,7 @@ export function buildMountainStupas(ctx: WorldContext) {
     });
     const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.computeVertexNormals();
-    const flags = new THREE.Mesh(geo, mat(0xffffff, { vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+    const flags = new THREE.Mesh(geo, plainStupaMaterial(true)); // (lit after dark as the chörtens are: the garland shows all the way round, as the ridge walk's lights do in the west)
     flags.name = 'mountain-stupa-flags';
     ctx.scene.add(flags);
   }

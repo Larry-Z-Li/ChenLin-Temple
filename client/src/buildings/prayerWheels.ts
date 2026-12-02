@@ -217,7 +217,12 @@ export class PrayerWheels {
     this.glows = new THREE.InstancedMesh(quad, new THREE.ShaderMaterial({
       uniforms: { map: { value: glowTexture() }, color: { value: new THREE.Color(0xffd27a) } },
       vertexShader: `attribute vec2 aGlow; varying vec2 vUv; varying float vA;
-        void main() { vUv = uv; vA = aGlow.y; vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * aGlow.x; gl_Position = projectionMatrix * mv; }`,
+        void main() { vUv = uv; vA = aGlow.y; vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * aGlow.x;
+          // (drawn nearer you along the line of sight, by up to 0.9 m: the same place and size on the screen, but in front
+          // of the wheel's own housing. Drawn where the wheel is, the glow was cut off square by the beam over it and
+          // the posts beside it: a lit rectangle, not a glow)
+          mv.xyz *= 1.0 - min( 0.4, 0.9 / max( -mv.z, 0.001 ) );
+          gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 color; varying vec2 vUv; varying float vA;
         void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(color * t.rgb, t.a * vA);\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,

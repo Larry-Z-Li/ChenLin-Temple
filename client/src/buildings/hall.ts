@@ -4,6 +4,7 @@ import { DEITIES } from '../config/deities';
 import { hallBay, hallYaw, PLATFORM_H, type HallDef } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/context';
+import { groundShadow } from '../world/groundShadows';
 import { ceilingTexture } from '../core/textures';
 import { assetUrl, type ThangkaEntry } from '../content/manifest';
 import { showThangka } from '../ui/thangkaView';
@@ -548,6 +549,7 @@ function buildCushions(ctx: WorldContext, g: THREE.Group, def: HallDef, hx: numb
       for (let c = 0; c < cols; c++, i++) {
         const x = hx + side * xs[c], z = z0 + r * sz;
         body.setMatrixAt(i, m.makeTranslation(x, y, z));
+        groundShadow(x, y, z, 1.35, 1.35, 0, true); // (its shade on the rug, the same near and far: world/groundShadows.ts)
         top.setMatrixAt(i, m.makeTranslation(x, y + 0.222, z));
         const id = `${def.id}-c${i}`;
         ctx.seats.set(id, { id, kind: 'cushion', hallId: def.id, x, y: y + 0.17, z, yaw: 0, exit: [0, 0.95], occupiedBy: null });

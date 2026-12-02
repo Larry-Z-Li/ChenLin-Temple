@@ -84,9 +84,15 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       if (footFile) addAtFeet(g, model, footFile, FOOT_AT[id], rig);
     };
     // the light copy now; the full one only when you come near (see updateStatueDetail), and let go again when you're far
-    const slot: Slot = { g, lod, url: assetUrl('models', modelFile), full: null, loading: false, at: null, near: LOD_NEAR, keep: false, arrived, rig };
+    const slot: Slot = { g, lod, url: assetUrl('models', modelFile), full: null, loading: false, at: null, near: LOD_NEAR, keep: false, arrived, rig, light: null };
     slots.push(slot);
-    loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => ((slot.keep = true), loadFull(slot))); // (none for this one: the full model, always)
+    const light = () => loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => ((slot.keep = true), loadFull(slot))); // (none for this one: the full model, always)
+    // On a phone not yet: only when you come within LIGHT_LOAD of it (updateStatueDetail). Thirty light copies, their
+    // halos and what stands at their feet are some 80 MB of geometry, all fetched and unpacked while the visitor is
+    // still flying in: with the rest of the valley arriving too, iPhones ran out of graphics memory before landing
+    // (the reports: over a hundred in two days, most in WeChat's browser, already on low graphics).
+    if (PHONE) slot.light = light;
+    else light();
   }
   return g;
 }
@@ -116,12 +122,14 @@ function nearOf(p: THREE.Vector3) {
  * comes within NEAR_LOAD of it, and let go (freed) past FAR_DROP; its light copy (~1 MB) stays.
  */
 const NEAR_LOAD = 28, FAR_DROP = 55;
+/** On a phone a statue's light copy is fetched only within this many metres of it (a hall or two's worth at a time, as you walk the temple). */
+const LIGHT_LOAD = 85;
 /** And never more than this many full models at once (the nearest), in a big hall or the model gallery: on a phone, the
  * three nearest (their textures KTX2, kept compressed: three cost what one unpacked JPEG-textured model did). */
 const PHONE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
 /** Full statues held at once: a computer 12; a phone by how able it is (config/device.ts: weak 1, mid 3, strong 5). */
 const MAX_FULL = !PHONE ? 12 : phoneTier === 'weak' ? 1 : phoneTier === 'strong' ? 5 : 3;
-interface Slot { g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; /** How near the camera it's its full model. */ near: number; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void; rig: StatueRig }
+interface Slot { /** A phone's: fetch the light copy (once: then null). */ light: (() => void) | null; g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; /** How near the camera it's its full model. */ near: number; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void; rig: StatueRig }
 const slots: Slot[] = [];
 /** How many statues hold each full model now (it's freed when none does). */
 const holders = new Map<string, number>();
@@ -179,6 +187,7 @@ export function updateStatueDetail(dt: number, camera: THREE.Vector3) {
     return { s, d: s.at.distanceTo(camera) };
   }).sort((a, b) => a.d - b.d);
   near.forEach(({ s, d }, rank) => {
+    if (s.light && d < LIGHT_LOAD) s.light(), (s.light = null);
     const load = s.near > LOD_NEAR ? s.near + LEAD : NEAR_LOAD;
     if (d < load && rank < MAX_FULL && !s.full && !s.loading) loadFull(s);
     else if ((d > Math.max(FAR_DROP, load + 14) || rank >= MAX_FULL + 2) && s.full && !s.keep) dropFull(s); // (a little slack in the count: no flicker at its edge)

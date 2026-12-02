@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isTestName, type Anim } from '../../../shared/protocol';
 import { damp } from '../core/math';
-import { glowTexture, textTexture } from '../core/textures';
+import { glowTexture, softShadowMaterial, textTexture } from '../core/textures';
 import { chaliceGeometries, lanternGeometries } from '../activities/wishLanterns';
 import { waterJugKit } from '../activities/waterTable';
 import { CLOUD_TOP, makeCloud } from '../world/cloud';
@@ -180,6 +180,9 @@ const _rotZ = new THREE.Matrix4();
 /** The colour someone glows after walking round the stupa (see setGlow). */
 const GLOW = new THREE.Color(1, 0.78, 0.45);
 
+const FOOT_SHADE_GEO = new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2);
+let footShade: THREE.Material | null = null;
+
 export class Avatar {
   readonly root = new THREE.Group();
   /** Beads / a sutra in hand while walking: the arms and head keep that pose (the legs walk). */
@@ -233,6 +236,15 @@ export class Avatar {
     const robe = (this.robeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.85 }));
     const under = (this.underMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.6), roughness: 0.9 }));
     const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.7 });
+    // A soft round of shade under the feet, the same by day and after dark. (With none, what stood under a figure at
+    // dusk was only the picture's corner shade: a ragged smear round the hem that changed with every step.)
+    // (lifted a hand off the ground and drawn well forward in depth: the ground as drawn isn't quite where it is
+    // walked, and paving stands a few centimetres proud of it, so lying at foot height the round was under the grass
+    // and the flagstones everywhere but on a bridge's deck)
+    const footRound = new THREE.Mesh(FOOT_SHADE_GEO, (footShade ??= Object.assign(softShadowMaterial(0.36), { polygonOffsetFactor: -4, polygonOffsetUnits: -3000 })));
+    footRound.position.y = 0.1;
+    footRound.renderOrder = 1;
+    this.root.add(footRound);
     // Only the big parts (body, head, legs, sleeves) cast shadows; the small ones (collar, band, neck, hands, feet) don't.
     const mk = (geo: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], shadow = true, small = false) => {
       const mesh = new THREE.Mesh(geo, m);

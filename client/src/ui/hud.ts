@@ -494,7 +494,25 @@ export class Hud {
   }
 
   /** What's carried: fruit, flowers (each grouped by kind) and a bowl of water. */
-  private carried: { fruits: Fruit[]; flowers: Flower[]; water: number; almond: number; perfume: number; seeds: Partial<Record<Seed, number>> } = { fruits: [], flowers: [], water: 0, almond: 0, perfume: 0, seeds: {} };
+  private carried: { fruits: Fruit[]; flowers: Flower[]; water: number; almond: number; perfumes: Flower[]; seeds: Partial<Record<Seed, number>> } = { fruits: [], flowers: [], water: 0, almond: 0, perfumes: [], seeds: {} };
+  /**
+   * A menu of things to choose from (which fruit, flower or bottle to offer at a hall's table): a button each, "Offer
+   * all" when asked for, a close button. `pick` gets the one pressed ('all', or null for closed). `title` null: put away.
+   */
+  private choice: HTMLElement | null = null;
+  choose(title: string | null, items: { key: string; name: string; colour: number; n: number }[] = [], all = false, pick: (key: string | null) => void = () => {}) {
+    this.choice?.remove();
+    this.choice = null;
+    if (title === null) return;
+    const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+    this.choice = h('aside', { class: 'panel bag-panel choice-panel' },
+      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, title), h('button', { class: 'icon-btn', i18nTitle: 'common.close', onclick: () => pick(null) }, '✕')),
+      h('div', { class: 'bag-list' },
+        h('div', { class: 'bag-row' }, ...items.map((it) => h('button', { class: 'fruit-chip choice-chip', onclick: () => pick(it.key) }, h('span', { class: 'fruit-dot', style: `background:${hex(it.colour)}` }), `${it.name} ×${it.n}`))),
+        ...(all ? [h('button', { class: 'seed-buy choice-all', onclick: () => pick('all') }, t('offer.all'))] : [])),
+    );
+    this.root.append(this.choice);
+  }
   /** The inventory panel (the hotbar's bag): open, shut, or the other. */
   toggleBag(v?: boolean) {
     const open = v ?? this.bag.classList.contains('hidden');
@@ -533,31 +551,51 @@ export class Hud {
   }
 
   /** An almond in the hand (0 or 1: for the perfume hut), and bottles of perfume carried. */
-  setPerfume(almond: number, perfume: number) {
-    if (almond === this.carried.almond && perfume === this.carried.perfume) return;
+  setPerfume(almond: number, perfumes: Flower[]) {
     this.carried.almond = almond;
-    this.carried.perfume = perfume;
+    this.carried.perfumes = perfumes;
     this.renderInventory();
   }
+  /** "Discard" pressed on something in the inventory, and confirmed: one of it goes (the game tells the server). */
+  onDiscard: (what: 'fruit' | 'flower' | 'almond' | 'perfume' | 'seed', kind?: string) => void = () => {};
+  /** The inventory item whose "Discard this?" is open (`<what>:<kind>`). */
+  private askDrop: string | null = null;
+  private askDropTimer = 0;
 
   private renderInventory() {
-    const { fruits, flowers, water, almond, perfume, seeds } = this.carried;
+    const { fruits, flowers, water, almond, perfumes, seeds } = this.carried;
     const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-    const chip = (name: string, colour: number, n: number) => h('span', { class: 'fruit-chip', title: name }, h('span', { class: 'fruit-dot', style: `background:${hex(colour)}` }), `${name} ×${n}`);
+    const btn = 'font:inherit;font-size:13px;color:inherit;cursor:pointer;';
+    // Each thing carried is a button: press it and it asks "Discard …?" (Discard / Keep; left unanswered, put away).
+    const chip = (name: string, colour: number, n: number, what: 'fruit' | 'flower' | 'almond' | 'perfume' | 'seed', kind?: string) => {
+      const key = `${what}:${kind ?? ''}`, dot = h('span', { class: 'fruit-dot', style: `background:${hex(colour)}` });
+      const shut = () => ((this.askDrop = null), this.renderInventory());
+      if (this.askDrop === key) return h('span', { class: 'fruit-chip', style: 'flex-wrap:wrap;row-gap:4px;border-radius:14px' }, dot, t('bag.discardAsk', { item: name }),
+        h('button', { class: 'fruit-chip', style: `${btn}padding:2px 10px`, onclick: () => (shut(), this.onDiscard(what, kind)) }, t('bag.discard')),
+        h('button', { class: 'fruit-chip', style: `${btn}padding:2px 10px`, onclick: shut }, t('water.keep')));
+      return h('button', { class: 'fruit-chip', style: btn, title: t('bag.discardAsk', { item: name }), onclick: () => {
+        this.askDrop = key;
+        this.renderInventory();
+        clearTimeout(this.askDropTimer);
+        this.askDropTimer = window.setTimeout(() => this.askDrop === key && shut(), 6000);
+      } }, dot, `${name} ×${n}`);
+    };
     const group = <K extends string>(list: K[]) => {
       const counts = new Map<K, number>();
       for (const k of list) counts.set(k, (counts.get(k) ?? 0) + 1);
       return [...counts];
     };
     const held = (Object.entries(seeds) as [Seed, number][]).filter(([, n]) => n > 0);
+    const seedChip = (sd: Seed, n: number) => (sd === 'almond' ? chip(t('fruit.almond'), 0x9aa56f, n, 'seed', sd) : isTreeSeed(sd) ? chip(t(FRUIT_TYPES[sd].nameKey as I18nKey), FRUIT_TYPES[sd].color, n, 'seed', sd) : chip(t(`flower.${sd}` as I18nKey), flowerColour(sd), n, 'seed', sd));
     const sections: [I18nKey, HTMLElement[]][] = [
-      ['bag.fruit', group(fruits).map(([f, n]) => chip(t(FRUIT_TYPES[f].nameKey as I18nKey), FRUIT_TYPES[f].color, n))],
-      ['bag.flowers', group(flowers).map(([f, n]) => chip(t(`flower.${f}` as I18nKey), flowerColour(f), n))],
-      ['bag.seeds', held.map(([sd, n]) => (sd === 'almond' ? chip(t('fruit.almond'), 0x9aa56f, n) : isTreeSeed(sd) ? chip(t(FRUIT_TYPES[sd].nameKey as I18nKey), FRUIT_TYPES[sd].color, n) : chip(t(`flower.${sd}` as I18nKey), flowerColour(sd), n)))],
+      ['bag.fruit', group(fruits).map(([f, n]) => chip(t(FRUIT_TYPES[f].nameKey as I18nKey), FRUIT_TYPES[f].color, n, 'fruit', f))],
+      ['bag.flowers', group(flowers).map(([f, n]) => chip(t(`flower.${f}` as I18nKey), flowerColour(f), n, 'flower', f))],
+      ['bag.seeds', held.map(([sd, n]) => seedChip(sd, n))],
+      // (a bottle is its flower's: named for it, and its colour)
+      ['perfume.chip', group(perfumes).map(([f, n]) => chip(t('perfume.named', { flower: t(`flower.${f}` as I18nKey) }), flowerColour(f), n, 'perfume', f))],
     ];
     const chips: HTMLElement[] = [];
-    if (almond) chips.push(chip(t('almond.chip'), 0x9aa56f, almond));
-    if (perfume) chips.push(chip(t('perfume.chip'), 0xe9a6b8, perfume));
+    if (almond) chips.push(chip(t('almond.chip'), 0x9aa56f, almond, 'almond'));
     if (water) {
       // the bowl of water: press it to pour the water out (asked first)
       const btn = 'font:inherit;font-size:13px;color:inherit;cursor:pointer;';
@@ -571,13 +609,13 @@ export class Hud {
           this.renderInventory();
           clearTimeout(this.askPourTimer);
           this.askPourTimer = window.setTimeout(() => this.askPour && ((this.askPour = false), this.renderInventory()), 6000); // (left unanswered: put away)
-        } }, dot, t('water.chip')));
+        } }, dot, water > 1 ? `${t('water.chip')} ×${water}` : t('water.chip')));
     }
     sections.push(['bag.other', chips]);
     const rows = sections.filter(([, list]) => list.length).flatMap(([title, list]) => [h('div', { class: 'bag-group', i18n: title }), h('div', { class: 'bag-row' }, ...list)]);
     this.inventory.replaceChildren(...(rows.length ? rows : [h('div', { class: 'bag-empty', i18n: 'bag.empty' })]));
     // on the hotbar's button: how many things are in the hands (seeds wait in the bag: not counted)
-    const n = fruits.length + flowers.length + water + almond + perfume;
+    const n = fruits.length + flowers.length + water + almond + perfumes.length;
     this.bagN.textContent = String(n);
     this.bagN.classList.toggle('hidden', n === 0);
   }
@@ -648,6 +686,8 @@ export class Hud {
   }
 
   toast(msg: string, ms = 2800) {
+    // (every one stays half as long again as it was asked to, and none under five seconds: they went before they were read)
+    ms = Math.max(5000, Math.round(ms * 1.5));
     const el = h('div', { class: 'toast' }, msg);
     this.toasts.append(el);
     setTimeout(() => el.classList.add('out'), ms);

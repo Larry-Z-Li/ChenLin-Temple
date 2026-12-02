@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import {
-  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PLUCK_MERIT, FLOWERS_PER_PERSON, FRUIT_PICK_MERIT, TREE_FRUIT_PER_DAY, TREE_LIFE_MS, TREES_PER_PERSON,
-  TREE_SEEDS, fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
+  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT_PER_DAY, TREE_LIFE_MS,
+  PICKS_PER_HOUR, fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
 } from '../../../shared/garden';
-import { ALMOND_MAX, FLOWERS, HERBS, INVENTORY_MAX, type Flower, type Fruit } from '../../../shared/protocol';
+import { ALMOND_MAX, FLOWERS, FLOWERS_CARRY_MAX, FRUITS, HERBS, INVENTORY_MAX, type Flower, type Fruit } from '../../../shared/protocol';
 import { FLOWER_GARDEN, FLOWER_PLOT_BEDS, FLOWER_PLOT_SPOTS, ORCHARD_TREES, SEED_HUT, TREE_PLOT_SPOTS } from '../config/layout';
 import { FRUIT_TYPES } from '../config/theme';
 import type { WorldContext } from '../core/context';
@@ -149,7 +149,7 @@ export class Garden {
           if (this.carried.inventory.length >= INVENTORY_MAX) return { text: t('prompt.handsFull'), busy: true };
           return { text: t('prompt.pick', { fruit: seedName(pl.k) }) };
         }
-        if (this.carried.flowers.length >= INVENTORY_MAX) return { text: t('prompt.handsFull'), busy: true };
+        if (this.carried.flowers.length >= FLOWERS_CARRY_MAX) return { text: t('prompt.handsFull'), busy: true };
         return { text: t('prompt.pickFlower', { flower: seedName(pl.k, true) }) };
       },
       onInteract: () => {
@@ -203,11 +203,11 @@ export class Garden {
       this.buying = null;
       this.setPurse(purse);
     });
-    net.on('gardenDenied', (reason) => {
+    net.on('gardenDenied', (reason, wait) => {
       this.buying = null;
-      const text = reason === 'limit'
-        ? t(this.plantSpot?.tree ? 'garden.limitTrees' : 'garden.limitFlowers', { n: this.plantSpot?.tree ? TREES_PER_PERSON : FLOWERS_PER_PERSON })
-        : t(({ login: 'garden.login', merit: 'garden.noMerit', held: 'garden.held', noSeed: 'garden.noSeed', taken: 'garden.taken', unripe: 'garden.unripe', gone: 'garden.gone', full: 'prompt.handsFull', busy: 'garden.busy' } as const)[reason]);
+      if (reason === 'hour') return hud.toast(t('garden.hour', { n: PICKS_PER_HOUR, time: span(wait ?? 0) }), 4500);
+      const text = reason === 'limit' ? t('garden.limit', { n: PLANTS_PER_PERSON }) : reason === 'held' ? t('garden.heldMax', { n: SEEDS_MAX })
+        : t(({ login: 'garden.login', merit: 'garden.noMerit', noSeed: 'garden.noSeed', taken: 'garden.taken', unripe: 'garden.unripe', gone: 'garden.gone', full: 'prompt.handsFull', busy: 'garden.busy' } as const)[reason]);
       hud.toast(text, reason === 'login' || reason === 'limit' ? 4500 : 2800);
     });
     net.on('gardenNews', (flowers, fruit, live) => {
@@ -247,18 +247,20 @@ export class Garden {
     const dot = (s: Seed) => h('span', { class: 'fruit-dot', style: `background:${hex(seedColour(s))}` });
     if (this.mode === 'shop') {
       this.panelTitle.textContent = t('seed.hut');
-      body.append(h('div', { class: 'garden-balance' }, t('seed.balance', { n: left.toLocaleString() })));
+      const heldAll = Object.values(this.seeds).reduce((sum: number, k) => sum + (k ?? 0), 0);
+      body.append(h('div', { class: 'garden-balance' }, t('seed.balance', { n: left.toLocaleString() })), h('div', { class: 'garden-note' }, t('seed.holding', { n: heldAll, max: SEEDS_MAX, plants: PLANTS_PER_PERSON })));
       const group = (title: I18nKey, note: I18nKey, list: readonly Seed[]) => {
         body.append(h('div', { class: 'garden-group' }, t(title)), h('div', { class: 'garden-note' }, t(note)));
         for (const s of list) {
           const cost = seedCost(s), held = this.seeds[s] ?? 0;
           body.append(h('div', { class: 'seed-row' }, dot(s), h('span', { class: 'seed-name' }, seedName(s)), h('span', { class: 'seed-held' }, held ? `×${held}` : ''),
-            h('button', { class: 'seed-buy', disabled: left < cost ? '' : undefined, onclick: () => { this.buying = s; this.net.seedBuy(s, 1, this.merit()); } }, t('seed.buy', { n: cost }))));
+            h('button', { class: 'seed-buy', disabled: left < cost || heldAll >= SEEDS_MAX ? '' : undefined, onclick: () => { this.buying = s; this.net.seedBuy(s, 1, this.merit()); } }, t('seed.buy', { n: cost }))));
         }
       };
       group('seed.flowers', 'seed.flowerNote', FLOWERS.filter((f) => !HERB_SET.has(f)));
       group('seed.herbs', 'seed.flowerNote', HERBS);
-      group('seed.trees', 'seed.treeNote', TREE_SEEDS);
+      group('seed.trees', 'seed.treeNote', FRUITS);
+      group('seed.almondGroup', 'seed.almondNote', ['almond']); // (its own kind: not for the tables, for the perfume hut)
       return;
     }
     const tree = !!this.plantSpot?.tree, held = (Object.entries(this.seeds) as [Seed, number][]).filter(([s, n]) => n > 0 && isTreeSeed(s) === tree);

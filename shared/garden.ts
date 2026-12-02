@@ -12,7 +12,9 @@ export const isTreeSeed = (s: Seed): s is TreeSeed => (TREE_SEEDS as readonly st
 
 /** Plots: the flower garden's four beds (FLOWER_BED_COLS × FLOWER_BED_ROWS each, `f<n>`), the tree garden's grid (`t<n>`). */
 export const FLOWER_BED_COLS = 8, FLOWER_BED_ROWS = 7;
-export const FLOWER_PLOTS = 4 * FLOWER_BED_COLS * FLOWER_BED_ROWS;
+/** The flower garden's beds: the four round the pool, and two more in the north part the garden grew by (their plots numbered on after the first four's). */
+export const FLOWER_BEDS_N = 6;
+export const FLOWER_PLOTS = FLOWER_BEDS_N * FLOWER_BED_COLS * FLOWER_BED_ROWS;
 export const TREE_COLS = 8, TREE_ROWS = 10; // (eighty trees: four columns either side of the long walk)
 export const TREE_PLOTS = TREE_COLS * TREE_ROWS;
 export const PLOT_ID_RE = /^([ft])(\d{1,3})$/;
@@ -26,10 +28,10 @@ export function plotKind(id: unknown): 'f' | 't' | null {
 /** Merit a seed costs. */
 export const FLOWER_SEED_COST = 10, TREE_SEED_COST = 100;
 export const seedCost = (s: Seed) => (isTreeSeed(s) ? TREE_SEED_COST : FLOWER_SEED_COST);
-/** Seeds of one kind held at once. */
-export const SEEDS_MAX = 20;
-/** Plants one person may have in the ground at once, in each world: so the gardens are everyone's. */
-export const FLOWERS_PER_PERSON = 10, TREES_PER_PERSON = 5;
+/** Seeds held at once, of all kinds together. */
+export const SEEDS_MAX = 5;
+/** Plants one person may have in the ground at once (flowers and trees together), in each world: so the gardens are everyone's. */
+export const PLANTS_PER_PERSON = 5;
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** A flower seed is in bloom after this long, and stays in bloom till someone picks it: flowers never wither. */
@@ -37,6 +39,8 @@ export const FLOWER_GROW_MS = 12 * HOUR;
 /** A tree seed is grown after a day, then bears for three: TREE_FRUIT_PER_DAY fruit each day of them; then it dies. */
 export const TREE_GROW_MS = DAY, TREE_BEAR_DAYS = 3, TREE_FRUIT_PER_DAY = 10;
 export const TREE_LIFE_MS = TREE_GROW_MS + TREE_BEAR_DAYS * DAY;
+/** Fruit (and almonds) one person may pick off the trees in any hour, and (counted apart) flowers: so what's grown goes round. */
+export const PICKS_PER_HOUR = 10;
 /** Merit to the one who planted it, when someone else plucks their flower, or picks a fruit off their tree. */
 export const FLOWER_PLUCK_MERIT = 20, FRUIT_PICK_MERIT = 10;
 

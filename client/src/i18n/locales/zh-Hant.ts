@@ -675,11 +675,22 @@ const zhHant: Record<I18nKey, string> = {
   'lectern.garden.l1': "在種子舖用功德買種子",
   'lectern.garden.l2': "在空的地方播下一顆",
   'lectern.garden.l3': "別人種的花果都可以摘：對方會得到功德",
-  'lectern.garden.body': "花園和果園都由大家一起種。種子舖的種子用功德換：花和藥草 10，果樹 100。走到空的地方，按 E 選一顆種子。花 12 小時後開；樹一天長成，之後三天每天結 10 顆果。\n\n請放心摘別人種的花果。這正是種下它們的用意，沒有人會介意：你每摘一朵花，種的人得 20 功德；每摘一顆果，得 10 功德。摘到的可以拿去殿裡供養。站到一株植物上，就能看到是誰種的、什麼時候成熟。",
+  'lectern.garden.body': "花園和果園都由大家一起種。種子舖的種子用功德換：花和藥草 10，果樹 100。走到空的地方，按 E 選一顆種子。花 12 小時後開；樹一天長成，之後三天每天結 10 顆果。每人一次最多持有 5 顆種子、同時種 5 株；每小時最多摘 10 朵花、10 顆果。\n\n請放心摘別人種的花果。這正是種下它們的用意，沒有人會介意：你每摘一朵花，種的人得 20 功德；每摘一顆果，得 10 功德。摘到的可以拿去殿裡供養。站到一株植物上，就能看到是誰種的、什麼時候成熟。",
   'lectern.garden.k1': "在種子舖：買種子",
   'lectern.garden.k2': "在空的地方：選一顆種子種下",
   'lectern.garden.k3': "在盛開的花或結果的樹上（不論誰種的）：摘下",
   'lectern.garden.pick': "採摘",
+  'perfume.named': "{flower}香水",
+  'perfume.whichFlower': "用哪一種花？",
+  'bag.discardAsk': "丟棄{item}？",
+  'bag.discard': "丟棄",
+  'garden.hour': "這一小時已摘了 {n} 個，{time}後可以再摘。",
+  'garden.limit': "你已種了 {n} 株，每人最多這麼多",
+  'garden.heldMax': "一次最多只能持有 {n} 顆種子",
+  'seed.holding': "持有種子：{n}／{max}。每人最多同時種 {plants} 株。",
+  'seed.almondGroup': "杏仁樹",
+  'seed.almondNote': "種在果園：一天長成，之後三天每天結 10 顆杏仁。一顆杏仁加一朵花，可在製香坊做成一瓶香水。每被摘一顆，你得 10 功德。",
+  'offer.all': "全部供養",
 };
 
 export default zhHant;
