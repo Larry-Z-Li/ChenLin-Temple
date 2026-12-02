@@ -695,6 +695,7 @@ const th: Record<I18nKey, string> = {
   'crop.warning': "การทำลายพืชผลมากเกินไปอาจถูกเซิร์ฟเวอร์ลงโทษ",
   'crop.banned': "บัญชีของคุณถูกระงับเพราะทำลายพืชผล",
   'account.err.banned': "บัญชีนี้ถูกระงับ",
+  'perfume.needs': "สิ่งที่ต้องใช้: อัลมอนด์หนึ่งเม็ด ดอกไม้หนึ่งดอก",
 };
 
 export default th;

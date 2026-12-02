@@ -696,6 +696,7 @@ const zhHant: Record<I18nKey, string> = {
   'crop.warning': "毀壞過多作物可能會受到伺服器處分。",
   'crop.banned': "你的帳號因毀壞作物已被封禁。",
   'account.err.banned': "此帳號已被封禁。",
+  'perfume.needs': "需要：一顆杏仁、一朵花",
 };
 
 export default zhHant;

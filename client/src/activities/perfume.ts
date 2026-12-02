@@ -119,6 +119,7 @@ export class Perfume {
     this.hintEl = h('div', { class: 'perfume-hint' });
     this.card = h('div', { class: 'panel perfume-card hidden' },
       h('div', { class: 'perfume-title', i18n: 'perfume.title' }),
+      h('div', { class: 'perfume-needs', i18n: 'perfume.needs' }), // (what a bottle takes, said at the top)
       this.stepsEl, this.barEl, this.actBtn, this.hintEl,
       h('div', { class: 'perfume-ways' },
         h('button', { class: 'icon-btn', onclick: () => this.restart() }, h('kbd', {}, 'Q'), h('span', { i18n: 'perfume.restart' })),

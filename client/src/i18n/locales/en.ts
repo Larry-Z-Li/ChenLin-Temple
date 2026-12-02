@@ -694,6 +694,7 @@ const en = {
   'crop.warning': "Destroying too many crops may lead to server penalties.",
   'crop.banned': "Your account has been banned for destroying crops.",
   'account.err.banned': "This account has been banned.",
+  'perfume.needs': "Required: one almond, one flower",
 } as const;
 
 export type I18nKey = keyof typeof en;

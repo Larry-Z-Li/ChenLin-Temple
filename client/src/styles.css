@@ -646,3 +646,5 @@ body.touch .choice-panel { bottom: 300px; }
 
 /* A warning from the temple's keepers (crops thrown away, a ban): in red. */
 .toast.warn { background: rgba(150, 22, 22, 0.92); border-color: #ff7b6b; color: #fff; font-weight: 600; }
+
+.perfume-needs { font-size: 13px; text-align: center; color: var(--gold); }

@@ -696,6 +696,7 @@ const ko: Record<I18nKey, string> = {
   'crop.warning': "작물을 너무 많이 버리면 서버 제재를 받을 수 있습니다.",
   'crop.banned': "작물을 버려 계정이 정지되었습니다.",
   'account.err.banned': "이 계정은 정지되었습니다.",
+  'perfume.needs': "필요한 것: 아몬드 1개, 꽃 1송이",
 };
 
 export default ko;

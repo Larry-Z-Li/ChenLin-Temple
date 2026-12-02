@@ -696,6 +696,7 @@ const ja: Record<I18nKey, string> = {
   'crop.warning': "作物を捨てすぎると、サーバーから処分を受けることがあります。",
   'crop.banned': "作物を捨てたため、あなたのアカウントは停止されました。",
   'account.err.banned': "このアカウントは停止されています。",
+  'perfume.needs': "必要なもの：アーモンド1個、花1輪",
 };
 
 export default ja;

@@ -696,6 +696,7 @@ const zhHans: Record<I18nKey, string> = {
   'crop.warning': "毁坏过多作物可能会受到服务器处分。",
   'crop.banned': "你的账号因毁坏作物已被封禁。",
   'account.err.banned': "此账号已被封禁。",
+  'perfume.needs': "需要：一颗杏仁、一朵花",
 };
 
 export default zhHans;

@@ -695,6 +695,7 @@ const vi: Record<I18nKey, string> = {
   'crop.warning': "Phá bỏ quá nhiều cây trồng có thể bị máy chủ xử phạt.",
   'crop.banned': "Tài khoản của bạn đã bị cấm vì phá bỏ cây trồng.",
   'account.err.banned': "Tài khoản này đã bị cấm.",
+  'perfume.needs': "Cần có: một hạt hạnh nhân, một bông hoa",
 };
 
 export default vi;
