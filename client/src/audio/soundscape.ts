@@ -63,6 +63,8 @@ export class Soundscape {
   private started = false;
   /** Ducked under chants. */
   duck = 1;
+  /** Mute waterfall / stream / wind / birds / crickets / chimes (e.g. while cave meditation music plays). */
+  hush = false;
 
   constructor(private birdPoints: THREE.Vector3[]) {
     // Wind chimes hang at the four eave corners of every hall.
@@ -309,20 +311,20 @@ export class Soundscape {
 
     // Indoors (inside a hall's walls) the outdoors is muffled.
     const indoors = inHallBox(listener.x, listener.z);
-    const out = indoors ? 0.25 : 1;
+    const out = this.hush ? 0 : indoors ? 0.25 : 1;
 
     // Wind: slow overlapping gusts, a little stronger up the slopes.
     const tw = this.time;
     const gust = 0.5 + 0.3 * Math.sin(tw * 0.13) + 0.2 * Math.sin(tw * 0.41 + 1.3);
     const height = clamp01(listener.y / 40);
-    setParam(this.wind!.gain.gain, 0.16 * (0.35 + 0.65 * gust) * (1 + height) * (indoors ? 0.3 : 1), now, 0.5);
+    setParam(this.wind!.gain.gain, this.hush ? 0 : 0.16 * (0.35 + 0.65 * gust) * (1 + height) * (indoors ? 0.3 : 1), now, 0.5);
     setParam(this.wind!.filter.frequency, 320 + 520 * gust, now, 0.5);
 
     const df = Math.hypot(listener.x - WATERFALL.x, listener.z - WATERFALL.z);
     setParam(this.falls!.gain.gain, 0.4 * clamp01(1 - df / 110) ** 2 * out, now, 0.2); // (was 0.9 out to 150 m: too loud)
     setParam(this.falls!.pan.pan, this.panFor(listener, camYaw, WATERFALL.x, WATERFALL.z), now, 0.2);
     const q = nearestRiver(listener.x, listener.z);
-    if (q.d < 22) {
+    if (!this.hush && q.d < 22) {
       setParam(this.stream!.gain.gain, 0.09 * clamp01(1 - q.d / 22) ** 2 * out, now, 0.2); // (soft: there are rivers near most places; was 0.2, too loud)
       setParam(this.stream!.pan.pan, this.panFor(listener, camYaw, q.px, q.pz), now, 0.2);
     } else setParam(this.stream!.gain.gain, 0, now, 0.3);
@@ -332,7 +334,7 @@ export class Soundscape {
     if (this.nextBird <= 0) {
       this.nextBird = 2.5 + Math.random() * 6;
       const near = this.birdPoints.filter((p) => Math.hypot(p.x - listener.x, p.z - listener.z) < 45); // (every few seconds only)
-      if (near.length && !indoors && lighting.daylight > 0.35) {
+      if (!this.hush && near.length && !indoors && lighting.daylight > 0.35) {
         const p = near[Math.floor(Math.random() * near.length)], d = Math.hypot(p.x - listener.x, p.z - listener.z);
         this.chirp(0.07 * clamp01(1 - d / 45), this.panFor(listener, camYaw, p.x, p.z));
       }
@@ -342,7 +344,7 @@ export class Soundscape {
     this.nextCricket -= dt;
     if (this.nextCricket <= 0) {
       this.nextCricket = 0.5 + Math.random() * 1.6;
-      if (lighting.night > 0.5 && !indoors) this.cricket(0.022 * lighting.night, (Math.random() - 0.5) * 1.6);
+      if (!this.hush && lighting.night > 0.5 && !indoors) this.cricket(0.022 * lighting.night, (Math.random() - 0.5) * 1.6);
     }
 
     // Wind chimes on the nearest eaves.
@@ -354,7 +356,7 @@ export class Soundscape {
         const d = Math.hypot(p.x - listener.x, p.z - listener.z);
         if (d < bd) [best, bd] = [p, d];
       }
-      if (best) this.chime(0.035 * clamp01(1 - bd / 32) * (indoors ? 0.5 : 1), this.panFor(listener, camYaw, best.x, best.z));
+      if (!this.hush && best) this.chime(0.035 * clamp01(1 - bd / 32) * (indoors ? 0.5 : 1), this.panFor(listener, camYaw, best.x, best.z));
     }
 
     // Temple bell at the top of each hour (local time).

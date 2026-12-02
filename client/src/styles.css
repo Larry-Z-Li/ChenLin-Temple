@@ -412,6 +412,24 @@ body.touch .bead-btns { gap: 10px; }
 .lectern-deity { font: 600 15px/1.4 var(--serif, serif); color: var(--accent, #f0d58a); margin-top: 4px; }
 .lectern-key-note { font: 13px/1.5 var(--sans); color: var(--ink); opacity: 0.85; }
 
+/* 洞瀑 recess: meditation music (short / 1 hour / stop) */
+.cave-music { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); max-width: calc(100vw - 24px); pointer-events: auto; }
+.cave-music.hidden { display: none; }
+.cave-music-title { font: 600 13px var(--serif); color: var(--accent, #f0d58a); letter-spacing: 0.04em; }
+.cave-music-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cave-music-btn { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--panel-border); background: transparent; color: var(--ink); font: 600 13px var(--sans); cursor: pointer; touch-action: manipulation; }
+.cave-music-btn:hover { border-color: var(--accent); }
+.cave-music-btn.active { background: rgba(217, 164, 65, 0.22); border-color: var(--accent); }
+.cave-music-btn.stop { border-color: rgba(180, 80, 60, 0.55); }
+.cave-music-btn.stop.hidden { display: none; }
+.cave-music-btn:disabled { opacity: 0.45; cursor: default; }
+body.seated .cave-music { bottom: 92px; }
+body.touch .cave-music { bottom: 248px; }
+body.cinematic .cave-music { display: none !important; }
+@media (orientation: landscape) and (max-height: 540px) {
+  body.touch .cave-music { bottom: 78px; }
+}
+
 /* A message over the whole screen (ui/hallCard.ts: walking into 千燈殿) */
 .hall-card { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: radial-gradient(ellipse at center, rgba(28, 18, 8, 0.84), rgba(8, 5, 2, 0.95)); color: #f3e3bd; opacity: 0; transition: opacity 0.6s ease; touch-action: manipulation; }
 .hall-card.shown { opacity: 1; }

@@ -647,3 +647,8 @@ export function inCut(x: number, z: number) {
   const L = landAt(x, z);
   return L.cut > 0.5 && L.y < FLOOR_Y + 1;
 }
+/** Inside the recess behind the fall (local cave frame), where the meditation mats sit. */
+export function inCaveRecess(x: number, z: number) {
+  const dx = (x - ALC.x) / ALC.rx, dz = (z - ALC.z) / ALC.rz;
+  return dx * dx + dz * dz < 1.2;
+}

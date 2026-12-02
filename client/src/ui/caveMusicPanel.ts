@@ -1,0 +1,45 @@
+import type { CaveMeditation, CaveTrack } from '../audio/caveMeditation';
+import { applyI18n } from '../i18n';
+import { h } from './dom';
+
+/**
+ * Buttons shown in the 洞瀑 recess (and while a track is already playing): short / 1 hour / stop.
+ */
+export class CaveMusicPanel {
+  readonly root: HTMLElement;
+  private shortBtn: HTMLButtonElement;
+  private fullBtn: HTMLButtonElement;
+  private stopBtn: HTMLButtonElement;
+
+  constructor(parent: HTMLElement, private player: CaveMeditation) {
+    this.shortBtn = h('button', { class: 'cave-music-btn', type: 'button', i18n: 'caveMusic.short', onclick: () => this.player.play('short') }) as HTMLButtonElement;
+    this.fullBtn = h('button', { class: 'cave-music-btn', type: 'button', i18n: 'caveMusic.full', onclick: () => this.player.play('full') }) as HTMLButtonElement;
+    this.stopBtn = h('button', { class: 'cave-music-btn stop', type: 'button', i18n: 'caveMusic.stop', onclick: () => this.player.stop() }) as HTMLButtonElement;
+    this.root = h(
+      'div',
+      { class: 'cave-music hidden', role: 'group', i18nTitle: 'caveMusic.title' },
+      h('div', { class: 'cave-music-title', i18n: 'caveMusic.title' }),
+      h('div', { class: 'cave-music-actions' }, this.shortBtn, this.fullBtn, this.stopBtn),
+    );
+    parent.appendChild(this.root);
+  }
+
+  setVisible(on: boolean) {
+    this.root.classList.toggle('hidden', !on);
+    if (on) applyI18n(this.root);
+  }
+
+  sync() {
+    const t = this.player.track;
+    this.mark(this.shortBtn, t === 'short');
+    this.mark(this.fullBtn, t === 'full');
+    this.stopBtn.disabled = !this.player.playing;
+    this.stopBtn.classList.toggle('hidden', !this.player.playing);
+  }
+
+  private mark(btn: HTMLButtonElement, on: boolean) {
+    btn.classList.toggle('active', on);
+  }
+}
+
+export type { CaveTrack };

@@ -20,9 +20,11 @@ import { SeatSession } from './activities/seatSession';
 import { SutraReader } from './activities/sutraReader';
 import { Ambient } from './audio/ambient';
 import { ChantPlayer } from './audio/chantPlayer';
+import { CaveMeditation } from './audio/caveMeditation';
 import { LampPrayer } from './audio/lampPrayer';
 import { unlockAudio } from './audio/sfx';
 import { Soundscape } from './audio/soundscape';
+import { CaveMusicPanel } from './ui/caveMusicPanel';
 import { buildBenches } from './buildings/benches';
 import { fullStatueCount, updateStatueDetail } from './buildings/statue';
 import { initModelLoading } from './core/modelLoader';
@@ -41,7 +43,7 @@ import { buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
 import { closeThangka, thangkaShown } from './ui/thangkaView';
 import { saveResume, type Resume } from './ui/resume';
-import { BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
+import { BASIN, BODHI_TREE, caveFallsLocal, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
 import { markCrashed, phoneTier } from './config/device';
@@ -83,6 +85,7 @@ import { buildVegetation } from './world/vegetation';
 import { Wildlife } from './world/wildlife';
 import { buildPond, buildRiverColliders, buildStream } from './world/water';
 import { buildFireflies } from './world/fireflies';
+import { inCaveRecess } from './world/caveFalls';
 import { buildCaveFallsWorld } from './world/caveFallsWorld';
 import { buildRocks } from './world/rocks';
 
@@ -233,6 +236,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
 
   const ambient = new Ambient();
   const lampPrayer = new LampPrayer();
+  const caveMeditation = new CaveMeditation();
+  const caveMusic = new CaveMusicPanel(uiEl, caveMeditation);
   const chants = new ChantPlayer();
   // Birdsong comes from the orchard, the Bodhi tree, the cherry avenue and the forest edge.
   const birdPoints = [
@@ -255,7 +260,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   if (/[?&]fps\b/.test(location.search)) settings.showFps = true; // ?fps in the address: show the counter this visit
   const hud: Hud = new Hud(uiEl, {
     onMusic: (on) => {
-      if (!on) lampPrayer.stop(); // (祈願文 BGM: quit by turning ambient music off)
+      if (!on) {
+        lampPrayer.stop(); // (祈願文 BGM: quit by turning ambient music off)
+        caveMeditation.stop();
+      }
       ambient.setOn(on);
     },
     onSeatAction: (a) => seat.action(a),
@@ -1098,6 +1106,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       }
       inLampHall = inside;
     }
+    // 洞瀑 recess: meditation music buttons (stay visible while a track is playing too)
+    {
+      const [lx, lz] = caveFallsLocal(player.pos.x, player.pos.z);
+      const inCave = phase === 'play' && !landing && inCaveRecess(lx, lz);
+      caveMusic.setVisible(inCave || caveMeditation.playing);
+      caveMusic.sync();
+    }
 
     document.body.classList.toggle('cinematic', bodhiBell.active || garudaFlags.active || waterTable.active); // the bell's camera: bottom buttons out of the way
     hud.setWheelOff(gw.canLeave || circle.active, circle.active ? 'prompt.circleOff' : 'prompt.gwOff');
@@ -1130,13 +1145,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     runUpdaters(dt, time);
     seat.update(dt);
     const duck = chants.playing ? 0.3 : 1; // lower ambience under chants
-    ambient.duck = soundscape.duck = lampPrayer.duck = duck;
+    ambient.duck = soundscape.duck = lampPrayer.duck = caveMeditation.duck = duck;
+    soundscape.hush = caveMeditation.playing; // (no waterfall / nature under cave meditation music)
     player.avatar.setListening(chants.playing);
     player.avatar.setIncense(offerings.incense);
     player.avatar.holdBowl(waterTable.held); // (a bowl from the water table, empty or filled)
     mala.update(dt);
     ambient.update(dt);
     lampPrayer.update(dt);
+    caveMeditation.update(dt);
     chants.update(dt);
     soundscape.update(dt, player.pos, rig.yaw, player.mode === 'free' ? player.avatar.steps : -1);
     if (player.mode === 'free' && !cloud.riding) circ.update(dt, player.pos.x, player.pos.z, circle.active);

@@ -35,7 +35,7 @@ export class LampPrayer {
 
   start() {
     this.active = true;
-    this.el.src = assetUrl('ambient', FILE);
+    this.el.src = assetUrl('ceremony', FILE);
     this.el.currentTime = 0;
     void this.el.play().catch(() => (this.active = false));
   }
