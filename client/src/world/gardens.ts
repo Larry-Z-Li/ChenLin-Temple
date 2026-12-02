@@ -1,3 +1,4 @@
+import { nameBoard } from '../buildings/signs';
 import * as THREE from 'three';
 import { box, cylinder, mat } from '../buildings/materials';
 import { surface } from '../buildings/surfaces';
@@ -9,8 +10,7 @@ import { lanePoint } from '../activities/circleWalk';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range } from '../core/math';
-import { canvasTexture } from '../core/textures';
-import { inscription, onLocaleChange, t } from '../i18n';
+import { inscription, t } from '../i18n';
 import { lightStupaBase, smallStupa, stupaHalo } from '../buildings/stupas';
 import { addLamp } from './lightPool';
 import { buildStatueSlot } from '../buildings/statue';
@@ -271,35 +271,12 @@ function buildOrchardSign(ctx: WorldContext) {
   ctx.scene.add(g);
   const wood = mat(0x4a2214, { roughness: 0.6 });
   for (const s of [-1, 1]) g.add(cylinder(0.06, 0.07, 2.1, wood, s * 0.85, 0, 0, 8));
-  g.add(box(1.95, 0.9, 0.08, wood, 0, 1.0, -0.02));
   const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 2.3, 4).rotateZ(Math.PI / 2).scale(1, 0.4, 1), mat(THEME.roof, { roughness: 0.75, flatShading: true }));
   roof.position.set(0, 2.15, 0);
   g.add(roof);
-  const face = new THREE.MeshStandardMaterial({ roughness: 0.7 });
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.78), face);
-  panel.position.set(0, 1.45, 0.03);
-  g.add(panel);
-  const draw = () => {
-    face.map?.dispose();
-    face.map = canvasTexture(640, 278, (c) => {
-      c.fillStyle = '#efe3c8';
-      c.fillRect(0, 0, 640, 278);
-      c.strokeStyle = '#7a1f16';
-      c.lineWidth = 10;
-      c.strokeRect(8, 8, 624, 262);
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillStyle = '#7a1f16';
-      c.font = '700 84px "Noto Serif TC", "Songti TC", serif';
-      c.fillText(inscription(t('sign.orchard')), 320, 108, 590);
-      c.fillStyle = '#3a2416';
-      c.font = '500 40px "Noto Serif TC", "Songti TC", serif';
-      c.fillText(inscription(t('sign.orchardSub')), 320, 205, 590);
-    });
-    face.needsUpdate = true;
-  };
-  draw();
-  onLocaleChange(draw);
+  const board = nameBoard(() => `${inscription(t('sign.orchard'))}\n${inscription(t('sign.orchardSub'))}`, { w: 1.95, h: 0.95, tone: 'wood', twoFaced: true, texW: 640, texH: 312 });
+  board.position.set(0, 1.45, 0.1);
+  g.add(board);
   ctx.collisions.addCircle(x, z, 0.5);
 }
 

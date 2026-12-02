@@ -1,20 +1,23 @@
 import * as THREE from 'three';
-import { ABBOT, DORM, FLAG_TABLES } from '../config/layout';
+import { ABBOT, DORM, FLAG_TABLES, PERFUME_HUT } from '../config/layout';
+import { PERFUME_MORTARS } from '../../../shared/protocol';
+import { PERFUME_TINTS, perfumeBottleKit } from '../activities/perfumeKit';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range } from '../core/math';
-import { canvasTexture } from '../core/textures';
-import { inscription, onLocaleChange, t } from '../i18n';
+import { canvasTexture, softShadowMaterial } from '../core/textures';
+import { inscription, t } from '../i18n';
 import { buildRedLantern } from './hall';
 import { addLamp } from '../world/lightPool';
 import { box, cylinder, mat } from './materials';
 import { plaster } from './plaster';
 import { surface } from './surfaces';
+import { nameBoard } from './signs';
 import { irimoyaRoof, roofTexture, shojiTexture } from './japaneseRoof';
 
 /** 方丈 style: natural wood, paper shōji, a curved roof of cypress bark (檜皮葺). */
 const HOJO_WOOD = 0x8a6a4a, HOJO_DARK = 0x4a3424, HOJO_ROOF = 0x6b4a33;
-function hojoRoof(g: THREE.Object3D, W: number, D: number, H: number, y: number, z = 0) {
+export function hojoRoof(g: THREE.Object3D, W: number, D: number, H: number, y: number, z = 0) {
   const r = irimoyaRoof(W, D, H, { gable: 0.6, curve: 1.45, upturn: Math.min(0.15, 0.5 / H) });
   r.roof.computeVertexNormals();
   r.gable.computeVertexNormals();
@@ -272,31 +275,6 @@ function flagTableFurniture(g: THREE.Group, y0: number, tz: number, furn: THREE.
   }
 }
 
-/** The 掛風馬旗 lettering on a hut's signboard. */
-function flagSignTexture(face: THREE.MeshStandardMaterial, w: number, h: number) {
-  const draw = () => {
-    face.map?.dispose();
-    face.map = canvasTexture(w, h, (c) => {
-      c.fillStyle = '#efe3c8';
-      c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#7a1f16';
-      c.lineWidth = h * 0.05;
-      c.strokeRect(h * 0.035, h * 0.035, w - h * 0.07, h - h * 0.07);
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillStyle = '#7a1f16';
-      c.font = `900 ${Math.round(h * 0.61)}px "Noto Serif TC", "Songti TC", serif`;
-      c.lineWidth = h * 0.024; // (stroked as well as filled: bolder than the font's heaviest weight)
-      c.lineJoin = 'round';
-      c.strokeText(inscription(t('sign.flagHut')), w / 2, h * 0.52, w * 0.92);
-      c.fillText(inscription(t('sign.flagHut')), w / 2, h * 0.52, w * 0.92);
-    });
-    face.needsUpdate = true;
-  };
-  draw();
-  onLocaleChange(draw);
-}
-
 /**
  * 茶亭: a 4 × 4 m hut open along its front, in the abbot's-quarters style (white walls over a wood band, dark posts and
  * beams, lattice windows, bark roof), on a low stone plinth with a step. A table, a bench and two stools stand inside
@@ -354,18 +332,12 @@ function buildTableHut(ctx: WorldContext, i = 0) {
   }
   // The signboard on a small pole standing on the roof's ridge beam (clear of the roof), facing the way in, lettered on
   // both sides: 掛風馬旗, big and bold, so it reads from across the meadow
-  const face = new THREE.MeshStandardMaterial({ roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); // (drawn over its frame: 5 mm off it, from afar the two flickered)
   const bw = 6.4, bh = 1.8, by = ridgeTop + 0.6 + bh / 2;
   // two poles on the ridge beam (it runs about ±1.5 m), each up to the board's frame (not through it: they're thicker than the board)
   for (const px of [-1.2, 1.2]) g.add(cylinder(0.07, 0.085, by - bh / 2 - 0.06 - ridgeTop + 0.05, dark, px, ridgeTop - 0.02, 0, 8));
-  g.add(box(bw + 0.12, bh + 0.12, 0.07, dark, 0, by - (bh + 0.12) / 2, 0)); // the board's frame
-  for (const side of [1, -1]) {
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), face);
-    board.position.set(0, by, side * 0.055);
-    if (side < 0) board.rotation.y = Math.PI; // (the back reads right way round too)
-    g.add(board);
-  }
-  flagSignTexture(face, 1024, 288);
+  const flagBoard = nameBoard(() => inscription(t('sign.flagHut')), { w: bw + 0.12, h: bh + 0.12, tone: 'lacquer', twoFaced: true, texW: 1024, texH: 288 });
+  flagBoard.position.y = by;
+  g.add(flagBoard);
   g.traverse((o) => (o.castShadow = o.receiveShadow = true));
 
   // Ground: the floor and a ramp up the step
@@ -387,4 +359,148 @@ function buildTableHut(ctx: WorldContext, i = 0) {
     ctx.seats.set(id, { id, kind: 'bench', x: wx, y: y0, z: wz, yaw: yaw + faceLocal + Math.PI, exit: [ex * 0.8, ez * 0.8], occupiedBy: null });
   };
   void seat; // (no sitting here: the table is for writing prayer flags)
+}
+
+
+/**
+ * A mortar's bowl, in metres above the counter it stands on: its rim, the floor of its hollow at the middle, and the
+ * hollow's radius at the rim. The hollow is half an ellipse: `mortarInner(y)` is how wide it is at a height, and
+ * `mortarFloor(r)` how high its floor is at a distance from the middle (what's in it lies on that: perfume.ts).
+ */
+export const MORTAR = { rim: 0.135, floor: 0.035, inner: 0.125 };
+export const mortarInner = (y: number) => MORTAR.inner * Math.sqrt(Math.max(0, 1 - ((MORTAR.rim - y) / (MORTAR.rim - MORTAR.floor)) ** 2));
+export const mortarFloor = (r: number) => MORTAR.rim - (MORTAR.rim - MORTAR.floor) * Math.sqrt(Math.max(0, 1 - (r / MORTAR.inner) ** 2));
+
+/** The pestle at rest in a mortar: its foot on the far side of the floor, its shaft across the rim (about the mortar's foot). */
+export const PESTLE_REST = { x: -0.035, y: MORTAR.floor + 0.016, z: 0, rx: 0.12, rz: -1.02 };
+
+/** A place at the perfume hut's counter: where you stand, which way you face (the counter), and the top of its mortar. */
+export interface PerfumeStation { x: number; z: number; yaw: number; mortar: THREE.Vector3; /** Its pestle, resting in the bowl (put out of sight while you work at it: the one in your hand is drawn instead). */ pestle: THREE.Object3D }
+
+/**
+ * 製香坊, the perfume hut (PERFUME_HUT): an open timber hut of the flag huts' kind, a long counter across its back with
+ * three stone mortars and their pestles (PERFUME_MORTARS: a person at each), a basket of almonds and a bowl of petals at
+ * its ends, and shelves behind crowded with bottles of perfume. Its name on a board on the ridge. Returns the three
+ * places at the counter (activities/perfume.ts runs what's done there).
+ */
+export function buildPerfumeHut(ctx: WorldContext): PerfumeStation[] {
+  const { x, z, yaw } = PERFUME_HUT;
+  const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
+  const toWorld = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
+  const aabb = (x0: number, x1: number, z0: number, z1: number) => {
+    const [ax, az] = toWorld(x0, z0), [bx, bz] = toWorld(x1, z1);
+    return { minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) };
+  };
+  // The floor is level with the highest ground under the plinth; the plinth's skirt runs down to the lowest.
+  let hi = -Infinity, lo = Infinity;
+  for (const lx of [-2.6, 0, 2.6]) for (const lz of [-2.4, 0, 2.8]) { const h = ctx.ground.heightAt(...toWorld(lx, lz)); hi = Math.max(hi, h); lo = Math.min(lo, h); }
+  const PLH = 0.3, y0 = hi + PLH, Hh = 2.6, half = 2;
+  const g = new THREE.Group();
+  g.position.set(x, hi, z);
+  g.rotation.y = yaw;
+  ctx.scene.add(g);
+  const stone = surface('stone', THEME.platformStone), dark = mat(HOJO_DARK, { roughness: 0.7 }), wood = mat(0x8a6038, { roughness: 0.8 });
+
+  // Plinth (skirted down to the lowest ground), step in front, timber floor; four posts, the beams round the top, the roof
+  g.add(box(4.8, PLH + (hi - lo), 5.2, stone, 0, -(hi - lo), 0.2), box(2.4, PLH * 0.5, 0.5, stone, 0, 0, 3.05), box(3.8, 0.03, 3.8, mat(0x8a5a36, { roughness: 0.85 }), 0, PLH, 0));
+  g.add(box(4.5, 0.32, 0.3, dark, 0, PLH + Hh - 0.32, -half + 0.1), box(0.3, 0.32, 4.3, dark, -half, PLH + Hh - 0.32, 0), box(0.3, 0.32, 4.3, dark, half, PLH + Hh - 0.32, 0), box(4.5, 0.32, 0.3, dark, 0, PLH + Hh - 0.32, half));
+  for (const [px, pz] of [[-half, -half], [half, -half], [-half, half], [half, half]]) g.add(cylinder(0.12, 0.14, Hh, dark, px, PLH, pz, 10));
+  const ridgeTop = hojoRoof(g, 6.4, 6.0, 1.9, PLH + Hh, 0);
+  for (const [lx, lz] of [[-2.55, 2.55], [2.55, 2.55], [-2.55, -2.55], [2.55, -2.55]]) { // red lanterns at the eave's corners
+    const l = buildRedLantern(0.3, false);
+    l.scale.setScalar(0.75);
+    l.position.set(lx, PLH + Hh + 0.05, lz);
+    g.add(l);
+    const [wx, wz] = toWorld(lx, lz);
+    addLamp({ x: wx, y: hi + PLH + Hh - 0.75, z: wz, color: 0xff9a60, intensity: 1.6, range: 6.5, decay: 1.4 });
+  }
+
+  // The counter across the back: a dark top on a lighter body, a mortar and pestle at each of the three places
+  const CZ = -0.75, CH = 0.86, CW = 3.7, CD = 0.62, top = PLH + CH;
+  g.add(box(CW - 0.12, CH - 0.06, CD - 0.1, wood, 0, PLH, CZ), box(CW, 0.06, CD, dark, 0, top - 0.06, CZ));
+  // The mortar: a footed stone bowl, its hollow a deep half-ellipse. No shadow the sun casts is fine enough for a bowl
+  // a hand across (and it stands under a roof), so its shading is in the stone: darker down the inside to the floor,
+  // and under the flare of the outside. (Seen from above without it, the hollow read as a flat plate.)
+  const granite = mat(0x9a968f, { roughness: 0.9, vertexColors: true }), pestleWood = mat(0x6b4526, { roughness: 0.7 });
+  const profile: [r: number, y: number, shade: number][] = [[0, 0, 0.6], [0.086, 0, 0.6], [0.097, 0.012, 0.7], [0.092, 0.03, 0.68], [0.118, 0.075, 0.9], [0.142, 0.115, 1], [0.148, 0.13, 1], [0.143, 0.138, 1], [0.131, 0.138, 1], [MORTAR.inner, MORTAR.rim, 0.92]];
+  for (let i = 1; i <= 9; i++) {
+    const a = (i / 9) * (Math.PI / 2), down = Math.sin(a); // (round the hollow, from the rim to the middle of the floor)
+    profile.push([i === 9 ? 0 : MORTAR.inner * Math.cos(a), MORTAR.rim - (MORTAR.rim - MORTAR.floor) * down, 0.92 - 0.6 * down ** 0.8]);
+  }
+  const SEG = 28, mortarGeo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), SEG);
+  const shades = new Float32Array((SEG + 1) * profile.length * 3);
+  for (let i = 0; i <= SEG; i++) profile.forEach(([, , sh], j) => shades.fill(sh, (i * profile.length + j) * 3, (i * profile.length + j) * 3 + 3));
+  mortarGeo.setAttribute('color', new THREE.BufferAttribute(shades, 3));
+  const under = softShadowMaterial(0.5), underGeo = new THREE.PlaneGeometry(0.5, 0.5).rotateX(-Math.PI / 2);
+  const places = Array.from({ length: PERFUME_MORTARS }, (_, i) => (i - (PERFUME_MORTARS - 1) / 2) * 1.2);
+  const pestles: THREE.Object3D[] = [];
+  for (const mx of places) {
+    const bowl = new THREE.Mesh(mortarGeo, granite);
+    bowl.position.set(mx, top, CZ);
+    const pestle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.028, 0.3, 8).translate(0, 0.15, 0), pestleWood);
+    pestle.position.set(mx + PESTLE_REST.x, top + PESTLE_REST.y, CZ + PESTLE_REST.z);
+    pestle.rotation.set(PESTLE_REST.rx, 0, PESTLE_REST.rz); // (leaning in the bowl, across its rim)
+    pestle.userData.dynamic = true; // (kept out of the static merge: it's put out of sight while its mortar is worked at)
+    pestles.push(pestle);
+    const shadow = new THREE.Mesh(underGeo, under);
+    shadow.position.set(mx, top + 0.002, CZ);
+    g.add(bowl, pestle, shadow);
+  }
+  // a basket of almonds at one end, a bowl of petals at the other
+  const basket = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.11, 0], [0.15, 0.1], [0.135, 0.1], [0.1, 0.02], [0, 0.02]].map(([r, y]) => new THREE.Vector2(r, y)), 14), mat(0xb08a4e, { roughness: 0.95 }));
+  basket.position.set(-CW / 2 + 0.22, top, CZ + 0.05);
+  g.add(basket);
+  const nut = new THREE.SphereGeometry(0.03, 6, 5).scale(0.8, 0.6, 1.3), nutMat = mat(0xc9a56d, { roughness: 0.8 });
+  for (let k = 0; k < 9; k++) { const a = k * 2.4, r = 0.035 + (k % 3) * 0.022; const n = new THREE.Mesh(nut, nutMat); n.position.set(-CW / 2 + 0.22 + Math.cos(a) * r, top + 0.07 + (k % 2) * 0.012, CZ + 0.05 + Math.sin(a) * r); n.rotation.y = a; g.add(n); }
+  const dish = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.13, 0.05], [0.12, 0.05], [0.07, 0.015], [0, 0.012]].map(([r, y]) => new THREE.Vector2(r, y)), 16), mat(0xf4f1ea, { roughness: 0.25 }));
+  dish.position.set(CW / 2 - 0.22, top, CZ + 0.05);
+  g.add(dish);
+  const petal = new THREE.SphereGeometry(0.03, 6, 4).scale(1, 0.18, 0.7);
+  for (let k = 0; k < 12; k++) { const a = k * 2.1, r = 0.02 + (k % 4) * 0.02; const pm = new THREE.Mesh(petal, mat(PERFUME_TINTS[k % PERFUME_TINTS.length].getHex(), { roughness: 0.6 })); pm.position.set(CW / 2 - 0.22 + Math.cos(a) * r, top + 0.035 + (k % 3) * 0.006, CZ + 0.05 + Math.sin(a) * r); pm.rotation.set(0.3 * Math.sin(a), a, 0.2); g.add(pm); }
+
+  // Shelves behind the counter, between the back posts: three boards crowded with bottles (their glass tinted, each its own)
+  const SZ = -1.78, shelfYs = [1.18, 1.52, 1.86], perShelf = 22;
+  for (const sx of [-1, 1]) g.add(box(0.06, 1.75, 0.2, dark, sx * 1.72, PLH + 0.42, SZ));
+  g.add(box(3.5, 0.03, 0.02, dark, 0, PLH + 0.42 + 1.75, SZ - 0.09)); // (a rail along the top)
+  for (const sy of shelfYs) g.add(box(3.44, 0.035, 0.2, wood, 0, PLH + sy, SZ));
+  const kit = perfumeBottleKit(), nBottles = shelfYs.length * perShelf;
+  const glass = new THREE.InstancedMesh(kit.glass, kit.glassMat, nBottles), caps = new THREE.InstancedMesh(kit.cap, kit.goldMat, nBottles);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const rng = mulberry32(8831);
+  g.updateMatrixWorld(true);
+  shelfYs.forEach((sy, row) => {
+    for (let k = 0; k < perShelf; k++) {
+      const i = row * perShelf + k, size = range(rng, 1.15, 1.7);
+      // (in the world: instanced meshes go in the scene, not the hut's group, so the static merge leaves them be)
+      v.set(-1.6 + (k / (perShelf - 1)) * 3.2 + range(rng, -0.02, 0.02), PLH + sy + 0.035, SZ + range(rng, -0.04, 0.04)).applyMatrix4(g.matrixWorld);
+      m.compose(v, q.setFromAxisAngle(up, rng() * 6.28), sc.setScalar(size));
+      glass.setMatrixAt(i, m);
+      caps.setMatrixAt(i, m);
+      glass.setColorAt(i, PERFUME_TINTS[Math.floor(rng() * PERFUME_TINTS.length)]);
+    }
+  });
+  for (const mesh of [glass, caps]) { mesh.userData.dynamic = true; mesh.name = 'perfume-shelf'; mesh.computeBoundingSphere(); ctx.scene.add(mesh); }
+
+  // The signboard on two poles on the ridge beam, lettered on both sides: 製香坊, in your language
+  const bw = 4.2, bh = 1.3, by = ridgeTop + 0.5 + bh / 2;
+  for (const px of [-1.1, 1.1]) g.add(cylinder(0.07, 0.085, by - bh / 2 - 0.06 - ridgeTop + 0.05, dark, px, ridgeTop - 0.02, 0, 8));
+  const perfumeBoard = nameBoard(() => inscription(t('sign.perfumeHut')), { w: bw + 0.12, h: bh + 0.12, tone: 'wood', twoFaced: true, texW: 1024, texH: 320 });
+  perfumeBoard.position.y = by;
+  g.add(perfumeBoard);
+  g.traverse((o) => (o.castShadow = o.receiveShadow = true));
+
+  // Ground: the floor, and a ramp up the step. Collision: the posts, the counter, the shelves.
+  const fl = aabb(-half, half, -half, half + 0.7);
+  ctx.ground.addPad(fl.minX, fl.maxX, fl.minZ, fl.maxZ, y0);
+  const st = aabb(-1.2, 1.2, 2.7, 3.5);
+  if (s === 0) ctx.ground.addRamp(st.minX, st.maxX, c > 0 ? st.minZ : st.maxZ, c > 0 ? st.maxZ : st.minZ, y0, hi);
+  else ctx.ground.addRampX(st.minZ, st.maxZ, s > 0 ? st.minX : st.maxX, s > 0 ? st.maxX : st.minX, y0, hi);
+  const wallBox = (x0: number, x1: number, z0: number, z1: number) => { const b = aabb(x0, x1, z0, z1); ctx.collisions.addBox(b.minX, b.maxX, b.minZ, b.maxZ); };
+  for (const [px, pz] of [[-half, -half], [half, -half], [-half, half], [half, half]]) { const [wx, wz] = toWorld(px, pz); ctx.collisions.addCircle(wx, wz, 0.2); }
+  wallBox(-CW / 2, CW / 2, CZ - CD / 2 - 0.9, CZ + CD / 2); // (the counter, and the shelves behind it)
+
+  return places.map((mx, i) => {
+    const [sx, sz] = toWorld(mx, CZ + CD / 2 + 0.5), [wx, wz] = toWorld(mx, CZ);
+    return { x: sx, z: sz, yaw, mortar: new THREE.Vector3(wx, hi + top + MORTAR.rim, wz), pestle: pestles[i] };
+  });
 }

@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
+import { ALMOND_TREES, TREE_PLOT_SPOTS, ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -167,7 +167,8 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     g.fill();
   }
   g.fillStyle = style === 'garden' ? 'rgba(232,140,40,0.85)' : L.path;
-  for (let z = ORCHARD.minZ; z <= ORCHARD.maxZ; z += ORCHARD.spacing) for (let x = ORCHARD.minX; x <= ORCHARD.maxX; x += ORCHARD.spacing) (circle(X(x), Y(z), 1.2 * k), g.fill());
+  for (const t of ALMOND_TREES) (circle(X(t.x), Y(t.z), 1.2 * k), g.fill());
+  for (const t of TREE_PLOT_SPOTS) (circle(X(t.x), Y(t.z), 0.7 * k), g.fill());
   g.fillStyle = L.seal;
   g.fillRect(X(MOUNTAIN_GATE.x + MOUNTAIN_GATE.width / 2), Y(MOUNTAIN_GATE.z) - k, MOUNTAIN_GATE.width * s, 2.2 * k);
   g.restore();
@@ -238,7 +239,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     wheelLogo(37, 76);
     label('map.pond', POND.x, POND.z);
     label('map.waterfall', WATERFALL.x + 24, WATERFALL.z); // (a little in from the falls: on them, the compass's West seal covered it)
-    label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2);
+    label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.almondZ + ORCHARD.maxZ) / 2);
   }
 
   // ---- compass: four seals

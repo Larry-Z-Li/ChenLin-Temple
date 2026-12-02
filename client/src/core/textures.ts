@@ -24,6 +24,23 @@ export function glowTexture() {
   }));
 }
 
+let softShadow: THREE.Texture | null = null;
+/**
+ * A soft round shadow, darkest in the middle, to lie flat under a small thing: where the sun's shadows are too coarse
+ * (a mortar on a counter), or there's no light to cast one (a bench by a lamp at night). `strength`: how dark.
+ */
+export function softShadowMaterial(strength = 0.5) {
+  softShadow ??= canvasTexture(64, 64, (g) => {
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(0,0,0,1)');
+    grd.addColorStop(0.55, 'rgba(0,0,0,0.75)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+  });
+  return new THREE.MeshBasicMaterial({ map: softShadow, transparent: true, opacity: strength, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+
 /** Text on a transparent background, e.g. name tags and plaques. */
 export function textTexture(text: string, opts: { font?: string; color?: string; bg?: string; w?: number; h?: number; border?: string } = {}) {
   const w = opts.w ?? 512, h = opts.h ?? 128;

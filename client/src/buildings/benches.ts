@@ -4,6 +4,7 @@ import { BENCHES } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { surface } from './surfaces';
+import { groundShadow } from '../world/groundShadows';
 
 const LEN = 2.0;
 
@@ -27,6 +28,7 @@ export function buildBenches(ctx: WorldContext) {
     m.compose(new THREE.Vector3(bench.x, ctx.ground.heightAt(bench.x, bench.z), bench.z), q.setFromAxisAngle(up, bench.face), one);
     stone.setMatrixAt(i, m);
     wood.setMatrixAt(i, m);
+    groundShadow(bench.x, ctx.ground.heightAt(bench.x, bench.z), bench.z, 2.7, 1.4, bench.face);
     // Two circles along the bench's length (works at any angle).
     const ax = Math.cos(bench.face), az = -Math.sin(bench.face); // bench's local +X
     const fx = Math.sin(bench.face), fz = Math.cos(bench.face); // direction the sitter faces

@@ -393,11 +393,7 @@ function lotusLamp(x: number, y: number, z: number, flames: Flame[]) {
   g.add(new THREE.Mesh(mergeGeometries(petals), mat(0xeab6aa, { roughness: 0.6 })));
   g.add(cylinder(0.045, 0.045, 0.14, mat(0xf4ead2, { roughness: 0.6 }), 0, 1.42, 0, 10));
   flames.push({ x, y: y + 1.66, z, size: 1 });
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc06a, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }));
-  halo.position.y = 1.62;
-  halo.scale.setScalar(0.9);
-  halo.userData.indoor = true;
-  g.add(halo);
+  // (no round halo round the flame any more: a disc of light in the air read as a sticker; see world/nightGlow.ts)
   return g;
 }
 

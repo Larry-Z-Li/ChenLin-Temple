@@ -20,7 +20,7 @@ const GROUNDS = (() => {
     ...HALLS.map((h) => [h.x, h.z, Math.max(...hallHalf(h))] as [number, number, number]),
     ...PAGODAS.map((p) => [p.x, p.z, 12] as [number, number, number]),
     [PLAZA.x, PLAZA.z, PLAZA.halfW], [MOUNTAIN_GATE.x, MOUNTAIN_GATE.z, 8], [POND.x, POND.z, POND.radius + 4],
-    [(ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2, (ORCHARD.maxX - ORCHARD.minX) / 2 + 4],
+    [(ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.almondZ + ORCHARD.maxZ) / 2, (ORCHARD.maxX - ORCHARD.minX) / 2 + 4],
     [(DORM.minX + DORM.maxX) / 2, (DORM.minZ + DORM.maxZ) / 2, 16], [ABBOT.x, ABBOT.z, 8], [CHERRY_GROVE.x, CHERRY_GROVE.z, CHERRY_GROVE.r],
     [WATERFALL.x, WATERFALL.z, 10], // (a place to fly to)
   ];

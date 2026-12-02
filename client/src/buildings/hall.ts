@@ -4,10 +4,10 @@ import { DEITIES } from '../config/deities';
 import { hallBay, hallYaw, PLATFORM_H, type HallDef } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/context';
-import { ceilingTexture, textTexture, verticalTextTexture } from '../core/textures';
+import { ceilingTexture } from '../core/textures';
 import { assetUrl, type ThangkaEntry } from '../content/manifest';
 import { showThangka } from '../ui/thangkaView';
-import { inscription, localized, onLocaleChange, t, type I18nKey } from '../i18n';
+import { inscription, localized, t, type I18nKey } from '../i18n';
 import { clamp } from '../core/math';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { furnishHall, hangPalaceLanterns, type CushionBlock } from './hallFurnishings';
@@ -16,8 +16,10 @@ import { lacquerAltar } from './altar';
 import { plaster } from './plaster';
 import { surface } from './surfaces';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
+import { roofTileNormal } from '../core/surfaceDetail';
 import { buildOfferingTable, TABLE_LENGTH } from './offeringTable';
 import { buildStatueSlot } from './statue';
+import { nameBoard } from './signs';
 import { haloPoints, nightGlow } from '../world/nightGlow';
 import { buildThangka } from './thangka';
 import { addLamp, addLampAt } from '../world/lightPool';
@@ -43,18 +45,6 @@ const frontLanterns: Hang[] = [], eaveLanterns: Hang[] = [], windBells: Hang[] =
  * sway: their instance matrices are rewritten each frame while a hall is near. Call after the halls, before the night
  * lights are built.
  */
-
-/**
- * A box without its front (+z) face: for a board whose lettered panel IS its front. A separate face laid over a box's
- * own front fights it for depth from far off (the two flicker through each other), however small the gap.
- */
-function openFrontBox(w: number, h: number, d: number) {
-  const g = new THREE.BoxGeometry(w, h, d), idx = g.getIndex()!, keep: number[] = [];
-  for (const gr of g.groups) if (gr.materialIndex !== 4) for (let i = gr.start; i < gr.start + gr.count; i++) keep.push(idx.getX(i)); // (4: the +z face)
-  g.setIndex(keep);
-  g.clearGroups();
-  return g;
-}
 
 export function buildEaveLanterns(ctx: WorldContext) {
   const lanterns = [...frontLanterns, ...eaveLanterns];
@@ -160,7 +150,8 @@ function turnedContext(ctx: WorldContext, ox: number, oz: number, yaw: number, r
         ...t, x: X(t.x, t.z), z: Z(t.x, t.z), facing: yaw,
         slots: t.slots.map((p) => ({ ...p, x: X(p.x, p.z), z: Z(p.x, p.z) })),
         vases: t.vases?.map((p) => ({ ...p, x: X(p.x, p.z), z: Z(p.x, p.z) })),
-        waterRack: t.waterRack && { ...t.waterRack, x: X(t.waterRack.x, t.waterRack.z), z: Z(t.waterRack.x, t.waterRack.z), tiers: t.waterRack.tiers.map((r) => ({ y: r.y, x0: X(r.x0, r.z), z: Z(r.x0, r.z), x1: X(r.x1, r.z), z1: Z(r.x1, r.z) })) },
+        chalices: t.chalices?.map((p) => ({ ...p, x: X(p.x, p.z), z: Z(p.x, p.z) })),
+        perfume: t.perfume?.map((p) => ({ ...p, x: X(p.x, p.z), z: Z(p.x, p.z) })),
         bowl: t.bowl && { ...t.bowl, x: X(t.bowl.x, t.bowl.z), z: Z(t.bowl.x, t.bowl.z) },
         stand: t.stand && { x: X(t.stand.x, t.stand.z), z: Z(t.stand.x, t.stand.z) },
       }),
@@ -289,10 +280,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     const xs = Array.from({ length: nCols }, (_, i) => hx - hw + 0.4 + (i * (width - 0.8)) / (nCols - 1));
     const right = Math.min(...xs.filter((v) => v > hx)), left = Math.max(...xs.filter((v) => v < hx));
     def.couplet.forEach((text, i) => {
-      const board = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.42, 2.9),
-        new THREE.MeshStandardMaterial({ map: verticalTextTexture(text, { bg: '#2a120c', border: '#c9a24a' }), roughness: 0.55 }),
-      );
+      const board = nameBoard(() => text, { w: 0.42, h: 2.9, tone: 'lacquer', vertical: true, texW: 136, texH: 1024 });
       board.position.set(i === 0 ? right : left, F + 2.35, front + 1.0 + 0.29);
       g.add(board);
     });
@@ -325,7 +313,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
   // ---- Roof ----
   const eave = isShrine ? 1.6 : 2.4;
-  const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture('tile', ZEN_ROOF), roughness: 0.75, side: THREE.DoubleSide });
+  // (the tiles' relief too, so light runs along the rows: core/surfaceDetail.ts; glazed, a little glossier than before)
+  const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture('tile', ZEN_ROOF), normalMap: roofTileNormal(), roughness: 0.6, side: THREE.DoubleSide });
   const gableMat = plaster(THREE.DoubleSide), edgeMat = surface('darkWood', ZEN_WOOD_DARK, { side: THREE.DoubleSide });
   const ridgeMat = mat(0x2b2b2e, { roughness: 0.7 });
   /** A curved 入母屋 roof (gable < 1) or a hipped skirt (gable ≈ 1); returns how high its corners turn up. */
@@ -395,20 +384,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   // ---- Name plaque over the door (re-rendered on language change) ----
   // (the lettering drawn just in front of its board: 6 mm out and pulled forward in depth, or from afar the board shows
   // through it in flickering bands)
-  const plaqueMat = new THREE.MeshStandardMaterial({ roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  const drawPlaque = () => {
-    plaqueMat.map?.dispose();
-    plaqueMat.map = textTexture(inscription(t(def.nameKey as I18nKey)), { bg: '#1d2b4a', color: '#e8c76a', border: '#c9a24a', w: 1024, h: 192 });
-    plaqueMat.needsUpdate = true;
-  };
-  drawPlaque();
-  onLocaleChange(drawPlaque);
   const plaqueW = Math.min(width * 0.6, 7, isShrine ? 7 : (H - doorH - 0.35) / 0.1875); // (fits between the door and the eaves)
-  const plaque = new THREE.Group(); // (a plain box and one lettered plane: two draws, not six)
-  plaque.add(new THREE.Mesh(openFrontBox(plaqueW, plaqueW * 0.1875, 0.12), mat(0x1d2b4a))); // (no front face: the lettering is the front)
-  const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueW * 0.1875), plaqueMat);
-  plaqueFace.position.z = 0.06; // (exactly where the board's front would be: nothing behind it to fight with at any distance)
-  plaque.add(plaqueFace);
+  const plaque = nameBoard(() => inscription(t(def.nameKey as I18nKey)), { w: plaqueW, h: plaqueW * 0.1875, tone: 'blue', texW: 1024, texH: 192 });
   plaque.position.set(hx, isShrine ? F + H - 0.25 : F + doorH + (H - doorH) / 2 - (skirt ? 0.2 : 0), (isShrine ? front - 0.2 : front) + T / 2 + 0.2);
   g.add(plaque);
 
@@ -450,19 +427,11 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
     // Name plate, standing on the altar between the statue's plinth and the water bowls (up where it reads over the
     // offering table)
-    const plateMat = new THREE.MeshStandardMaterial({ roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); // (in front of its board: see the plaque)
-    const drawPlate = () => {
-      plateMat.map?.dispose();
-      plateMat.map = textTexture(inscription(t(DEITIES[id].nameKey as I18nKey)), { bg: '#5a1a12', color: '#e8c76a', w: 512, h: 128 });
-      plateMat.needsUpdate = true;
-    };
-    drawPlate();
-    onLocaleChange(drawPlate);
     const frame = mat(0x3a120c, { roughness: 0.6 }), pz = altarZ + 0.68, py = F + altarH + 0.1 + 0.08;
-    const plate = new THREE.Group(); // (box + lettered plane: two draws, not six)
-    plate.add(new THREE.Mesh(openFrontBox(1.2, 0.3, 0.04).translate(0, 0.15, 0), frame)); // (no front face: the lettering is the front)
-    const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3).translate(0, 0.15, 0.02), plateMat);
-    plate.add(plateFace);
+    const plate = new THREE.Group();
+    const plateBoard = nameBoard(() => inscription(t(DEITIES[id].nameKey as I18nKey)), { w: 1.2, h: 0.3, tone: 'lacquer', texW: 512, texH: 128 });
+    plateBoard.position.y = 0.15;
+    plate.add(plateBoard);
     plate.position.set(sx, py, pz);
     g.add(plate, box(0.9, 0.08, 0.14, frame, sx, py - 0.08, pz)); // (on a low stand)
   });

@@ -4,7 +4,7 @@ import { isTestName, type Anim } from '../../../shared/protocol';
 import { damp } from '../core/math';
 import { glowTexture, textTexture } from '../core/textures';
 import { chaliceGeometries, lanternGeometries } from '../activities/wishLanterns';
-import { waterBowlKit } from '../activities/waterTable';
+import { waterJugKit } from '../activities/waterTable';
 import { CLOUD_TOP, makeCloud } from '../world/cloud';
 
 /** Joint targets (radians, except hipY in metres). Limbs hang along -Y; +x rotation swings them forward. */
@@ -59,10 +59,12 @@ const CARRY_ARMS = { lArm: 1.0, rArm: 1.0, lArmZ: 0.42, rArmZ: -0.42, lFore: 0.8
 const CARRY: Pose = { ...STAND, ...CARRY_ARMS, head: 0.12 };
 const CARRY_BOW: Pose = { ...STAND, ...CARRY_ARMS, torso: 0.55, head: 0.25 };
 
-/** The poses a bowl of water (供水) is held in: on your feet, taking it up, kneeling to fill it at the pond. Others (seated): set down. */
-const BOWL_POSES = new Set<Anim>(['idle', 'walk', 'run', 'reach', 'pKneelUp', 'pRise', 'bow']);
+/** The poses the jug of water (供水) is held in: on your feet, taking it up, kneeling to fill it at the pond. Others (seated): set down. */
+const BOWL_POSES = new Set<Anim>(['idle', 'walk', 'run', 'reach', 'pKneelUp', 'pRise', 'bow', 'kneel', 'kneelBow']);
+/** The right arm with the jug hanging from the hand by its handle: let down, a little forward and out, the elbow easy (on your feet; kneeling). */
+const JUG_ARM = { rArm: 0.28, rArmZ: 0.12, rFore: 0.4, rForeZ: 0, rPalm: 0 }, JUG_ARM_KNEEL = { rArm: 0.55, rArmZ: 0.16, rFore: 0.55, rForeZ: 0, rPalm: 0 };
 /** How big the bowl is in the hands (world scale: the table's bowls, a little over 13 cm across). */
-const BOWL_HELD = 1.35;
+const BOWL_HELD = 1; // (a jug now, 19 cm tall: the bowl it replaced was 1.35 its size)
 
 /** Standing, the right arm out to the side and a little forward, the hand at rail height (the great prayer wheel). */
 const WHEEL_ARM: Pose = { ...STAND, torso: 0.04, rArm: 0.3, rArmZ: 0.95, rFore: 0.1, rPalm: 0, head: 0 };
@@ -152,6 +154,7 @@ function chestZ(x: number, y: number) {
 /** How big a carried lantern is by default (world scale): a wall lantern's size, so it doesn't change in your hands. */
 export const LANTERN_HELD = 0.9;
 const heldScale = new THREE.Vector3(), qHand = new THREE.Quaternion(), qRoot = new THREE.Quaternion();
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _xAxis = new THREE.Vector3(1, 0, 0);
 /** The incense's lean: up, a little toward where the body faces (−z). */
 const INCENSE_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.35);
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -187,6 +190,15 @@ export class Avatar {
   private joints: Record<'lThigh' | 'rThigh' | 'lShin' | 'rShin' | 'lArm' | 'rArm' | 'lFore' | 'rFore' | 'lHand' | 'rHand', THREE.Group>;
   private incense: { stick: THREE.Mesh; tip: THREE.Sprite } | null = null;
   private bowl: { g: THREE.Group; water: THREE.Mesh; state: 0 | 1 | 2 } | null = null;
+  /** The jug in the hand: tipped forward this far (radians, about where it's gripped: to scoop with it), and this size (1; shrinking to nothing as it's put away). */
+  jugTilt = 0;
+  jugScale = 1;
+  /**
+   * Joint angles asked for from outside, over whatever the pose would be (a step of a sequence that the named poses
+   * haven't got: bowed right down at the water's edge, an arm let down to it). Null: the pose as it is.
+   */
+  poseOverride: Partial<Pose> | null = null;
+  private mixed = {} as Pose;
   private pose: Pose = { ...STAND };
   private meshes: THREE.Mesh[] = [];
   private smallParts: THREE.Mesh[] = [];
@@ -399,11 +411,20 @@ export class Avatar {
     this.incense.tip.visible = state === 2;
   }
 
-  /** A gilt bowl before you in both hands (供水): 0 = none, 1 = empty, 2 = with water from the pond. */
+  /** Where the mouth of the jug in the hand is, in the world (null: none held). For the rings where it meets the water. */
+  jugMouth(out: THREE.Vector3) {
+    const b = this.bowl;
+    if (!b?.g.visible) return null;
+    b.g.updateWorldMatrix(true, false);
+    return b.g.localToWorld(out.set(0, waterJugKit().lip, 0));
+  }
+
+  /** A gilt jug in the right hand, by its handle (供水; it was a bowl, before you in both): 0 = none, 1 = empty, 2 = with water from the pond. */
   holdBowl(state: 0 | 1 | 2) {
     if (!this.bowl) {
       if (!state) return;
-      const kit = waterBowlKit(), g = new THREE.Group(), water = new THREE.Mesh(kit.water, kit.waterMat), cup = new THREE.Mesh(kit.bowl, kit.gold);
+      const kit = waterJugKit(), g = new THREE.Group(), water = new THREE.Mesh(kit.water, kit.waterMat), cup = new THREE.Mesh(kit.jug, kit.gold);
+      cup.rotation.y = water.rotation.y = Math.PI / 2; // (its spout forward, its handle toward you)
       cup.castShadow = false;
       g.add(cup, water);
       g.visible = false;
@@ -558,7 +579,10 @@ export class Avatar {
     const wheeling = this.wheelArm && moving;
     // a bowl of water: in both hands before you (not with a lantern or incense in them, nor seated: then it's set down)
     const bowlOn = !!this.bowl?.state && !carrying && !this.incense?.stick.visible && !holding && !wheeling && BOWL_POSES.has(this.anim);
-    const target = wheeling ? WHEEL_ARM : (carrying || bowlOn) && moving ? CARRY : (carrying || bowlOn) && this.anim === 'bow' ? CARRY_BOW : holding ? POSES[this.hold!] : this.clasp && moving && this.anim !== 'run' ? CLASP : POSES[this.anim];
+    let target = wheeling ? WHEEL_ARM : carrying && moving ? CARRY : carrying && this.anim === 'bow' ? CARRY_BOW : holding ? POSES[this.hold!] : this.clasp && moving && this.anim !== 'run' && !bowlOn ? CLASP : POSES[this.anim];
+    // the jug: in the right hand, by its handle (not before you in both, as the bowl was); reaching for it, the reach's own arm
+    if (bowlOn && this.anim !== 'reach') target = Object.assign(this.mixed, target, this.anim === 'kneel' || this.anim === 'kneelBow' ? JUG_ARM_KNEEL : JUG_ARM);
+    if (this.poseOverride) target = Object.assign(this.mixed, target, this.poseOverride);
     const p = this.pose;
     const rate = 8;
     for (const k in target) (p as unknown as Record<string, number>)[k] = damp((p as unknown as Record<string, number>)[k], (target as unknown as Record<string, number>)[k], rate, dt);
@@ -610,18 +634,21 @@ export class Avatar {
       this.lantern!.g.quaternion.copy(j.rHand.getWorldQuaternion(qHand).invert().multiply(this.root.getWorldQuaternion(qRoot)));
     }
     if (this.bowl) {
-      // the bowl level whatever the arms do, between the hands when they're together (else in the right), its foot on them
+      // The jug hangs from the right hand by its handle: upright whatever the arm does (or tipped forward by jugTilt,
+      // about the grip), the far side of its handle in the palm, its spout forward.
       const g = this.bowl.g;
       g.visible = bowlOn;
       if (bowlOn) {
-        j.lHand.updateWorldMatrix(true, false);
         j.rHand.updateWorldMatrix(true, false);
         this.root.getWorldQuaternion(qRoot);
-        const r = j.rHand.getWorldPosition(_v1), l = j.lHand.getWorldPosition(_v2);
-        if (r.distanceTo(l) < 0.4) r.lerp(l, 0.5);
-        g.quaternion.copy(j.rHand.getWorldQuaternion(qHand).invert().multiply(qRoot));
-        g.position.copy(j.rHand.worldToLocal(r.add(_v3.set(0, 0.03, 0))));
-        g.scale.setScalar(BOWL_HELD / (j.rHand.getWorldScale(heldScale).x || 1));
+        const kit = waterJugKit(), size = BOWL_HELD * this.jugScale;
+        const turn = _q1.copy(qRoot).multiply(_q2.setFromAxisAngle(_xAxis, -this.jugTilt)); // (its own turn in the world)
+        // (the cup is set a quarter turn round in the group, spout forward: the handle's far side is toward you, +z)
+        const grip = _v2.set(0, kit.grip.y, -kit.grip.x).multiplyScalar(size).applyQuaternion(turn);
+        const palm = j.rHand.localToWorld(_v1.set(0, -0.06, 0));
+        g.quaternion.copy(j.rHand.getWorldQuaternion(qHand).invert().multiply(turn));
+        g.position.copy(j.rHand.worldToLocal(palm.sub(grip)));
+        g.scale.setScalar(size / (j.rHand.getWorldScale(heldScale).x || 1));
       }
     }
     if (this.incense?.stick.visible) {

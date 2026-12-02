@@ -4,6 +4,8 @@ import type { WorldContext } from '../core/context';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { glowTexture } from '../core/textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { waterChaliceKit } from '../activities/waterTable';
+import { PERFUME_PER_TRAY, PERFUME_TRAYS, WATER_CHALICES } from '../../../shared/protocol';
 import { box, cylinder, mat } from './materials';
 
 /** Every hall's table is this size (m). */
@@ -24,8 +26,9 @@ function vaseGeometry() {
  */
 export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number, floorY: number, z: number, length = TABLE_LENGTH) {
   const g = new THREE.Group();
-  // (the table is 20 cm deeper at the back, for its raised row of racks and vases; the front, where people kneel, stays put)
-  const H = 0.85, D = 1.1, zc = z - 0.1;
+  // (the table is 30 cm deeper at the back, for its vases and the step the water chalices stand on; the front, where
+  // people kneel, stays put)
+  const H = 0.85, D = 1.2, zc = z - 0.15;
   const wood = mat(THEME.table, { roughness: 0.55 });
   g.add(box(length, 0.08, D, wood, x, floorY + H - 0.08, zc));
   g.add(box(length - 0.3, H - 0.08, D - 0.25, mat(0x4a2214, { roughness: 0.6 }), x, floorY, zc));
@@ -50,7 +53,7 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
     s.castShadow = false;
     stack.add(s);
   }
-  stack.position.set(x + 0.43, top, z + 0.24); // (between the bowl and the right 供水 stand, clear of its bowls)
+  stack.position.set(x + 0.47, top, z + 0.26); // (beside the bowl, in front of the chalices' step)
   g.add(stack);
 
   // Altar candles at both ends
@@ -83,8 +86,8 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
       slots.push({ x: tx, y: top + ty + 0.035, z: tz, pile: TIER_PILE });
     }
   };
-  // Left to right: candle [stand stand] [4 vases] [供水 stand] bowl [供水 stand] [4 vases] [stand stand] candle: the fruit
-  // and vases measured in from the ends, the water stands out from the middle
+  // Left to right: candle [stand stand] [4 vases] bowl, the seven chalices behind it [4 vases] [stand stand] candle: the
+  // fruit and vases measured in from the ends
   const end = length / 2;
   for (const s of [-1, 1]) for (const d of [0.72, 1.3]) stand(x + s * (end - d), z + 0.08); // (the plates clear the candles and each other)
 
@@ -103,24 +106,40 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
   vaseMesh.receiveShadow = true;
   g.add(vaseMesh);
 
-  // Two 供水 stands, one each side of the incense bowl: five red-lacquer steps rising to the back of the table, gilt
-  // edges, a row of 5 offering bowls a step: 25 a stand, 50 in all (MAX_WATER_PER_HALL). The tiers are listed step by
-  // step, left stand then right, so the bowls fill both stands' front steps first (offerings.ts: RACK_ROW a tier).
+  // 供水: seven gilt chalices in a row behind the incense bowl, on a low red-lacquer step with gilt edges (so they stand
+  // clear of the bowl, seen from the front). Empty here: their water is the hall's (offerings.ts), a fifth fuller for
+  // every jug poured along them.
   const lacquer = mat(0x9c1f17, { roughness: 0.35 });
-  const rackTiers: { y: number; z: number; x0: number; x1: number }[] = [];
-  const RW = 0.78, TD = 0.14, RZ = z + 0.05, RX = 0.84;
-  for (let i = 0; i < 5; i++)
+  const STEP_W = 1.96, STEP_D = 0.24, STEP_H = 0.2, STEP_Z = z - 0.5, GAP = 0.28; // (the chalices 23 cm across: 28 cm apart, clear of the bowl in front and the vases either side)
+  g.add(box(STEP_W, STEP_H, STEP_D, lacquer, x, top, STEP_Z, false));
+  g.add(box(STEP_W + 0.02, 0.012, STEP_D + 0.01, gold, x, top + STEP_H - 0.004, STEP_Z, false)); // gilt top edge
+  g.add(box(STEP_W + 0.02, 0.025, 0.008, gold, x, top + STEP_H - 0.03, STEP_Z + STEP_D / 2, false)); // gilt band on the front
+  const kit = waterChaliceKit(), chalices: { x: number; y: number; z: number }[] = [], cups: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < WATER_CHALICES; i++) {
+    const c = { x: x + (i - (WATER_CHALICES - 1) / 2) * GAP, y: top + STEP_H + 0.008, z: STEP_Z };
+    chalices.push(c);
+    cups.push(kit.cup.clone().translate(c.x, c.y, c.z));
+  }
+  const cupMesh = new THREE.Mesh(mergeGeometries(cups)!, kit.gold);
+  cupMesh.castShadow = false;
+  g.add(cupMesh);
+
+  // 香水: two trays for bottles of perfume, one each side of the incense bowl at the front (between it and the vases):
+  // red lacquer with a gilt rim, twenty places to a tray, five across and four deep, filled from the front left.
+  const perfume: { x: number; y: number; z: number }[] = [];
+  const TRAY_W = 0.46, TRAY_D = 0.36, TRAY_X = 0.98, TRAY_Z = z + 0.2, COLS = 5, ROWS = PERFUME_PER_TRAY / COLS;
+  for (let tray = 0; tray < PERFUME_TRAYS; tray++) {
+    const tx = x + (tray === 0 ? -1 : 1) * TRAY_X;
+    g.add(box(TRAY_W, 0.018, TRAY_D, lacquer, tx, top, TRAY_Z, false));
     for (const s of [-1, 1]) {
-      const h = 0.1 * (i + 1), tz = RZ - TD * (i + 0.5), ty = top + h, cx = x + s * RX;
-      g.add(box(RW, h, TD, lacquer, cx, top, tz, false));
-      g.add(box(RW + 0.02, 0.012, TD + 0.01, gold, cx, ty - 0.004, tz, false)); // gilt top edge
-      g.add(box(RW + 0.02, 0.025, 0.008, gold, cx, ty - 0.03, tz + TD / 2, false)); // gilt band on the front
-      rackTiers.push({ y: ty, z: tz, x0: cx - RW / 2 + 0.09, x1: cx + RW / 2 - 0.09 });
+      g.add(box(TRAY_W + 0.02, 0.03, 0.012, gold, tx, top, TRAY_Z + s * (TRAY_D / 2), false));
+      g.add(box(0.012, 0.03, TRAY_D + 0.02, gold, tx + s * (TRAY_W / 2), top, TRAY_Z, false));
     }
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) perfume.push({ x: tx + (c - (COLS - 1) / 2) * 0.082, y: top + 0.018, z: TRAY_Z + TRAY_D / 2 - 0.05 - r * 0.082 });
+  }
 
   ctx.offeringTables.push({
-    hallId, x, y: top, z, length, slots, bowl: { x, y: top + 0.27, z: bz, r: 0.28 }, vases,
-    waterRack: { x, y: top, z: RZ - TD * 2.5, tiers: rackTiers },
+    hallId, x, y: top, z, length, slots, bowl: { x, y: top + 0.27, z: bz, r: 0.28 }, vases, chalices, perfume,
   });
 
   let layer = -1;

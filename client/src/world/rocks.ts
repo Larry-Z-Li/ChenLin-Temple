@@ -5,7 +5,10 @@ import { mulberry32, noise2 } from '../core/math';
 import { nearestRiver } from './stream';
 import { terrainHeight } from './terrain';
 import { scattered } from './vegetation';
-import { isReserved } from './zones';
+import { builtSince, isReserved as reservedNow } from './zones';
+
+/** The scatter's question: reserved as the valley was planted (zones.ts builtSince says why); what's built since is left out after the drawing. */
+const isReserved = (x: number, z: number, margin?: number) => reservedNow(x, z, margin, true, true);
 
 /**
  * Boulders and outcrops over the land: thick on the mountainsides and the steep ground, scattered sparsely over the
@@ -32,9 +35,10 @@ export function buildRocks(ctx: WorldContext) {
     d.rotation.set((rng() - 0.5) * 0.4 + slope * 0.3, rng() * Math.PI * 2, (rng() - 0.5) * 0.4);
     d.scale.setScalar(size);
     d.updateMatrix();
-    const s = Math.floor(rng() * 3);
+    const s = Math.floor(rng() * 3), colour = new THREE.Color().setHSL(0.09 + rng() * 0.04, 0.06 + rng() * 0.05, 0.2 + rng() * 0.08);
+    if (builtSince(x, z, 2)) return; // (drawn and counted, as it always was; not put down)
     per[s].push(d.matrix.clone());
-    cols[s].push(new THREE.Color().setHSL(0.09 + rng() * 0.04, 0.06 + rng() * 0.05, 0.2 + rng() * 0.08));
+    cols[s].push(colour);
   };
   let placed = 0;
   for (let t = 0; t < 30000 && placed < 350; t++) {

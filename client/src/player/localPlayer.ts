@@ -9,6 +9,8 @@ import { damp, dampAngle } from '../core/math';
 import { Avatar } from './avatar';
 
 const WALK = 3.8, RUN = 6.0, RADIUS = 0.32;
+/** In a hall you don't run, and you walk slower: this much of the walk outside. */
+const INDOORS = 0.7;
 
 export type PlayerMode = 'free' | 'seated' | 'riding' | 'ritual';
 
@@ -85,6 +87,8 @@ export class LocalPlayer {
   holdAnim: Anim | null = null;
   /** While the beads are out, ← → turn them instead of walking. */
   arrowsForBeads = false;
+  /** Inside a hall (the game says, each frame): no running there, and a slower walk (INDOORS). */
+  indoors = false;
 
   update(dt: number, input: Input, camYaw: number, collisions: CollisionWorld, ground: Ground) {
     if (this.flying && this.mode === 'free') return this.fly(dt, input, camYaw);
@@ -106,12 +110,12 @@ export class LocalPlayer {
       mag = Math.min(1, Math.hypot(mx, mz));
     }
 
-    const running = input.isDown('ShiftLeft', 'ShiftRight') || (mag > 0.95 && !(mx % 1 === 0 && mz % 1 === 0));
+    const running = !this.indoors && (input.isDown('ShiftLeft', 'ShiftRight') || (mag > 0.95 && !(mx % 1 === 0 && mz % 1 === 0)));
     const target = _target.set(0, 0);
     if (mag > 0.05) {
       // Camera-relative: forward = (-sin θ, -cos θ), right = (cos θ, -sin θ)
       const s = Math.sin(camYaw), c = Math.cos(camYaw);
-      target.set(-s * -mz + c * mx, -c * -mz - s * mx).normalize().multiplyScalar((running ? RUN : WALK) * Math.min(1, mag));
+      target.set(-s * -mz + c * mx, -c * -mz - s * mx).normalize().multiplyScalar((running ? RUN : this.indoors ? WALK * INDOORS : WALK) * Math.min(1, mag));
       this.gestureAnim = null;
     }
     this.vel.x = damp(this.vel.x, target.x, 10, dt);

@@ -13,18 +13,21 @@ import {
   DEFAULT_TEMPLE_TZ,
   ID_RE,
   PROTOCOL_VERSION,
-  FRUIT_ID_RE,
-  FRUIT_REGROW_MS,
   FRUIT_PER_DAY_PER_HALL,
   FLOWERS_PER_DAY_PER_HALL,
   INCENSE_PER_DAY_PER_HALL,
   WATER_PER_DAY_PER_HALL,
-  FLOWER_REGROW_MS,
   INVENTORY_MAX,
   MAX_FLOWERS_PER_HALL,
   MAX_FRUIT_PER_HALL,
   MAX_INCENSE_PER_HALL,
-  MAX_WATER_PER_HALL,
+  WATER_DROP_MS,
+  WATER_FIFTHS,
+  ALMOND_MAX,
+  MAX_PERFUME_PER_HALL,
+  PERFUME_CARRY_MAX,
+  PERFUME_MORTARS,
+  PERFUME_PER_DAY_PER_HALL,
   isFlower,
   offeringLive,
   type Flower,
@@ -59,11 +62,15 @@ import {
   type Transform,
   type WelcomeMsg,
 } from '../../shared/protocol';
+import {
+  FLOWERS_PER_PERSON, SEEDS_MAX, TREE_FRUIT_PER_DAY, TREES_PER_PERSON, isSeed, isTreeSeed, plotKind, plotStage, seedCost, treeDay,
+  type GardenPlot, type Purse, type Seed,
+} from '../../shared/garden';
 import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
 import { GW_AT, GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
 import { isBlocked } from '../../shared/moderation';
-import { FLOWER_BEDS, OFFERING_HALL_IDS, PLANTS_PER_BED_MAX, WISH_BOARDS, isFlowerId, isFruitId, isWheelId } from '../../shared/ids';
+import { OFFERING_HALL_IDS, WISH_BOARDS, isWheelId } from '../../shared/ids';
 import { openStore } from './store';
 import { createAuth, type AuthSession } from './auth';
 
@@ -135,6 +142,7 @@ const server = http.createServer((req, res) => {
   if (auth.owns(req)) return void auth.handle(req, res); // accounts: /api/auth/*, /api/account (auth.ts)
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
+  if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
   if (req.method === 'GET' && req.url === '/api/profile') return void profile(req, res);
   if (req.method === 'POST' && req.url === '/api/bug') return void bugReport(req, res);
   if (req.method === 'GET' && req.url === '/api/bugs') {
@@ -223,6 +231,17 @@ interface Client {
   flowers: Partial<Record<Flower, number>>;
   /** Bowls of water from the release pond carried (0 or 1), not yet offered. */
   water: number;
+  /**
+   * Almonds in the hand (0 or ALMOND_MAX), bottles of perfume carried, and the perfume being made: 0 nothing in the
+   * mortar, 1 the almond in, 2 the flower too (`perfumeFlower`: which). The perfume being made is the person's, not the
+   * mortar's: it waits while they're away from the hut, and is taken up again at whichever mortar they come back to.
+   */
+  almond: number;
+  perfume: number;
+  perfumeStage: 0 | 1 | 2;
+  perfumeFlower: Flower | null;
+  /** The mortar in the perfume hut this person is at (-1: none). */
+  mortar: number;
   lastWater: number;
   /** Taking a seat and starting a blessing are told to everyone: each at most every SEAT_GAP_MS / BLESS_GAP_MS. */
   lastSeat: number;
@@ -240,6 +259,9 @@ interface Client {
    * `verified`: its email is confirmed (needed to hang wishes and flags); kept current when it's confirmed meanwhile. */
   account: { id: string; name: string; verified: boolean } | null;
   sess: string | null;
+  /** The account's seeds and spent merit, as last read or changed (shared/garden.ts), and whether a change is being saved now (one at a time). */
+  purse: Purse | null;
+  pursing: boolean;
   /** Their browser unpacks gzip: the welcome's lanterns and offerings come packed (view.ts BIN_WORLD). */
   gz: boolean;
   /** A tester (isTestName): sees everyone, is shown to no one. */
@@ -414,6 +436,40 @@ const blessingNow = new Set<string>();
  * campus, an office, a phone network; keyed by that, one guest's blessing made all of them wait). */
 const blesser = (c: { account: unknown; who: string; id: string }) => (c.account ? c.who : `c:${c.id}`);
 
+// ---------- The planted gardens' news: how many of an account's flowers were plucked and fruit picked by others that it
+// hasn't been told of (and credited) yet: account id -> [flowers, fruit]. Told as it happens to one who is here, as they
+// come in to one who wasn't; off the list once their page says it has them (gardenAck). Kept in the store. ----------
+const gardenNews = new Map<string, [number, number]>();
+let newsLoaded = false;
+try {
+  const saved = JSON.parse((await loadSure('garden-news.json', 'garden')) ?? '{}') as Record<string, unknown> | null;
+  for (const [id, v] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
+    if (Array.isArray(v) && Number.isInteger(v[0]) && Number.isInteger(v[1]) && (v[0] > 0 || v[1] > 0)) gardenNews.set(id, [Math.max(0, v[0]), Math.max(0, v[1])]);
+  }
+  newsLoaded = true;
+} catch (e) {
+  console.warn('[garden] news load failed: what is picked this run is told only to those here (what is kept stays)', (e as Error).message);
+}
+const saveNews = keeper(() => 'garden-news.json', 'garden', () => JSON.stringify(Object.fromEntries(gardenNews)), () => newsLoaded, (stored) => {
+  const saved = parsed<Record<string, unknown> | null>(stored, null);
+  if (!newsLoaded || !saved || typeof saved !== 'object') return false;
+  let more = false;
+  for (const [id, v] of Object.entries(saved)) {
+    if (!Array.isArray(v) || !Number.isInteger(v[0]) || !Number.isInteger(v[1]) || gardenNews.has(id)) continue; // (one we have: ours is the later)
+    gardenNews.set(id, [Math.max(0, v[0]), Math.max(0, v[1])]), (more = true);
+  }
+  return more;
+});
+/** Someone else picked what `owner` ('a:<account id>') planted: counted for them, and said at once if they're here (in any world). */
+function gardenPicked(owner: string, tree: boolean) {
+  if (!owner.startsWith('a:')) return;
+  const id = owner.slice(2), cur = gardenNews.get(id) ?? [0, 0];
+  cur[tree ? 1 : 0]++;
+  gardenNews.set(id, cur);
+  saveNews();
+  for (const c of allClients.values()) if (c.account?.id === id && c.info) return send(c, { t: 'gardenNews', flowers: tree ? 0 : 1, fruit: tree ? 1 : 0, live: true }); // (one of their tabs: it's credited once)
+}
+
 // ---------- Fruit offered today: FRUIT_PER_DAY_PER_HALL a person (`who`) a hall a temple day (midnight to midnight in
 // TEMPLE_TZ), counted as offered even once it's gone from the table. Kept in the store, so a restart or a deploy doesn't
 // hand out a fresh day; only today's counts are kept. ----------
@@ -429,7 +485,7 @@ const templeDay = (now = Date.now()) => dayFormat.format(now);
 let fruitDay = templeDay();
 /** `${kind}|${who}|${hall}` -> fruit / flowers / water / incense offered there today. */
 const fruitToday = new Map<string, number>();
-const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL } as const;
+const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL, perfume: PERFUME_PER_DAY_PER_HALL } as const;
 let fruitLoaded = false;
 try {
   const saved = JSON.parse((await loadSure('fruit-today.json', 'fruit')) ?? '{}') as { day?: string; counts?: Record<string, number> } | null;
@@ -545,6 +601,22 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
   updateAt = minutes ? Date.now() + minutes * 60_000 : 0;
   for (const w of worlds) w.broadcast({ t: 'notice', kind: 'update', in: minutes * 60_000 });
   res.writeHead(200).end(minutes ? `announced: update in ${minutes} min to ${[...allClients.values()].filter((c) => c.info).length} players` : 'withdrawn');
+}
+
+/**
+ * POST /api/reset-flags (the admin key): everyone's count of flags hung this week set back to nothing, so each may hang
+ * FLAGS_PER_WEEK again from now. The flags already on the lines stay up. Those in the temple are told at once.
+ *   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" https://<host>/api/reset-flags
+ */
+function resetFlagCounts(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!isAdmin(req)) return res.writeHead(403).end();
+  const people = flagGivers.size;
+  flagGivers.clear();
+  saveGivers();
+  let told = 0;
+  for (const c of allClients.values()) if (c.info) (send(c, { t: 'flagsLeft', left: FLAGS_PER_WEEK, next: 0 }), told++);
+  console.log(`[flags] weekly counts reset by hand: ${people} people's cleared, ${told} in the temple told`);
+  res.writeHead(200).end(`reset: ${people} people's weekly flag counts cleared (${told} in the temple told)`);
 }
 
 /** A signed-in person's profile (the start page's Profile): their lanterns still lit in every world (which wall, which
@@ -916,12 +988,45 @@ async function createWorld(W: number): Promise<World> {
     return out;
   }
 
-  /** fruitId -> time picked (ms). Regrows after FRUIT_REGROW_MS. */
-  const picked = new Map<string, number>();
-  const MAX_TRACKED_FRUIT = 3000;
-  /** Flower plant id (`<bed>:<plant>`) -> when its flowers were picked (ms). They bloom again after FLOWER_REGROW_MS. */
-  const flowersPicked = new Map<string, number>();
-  const MAX_TRACKED_FLOWERS = FLOWER_BEDS * PLANTS_PER_BED_MAX; // (room for every id isFlowerId takes)
+  // ---------- The planted gardens (shared/garden.ts): plot id -> what's planted there, by whom ('a:<account id>', never
+  // sent; `n` their name then), when; a tree's fruit picked (`c`) on its bearing day `d`. Kept in the store. ----------
+  const GARDEN_KEY = W === 1 ? 'garden.json' : `garden.w${W}.json`;
+  interface Planted { k: Seed; o: string; n: string; at: number; d?: number; c?: number }
+  const plots = new Map<string, Planted>();
+  const goodPlot = (p: string, v: unknown): v is Planted => {
+    const pl = v as Planted, kind = plotKind(p);
+    return !!kind && !!pl && typeof pl === 'object' && isSeed(pl.k) && (kind === 't') === isTreeSeed(pl.k) && typeof pl.o === 'string' && typeof pl.n === 'string' && Number.isFinite(pl.at);
+  };
+  let gardenLoaded = false;
+  try {
+    const saved = JSON.parse((await loadSure(GARDEN_KEY, 'garden')) ?? '{}') as Record<string, unknown> | null, now = Date.now();
+    for (const [p, v] of Object.entries(saved && typeof saved === 'object' ? saved : {})) if (goodPlot(p, v) && plotStage(v.k, now - v.at) !== 'over') plots.set(p, v);
+    gardenLoaded = true;
+    if (plots.size) console.log(`[world ${W}] loaded ${plots.size} planted plots`);
+  } catch (e) {
+    console.warn('[garden] load failed: nothing can be planted on this server this run (what is kept stays)', (e as Error).message);
+  }
+  const loadedPlots = new Set(plots.keys());
+  /** Plots a planting is being paid for in (its seed taken from the account: a moment), so two don't land in one. */
+  const planting = new Map<string, string>();
+  const plotMsg = (p: string, pl: Planted, now: number, mine = false): GardenPlot => ({
+    p, k: pl.k, by: pl.n, age: Math.max(0, now - pl.at),
+    ...(pl.d !== undefined ? { day: pl.d, picked: pl.c ?? 0 } : {}),
+    ...(mine ? { mine: true as const } : {}),
+  });
+  const saveGarden = keeper(() => GARDEN_KEY, 'garden', () => JSON.stringify(Object.fromEntries(plots)), () => gardenLoaded, (stored) => {
+    const saved = parsed<Record<string, unknown> | null>(stored, null);
+    if (!gardenLoaded || !saved || typeof saved !== 'object') return false;
+    const now = Date.now();
+    let more = false;
+    for (const [p, v] of Object.entries(saved)) {
+      if (!goodPlot(p, v) || plots.has(p) || loadedPlots.has(p) || plotStage(v.k, now - v.at) === 'over') continue; // (planted on the server before, after this one read the list)
+      plots.set(p, v), (more = true);
+      for (const c of clients.values()) if (c.info) send(c, { t: 'plot', p, plot: plotMsg(p, v, now, !!c.account && v.o === c.who) });
+    }
+    return more;
+  });
+
   /** hallId (OFFERING_HALL_IDS) -> today's offerings, with absolute timestamps. */
   const offerings = new Map<string, (Omit<Offering, 'ago'> & { at: number })[]>();
   let offeringSeq = 0;
@@ -1089,6 +1194,40 @@ async function createWorld(W: number): Promise<World> {
 
   const inventoryCount = (c: Client) => Object.values(c.inventory).reduce((a, b) => a + (b ?? 0), 0);
 
+  /**
+   * 供水: the seven chalices on a hall's table share one level, in fifths. A jug poured along them raises it one; one
+   * goes (evaporated) every WATER_DROP_MS, counted from when they were last empty. Not saved: it's gone in half an hour.
+   */
+  const waterLevels = new Map<string, { level: number; dropAt: number }>();
+  /** A hall's chalices now: how full, and how long till the next fifth goes (0 when empty). */
+  function waterAt(hall: string, now: number) {
+    const w = waterLevels.get(hall);
+    if (!w) return { level: 0, next: 0 };
+    while (w.level > 0 && now >= w.dropAt) (w.level--, (w.dropAt += WATER_DROP_MS));
+    if (w.level <= 0) return waterLevels.delete(hall), { level: 0, next: 0 };
+    return { level: w.level, next: w.dropAt - now };
+  }
+  function liveWater(now: number) {
+    const out: Record<string, [number, number]> = {};
+    for (const hall of [...waterLevels.keys()]) {
+      const w = waterAt(hall, now);
+      if (w.level) out[hall] = [w.level, w.next];
+    }
+    return out;
+  }
+
+  /** The perfume hut's mortars: who is at each (one person a mortar, PERFUME_MORTARS of them). */
+  const mortars: (string | null)[] = Array.from({ length: PERFUME_MORTARS }, () => null);
+  /** Away from the mortar (left it, or gone): it's free for another. (What they were making stays theirs: see Client.) */
+  function leaveMortar(c: Client) {
+    if (c.mortar < 0) return;
+    const n = c.mortar;
+    c.mortar = -1;
+    if (mortars[n] !== c.id) return;
+    mortars[n] = null;
+    broadcast({ t: 'mortar', n, by: null });
+  }
+
   /** What's still on the tables: burnt-out incense, and fruit and water past their hour, are gone. */
   function liveOfferings(now: number) {
     const out: Record<string, Offering[]> = {};
@@ -1200,10 +1339,6 @@ async function createWorld(W: number): Promise<World> {
       c.tester = isTestName(c.info.name);
       c.gz = msg.gz === true;
       const now = Date.now();
-      const pickedAgo: Record<string, number> = {};
-      for (const [id, at] of picked) if (now - at < FRUIT_REGROW_MS) pickedAgo[id] = now - at;
-      const flowersAgo: Record<string, number> = {};
-      for (const [id, at] of flowersPicked) if (now - at < FLOWER_REGROW_MS) flowersAgo[id] = now - at;
       // (those near come as 'join's once they've said where they are: see refreshView)
       const welcome: Omit<WelcomeMsg, 'wishes' | 'offerings'> = {
         t: 'welcome',
@@ -1213,11 +1348,14 @@ async function createWorld(W: number): Promise<World> {
         seats: Object.fromEntries(seats),
         wheels: turningWheels(now),
         gw: greatWheelStates(),
-        picked: pickedAgo,
-        flowers: flowersAgo,
+        picked: {},
         myWishes: [...wishes.values()].filter((w) => w.owner === c.who).map((w) => w.id),
         account: c.account && { id: c.account.id, name: c.account.name },
         blessings: Object.fromEntries([...blessings].map(([id, b]) => [id, { by: b.by, spot: b.spot }])),
+        water: liveWater(now),
+        mortars: [...mortars],
+        garden: [...plots].filter(([, pl]) => plotStage(pl.k, now - pl.at) !== 'over').map(([p, pl]) => plotMsg(p, pl, now, !!c.account && pl.o === c.who)),
+        purse: c.account ? c.purse ?? { seeds: {}, spent: 0 } : undefined,
         flags: flagsSent(),
         ...(({ left, next }) => ({ flagsLeft: left, flagsNext: next }))(flagsLeft(c.who, now)),
         flagStations: [...flagStations.keys()],
@@ -1236,6 +1374,8 @@ async function createWorld(W: number): Promise<World> {
         sendRaw(c, JSON.stringify(welcome));
         c.out.push(...sincePack);
       } else sendRaw(c, JSON.stringify({ ...welcome, offerings: liveOfferings(now), wishes: [...wishes.values()].map(pub) } satisfies WelcomeMsg));
+      const news = c.account && gardenNews.get(c.account.id); // (what others picked of theirs while they were away)
+      if (news) send(c, { t: 'gardenNews', flowers: news[0], fruit: news[1] });
       return; // others are shown them once they've said where they are (see 'move')
     }
 
@@ -1463,29 +1603,141 @@ async function createWorld(W: number): Promise<World> {
         broadcast({ t: 'fed', deer: msg.deer, by: c.id, fruit });
         break;
       }
-      case 'pick': {
-        if (!isFruitId(msg.fruit)) return; // (only fruit growing in the orchard, each its own kind)
-        const kind = FRUIT_ID_RE.exec(msg.fruit)![1] as Fruit;
-        const now = Date.now();
-        const at = picked.get(msg.fruit);
-        if (at !== undefined && now - at < FRUIT_REGROW_MS) return send(c, { t: 'pickDenied', fruit: msg.fruit, reason: 'gone' });
-        if (inventoryCount(c) >= INVENTORY_MAX) return send(c, { t: 'pickDenied', fruit: msg.fruit, reason: 'full' });
-        if (at === undefined && picked.size >= MAX_TRACKED_FRUIT) return;
-        picked.set(msg.fruit, now);
-        c.inventory[kind] = (c.inventory[kind] ?? 0) + 1;
-        broadcast({ t: 'picked', fruit: msg.fruit, by: c.id });
+      case 'pick':
+      case 'pickFlower':
+        return; // (a page from before the gardens were planted by hand: nothing grows there by itself now)
+      case 'seedBuy': {
+        if (!c.account) return send(c, { t: 'gardenDenied', reason: 'login' });
+        if (!isSeed(msg.seed) || !Number.isInteger(msg.n) || msg.n < 1 || msg.n > SEEDS_MAX) return;
+        if (c.pursing) return send(c, { t: 'gardenDenied', reason: 'busy' });
+        c.pursing = true;
+        const seed = msg.seed, n = msg.n, cost = seedCost(seed) * n;
+        let why: 'merit' | 'held' | null = null as 'merit' | 'held' | null;
+        void auth.purse(c.account.id, typeof msg.merit === 'number' ? msg.merit : null, (a) => {
+          if ((a.seeds[seed] ?? 0) + n > SEEDS_MAX) return (why = 'held'), false;
+          if (a.merit - a.spent < cost) return (why = 'merit'), false;
+          a.spent += cost;
+          a.seeds[seed] = (a.seeds[seed] ?? 0) + n;
+          return true;
+        }).then((purse) => {
+          c.pursing = false;
+          if (!purse) return send(c, { t: 'gardenDenied', reason: 'busy' });
+          c.purse = purse;
+          if (why) send(c, { t: 'gardenDenied', reason: why });
+          send(c, { t: 'purse', purse });
+        });
         break;
       }
-      case 'pickFlower': {
-        if (!isFlowerId(msg.plant) || !isFlower(msg.flower)) return; // (a bed in the flower garden, a plant within its count)
-        const now = Date.now();
-        const at = flowersPicked.get(msg.plant);
-        if (at !== undefined && now - at < FLOWER_REGROW_MS) return send(c, { t: 'flowerDenied', plant: msg.plant, reason: 'gone' });
-        if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= INVENTORY_MAX) return send(c, { t: 'flowerDenied', plant: msg.plant, reason: 'full' });
-        if (at === undefined && flowersPicked.size >= MAX_TRACKED_FLOWERS) return;
-        flowersPicked.set(msg.plant, now);
-        c.flowers[msg.flower] = (c.flowers[msg.flower] ?? 0) + 1;
-        broadcast({ t: 'flowerPicked', plant: msg.plant, flower: msg.flower, by: c.id });
+      case 'plant': {
+        const denied = (reason: Extract<ServerMsg, { t: 'gardenDenied' }>['reason']) => send(c, { t: 'gardenDenied', reason });
+        if (!c.account) return denied('login');
+        const kind = plotKind(msg.plot);
+        if (!kind || !isSeed(msg.seed) || (kind === 't') !== isTreeSeed(msg.seed)) return;
+        if (!gardenLoaded || c.pursing) return denied('busy');
+        const plot = msg.plot, seed = msg.seed, owner = c.who, name = c.account.name || c.info.name, id = c.account.id;
+        if (plots.has(plot) || planting.has(plot)) return denied('taken');
+        let mine = 0; // (what they have in the ground in this garden, and on its way in)
+        for (const [p, pl] of plots) if (pl.o === owner && p[0] === kind) mine++;
+        for (const [p, o] of planting) if (o === owner && p[0] === kind) mine++;
+        if (mine >= (kind === 't' ? TREES_PER_PERSON : FLOWERS_PER_PERSON)) return denied('limit');
+        c.pursing = true;
+        planting.set(plot, owner);
+        let had = false;
+        void auth.purse(id, null, (a) => {
+          if (!((a.seeds[seed] ?? 0) > 0)) return false;
+          a.seeds[seed]--;
+          return (had = true);
+        }).then((purse) => {
+          c.pursing = false;
+          planting.delete(plot);
+          if (!purse) return denied('busy');
+          c.purse = purse;
+          send(c, { t: 'purse', purse });
+          if (!had) return denied('noSeed');
+          const pl: Planted = { k: seed, o: owner, n: name, at: Date.now() };
+          plots.set(plot, pl);
+          saveGarden();
+          broadcast({ t: 'plot', p: plot, plot: plotMsg(plot, pl, pl.at) }, c.id);
+          send(c, { t: 'plot', p: plot, plot: plotMsg(plot, pl, pl.at, true) });
+        });
+        break;
+      }
+      case 'harvest': {
+        const denied = (reason: Extract<ServerMsg, { t: 'gardenDenied' }>['reason']) => send(c, { t: 'gardenDenied', reason });
+        const p = msg.plot, pl = typeof p === 'string' ? plots.get(p) : undefined, now = Date.now();
+        if (!pl) return denied('gone');
+        const age = now - pl.at, stage = plotStage(pl.k, age);
+        if (stage === 'growing') return denied('unripe');
+        if (stage === 'over') {
+          plots.delete(p), saveGarden();
+          broadcast({ t: 'plot', p, plot: null });
+          return denied('gone');
+        }
+        if (isTreeSeed(pl.k)) {
+          const day = treeDay(age), taken = pl.d === day ? pl.c ?? 0 : 0;
+          if (taken >= TREE_FRUIT_PER_DAY) return denied('gone');
+          if (pl.k === 'almond' ? c.almond >= ALMOND_MAX : inventoryCount(c) >= INVENTORY_MAX) return denied('full');
+          pl.d = day;
+          pl.c = taken + 1;
+          if (pl.k === 'almond') send(c, { t: 'almond', n: ++c.almond }); // (an almond: one in the hand, for the perfume hut)
+          else c.inventory[pl.k] = (c.inventory[pl.k] ?? 0) + 1;
+          broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
+        } else {
+          if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= INVENTORY_MAX) return denied('full');
+          plots.delete(p);
+          c.flowers[pl.k] = (c.flowers[pl.k] ?? 0) + 1;
+          broadcast({ t: 'plot', p, plot: null });
+        }
+        saveGarden();
+        broadcast({ t: 'harvested', p, seed: pl.k, by: c.id });
+        if (pl.o !== c.who) gardenPicked(pl.o, isTreeSeed(pl.k)); // (their own: theirs to pick, and nothing earned)
+        break;
+      }
+      case 'gardenAck': {
+        const cur = c.account && gardenNews.get(c.account.id);
+        if (!c.account || !cur) return;
+        const n = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0);
+        cur[0] = Math.max(0, cur[0] - n(msg.flowers));
+        cur[1] = Math.max(0, cur[1] - n(msg.fruit));
+        if (!cur[0] && !cur[1]) gardenNews.delete(c.account.id);
+        saveNews();
+        break;
+      }
+      case 'pickAlmond':
+        return; // (the almond trees that stood in the orchard are gone: almonds come off the trees people plant, by 'harvest')
+      case 'mortar': {
+        const n = Number(msg.n);
+        if (!Number.isInteger(n) || n < 0 || n >= PERFUME_MORTARS) return;
+        if (!msg.on) return void (c.mortar === n && leaveMortar(c));
+        if (mortars[n] && mortars[n] !== c.id) return send(c, { t: 'mortar', n, by: mortars[n] }); // (someone's there: told who)
+        if (c.mortar >= 0 && c.mortar !== n) leaveMortar(c);
+        c.mortar = n;
+        mortars[n] = c.id;
+        broadcast({ t: 'mortar', n, by: c.id });
+        send(c, { t: 'perfumeStage', stage: c.perfumeStage, flower: (c.perfumeStage === 2 && c.perfumeFlower) || undefined }); // (where they left off)
+        break;
+      }
+      case 'perfume': {
+        // At a mortar only. What goes in is taken from you as it goes in: starting over ('reset') loses it; walking
+        // away doesn't (it's there when you step back up). The bottle is yours only once both are in.
+        if (c.mortar < 0 || mortars[c.mortar] !== c.id) return send(c, { t: 'perfumeStage', stage: c.perfumeStage });
+        if (msg.step === 'reset') (c.perfumeStage = 0), (c.perfumeFlower = null);
+        else if (msg.step === 'almond' && c.perfumeStage === 0 && c.almond >= 1) {
+          c.almond--;
+          c.perfumeStage = 1;
+          send(c, { t: 'almond', n: c.almond });
+        } else if (msg.step === 'flower' && c.perfumeStage === 1 && isFlower(msg.flower) && (c.flowers[msg.flower] ?? 0) > 0) {
+          c.flowers[msg.flower]!--;
+          c.perfumeStage = 2;
+          c.perfumeFlower = msg.flower;
+          return send(c, { t: 'perfumeStage', stage: 2, flower: msg.flower });
+        } else if (msg.step === 'bottle' && c.perfumeStage === 2 && c.perfume < PERFUME_CARRY_MAX) {
+          c.perfume++;
+          c.perfumeStage = 0;
+          c.perfumeFlower = null;
+          send(c, { t: 'perfume', n: c.perfume });
+        }
+        send(c, { t: 'perfumeStage', stage: c.perfumeStage }); // (where it stands now: also the answer to a step that wasn't taken)
         break;
       }
       case 'drawWater': {
@@ -1519,6 +1771,7 @@ async function createWorld(W: number): Promise<World> {
           // The whole basket at once, as much as there's room for on the plates and as this person may still offer here today.
           let room = MAX_FRUIT_PER_HALL - count('fruit');
           const allowed = leftToday('fruit', c.who, msg.hall, now);
+          const side = msg.side === 1 || msg.side === -1 ? msg.side : undefined; // (the end of the table they stand at: its plates take the fruit)
           const have = { ...c.inventory };
           let wanted = 0;
           for (const f of msg.fruits.slice(0, INVENTORY_MAX)) {
@@ -1528,7 +1781,7 @@ async function createWorld(W: number): Promise<World> {
             if (room <= 0 || added.length >= allowed) continue;
             c.inventory[f]!--;
             room--;
-            added.push({ id: `o${++offeringSeq}`, kind: 'fruit', fruit: f });
+            added.push(side ? { id: `o${++offeringSeq}`, kind: 'fruit', fruit: f, side } : { id: `o${++offeringSeq}`, kind: 'fruit', fruit: f });
           }
           if (!added.length) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFruit' : allowed <= 0 ? 'daily' : 'full' });
           countToday('fruit', c.who, msg.hall, added.length);
@@ -1549,18 +1802,35 @@ async function createWorld(W: number): Promise<World> {
           if (!added.length) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFlower' : allowed <= 0 ? 'daily' : 'full' });
           countToday('flower', c.who, msg.hall, added.length);
           if (added.length < wanted && added.length >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: added.length, kept: wanted - added.length });
+        } else if (msg.kind === 'perfume') {
+          // A bottle of perfume, onto the table's two trays (twenty to a tray); it stays an hour, as fruit does.
+          if (c.perfume < 1) return send(c, { t: 'offerDenied', reason: 'noPerfume' });
+          if (leftToday('perfume', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
+          if (count('perfume') >= MAX_PERFUME_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
+          c.perfume--;
+          countToday('perfume', c.who, msg.hall, 1);
+          added.push({ id: `o${++offeringSeq}`, kind: 'perfume' });
+          send(c, { t: 'perfume', n: c.perfume });
         } else if (msg.kind === 'water') {
+          // A jug, poured along the table's seven chalices: each a fifth fuller (see waterAt). Not one of the table's
+          // listed offerings any more (a bowl on a rack, for an hour): the chalices' level is told on its own.
           if (c.water < 1) return send(c, { t: 'offerDenied', reason: 'noWater' });
           if (leftToday('water', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
-          if (count('water') >= MAX_WATER_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
+          const w = waterAt(msg.hall, now);
+          if (w.level >= WATER_FIFTHS) return send(c, { t: 'offerDenied', reason: 'full' });
           c.water = 0;
           countToday('water', c.who, msg.hall, 1);
-          added.push({ id: `o${++offeringSeq}`, kind: 'water' });
+          c.lastOffer = now;
+          const next = w.level ? w.next : WATER_DROP_MS;
+          waterLevels.set(msg.hall, { level: w.level + 1, dropAt: now + next });
+          broadcast({ t: 'offered', hall: msg.hall, offering: { id: `o${++offeringSeq}`, kind: 'water', ago: 0 }, by: c.id }); // (the one who poured hears it was taken; a page from before the chalices draws its bowl)
+          broadcast({ t: 'waterLevel', hall: msg.hall, level: w.level + 1, next });
+          send(c, { t: 'water', n: 0 });
+          break;
         } else return;
         c.lastOffer = now;
         offerings.set(msg.hall, [...list, ...added.map((o) => ({ ...o, at: now }))]);
         for (const o of added) broadcast({ t: 'offered', hall: msg.hall, offering: { ...o, ago: 0 }, by: c.id });
-        if (msg.kind === 'water') send(c, { t: 'water', n: 0 });
         break;
       }
     }
@@ -1590,6 +1860,11 @@ async function createWorld(W: number): Promise<World> {
       inventory: {},
       flowers: {},
       water: 0,
+      almond: 0,
+      perfume: 0,
+      perfumeStage: 0,
+      perfumeFlower: null,
+      mortar: -1,
       lastWater: 0,
       lastSeat: 0,
       lastBless: 0,
@@ -1601,6 +1876,8 @@ async function createWorld(W: number): Promise<World> {
       ip,
       account: signedIn && { id: signedIn.account.id, name: signedIn.account.name, verified: signedIn.account.verified },
       sess: signedIn?.sessHash ?? null,
+      purse: signedIn ? { seeds: (signedIn.account.seeds ?? {}) as Purse['seeds'], spent: signedIn.account.spent ?? 0 } : null,
+      pursing: false,
       gz: false,
       tester: false,
       n,
@@ -1637,6 +1914,7 @@ async function createWorld(W: number): Promise<World> {
       try {
         for (const [id, b] of blessings) if (b.by === c.id) endBlessing(id, false);
         releaseSeat(c);
+        leaveMortar(c);
         for (const [st, h] of flagStations) if (h.by === c) freeFlagStation(st); // (gone mid-ceremony: their hut is free)
         for (const w of greatWheels.values()) w.sim.remove(c.id);
       } catch (e) {
@@ -1714,8 +1992,11 @@ async function createWorld(W: number): Promise<World> {
   setInterval(() => {
     const now = Date.now();
     for (const id of wheels.keys()) if (wheelSpeedNow(id, now) === 0) wheels.delete(id);
-    for (const [id, at] of picked) if (now - at >= FRUIT_REGROW_MS) picked.delete(id);
-    for (const [id, at] of flowersPicked) if (now - at >= FLOWER_REGROW_MS) flowersPicked.delete(id);
+    for (const [p, pl] of plots) { // (a bloom nobody picked has withered, a tree has borne its three days: the plot is free)
+      if (plotStage(pl.k, now - pl.at) !== 'over') continue;
+      plots.delete(p), saveGarden();
+      broadcast({ t: 'plot', p, plot: null });
+    }
     for (const [who, at] of blessedAt) if (now - at >= BLESS_AGAIN_MS) blessedAt.delete(who); // (their wait is over)
     for (const [hall, list] of offerings) { // (fruit and water past their hour, burnt-out incense: off the tables)
       const live = list.filter((o) => offeringLive(o.kind, now - o.at));

@@ -10,6 +10,7 @@ import { t } from '../i18n';
 import { box, cylinder, hipRoofGeometry, mat } from './materials';
 import { surface } from './surfaces';
 import { assetUrl, ownServerUrl } from '../content/manifest';
+import { groundShadow } from '../world/groundShadows';
 
 const MAX_CHARGE = 120;
 const DRUM_Y = 1.2;
@@ -182,6 +183,7 @@ export class PrayerWheels {
       g.add(roof, cylinder(0.06, 0.1, 0.3, capMat, 0, 3.5, 0, 10));
       g.traverse((o) => (o.castShadow = o.receiveShadow = true));
       ctx.scene.add(g);
+      groundShadow(hw.x, y0, hw.z, 2.8); // (close round its base: wider, it read as a round rug)
       ctx.collisions.addCircle(hw.x, hw.z, MR + 0.12);
       const wheel: Wheel = { id: hw.id, x: hw.x, z: hw.z, pos: new THREE.Vector3(hw.x, y0 + 0.42 + MH / 2, hw.z), rot: 0, set: 1, idx: medium.length, speed: 0, charge: 0, emitAcc: 0, spinner: null, turns: 0, size: M };
       medium.push(wheel);
@@ -205,7 +207,7 @@ export class PrayerWheels {
       for (const w of list) this.setDrumMatrix(w);
       ctx.scene.add(mesh);
     };
-    addSet(small, new THREE.CylinderGeometry(0.26, 0.26, 0.66, 24), false);
+    addSet(small, new THREE.CylinderGeometry(0.26, 0.26, 0.66, 24), true); // (the galleries' drums cast a shadow too: 76 of them, 7,000 triangles)
     addSet(medium, new THREE.CylinderGeometry(MR, MR, MH, 40), true);
     const all = [...small, ...medium];
     const quad = new THREE.PlaneGeometry(1, 1);

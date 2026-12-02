@@ -4,12 +4,14 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { queueLoad } from '../core/loadQueue';
 import { modelLoader } from '../core/modelLoader';
 import { DEITIES, type DeityId } from '../config/deities';
+import { HALLS, hallHalf, hallYaw } from '../config/layout';
 import { THEME } from '../config/theme';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import { box, mat } from './materials';
 import { interiorLayer } from '../core/interiorCull';
 import { glowTexture } from '../core/textures';
 import { nightGlow } from '../world/nightGlow';
+import { isStatueLit, statueRig, type StatueRig } from './statueLight';
 
 let gltfLoader: GLTFLoader | null = null;
 /** (made on first use: by then the renderer exists, for the KTX2 textures: see core/modelLoader) */
@@ -60,6 +62,7 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
     // metres; the light one is fetched first (all the statues' before any full one), so statues appear sooner
     const lod = new THREE.LOD();
     g.add(lod);
+    const rig = statueRig(g); // (its own key light and shadows, if it stands in a hall: see statueLight.ts)
     let first = true;
     const arrived = (model: THREE.Object3D, near: boolean) => {
       // fit to target height, centre on the plinth, rest the base on its top
@@ -72,24 +75,41 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       model.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; // (both copies: past LOD_NEAR the light one casts it, at a fraction of the cost)
       });
-      lod.addLevel(model, near ? 0 : LOD_NEAR);
-      toHallLayer(model);
+      lod.addLevel(model, near ? 0 : slot.near);
+      if (toHallLayer(model)) rig.light(model);
       if (!first) return;
       first = false;
       addAura(g, model, id);
-      if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id], HALO_BODY[id]);
-      if (footFile) addAtFeet(g, model, footFile, FOOT_AT[id]);
+      if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id], HALO_BODY[id], rig);
+      if (footFile) addAtFeet(g, model, footFile, FOOT_AT[id], rig);
     };
     // the light copy now; the full one only when you come near (see updateStatueDetail), and let go again when you're far
-    const slot: Slot = { g, lod, url: assetUrl('models', modelFile), full: null, loading: false, at: null, keep: false, arrived };
+    const slot: Slot = { g, lod, url: assetUrl('models', modelFile), full: null, loading: false, at: null, near: LOD_NEAR, keep: false, arrived, rig };
     slots.push(slot);
     loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => ((slot.keep = true), loadFull(slot))); // (none for this one: the full model, always)
   }
   return g;
 }
 
-/** Within this many metres a statue is its full model; further off, its light copy. */
+/** Within this many metres a statue is its full model; further off, its light copy. (In a hall, further: see nearOf.) */
 const LOD_NEAR = 20;
+/**
+ * A statue in a hall is its full model from this far before the hall's entrance, so it's whole by the time you look in
+ * at the door (at 20 m from the statue it was still its light copy from the doorway, and the full one began arriving
+ * as you walked up the steps). CAMERA_BACK: the distance is the camera's, which trails you by this much at the most
+ * usual zoom. LEAD: fetched this much sooner than it's shown, for the time it takes to arrive.
+ */
+const ENTRANCE = 10, CAMERA_BACK = 8, LEAD = 12;
+/** How near the camera a statue standing at `p` becomes its full model: in a hall, from ENTRANCE before its door. */
+function nearOf(p: THREE.Vector3) {
+  for (const h of HALLS) {
+    const [ex, ez] = hallHalf(h);
+    if (Math.abs(p.x - h.x) >= ex || Math.abs(p.z - h.z) >= ez) continue;
+    const yaw = hallYaw(h), doorX = h.x + (Math.sin(yaw) * h.depth) / 2, doorZ = h.z + (Math.cos(yaw) * h.depth) / 2; // (the middle of its front wall)
+    return Math.max(LOD_NEAR, Math.hypot(doorX - p.x, doorZ - p.z) + ENTRANCE + CAMERA_BACK);
+  }
+  return LOD_NEAR;
+}
 /**
  * Full models are big (2048-pixel textures: ~25 MB each once decoded), and there are some thirty statues: all loaded at
  * once, a phone ran out of memory and the page kept crashing. So a statue's full model is fetched only when the camera
@@ -101,7 +121,7 @@ const NEAR_LOAD = 28, FAR_DROP = 55;
 const PHONE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
 /** Full statues held at once: a computer 12; a phone by how able it is (config/device.ts: weak 1, mid 3, strong 5). */
 const MAX_FULL = !PHONE ? 12 : phoneTier === 'weak' ? 1 : phoneTier === 'strong' ? 5 : 3;
-interface Slot { g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void }
+interface Slot { g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; /** How near the camera it's its full model. */ near: number; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void; rig: StatueRig }
 const slots: Slot[] = [];
 /** How many statues hold each full model now (it's freed when none does). */
 const holders = new Map<string, number>();
@@ -125,8 +145,13 @@ function dropFull(s: Slot) {
   const i = s.lod.levels.findIndex((l) => l.object === m);
   if (i >= 0) s.lod.levels.splice(i, 1);
   s.lod.remove(m);
+  s.rig.redraw(true); // (its shadows from the light copy again, in a smaller picture)
   const n = (holders.get(s.url) ?? 1) - 1;
-  if (n > 0) return void holders.set(s.url, n);
+  if (n > 0) {
+    // (another statue still shows this model: only this one's own lit materials go, not what they share)
+    m.traverse((o) => { const mt = (o as THREE.Mesh).material as THREE.Material | undefined; if (mt && !Array.isArray(mt) && isStatueLit(mt)) mt.dispose(); });
+    return void holders.set(s.url, n);
+  }
   holders.delete(s.url);
   fetched.delete(s.url); // (and the kept original: its geometry and textures are the same ones)
   m.traverse((o) => {
@@ -145,12 +170,18 @@ export function updateStatueDetail(dt: number, camera: THREE.Vector3) {
   if ((detailT -= dt) > 0) return;
   detailT = 0.5;
   const near = slots.map((s) => {
-    if (!s.at) (s.g.updateWorldMatrix(true, false), (s.at = s.g.getWorldPosition(new THREE.Vector3()))); // (once, the world built and placed)
+    if (!s.at) { // (once, the world built and placed)
+      s.g.updateWorldMatrix(true, false);
+      s.at = s.g.getWorldPosition(new THREE.Vector3());
+      s.near = nearOf(s.at);
+      for (const l of s.lod.levels) if (l.distance > 0) l.distance = s.near; // (a light copy that arrived before this)
+    }
     return { s, d: s.at.distanceTo(camera) };
   }).sort((a, b) => a.d - b.d);
   near.forEach(({ s, d }, rank) => {
-    if (d < NEAR_LOAD && rank < MAX_FULL && !s.full && !s.loading) loadFull(s);
-    else if ((d > FAR_DROP || rank >= MAX_FULL + 2) && s.full && !s.keep) dropFull(s); // (a little slack in the count: no flicker at its edge)
+    const load = s.near > LOD_NEAR ? s.near + LEAD : NEAR_LOAD;
+    if (d < load && rank < MAX_FULL && !s.full && !s.loading) loadFull(s);
+    else if ((d > Math.max(FAR_DROP, load + 14) || rank >= MAX_FULL + 2) && s.full && !s.keep) dropFull(s); // (a little slack in the count: no flicker at its edge)
   });
 }
 
@@ -272,20 +303,9 @@ function addAura(g: THREE.Group, model: THREE.Object3D, id: DeityId) {
     })(),
   };
   const glow = new THREE.Group();
-  // 身光: the oval aura behind the whole figure
-  const aura = new THREE.Sprite(auraMats.aura);
-  aura.scale.set(H * 1.25, H * 1.5, 1); // (wide enough to stand well clear of the figure on either side)
-  aura.position.set(cx, bbox.min.y + H * 0.5, bbox.min.z - 0.15);
-  aura.onBeforeRender = auraTick;
-  // 放光: soft rays behind the head, turning slowly (once every two minutes)
-  const rays = new THREE.Mesh(new THREE.PlaneGeometry(H * 0.62, H * 0.62), auraMats.rays);
-  rays.position.set(cx, top - 0.09 * H, back - 0.08);
-  const spin = (Math.random() - 0.5) * 6;
-  rays.onBeforeRender = () => {
-    auraTick();
-    rays.rotation.z = spin - (AURA.time.value * Math.PI * 2) / 120;
-    rays.updateMatrixWorld();
-  };
+  // (no aura or rays behind the figure any more: hung on the wall behind it, they lit its back and the wall, and with
+  // the hall's glow they showed as bright slashes across the wall. The figure glows itself now: statueLight.ts)
+  void top, void back;
   // 光塵: golden motes drifting up round the figure (moved by the GPU)
   const N = 96, geo = new THREE.BufferGeometry(), seeds = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) seeds.set([Math.random() * 6.28, 0.25 + Math.random() * 0.45, Math.random(), 0.04 + Math.random() * 0.05], i * 4);
@@ -295,8 +315,8 @@ function addAura(g: THREE.Group, model: THREE.Object3D, id: DeityId) {
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, bbox.min.y + H * 0.55, (bbox.min.z + bbox.max.z) / 2), H * 0.9);
   const motes = new THREE.Points(geo, auraMats.motes);
   motes.onBeforeRender = auraTick;
-  for (const o of [aura, rays, motes]) o.userData.indoor = true; // (in a hall: drawn with its inside, not from across the valley)
-  glow.add(aura, rays, motes);
+  motes.userData.indoor = true; // (in a hall: drawn with its inside, not from across the valley)
+  glow.add(motes);
   g.add(glow);
   toHallLayer(glow);
 }
@@ -312,7 +332,7 @@ const HALO_NUDGE: Partial<Record<DeityId, [number, number, number]>> = { ksitiga
 /** Halos behind the whole figure: how tall (× the statue's height: the flames rise over his head), and how far up the statue
  * they start (× its height: at his feet, on the top of his rock). */
 const HALO_BODY: Partial<Record<DeityId, { tall: number; from: number }>> = { acala: { tall: 1.2, from: 0.2 } };
-function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge: [number, number, number] = [0, 0, 0], body?: { tall: number; from: number }) {
+function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge: [number, number, number] = [0, 0, 0], body?: { tall: number; from: number }, rig?: StatueRig) {
   const { H, cx, top, back, bottom, rear } = headOf(g, model);
   loader.load(
     assetUrl('models', haloFile),
@@ -326,7 +346,7 @@ function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge:
       else halo.position.set(cx - hc.x + nudge[0], top - 0.02 * H - hc.y + nudge[1], back - 0.02 * H - hb.max.z + nudge[2]);
       halo.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
       g.add(halo);
-      toHallLayer(halo);
+      if (toHallLayer(halo)) rig?.light(halo); // (the figure's shadow falls on it)
     },
     undefined,
     (err) => console.warn(`[statue] could not load ${haloFile}`, err),
@@ -341,7 +361,7 @@ const FOOT_AT: Partial<Record<DeityId, { x: number; z: number }>> = { marici: { 
  * statue's height long: lying across the front of the plinth before the statue's base (turned side-on if it was made
  * facing out), or, given `at` (FOOT_AT), there beside it on the altar (as it was made: facing out of the hall).
  */
-function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string, at?: { x: number; z: number }) {
+function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string, at?: { x: number; z: number }, rig?: StatueRig) {
   const { H, cx, bottom } = headOf(g, model);
   const front = new THREE.Box3();
   g.updateMatrixWorld(true);
@@ -367,7 +387,7 @@ function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string, at?: { x
       else it.position.set(cx - c.x, bottom - b.min.y, front.max.z + (b.max.z - b.min.z) / 2 - 0.04 - c.z);
       it.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
       g.add(it);
-      toHallLayer(it);
+      if (toHallLayer(it)) rig?.light(it);
     },
     undefined,
     (err) => console.warn(`[statue] could not load ${file}`, err),
@@ -381,5 +401,7 @@ function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string, at?: { x
 function toHallLayer(o: THREE.Object3D) {
   o.updateWorldMatrix(true, true);
   // (inside a hall it casts no shadow either: the roof keeps the sun off it, so its shadow was drawn for nothing)
-  o.traverse((c) => { const k = interiorLayer(c); if (k) (c.layers.set(k), (c.castShadow = false)); });
+  let inside = false;
+  o.traverse((c) => { const k = interiorLayer(c); if (k) (c.layers.set(k), (c.castShadow = false), (inside = true)); });
+  return inside; // (true: it stands in a hall)
 }

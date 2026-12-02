@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   ABBOT, BASIN, BODHI_BELL, BODHI_TREE, BRIDGE_APPROACH, CAVE_FALLS, DORM, DRAGON_POOL, DRAGON_SPRING, FOOT_BRIDGES, FOOTPATHS, GREAT_WHEELS, hallHalf, HALLS,
-  MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAY_RADIUS, POND, POND_PAVILION, RIVERS, STUPA_COURT, bridgeDir, bridgeEndOf, type FootBridge, type Rect,
+  MOUNTAIN_GATE, ORCHARD_AS_PLANNED, PAGODAS, PAVED, PLAY_RADIUS, POND, POND_PAVILION, RIVERS, STUPA_COURT, bridgeDir, bridgeEndOf, type FootBridge, type Rect,
 } from '../config/layout';
 import { nearestOn, nearestRiver, riverFrame, riverHalfWidth, riverLength } from './stream';
 import { terrainHeight } from './terrain';
@@ -26,7 +26,7 @@ function reserved(x: number, z: number, m: number) {
   if (Math.hypot(x - BASIN.x, z - BASIN.z) > PLAY_RADIUS - 14) return true;
   for (const r of HALL_BOXES) if (rects(r, 12 + m)(x, z)) return true;
   for (const r of PAVED) if (rects(r, 5 + m)(x, z)) return true;
-  if (rects(ORCHARD, 4 + m)(x, z) || rects(DORM, 8 + m)(x, z)) return true;
+  if (rects(ORCHARD_AS_PLANNED, 4 + m)(x, z) || rects(DORM, 8 + m)(x, z)) return true;
   if (Math.hypot(x - POND.x, z - POND.z) < POND.radius + 10 + m) return true;
   if (Math.hypot(x - DRAGON_POOL.x, z - DRAGON_POOL.z) < DRAGON_POOL.r + 8 + m || Math.hypot(x - DRAGON_SPRING.x, z - DRAGON_SPRING.z) < 8 + m) return true;
   if (Math.hypot(x - CAVE_FALLS.x, z - CAVE_FALLS.z) < 80 + m) return true;

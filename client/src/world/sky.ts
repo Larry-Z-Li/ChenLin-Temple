@@ -56,6 +56,39 @@ const PALETTE = {
   night: { top: C(0x02050d), horizon: C(0x08111f) }, // a dark-site sky: near-black blue, no glow
 };
 
+/**
+ * The wide shadow: the sun's (or the moon's) shadows past the sharp near ones. The near shadow map covers a box 150 m
+ * across slid ahead of you; past it nothing cast a shadow, so halls, trees and the stupa a little way off stood
+ * shadowless on the grass, and shadows popped in as you came near. A second light (`wide` in buildSky), giving no light
+ * of its own, keeps a coarser shadow map of a box 520 m across, drawn again only when you've gone a long way or the
+ * sun has moved a degree; the sun's light takes its shadow from that map wherever the near one doesn't reach, fading
+ * from one to the other near the near box's edge. High graphics only, as all the sun's shadows.
+ *
+ * Patched into three's lighting code (its text for the directional lights' shadows; if that ever changes, the patch
+ * simply doesn't apply and things are as before): the first shadowed directional light, the sun, looks to the second.
+ */
+const WIDE_FROM = `		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		directionalLightShadow = directionalLightShadows[ i ];
+		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+		#endif`;
+const WIDE_TO = `		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		directionalLightShadow = directionalLightShadows[ i ];
+		#if ( UNROLLED_LOOP_INDEX == 0 ) && ( NUM_DIR_LIGHT_SHADOWS > 1 )
+		if ( directLight.visible && receiveShadow ) {
+			vec3 wsNear = vDirectionalShadowCoord[ i ].xyz / vDirectionalShadowCoord[ i ].w;
+			float wsIn = smoothstep( 0.0, 0.07, min( min( wsNear.x, 1.0 - wsNear.x ), min( wsNear.y, 1.0 - wsNear.y ) ) ) * step( wsNear.z, 1.0 );
+			float wsShadow = wsIn > 0.0 ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+			if ( wsIn < 1.0 ) wsShadow = mix( getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ), wsShadow, wsIn );
+			directLight.color *= wsShadow;
+		}
+		#elif ( UNROLLED_LOOP_INDEX == 1 ) && ( NUM_DIR_LIGHT_SHADOWS > 1 )
+		directLight.color = vec3( 0.0 ); // (the wide shadow's own light: none)
+		#else
+		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+		#endif
+		#endif`;
+if (THREE.ShaderChunk.lights_fragment_begin.includes(WIDE_FROM)) THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(WIDE_FROM, WIDE_TO);
+
 export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -143,8 +176,30 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
+  // The wide shadow's light (see WIDE_TO above): no light of its own, a coarse shadow map 520 m across round you, drawn
+  // again only when it must be (see follow). Added after the sun: the lighting code takes the first as the sun's own.
+  const wide = new THREE.DirectionalLight(0xffffff, 0);
+  wide.castShadow = true;
+  wide.shadow.mapSize.setScalar(2048);
+  const W = 260;
+  Object.assign(wide.shadow.camera, { left: -W, right: W, top: W, bottom: -W, near: 1, far: 1100 });
+  wide.shadow.bias = -0.0008;
+  wide.shadow.normalBias = 0.25; // (a texel is a quarter of a metre: lifted that much off a surface, it doesn't shade itself)
+  wide.shadow.autoUpdate = false;
+  wide.shadow.needsUpdate = true;
+  scene.add(wide, wide.target);
+  const wideAt = new THREE.Vector3(), wideDir = new THREE.Vector3();
+  let wideSet = false;
 
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 1, 0);
+  /**
+   * Where the shadows are cast from: the light's direction, but moved on only once the sun (or moon) has gone a
+   * quarter of a degree, about once a minute. Followed every second, as the clock is read, every shadow's edge was
+   * drawn afresh on slightly different texels of the shadow map each second: shadow edges crawled and shimmered all the
+   * time, standing still or walking. The light itself is the same, so nothing else changes.
+   */
+  const castDir = new THREE.Vector3(0, 1, 0);
+  let castSet = false;
   const top = new THREE.Color(), horizon = new THREE.Color(), tmp = new THREE.Color();
   let hours = ALWAYS_DAY_HOURS, clockAcc = 99;
 
@@ -184,9 +239,14 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       sun.color.set(0xffa060).lerp(C(0xfff0d8), smoothstep(0.05, 0.4, sunDir.y));
       sun.intensity = 2.8 * sunUp;
     } else {
-      lightDir.copy(moonDir);
+      // Moonlight: from the moon's side of the sky, but never from lower than about a third of the way up it, and
+      // brought up from nothing as the sun sinks. The moon rises opposite the setting sun: at dusk and before dawn its
+      // light came along the ground, lighting none of it and casting no shadow, so for an hour and more after sunset
+      // nothing in the temple had one (benches, lecterns, signs: all of them cast, by a light that reached nothing).
+      // And it came on at full strength the moment the sun's went out: walls facing it jumped.
+      lightDir.set(moonDir.x, Math.max(moonDir.y, 0.5), moonDir.z).normalize();
       sun.color.set(0x9fb4ff);
-      sun.intensity = 0.65 * lighting.night;
+      sun.intensity = 0.65 * lighting.night * smoothstep(0.02, 0.08, -sunDir.y);
     }
     scene.environmentIntensity = lerp(0.15, 0.55, daylight);
     starTime += dt;
@@ -204,6 +264,10 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
    */
   const boxAt = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   function follow(p: THREE.Vector3, look?: THREE.Vector3) {
+    if (!castSet || castDir.dot(lightDir) < 0.99999) { // (0.26°: see castDir)
+      castSet = true;
+      castDir.copy(lightDir);
+    }
     let fx = 0, fz = 0;
     if (look) {
       const l = Math.hypot(look.x, look.z) || 1;
@@ -213,17 +277,26 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     const c = boxAt.set(p.x + fx, p.y, p.z + fz);
     // Moved only by whole shadow-map texels as the sun sees it: moved by a fraction of one, every shadow's edge is drawn
     // afresh on other texels, and the shadows crawl and jump as you walk (they did, every 2 m). The sun's own frame:
-    // looking down `lightDir` (as the shadow camera does), x across, y up.
-    lx.crossVectors(UP, lightDir);
+    // looking down `castDir` (as the shadow camera does), x across, y up.
+    lx.crossVectors(UP, castDir);
     if (lx.lengthSq() < 1e-8) lx.set(1, 0, 0);
     lx.normalize();
-    ly.crossVectors(lightDir, lx);
+    ly.crossVectors(castDir, lx);
     const texel = (2 * s) / sun.shadow.mapSize.x, snap = (v: number) => Math.round(v / texel) * texel;
-    const u = snap(c.dot(lx)), v = snap(c.dot(ly)), d = c.dot(lightDir);
-    sun.target.position.copy(lx).multiplyScalar(u).addScaledVector(ly, v).addScaledVector(lightDir, d);
-    sun.position.copy(sun.target.position).addScaledVector(lightDir, 200);
+    const u = snap(c.dot(lx)), v = snap(c.dot(ly)), d = c.dot(castDir);
+    sun.target.position.copy(lx).multiplyScalar(u).addScaledVector(ly, v).addScaledVector(castDir, d);
+    sun.position.copy(sun.target.position).addScaledVector(castDir, 200);
+    // the wide shadow: round you, drawn again when you've gone 50 m, or the sun (or moon) has moved a degree
+    if (!wideSet || wideAt.distanceToSquared(p) > 50 * 50 || wideDir.dot(castDir) < 0.99985) {
+      wideSet = true;
+      wideAt.copy(p);
+      wideDir.copy(castDir);
+      wide.target.position.copy(p);
+      wide.position.copy(p).addScaledVector(castDir, 550);
+      wide.shadow.needsUpdate = true;
+    }
   }
   /** Keep the far sky round the camera (call once the camera is placed for the frame). */
   const center = (p: THREE.Vector3) => far.position.copy(p);
-  return { sun, follow, update, center };
+  return { sun, wide, follow, update, center };
 }

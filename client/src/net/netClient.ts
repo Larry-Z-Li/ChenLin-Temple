@@ -1,6 +1,10 @@
 import type { GreatWheelState } from '../../../shared/greatWheel';
 import {
+  ALMOND_MAX,
+  PERFUME_CARRY_MAX,
   PROTOCOL_VERSION,
+  WATER_DROP_MS,
+  WATER_FIFTHS,
   WORLDS,
   type ClientMsg,
   type Flower,
@@ -14,6 +18,7 @@ import {
   type WishBoard,
   type WishDenyReason,
 } from '../../../shared/protocol';
+import type { GardenPlot, Purse, Seed } from '../../../shared/garden';
 import { BIN_CROWD, BIN_SNAP, BIN_TICK, BIN_WORLD, readCrowd, readSnap } from '../../../shared/view';
 
 const utf8 = new TextDecoder();
@@ -68,9 +73,27 @@ export interface NetEvents {
   /** A plant's flowers picked (by `by`, who now carries a `flower`). */
   flowerPicked: (plant: string, flower: Flower, by: string) => void;
   flowerDenied: (plant: string, reason: 'gone' | 'full') => void;
+  /** The planted gardens (shared/garden.ts): a plot planted, changed, or (null) empty again. */
+  plot: (p: string, plot: GardenPlot | null) => void;
+  /** Someone (`by`) picked a plot's flower, or a fruit off its tree. */
+  harvested: (p: string, seed: Seed, by: string) => void;
+  /** The seeds you hold and the merit you've spent on seeds. */
+  purse: (purse: Purse) => void;
+  gardenDenied: (reason: Extract<ServerMsg, { t: 'gardenDenied' }>['reason']) => void;
+  /** Others picked what you planted: so many flowers and fruit (`live`: just now; else all that waited for you). */
+  gardenNews: (flowers: number, fruit: number, live: boolean) => void;
   /** The bowls of water you carry now (0 or 1); or none drawn, as you carry one already. */
   water: (n: number) => void;
   waterDenied: (reason: 'carrying') => void;
+  /** A hall's chalices: how full (fifths), and how long till the next fifth goes (ms). */
+  waterLevel: (hall: string, level: number, next: number) => void;
+  /** Almonds in your hand now (0 or 1), and bottles of perfume you carry. */
+  almond: (n: number) => void;
+  perfume: (n: number) => void;
+  /** A mortar in the perfume hut: who is at it (null: free). */
+  mortar: (n: number, by: string | null) => void;
+  /** Where your perfume stands: 0 nothing in the mortar, 1 the almond in, 2 the flower in too (`flower`: which went in). */
+  perfumeStage: (stage: 0 | 1 | 2, flower?: Flower) => void;
   offered: (hall: string, offering: Offering, by: string) => void;
   offerDenied: (reason: Extract<ServerMsg, { t: 'offerDenied' }>['reason']) => void;
   /** Only part of your fruit was offered (the hall's daily limit): the rest stays with you. */
@@ -314,8 +337,18 @@ export class NetClient {
       case 'pickDenied': return this.emit('pickDenied', msg.fruit, msg.reason);
       case 'flowerPicked': return this.emit('flowerPicked', msg.plant, msg.flower, msg.by);
       case 'flowerDenied': return this.emit('flowerDenied', msg.plant, msg.reason);
+      case 'plot': return this.emit('plot', msg.p, msg.plot);
+      case 'harvested': return this.emit('harvested', msg.p, msg.seed, msg.by);
+      case 'purse': return this.emit('purse', msg.purse);
+      case 'gardenDenied': return this.emit('gardenDenied', msg.reason);
+      case 'gardenNews': return this.emit('gardenNews', msg.flowers, msg.fruit, msg.live === true);
       case 'water': return this.emit('water', msg.n);
       case 'waterDenied': return this.emit('waterDenied', msg.reason);
+      case 'waterLevel': return this.emit('waterLevel', msg.hall, msg.level, msg.next);
+      case 'almond': return this.emit('almond', msg.n);
+      case 'perfume': return this.emit('perfume', msg.n);
+      case 'mortar': return this.emit('mortar', msg.n, msg.by);
+      case 'perfumeStage': return this.emit('perfumeStage', msg.stage, msg.flower);
       case 'offered': return this.emit('offered', msg.hall, msg.offering, msg.by);
       case 'offerDenied': return this.emit('offerDenied', msg.reason);
       case 'offerPartial': return this.emit('offerPartial', msg.hall, msg.offered, msg.kept);
@@ -421,8 +454,22 @@ export class NetClient {
   }
 
   /** Offer the whole basket. */
-  offerFruits(hall: string, fruits: Fruit[]) {
-    if (!this.send({ t: 'offer', hall, kind: 'fruit', fruits })) for (const fruit of fruits) this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'fruit', fruit, ago: 0 }, this.id);
+  offerFruits(hall: string, fruits: Fruit[], side?: -1 | 1) {
+    if (!this.send({ t: 'offer', hall, kind: 'fruit', fruits, side })) for (const fruit of fruits) this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'fruit', fruit, side, ago: 0 }, this.id);
+  }
+
+  /** The planted gardens: buy seeds, plant one, pick what's grown (all the server's to grant: offline, 'busy'). */
+  seedBuy(seed: Seed, n: number, merit: number) {
+    if (!this.send({ t: 'seedBuy', seed, n, merit })) this.emit('gardenDenied', 'busy');
+  }
+  plant(plot: string, seed: Seed) {
+    if (!this.send({ t: 'plant', plot, seed })) this.emit('gardenDenied', 'busy');
+  }
+  harvest(plot: string) {
+    if (!this.send({ t: 'harvest', plot })) this.emit('gardenDenied', 'busy');
+  }
+  gardenAck(flowers: number, fruit: number) {
+    this.send({ t: 'gardenAck', flowers, fruit });
   }
 
   /** Callers check what's carried first; offline the pick is granted locally. */
@@ -444,10 +491,53 @@ export class NetClient {
     if (!this.send({ t: 'pourWater' })) this.emit('water', 0);
   }
 
-  /** The bowl of water you carry, onto a hall's water rack. */
+  /** The jug of water you carry, poured into a hall's seven chalices (each a fifth fuller). */
   offerWater(hall: string) {
     if (this.send({ t: 'offer', hall, kind: 'water' })) return;
+    // (no server: the level is kept here, and doesn't evaporate)
+    const level = Math.min(WATER_FIFTHS, (this.localWater.get(hall) ?? 0) + 1);
+    this.localWater.set(hall, level);
     this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'water', ago: 0 }, this.id);
+    this.emit('waterLevel', hall, level, WATER_DROP_MS);
     this.emit('water', 0);
+  }
+  private localWater = new Map<string, number>();
+
+  // ---- perfume: an almond off the trees, a mortar in the hut, the steps of making it, a bottle onto a hall's trays.
+  // (With no server, what you hold and where the perfume stands are kept here, by the same rules.)
+  private local = { almond: 0, perfume: 0, stage: 0 as 0 | 1 | 2 };
+
+  pickAlmond() {
+    if (this.send({ t: 'pickAlmond' })) return;
+    this.local.almond = Math.min(ALMOND_MAX, this.local.almond + 1);
+    this.emit('almond', this.local.almond);
+  }
+
+  /** Step up to mortar `n` (`on`), or leave it. */
+  mortar(n: number, on: boolean) {
+    if (this.send({ t: 'mortar', n, on })) return;
+    this.local.stage = 0;
+    this.emit('mortar', n, on ? this.id : null);
+    if (on) this.emit('perfumeStage', 0);
+  }
+
+  /** A step of making perfume at your mortar: the almond in, a flower in, the bottle taken, or starting over (what's in is lost). */
+  perfumeStep(step: 'almond' | 'flower' | 'bottle' | 'reset', flower?: Flower) {
+    if (this.send({ t: 'perfume', step, flower })) return;
+    const l = this.local;
+    if (step === 'reset') l.stage = 0;
+    else if (step === 'almond' && l.stage === 0 && l.almond > 0) (l.almond--, (l.stage = 1), this.emit('almond', l.almond));
+    else if (step === 'flower' && l.stage === 1 && flower) return void ((l.stage = 2), this.emit('perfumeStage', 2, flower));
+    else if (step === 'bottle' && l.stage === 2 && l.perfume < PERFUME_CARRY_MAX) (l.perfume++, (l.stage = 0), this.emit('perfume', l.perfume));
+    this.emit('perfumeStage', l.stage);
+  }
+
+  /** A bottle of the perfume you carry, onto a hall's trays. */
+  offerPerfume(hall: string) {
+    if (this.send({ t: 'offer', hall, kind: 'perfume' })) return;
+    if (this.local.perfume < 1) return this.emit('offerDenied', 'noPerfume');
+    this.local.perfume--;
+    this.emit('offered', hall, { id: `l${++this.localSeq}`, kind: 'perfume', ago: 0 }, this.id);
+    this.emit('perfume', this.local.perfume);
   }
 }

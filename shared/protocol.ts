@@ -1,4 +1,5 @@
 // Wire protocol shared by client and server. No outside dependencies (only ./moderation, beside it).
+import type { GardenPlot, Purse, Seed } from './garden';
 import type { GreatWheelState } from './greatWheel';
 import { isBlocked } from './moderation';
 
@@ -94,11 +95,14 @@ export interface AccountPublic {
   progress: Record<string, number>;
   settings: Record<string, unknown> | null;
   plan: AccountPlan;
+  /** Merit spent on seeds (what's left to spend: `merit` less this), and the seeds held (shared/garden.ts). */
+  spent?: number;
+  seeds?: Partial<Record<Seed, number>>;
 }
 /** The `error` of a refused auth / account request. 'expired': a verify / reset link that is unknown, used or too old. */
 export type AuthError = 'email' | 'password' | 'name' | 'taken' | 'slow' | 'invalid' | 'off' | 'auth' | 'color' | 'settings' | 'merit' | 'progress' | 'origin' | 'unavailable' | 'expired' | 'server';
 /** The languages verification and reset emails are written in (`lang` on signup, resend, forgot). */
-export type MailLang = 'zh-Hant' | 'zh-Hans' | 'en' | 'ja' | 'ko';
+export type MailLang = 'zh-Hant' | 'zh-Hans' | 'en' | 'ja' | 'ko' | 'vi' | 'th';
 export const PASSWORD_MIN_LEN = 8;
 export const PASSWORD_MAX_LEN = 200;
 export const EMAIL_MAX_LEN = 254;
@@ -143,8 +147,10 @@ export const INCENSE_PER_DAY_PER_HALL = 3;
 export const FRUIT_ID_RE = /^fruit-([a-z]+)-(\d{1,4})$/;
 
 // ---- Flowers (picked in the flower garden, offered in the halls' vases) ----
-/** What the flower garden grows that can be picked (its water lilies can't). */
-export const FLOWERS = ['peony', 'chrysanthemum', 'camellia', 'iris', 'hydrangea', 'azalea', 'cosmos', 'lavender', 'marigold'] as const;
+/** The medicinal herbs (藥草): grown, picked, carried and offered as the flowers are. */
+export const HERBS = ['ginseng', 'mint', 'mugwort', 'lingzhi'] as const;
+/** What the flower garden grows: flowers, and the herbs after them (all `Flower`s: one bunch carried, one vase offered into). */
+export const FLOWERS = ['peony', 'chrysanthemum', 'camellia', 'iris', 'hydrangea', 'azalea', 'cosmos', 'lavender', 'marigold', ...HERBS] as const;
 export type Flower = (typeof FLOWERS)[number];
 /** A plant whose flowers were picked blooms again after this long. */
 export const FLOWER_REGROW_MS = 15 * 60 * 1000;
@@ -155,24 +161,50 @@ export const MAX_FLOWERS_PER_HALL = 8 * FLOWERS_PER_VASE;
 /** A plant's id: `<bed>:<plant>` (the flower garden's bed, and the plant's place in it). */
 export const FLOWER_ID_RE = /^(\d{1,2}):(\d{1,4})$/;
 
-// ---- Water (供水): a bowl drawn at the release pond, offered on a hall's water rack ----
-/** Each hall's rack: three tiers of seven bowls. */
-export const MAX_WATER_PER_HALL = 50; // (the 供水 rack: 5 steps of 10)
+// ---- Water (供水): a jug drawn at the release pond, poured into the seven chalices on a hall's table ----
+/** The chalices on each hall's table, behind the incense bowl: the seven waters of an offering, all filled alike. */
+export const WATER_CHALICES = 7;
+/** A jug poured along them raises each a fifth: five jugs and they're full. */
+export const WATER_FIFTHS = 5;
+/** A fifth of the water goes (evaporated) every this long. */
+export const WATER_DROP_MS = 5 * 60 * 1000;
+/** (The racks of bowls the chalices replaced: fifty a hall. Kept for a page still open from before.) */
+export const MAX_WATER_PER_HALL = 50;
 /** An offered bowl of water stays this long, then is gone (its place frees up). */
 export const WATER_LAST_MS = 60 * 60 * 1000;
 /** An offered flower stays in its vase this long, then is gone (as fruit and water: not till the tables are cleared). */
 export const FLOWER_LAST_MS = 60 * 60 * 1000;
 
+// ---- Perfume (香水): an almond and a flower ground in a mortar at the perfume hut, bottled, offered on a hall's table ----
+/** Almonds in the hand at once (picked from the almond trees, the orchard's first row). */
+export const ALMOND_MAX = 1;
+/** Mortars in the perfume hut: one person at each. */
+export const PERFUME_MORTARS = 3;
+/** Bottles of perfume carried at once. */
+export const PERFUME_CARRY_MAX = 5;
+/** Each hall's table has two trays for perfume, twenty bottles to a tray. */
+export const PERFUME_TRAYS = 2, PERFUME_PER_TRAY = 20;
+export const MAX_PERFUME_PER_HALL = PERFUME_TRAYS * PERFUME_PER_TRAY;
+/** An offered bottle stays this long, then is gone (its place frees up), as fruit does. */
+export const PERFUME_LAST_MS = 60 * 60 * 1000;
+/** Bottles one person may offer at one hall in a temple day. */
+export const PERFUME_PER_DAY_PER_HALL = 5;
+
 export interface Offering {
   id: string;
-  kind: 'incense' | 'fruit' | 'flower' | 'water';
+  kind: 'incense' | 'fruit' | 'flower' | 'water' | 'perfume';
   fruit?: Fruit;
   flower?: Flower;
+  /**
+   * Fruit: which end of the table it was offered from, as the one offering stood facing it (1 their right, -1 their
+   * left; none: the middle, or a page from before this). It goes onto that end's plates while they have room.
+   */
+  side?: -1 | 1;
   /** How long ago it was offered (ms), so clients don't depend on clock sync. */
   ago: number;
 }
 /** How long an offering stays: incense burns out; fruit, water and flowers are taken away after an hour. */
-export const offeringLasts = (kind: Offering['kind']) => (kind === 'incense' ? INCENSE_BURN_MS : kind === 'fruit' ? FRUIT_LAST_MS : kind === 'water' ? WATER_LAST_MS : FLOWER_LAST_MS);
+export const offeringLasts = (kind: Offering['kind']) => (kind === 'incense' ? INCENSE_BURN_MS : kind === 'fruit' ? FRUIT_LAST_MS : kind === 'water' ? WATER_LAST_MS : kind === 'perfume' ? PERFUME_LAST_MS : FLOWER_LAST_MS);
 /** Still on the table, `ago` ms after it was offered. */
 export const offeringLive = (kind: Offering['kind'], ago: number) => ago < offeringLasts(kind);
 
@@ -252,11 +284,31 @@ export type ClientMsg =
   | { t: 'feed'; deer: string; fruit: Fruit }
   | { t: 'offer'; hall: string; kind: 'incense' }
   /** Offer everything in the basket at once. */
-  | { t: 'offer'; hall: string; kind: 'fruit'; fruits: Fruit[] }
+  | { t: 'offer'; hall: string; kind: 'fruit'; fruits: Fruit[]; side?: -1 | 1 }
   /** Flowers into the vases: one a vase, as many as there are free. */
   | { t: 'offer'; hall: string; kind: 'flower'; flowers: Flower[] }
   /** The bowl of water you carry, onto the hall's water rack. */
-  | { t: 'offer'; hall: string; kind: 'water' };
+  | { t: 'offer'; hall: string; kind: 'water' }
+  /** A bottle of the perfume you carry, onto a hall's trays. */
+  | { t: 'offer'; hall: string; kind: 'perfume' }
+  /** An almond off one of the almond trees (ALMOND_MAX in the hand). */
+  | { t: 'pickAlmond' }
+  /** Step up to a mortar in the perfume hut (`on`), or leave it: one person at each. */
+  | { t: 'mortar'; n: number; on: boolean }
+  /**
+   * Making perfume, at a mortar: 'almond' puts your almond in (it's taken from you then), 'flower' a flower you carry
+   * (taken then; after the almond), 'bottle' takes the finished perfume (after both), 'reset' starts over: what was
+   * put in is lost.
+   */
+  | { t: 'perfume'; step: 'almond' | 'flower' | 'bottle' | 'reset'; flower?: Flower }
+  /** Buy `n` seeds of a kind at the seed hut (shared/garden.ts). `merit`: all you've earned so far, as your saves say it (so what you just earned counts). */
+  | { t: 'seedBuy'; seed: Seed; n: number; merit: number }
+  /** Plant a seed you hold in an empty plot (`f<n>` the flower garden's, `t<n>` the tree garden's). */
+  | { t: 'plant'; plot: string; seed: Seed }
+  /** Pick what a plot has grown: its flower (the plot is empty again), or a fruit off its tree. */
+  | { t: 'harvest'; plot: string }
+  /** You've been told of (and credited) this many of your flowers plucked and fruit picked: they're off the list kept for you. */
+  | { t: 'gardenAck'; flowers: number; fruit: number };
 
 /** A text frame holds one of these, or a list of them (all of one tick's, in order). */
 export type ServerMsg =
@@ -284,6 +336,14 @@ export type ServerMsg =
       /** hallId -> today's offerings */
       /** (These two come packed in a BIN_WORLD frame just before, for a client that said `gz`: it puts them back here.) */
       offerings: Record<string, Offering[]>;
+      /** hallId -> its chalices' water: how full (fifths), and how long till the next fifth goes (ms). Halls with none aren't listed. */
+      water?: Record<string, [level: number, next: number]>;
+      /** The perfume hut's mortars: who is at each (null: free). */
+      mortars?: (string | null)[];
+      /** What is planted in the two gardens (shared/garden.ts). */
+      garden?: GardenPlot[];
+      /** Signed in: the seeds you hold and the merit you've spent on seeds. */
+      purse?: Purse;
       wishes: Wish[];
       /** Wish ids this connection owns (its account's; a guest's: same address hash as when they were hung) — for Edit, not the display name. */
       myWishes: string[];
@@ -351,9 +411,39 @@ export type ServerMsg =
   /** To you only: the bowls of water you're carrying now (0 or 1); or none drawn, as you carry one already. */
   | { t: 'water'; n: number }
   | { t: 'waterDenied'; reason: 'carrying' }
+  /** A hall's chalices: how full (fifths, 0–WATER_FIFTHS), and how long till the next fifth goes (ms; 0 when empty). */
+  | { t: 'waterLevel'; hall: string; level: number; next: number }
   | { t: 'offered'; hall: string; offering: Offering; by: string }
   /** 'daily': today's FRUIT_ / FLOWERS_ / WATER_ / INCENSE_PER_DAY_PER_HALL already offered at this hall; 'noFlower' / 'noWater': none carried. */
-  | { t: 'offerDenied'; reason: 'noFruit' | 'noFlower' | 'noWater' | 'full' | 'daily' }
+  | { t: 'offerDenied'; reason: 'noFruit' | 'noFlower' | 'noWater' | 'noPerfume' | 'full' | 'daily' }
+  /** Almonds in your hand now (0 or 1). */
+  | { t: 'almond'; n: number }
+  /** Bottles of perfume you carry now. */
+  | { t: 'perfume'; n: number }
+  /** A mortar in the perfume hut: who is at it (null: free). */
+  | { t: 'mortar'; n: number; by: string | null }
+  /**
+   * Where your perfume stands: 0 nothing in the mortar, 1 the almond in, 2 the flower in too (`flower`: which, as it
+   * goes in, and again as you step back up to a mortar: what you were making waits for you while you're away).
+   */
+  | { t: 'perfumeStage'; stage: 0 | 1 | 2; flower?: Flower }
+  /** A plot changed: planted, a fruit picked off its tree, or (null) empty again: plucked, withered, the tree died. */
+  | { t: 'plot'; p: string; plot: GardenPlot | null }
+  /** Someone picked a plot's flower or a fruit off its tree (`by` has it now). */
+  | { t: 'harvested'; p: string; seed: Seed; by: string }
+  /** To you only: the seeds you hold and the merit you've spent, after buying or planting. */
+  | { t: 'purse'; purse: Purse }
+  /**
+   * login: the gardens' seeds need an account · merit: not enough · held: you hold SEEDS_MAX of it already · noSeed: you
+   * hold none of it · taken: the plot isn't empty · limit: you have as many growing as one person may · unripe: not grown
+   * yet · gone: nothing there (or today's fruit is all picked) · full: your hands are full · busy: try again in a moment.
+   */
+  | { t: 'gardenDenied'; reason: 'login' | 'merit' | 'held' | 'noSeed' | 'taken' | 'limit' | 'unripe' | 'gone' | 'full' | 'busy' }
+  /**
+   * To you only: others picked what you planted: this many flowers (FLOWER_PLUCK_MERIT each) and fruit (FRUIT_PICK_MERIT
+   * each). `live`: just now (one more); otherwise all that's waiting for you (said as you come in). Answer with gardenAck.
+   */
+  | { t: 'gardenNews'; flowers: number; fruit: number; live?: true }
   /** To you only: part of your fruit was offered (`offered`), the rest (`kept`) stays with you: the hall's daily limit. */
   | { t: 'offerPartial'; hall: string; offered: number; kept: number }
   /** Midnight in the temple's time zone: today's offerings are cleared. */

@@ -88,6 +88,9 @@ interface StoredAccount {
   progress: Record<string, number>;
   settings: Record<string, unknown> | null;
   plan: AccountPlan;
+  /** The gardens (shared/garden.ts): merit spent on seeds, and the seeds held. Missing: none. Only the game changes them (`purse` below). */
+  spent?: number;
+  seeds?: Record<string, number>;
   /** The address is confirmed (Google's always is). Missing in accounts from before verification: false for password ones. */
   verified: boolean;
   /** Session generation: sessions made in another are no longer good (bumped by a password reset). Missing = 0. */
@@ -365,6 +368,8 @@ export function createAuth(opts: AuthOptions) {
     progress: a.progress ?? {},
     settings: a.settings ?? null,
     plan: a.plan ?? 'free',
+    spent: a.spent ?? 0,
+    seeds: a.seeds ?? {},
   });
   async function loadAccount(id: string) {
     const a = ID_RE.test(id) ? await loadJson<StoredAccount>(`acct:${id}`) : null;
@@ -946,6 +951,33 @@ export function createAuth(opts: AuthOptions) {
           console.warn(`[auth] ${method} ${p} failed:`, (e as Error).message); // (never the body, cookie or token)
           reply(res, 500, { error: 'server' });
         }
+      }
+    },
+    /**
+     * The gardens' side of an account, for the game (the seed hut, planting): `change` gets its merit (raised first to
+     * `merit`, what the player's own page says it has earned: by the rule every save of it goes by), what it has spent
+     * and the seeds it holds, and changes the last two; false: nothing is saved. Returns the purse as it is after (null:
+     * no such account, or the store failed).
+     */
+    async purse(id: string, merit: number | null, change: (a: { merit: number; spent: number; seeds: Record<string, number> }) => boolean) {
+      try {
+        return await withLock(`acct:${id}`, async () => {
+          const a = await loadAccount(id);
+          if (!a) return null;
+          const before = a.merit;
+          if (merit !== null && Number.isFinite(merit) && merit >= 0) a.merit = Math.max(a.merit, Math.min(Math.floor(merit), a.merit + MERIT_STEP_MAX, Number.MAX_SAFE_INTEGER));
+          const view = { merit: a.merit, spent: a.spent ?? 0, seeds: { ...(a.seeds ?? {}) } };
+          if (change(view)) {
+            a.spent = Math.max(0, Math.floor(view.spent));
+            a.seeds = Object.fromEntries(Object.entries(view.seeds).filter(([, n]) => n > 0));
+            a.updated = Date.now();
+            await saveJson(`acct:${a.id}`, a);
+          } else a.merit = before;
+          return { spent: a.spent ?? 0, seeds: a.seeds ?? {} };
+        });
+      } catch (e) {
+        console.warn('[auth] purse change failed:', (e as Error).message);
+        return null;
       }
     },
     /** For the WebSocket upgrade: the account behind its cookie, if the socket was opened from our own page. */

@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { MOUNTAIN_GATE, PAVED } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
-import { stoneTexture, textTexture, verticalTextTexture } from '../core/textures';
+import { nameBoard } from './signs';
+import { stoneTexture } from '../core/textures';
 import { buildRedLantern } from './hall';
-import { inscription, onLocaleChange, t } from '../i18n';
+import { inscription, t } from '../i18n';
 import { box, cylinder, hipRoofGeometry, mat } from './materials';
 import { surface } from './surfaces';
 
@@ -45,21 +46,13 @@ export function buildDecor(ctx: WorldContext) {
   roof.castShadow = true;
   g.add(roof);
 
-  const plaqueMat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
-  const draw = () => {
-    plaqueMat.map?.dispose();
-    plaqueMat.map = textTexture(inscription(t('app.title')), { bg: '#1d2b4a', color: '#e8c76a', border: '#c9a24a', w: 1024, h: 256 });
-    plaqueMat.needsUpdate = true;
-  };
-  draw();
-  onLocaleChange(draw);
-  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), plaqueMat);
+  const plaque = nameBoard(() => inscription(t('app.title')), { w: 3.2, h: 0.8, tone: 'blue', texW: 1024, texH: 256 });
   plaque.position.set(x, H - 1.95, z + 0.3);
   g.add(plaque);
 
   // Couplet on the gate columns (上聯 on the right as you enter) and red lanterns under the beam.
   couplet.forEach((text, i) => {
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 3.0), new THREE.MeshStandardMaterial({ map: verticalTextTexture(text, { bg: '#2a120c', border: '#c9a24a' }), roughness: 0.55 }));
+    const board = nameBoard(() => text, { w: 0.4, h: 3.0, tone: 'lacquer', vertical: true, texW: 136, texH: 1024 });
     board.position.set(x + (i === 0 ? 1 : -1) * (W / 2), 2.4, z + 0.37);
     g.add(board);
   });
