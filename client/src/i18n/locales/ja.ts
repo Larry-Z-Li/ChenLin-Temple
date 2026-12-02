@@ -417,7 +417,7 @@ const ja: Record<I18nKey, string> = {
   'boot.reload': "再読み込み",
   'settings.autoHigh': 'この端末は快適に動作しているため、画質を「高」にしました。',
   'settings.timeOfDay': '時間帯',
-  'settings.templeTime': '寺院の時間',
+  'settings.templeTime': '端末の時間',
   'settings.alwaysDay': '常に昼',
   'settings.alwaysNight': '常に夜',
   'settings.ambientVolume': '環境音の音量',

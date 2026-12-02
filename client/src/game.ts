@@ -73,7 +73,7 @@ import { buildKoi } from './world/koi';
 import { buildLanterns } from './world/lanterns';
 import { buildLeaves } from './world/leaves';
 import { buildPrayerFlags } from './world/prayerFlags';
-import { buildSky, setDebugHours, setTempleTimeZone } from './world/sky';
+import { buildSky, setDebugHours } from './world/sky';
 import { buildTerrain, buildTerrainSkirt } from './world/terrain';
 import { cullFar, farCulled, updateFarCull } from './core/farCull';
 import { registerDrawDistance, updateDrawDistance } from './core/drawDistance';
@@ -725,7 +725,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     hud.setStatus(s, present);
   });
   net.on('welcome', (msg) => {
-    setTempleTimeZone(msg.tz);
     remotes.reset([]); // (those near come as 'join's)
     present = Math.max(1, msg.present);
     if (msg.world) hud.setWorld(msg.world);

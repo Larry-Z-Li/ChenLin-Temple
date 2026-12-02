@@ -415,7 +415,7 @@ const en = {
   'boot.reload': "Try again",
   'settings.autoHigh': 'This device is keeping up — graphics are now on High.',
   'settings.timeOfDay': 'Time of day',
-  'settings.templeTime': 'Temple clock',
+  'settings.templeTime': 'Local time',
   'settings.alwaysDay': 'Always day',
   'settings.alwaysNight': 'Always night',
   'settings.ambientVolume': 'Ambient volume',

@@ -23,7 +23,7 @@ export interface Settings {
    * default (fpsCapNow: 30 on a weak phone, else 60, as a 120 Hz screen otherwise does twice the work). */
   fpsCap: number;
   fpsCapChosen: boolean;
-  /** 'temple' = sky follows the temple's clock (day and night); 'day' = always daytime. */
+  /** 'temple' = sky follows this device's clock (day and night); 'day' / 'night' = locked. */
   timeOfDay: 'temple' | 'day' | 'night';
   musicOn: boolean;
   musicVolume: number;

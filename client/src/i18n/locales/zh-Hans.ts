@@ -417,7 +417,7 @@ const zhHans: Record<I18nKey, string> = {
   'boot.reload': "重新加载",
   'settings.autoHigh': '此设备运行流畅，已改为高画质。',
   'settings.timeOfDay': '时间',
-  'settings.templeTime': '寺院时间',
+  'settings.templeTime': '本地时间',
   'settings.alwaysDay': '永远白天',
   'settings.alwaysNight': '永远黑夜',
   'settings.ambientVolume': '环境音量',

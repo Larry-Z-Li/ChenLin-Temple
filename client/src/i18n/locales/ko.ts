@@ -417,7 +417,7 @@ const ko: Record<I18nKey, string> = {
   'boot.reload': "다시 시도",
   'settings.autoHigh': '이 기기가 잘 따라오고 있어 그래픽을 높음으로 바꿨습니다.',
   'settings.timeOfDay': '시간대',
-  'settings.templeTime': '절의 시계',
+  'settings.templeTime': '기기 시간',
   'settings.alwaysDay': '항상 낮',
   'settings.alwaysNight': '항상 밤',
   'settings.ambientVolume': '배경음 음량',
