@@ -18,7 +18,6 @@ export interface HudCallbacks {
   /** Beads or a sutra while standing. */
   onStandAction(action: 'beads' | 'sutra' | 'prostrate'): void;
   onChants(): void;
-  onFastTravel(): void;
   onMap(): void;
   /** Tapping the interaction prompt = pressing E (touch-friendly; tap repeatedly for wheels). */
   onPrompt(): void;
@@ -211,7 +210,7 @@ export class Hud {
       h('button', { class: 'icon-btn big', i18nTitle: 'beads.next', onclick: () => cb.onBeadStep(1) }, '▶'),
     );
     this.inventory = h('div', { class: 'inventory hidden' });
-    // Standing: bow, prostrations, beads, chants, sutras, fast travel.
+    // Standing: bow, prostrations, beads, chants, sutras (fly by tapping the big map).
     // each with a line icon over its label (the label a span of its own: a locale change rewrites only that)
     const act = (name: string, key: I18nKey, onclick: () => void) => h('button', { class: 'icon-btn', onclick }, icon(name) as unknown as Node, h('span', { i18n: key })) as HTMLButtonElement;
     this.standBtns.prostrate = act('prostrate', 'seat.prostrate', () => cb.onStandAction('prostrate'));
@@ -225,7 +224,6 @@ export class Hud {
       this.standBtns.beads,
       (this.chantBtns[1] = act('chant', 'hud.chants', () => cb.onChants())),
       this.standBtns.sutra,
-      act('cloud', 'hud.fastTravel', () => cb.onFastTravel()),
     );
 
     // 功德: rank and merit. Folded to start with on a portrait phone; it stays in view (above them) while other menus are open.

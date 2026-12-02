@@ -45,30 +45,28 @@ export class Minimap {
   }
 }
 
-/** Full-screen temple map with place names, opened from the top bar, M, or the map board. */
+/** Full-screen temple map: tap a place name to fly there (opened from the minimap, M, or the map board). */
 export class BigMap {
   readonly el: HTMLElement;
   private canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
   private title: HTMLElement;
   isOpen = false;
-  /** Fast-travel mode: tap a place to fly there. */
-  private travel = false;
   private hovered: TravelSpot | null = null;
   onTravel: (spot: TravelSpot) => void = () => {};
 
   constructor(parent: HTMLElement) {
     this.canvas = h('canvas', { class: 'bigmap-canvas' }) as HTMLCanvasElement;
     this.g = this.canvas.getContext('2d')!;
-    this.title = h('div', { class: 'bigmap-title', i18n: 'map.title' });
+    this.title = h('div', { class: 'bigmap-title', i18n: 'map.travelTitle' });
     this.el = h(
       'div',
       { class: 'bigmap hidden', onclick: (e: MouseEvent) => e.target === this.el && this.show(false) },
       h('div', { class: 'bigmap-card' }, this.title, this.canvas, h('button', { class: 'icon-btn bigmap-close', i18nTitle: 'map.close', onclick: () => this.show(false) }, '✕')),
     );
-    this.canvas.addEventListener('pointermove', (e) => (this.hovered = this.travel ? this.spotAt(e) : null));
+    this.canvas.style.cursor = 'pointer';
+    this.canvas.addEventListener('pointermove', (e) => (this.hovered = this.spotAt(e)));
     this.canvas.addEventListener('click', (e) => {
-      if (!this.travel) return;
       const spot = this.spotAt(e);
       if (!spot) return;
       this.show(false);
@@ -77,18 +75,16 @@ export class BigMap {
     parent.append(this.el);
   }
 
-  show(open: boolean, travel = false) {
+  show(open: boolean) {
     this.isOpen = open;
-    this.travel = open && travel;
     this.hovered = null;
-    this.title.dataset.i18n = this.travel ? 'map.travelTitle' : 'map.title';
-    this.title.textContent = t(this.travel ? 'map.travelTitle' : 'map.title');
-    this.canvas.style.cursor = this.travel ? 'pointer' : '';
+    this.title.dataset.i18n = 'map.travelTitle';
+    this.title.textContent = t('map.travelTitle');
     this.el.classList.toggle('hidden', !open);
   }
 
-  toggle(travel = false) {
-    this.show(!(this.isOpen && this.travel === travel), travel);
+  toggle() {
+    this.show(!this.isOpen);
   }
 
   /** The destination nearest the pointer (within a finger's width). */
@@ -115,6 +111,6 @@ export class BigMap {
     const g = this.g;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, css, css);
-    drawTempleMap(g, css, { me: { x: me.x, z: me.z, yaw: myYaw }, others, labels: true, travel: this.travel ? { spots: TRAVEL_SPOTS, hovered: this.hovered } : undefined });
+    drawTempleMap(g, css, { me: { x: me.x, z: me.z, yaw: myYaw }, others, labels: true, travel: { spots: TRAVEL_SPOTS, hovered: this.hovered } });
   }
 }

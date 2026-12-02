@@ -93,7 +93,8 @@ export class CloudRide {
     this.player.yaw = d.yaw;
     this.player.release();
     this.ctx.interactions.enabled = true;
-    this.rig.frame(0.3, 6); // back to walking distance; the camera doesn't turn
+    this.rig.setYaw(d.yaw); // behind the player, looking the way they face
+    this.rig.frame(0.3, 6); // back to walking distance
     whoosh(0.5, 1.0);
   }
 

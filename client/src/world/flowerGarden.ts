@@ -5,6 +5,8 @@ import { surface } from '../buildings/surfaces';
 import { FLOWER_GARDEN as G, FLOWER_GARDEN_GATES } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
+import { textTexture } from '../core/textures';
+import { inscription, onLocaleChange, t } from '../i18n';
 import { buildFlowerBeds, type FlowerBed, type FlowerPlant } from './flowerBeds';
 import { addLamp } from './lightPool';
 import { haloPoints, nightGlow } from './nightGlow';
@@ -85,6 +87,28 @@ export function buildFlowerGarden(ctx: WorldContext): { plants: FlowerPlant[] } 
     const coping = new THREE.Mesh(new THREE.BoxGeometry(WALL_T + 0.24, 0.1, PANEL_W + 0.2), tiles);
     coping.position.set(minX, yw + PANEL_H - 0.28, gateZ);
     ctx.scene.add(panel, ring, coping, box(WALL_T + 0.1, 0.3, 1.8, rimStone, minX, yw, gateZ)); // (a threshold stone under the opening)
+    // Name plaque on the coping (百草花園): navy board, gold lettering, faces the walk in from the west.
+    const plaqueW = 2.6, plaqueH = 0.5;
+    const plaqueMat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
+    const drawPlaque = () => {
+      plaqueMat.map?.dispose();
+      plaqueMat.map = textTexture(inscription(t('sign.flowerGarden')), { bg: '#1d2b4a', color: '#e8c76a', border: '#c9a24a', w: 1024, h: 192 });
+      plaqueMat.needsUpdate = true;
+    };
+    drawPlaque();
+    onLocaleChange(drawPlaque);
+    const plaque = new THREE.Group();
+    plaque.add(box(0.12, plaqueH, plaqueW, mat(0x1d2b4a), 0, 0, 0, false));
+    // West-facing plane: flip U so glyphs aren't mirrored (scale.x = -1 would mirror 花 etc.).
+    const faceGeo = new THREE.PlaneGeometry(plaqueW, plaqueH);
+    const uv = faceGeo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    const face = new THREE.Mesh(faceGeo, plaqueMat);
+    face.rotation.y = -Math.PI / 2; // (west face: toward the approach)
+    face.position.set(-0.07, plaqueH / 2, 0);
+    plaque.add(face);
+    plaque.position.set(minX, yw + PANEL_H - 0.23, gateZ);
+    ctx.scene.add(plaque);
     // The solid parts either side of the opening.
     const open = 0.9;
     ctx.collisions.addBox(minX - WALL_T / 2, minX + WALL_T / 2, gateZ - PANEL_W / 2, gateZ - open);

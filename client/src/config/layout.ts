@@ -749,8 +749,8 @@ export const FLAG_LECTERNS = FLAG_TABLES.map((t) => {
   return { x: t.x + 4 * c + 1.5 * s, z: t.z - 4 * s + 1.5 * c, yaw: t.yaw }; // (the first: (−7, 148), FLAG_LECTERN)
 });
 
-/** Sign at the orchard's entrance from the bridge: the fruit is for offering. */
-export const ORCHARD_SIGN = { x: 167, z: -14 };
+/** Sign at the orchard's west wall (faces west toward the walk in): the fruit is for offering. */
+export const ORCHARD_SIGN = { x: 168, z: -8.3 };
 
 /**
  * 路標 at real FOOTPATHS forks. Finger along local +X after yaw θ → 東/北/西/南 at 0, π/2, π, −π/2.
@@ -909,7 +909,9 @@ export const TRAVEL_SPOTS: TravelSpot[] = [
   ...HALLS.filter((h) => !h.lamps).map((h) => ({ key: h.id, nameKey: h.nameKey, at: { x: h.x, z: h.z }, arrive: frontOf(h) })), // (not the lamp hall: walk there)
   ...PAGODAS.map((p) => ({ key: p.id, nameKey: p.nameKey, at: { x: p.x, z: p.z }, arrive: { x: p.x, z: p.z + 9, yaw: 0 } })),
   { key: 'pond', nameKey: 'map.pond', at: POND, arrive: { x: POND_PAVILION.walkX1 + 1.5, z: POND.z, yaw: Math.PI / 2 } },
-  { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD), arrive: { x: ORCHARD.minX - 2.5, z: FOOT_BRIDGES[2].z, yaw: -Math.PI / 2 } },
+  { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD), arrive: { x: 165.6, z: -2.7, yaw: -Math.PI / 2 } }, // (west of the trees, facing east into the orchard)
+  // (just outside the moon gate, facing into 百草花園)
+  { key: 'flower-garden', nameKey: 'map.flowerGarden', at: centre(FLOWER_GARDEN), arrive: { x: FLOWER_GARDEN_GATES.west.x - 2.5, z: FLOWER_GARDEN_GATES.west.z, yaw: -Math.PI / 2 } },
   // (landing at the end of the waterfall's path, by the foot of its stairs, looking at the falls)
   { key: 'waterfall', nameKey: 'map.waterfall', at: WATERFALL, arrive: (() => { const [x, z] = caveFallsAt(13.5, 8); return { x, z, yaw: Math.atan2(x - WATERFALL.x, z - WATERFALL.z) }; })() },
 ];

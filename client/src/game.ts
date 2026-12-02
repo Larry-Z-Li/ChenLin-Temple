@@ -268,13 +268,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const soundscape = new Soundscape(birdPoints);
 
   const bigMap = new BigMap(uiEl);
-  const minimap = new Minimap(uiEl, () => bigMap.toggle());
+  const openMap = () => (circle.stop(), seat.endStanding(), bigMap.toggle());
+  const minimap = new Minimap(uiEl, openMap);
   /** No flying from inside a hall: step outside first. */
   const insideHall = () => HALLS.some((h) => {
     const [ex, ez] = hallHalf(h);
     return Math.abs(player.pos.x - h.x) < ex && Math.abs(player.pos.z - h.z) < ez;
   });
-  buildMapBoard(ctx, () => bigMap.show(true));
+  buildMapBoard(ctx, () => (circle.stop(), seat.endStanding(), bigMap.show(true)));
   if (/[?&]fps\b/.test(location.search)) settings.showFps = true; // ?fps in the address: show the counter this visit
   const hud: Hud = new Hud(uiEl, {
     onMusic: (on) => {
@@ -287,8 +288,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     onSeatAction: (a) => seat.action(a),
     onStandAction: (a) => phase === 'play' && !circle.active && !landing && !cloud.riding && !bodhiBell.active && seat.standAction(a),
     onChants: () => chantPanel.show(!chantPanel.isOpen),
-    onFastTravel: () => (insideHall() ? hud.toast(t('travel.inside')) : (circle.stop(), seat.endStanding(), bigMap.toggle(true))),
-    onMap: () => bigMap.toggle(),
+    onMap: openMap,
     onPrompt: () => (circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : !seat.seated && useInteraction()),
     onWheelOff: () => (circle.active ? circle.stop() : gw.getOff()),
     onCircle: () => startCircle(),
@@ -779,7 +779,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       return true;
     }
     if (e.code === 'KeyX' && hud.noticeOpen) return hud.setUpdateNotice(null), true; // (X closes the update banner)
-    if (e.code === 'KeyM') return bigMap.toggle(), true;
+    if (e.code === 'KeyM') return openMap(), true;
     if (e.code === 'Escape' && bigMap.isOpen) return bigMap.show(false), true;
     if (e.code === 'Escape' && blessing.active) return blessing.cancel(), true;
     const openWall = lanternWalls.find((w) => w.isOpen);
