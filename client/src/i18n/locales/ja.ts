@@ -344,7 +344,7 @@ const ja: Record<I18nKey, string> = {
   'lectern.lamps.k2': 'ともった灯明を開き、願いを読んで祝福します',
   'lampHall.entry': 'このお堂は、急を要する願いのためにあります。心に重くのしかかり、待てないことがあれば、ここで灯明をともしてください。大切な人のためにも。',
   'lampHall.hint': 'タップまたはクリックで続ける',
-  'caveMusic.title': '瞑想の音楽',
+  'caveMusic.title': '528Hz 浄化・金光の瞑想音楽',
   'caveMusic.short': '13分',
   'caveMusic.full': '1時間',
   'caveMusic.stop': '停止',

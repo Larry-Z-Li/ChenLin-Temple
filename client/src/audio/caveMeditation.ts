@@ -21,8 +21,10 @@ export class CaveMeditation {
       if (own && el.src !== own) (el.src = own), void el.play().catch(() => {});
     });
     el.addEventListener('ended', () => {
+      if (!this.active && !this.track) return;
       this.active = false;
       this.track = null;
+      this.onStop();
     });
     return el;
   })();
@@ -32,6 +34,8 @@ export class CaveMeditation {
   track: CaveTrack | null = null;
   /** Multiplier set by other audio (e.g. 0.3 while a chant plays). */
   duck = 1;
+  /** Fired when playback stops (Stop, track end, or music muted). */
+  onStop: () => void = () => {};
 
   constructor() {
     this.el.preload = 'auto';
@@ -50,14 +54,17 @@ export class CaveMeditation {
     void this.el.play().catch(() => {
       this.active = false;
       this.track = null;
+      this.onStop();
     });
   }
 
   stop() {
+    if (!this.active && !this.track) return;
     this.active = false;
     this.track = null;
     if (!this.el.paused) this.el.pause();
     this.el.currentTime = 0;
+    this.onStop();
   }
 
   update(dt: number) {

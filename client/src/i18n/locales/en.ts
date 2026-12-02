@@ -342,7 +342,7 @@ const en = {
   'lectern.lamps.k2': 'Open a lit lamp to read its wish and bless it',
   'lampHall.entry': 'This hall is kept for urgent wishes. If something weighs on you and cannot wait, light a lamp for it here — and for those you love.',
   'lampHall.hint': 'Tap or click to continue',
-  'caveMusic.title': 'Meditation music',
+  'caveMusic.title': '528Hz Purification Meditation',
   'caveMusic.short': '13 min',
   'caveMusic.full': '1 hour',
   'caveMusic.stop': 'Stop',

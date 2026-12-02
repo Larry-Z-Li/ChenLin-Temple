@@ -344,7 +344,7 @@ const zhHant: Record<I18nKey, string> = {
   'lectern.lamps.k2': '打開一盞已點的燈，閱讀並祝福其心願',
   'lampHall.entry': '此殿專為急切的心願而設。若有放不下、等不得的祈求，請在此點一盞燈——也為你所愛的人。',
   'lampHall.hint': '輕觸或點擊繼續',
-  'caveMusic.title': '冥想音樂',
+  'caveMusic.title': '528Hz 淨化金光冥想音樂',
   'caveMusic.short': '13 分鐘',
   'caveMusic.full': '1 小時',
   'caveMusic.stop': '停止',

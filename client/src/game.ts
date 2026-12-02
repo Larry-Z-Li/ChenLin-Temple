@@ -237,7 +237,25 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const ambient = new Ambient();
   const lampPrayer = new LampPrayer();
   const caveMeditation = new CaveMeditation();
-  const caveMusic = new CaveMusicPanel(uiEl, caveMeditation);
+  const caveMats = ['cave-mat-0', 'cave-mat-1', 'cave-mat-2', 'cave-mat-3', 'cave-mat-4'];
+  let caveMusicWasOff = false; // (HUD was muted: we turned music on for the track, restore mute when it stops)
+  const caveMusic = new CaveMusicPanel(
+    uiEl,
+    caveMeditation,
+    () => {
+      if (settings.musicOn) return;
+      caveMusicWasOff = true;
+      ambient.setOn(true);
+      hud.renderMusic(ambient.available);
+    },
+    () => seat.sitNearest(caveMats, player.pos.x, player.pos.z),
+  );
+  caveMeditation.onStop = () => {
+    if (!caveMusicWasOff) return;
+    caveMusicWasOff = false;
+    ambient.setOn(false);
+    hud.renderMusic(ambient.available);
+  };
   const chants = new ChantPlayer();
   // Birdsong comes from the orchard, the Bodhi tree, the cherry avenue and the forest edge.
   const birdPoints = [

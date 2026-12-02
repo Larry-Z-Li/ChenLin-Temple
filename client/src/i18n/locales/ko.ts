@@ -344,7 +344,7 @@ const ko: Record<I18nKey, string> = {
   'lectern.lamps.k2': '밝혀진 등을 열어 소원을 읽고 축복합니다',
   'lampHall.entry': '이 법당은 급한 소원을 위한 곳입니다. 마음을 무겁게 누르고 미룰 수 없는 일이 있다면, 여기서 등을 밝히세요. 사랑하는 이들을 위해서도.',
   'lampHall.hint': '탭하거나 클릭하여 계속',
-  'caveMusic.title': '명상 음악',
+  'caveMusic.title': '528Hz 정화·금광 명상 음악',
   'caveMusic.short': '13분',
   'caveMusic.full': '1시간',
   'caveMusic.stop': '중지',

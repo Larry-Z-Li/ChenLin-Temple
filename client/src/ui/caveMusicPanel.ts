@@ -11,9 +11,14 @@ export class CaveMusicPanel {
   private fullBtn: HTMLButtonElement;
   private stopBtn: HTMLButtonElement;
 
-  constructor(parent: HTMLElement, private player: CaveMeditation) {
-    this.shortBtn = h('button', { class: 'cave-music-btn', type: 'button', i18n: 'caveMusic.short', onclick: () => this.player.play('short') }) as HTMLButtonElement;
-    this.fullBtn = h('button', { class: 'cave-music-btn', type: 'button', i18n: 'caveMusic.full', onclick: () => this.player.play('full') }) as HTMLButtonElement;
+  constructor(
+    parent: HTMLElement,
+    private player: CaveMeditation,
+    private ensureMusicOn: () => void = () => {},
+    private onSit: () => void = () => {},
+  ) {
+    this.shortBtn = h('button', { class: 'cave-music-btn', type: 'button', i18n: 'caveMusic.short', onclick: () => this.play('short') }) as HTMLButtonElement;
+    this.fullBtn = h('button', { class: 'cave-music-btn', type: 'button', i18n: 'caveMusic.full', onclick: () => this.play('full') }) as HTMLButtonElement;
     this.stopBtn = h('button', { class: 'cave-music-btn stop', type: 'button', i18n: 'caveMusic.stop', onclick: () => this.player.stop() }) as HTMLButtonElement;
     this.root = h(
       'div',
@@ -35,6 +40,12 @@ export class CaveMusicPanel {
     this.mark(this.fullBtn, t === 'full');
     this.stopBtn.disabled = !this.player.playing;
     this.stopBtn.classList.toggle('hidden', !this.player.playing);
+  }
+
+  private play(which: CaveTrack) {
+    this.ensureMusicOn(); // (HUD mute off → turn music back on so the track is heard)
+    this.onSit(); // (sit on a cave mat as the music starts)
+    this.player.play(which);
   }
 
   private mark(btn: HTMLButtonElement, on: boolean) {

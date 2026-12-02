@@ -139,6 +139,19 @@ export class SeatSession {
     this.d.net.requestSeat(s.id, null);
   }
 
+  /** Sit on the nearest free seat among `ids` (e.g. cave mats). No-op if already seated or none free. */
+  sitNearest(ids: string[], fromX: number, fromZ: number) {
+    if (this.seat || this.d.player.mode !== 'free') return;
+    let best: Seat | null = null, bd = Infinity;
+    for (const id of ids) {
+      const s = this.d.ctx.seats.get(id);
+      if (!s || s.occupiedBy) continue;
+      const d = (s.x - fromX) ** 2 + (s.z - fromZ) ** 2;
+      if (d < bd) [best, bd] = [s, d];
+    }
+    if (best) this.request(best);
+  }
+
   private onSeat(id: string, by: string | null) {
     const s = this.d.ctx.seats.get(id);
     if (!s) return;
