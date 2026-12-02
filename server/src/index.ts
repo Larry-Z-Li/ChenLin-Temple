@@ -39,6 +39,7 @@ import {
   WHEEL_PUSH_COOLDOWN_MS,
   isFruit,
   FRUITS,
+  FLOWERS,
   isTransform,
   wheelSpeedAfter,
   type Fruit,
@@ -65,7 +66,7 @@ import {
   type WelcomeMsg,
 } from '../../shared/protocol';
 import {
-  CROPS_BAN_PER_DAY, CROPS_WARN_PER_DAY, PLANTS_PER_DAY, SEEDS_MAX, TREE_FRUIT, isSeed, isTreeSeed, plotKind, plotStage, seedCost,
+  CROPS_BAN_PER_DAY, CROPS_WARN_PER_DAY, FLOWER_GROW_MS, FLOWER_PLOTS, PLANTS_PER_DAY, SEEDS_MAX, TREE_FRUIT, TREE_GROW_MS, TREE_PLOTS, TREE_SEEDS, isSeed, isTreeSeed, plotKind, plotStage, seedCost,
   type GardenPlot, type Purse, type Seed,
 } from '../../shared/garden';
 import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
@@ -146,6 +147,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
   if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/unban')) return void unban(req, res);
+  if (req.method === 'POST' && req.url?.startsWith('/api/plant')) return plantByHand(req, res);
   if (req.method === 'GET' && req.url === '/api/profile') return void profile(req, res);
   if (req.method === 'POST' && req.url === '/api/bug') return void bugReport(req, res);
   if (req.method === 'GET' && req.url === '/api/bugs') {
@@ -617,6 +619,20 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
  * FLAGS_PER_WEEK again from now. The flags already on the lines stay up. Those in the temple are told at once.
  *   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" https://<host>/api/reset-flags
  */
+/**
+ * Plant the gardens by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/plant?n=20" puts 20 flowers
+ * (kinds at random, in bloom already, 行者's) into empty plots of the first world. `world=2…`: another; `trees=1`: fruit
+ * trees in the tree garden; `grown=0`: as seeds, to grow in their own time. At most 100 at a time.
+ */
+function plantByHand(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!isAdmin(req)) return res.writeHead(403).end();
+  const q = new URL(req.url ?? '/', 'http://x').searchParams, n = Math.min(100, Math.max(1, Math.floor(Number(q.get('n')) || 20)));
+  const w = Number(q.get('world')) || 1, world = worlds[w - 1], trees = q.get('trees') === '1', grown = q.get('grown') !== '0';
+  if (!world) return res.writeHead(404).end('no such world');
+  const done = world.plantByHand(n, trees, grown);
+  console.log(`[garden] planted by hand: ${done} ${trees ? 'trees' : 'flowers'} in world ${w}`);
+  res.writeHead(200).end(`planted ${done} ${trees ? 'trees' : 'flowers'} in world ${w}${done < n ? ' (no more empty plots)' : ''}`);
+}
 /** Lift an account's ban by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/unban?id=<account id>" (the id is in the server's log line of the ban). */
 async function unban(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!isAdmin(req)) return res.writeHead(403).end();
@@ -949,6 +965,8 @@ interface World {
   broadcast(msg: ServerMsg): void;
   /** Takes down a lantern by hand, if it hangs here. */
   removeWish(id: string): boolean;
+  /** Plants `n` flowers (or trees) by hand in empty plots here, 行者's, grown already if `grown`; how many went in. */
+  plantByHand(n: number, trees: boolean, grown: boolean): number;
   /** `who`'s lanterns still lit on `board` here (a person's are counted across every world: one a hall, wherever). */
   owned(who: string, board: string, now: number): number;
   /** The walls `who` has a lantern still lit on here. */
@@ -2114,6 +2132,24 @@ async function createWorld(W: number): Promise<World> {
       const out = new Set<string>();
       for (const w of wishes.values()) if (w.owner === who && now - w.at < wishTtlMs(w.board)) out.add(w.board ?? 'garden');
       return [...out];
+    },
+    plantByHand(n, trees, grown) {
+      if (!gardenLoaded) return 0;
+      const free: string[] = [], kinds: readonly Seed[] = trees ? TREE_SEEDS : FLOWERS, now = Date.now();
+      for (let i = 0; i < (trees ? TREE_PLOTS : FLOWER_PLOTS); i++) {
+        const p = `${trees ? 't' : 'f'}${i}`;
+        if (!plots.has(p) && !planting.has(p)) free.push(p);
+      }
+      let done = 0;
+      for (; done < n && free.length; done++) {
+        const p = free.splice(Math.floor(Math.random() * free.length), 1)[0]; // (scattered over the beds, a kind each at random)
+        // (the temple's own: nobody's account, so nobody is paid when it's picked; 行者 over it)
+        const pl: Planted = { k: kinds[Math.floor(Math.random() * kinds.length)], o: 'temple', n: '行者', at: now - (grown ? (trees ? TREE_GROW_MS : FLOWER_GROW_MS) + 1000 : 0) };
+        plots.set(p, pl);
+        broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
+      }
+      if (done) saveGarden();
+      return done;
     },
     present: () => { let n = 0; for (const c of clients.values()) if (c.info && c.placed && !c.tester) n++; return n; },
     joined: joinedCount,

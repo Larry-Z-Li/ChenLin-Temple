@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SEED_HUT } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
-import { t } from '../i18n';
+import { inscription, t } from '../i18n';
 import { addLamp } from '../world/lightPool';
 import { buildRedLantern } from './hall';
 import { hojoRoof } from './hut';
@@ -14,7 +14,7 @@ import { surface } from './surfaces';
  * 種子舖, the seed hut (SEED_HUT): a small stall against the flower garden's wall, north of the moon gate: four posts
  * and a bark roof (the huts' own), a plank back with shelves of seed jars and packets, a counter across the front with
  * a tray of seeds in its compartments and a pot of seedlings at each end, sacks of seed standing open before it, its
- * name on a board under the eave. Seeds for the two gardens are bought here with merit (activities/garden.ts: E at the
+ * name on a big board over the roof. Seeds for the two gardens are bought here with merit (activities/garden.ts: E at the
  * counter).
  */
 export function buildSeedHut(ctx: WorldContext) {
@@ -35,7 +35,7 @@ export function buildSeedHut(ctx: WorldContext) {
   for (const [px, pz] of [[-PX, -PZ], [PX, -PZ], [-PX, PZ], [PX, PZ]]) g.add(cylinder(0.09, 0.11, Hh, dark, px, PLH, pz, 10));
   const beamY = PLH + Hh - 0.26;
   g.add(box(3.3, 0.26, 0.22, dark, 0, beamY, -PZ), box(3.3, 0.26, 0.22, dark, 0, beamY, PZ), box(0.22, 0.26, 2.5, dark, -PX, beamY, 0), box(0.22, 0.26, 2.5, dark, PX, beamY, 0));
-  hojoRoof(g, 4.7, 4.1, 1.35, PLH + Hh, 0);
+  const ridgeTop = hojoRoof(g, 4.7, 4.1, 1.35, PLH + Hh, 0);
 
   // the back: planks between the posts, three shelves of jars and packets
   g.add(box(2.9, 2.0, 0.06, plank, 0, PLH, -PZ + 0.02), box(0.06, 1.1, 2.1, plank, -PX + 0.02, PLH, 0), box(0.06, 1.1, 2.1, plank, PX - 0.02, PLH, 0));
@@ -96,10 +96,14 @@ export function buildSeedHut(ctx: WorldContext) {
     ctx.collisions.addCircle(wx, wz, 0.3);
   }
 
-  // its name, on a board under the front eave; a red lantern at each front corner
-  const board = nameBoard(() => t('seed.hut'), { w: 1.9, h: 0.5, tone: 'wood' });
-  board.position.set(0, beamY - 0.3, PZ + 0.14);
+  // Its name on a big board over the roof, on two poles from the ridge, lettered on both faces (as the perfume hut's
+  // is: read from the walk and from the bridge). It was a small board under the front eave, lost in the roof's shade.
+  const bw = 3.6, bh = 1.15, by = ridgeTop + 0.45 + bh / 2;
+  for (const px of [-0.95, 0.95]) g.add(cylinder(0.06, 0.075, by - bh / 2 - 0.06 - ridgeTop + 0.05, dark, px, ridgeTop - 0.02, 0, 8));
+  const board = nameBoard(() => inscription(t('seed.hut')), { w: bw + 0.12, h: bh + 0.12, tone: 'wood', twoFaced: true, texW: 1024, texH: 340 });
+  board.position.y = by;
   g.add(board);
+  // a red lantern at each front corner
   for (const sx of [-1, 1]) {
     const l = buildRedLantern(0.3, false);
     l.scale.setScalar(0.65);

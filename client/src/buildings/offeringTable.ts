@@ -8,8 +8,10 @@ import { waterChaliceKit } from '../activities/waterTable';
 import { PERFUME_PER_TRAY, PERFUME_TRAYS, WATER_CHALICES } from '../../../shared/protocol';
 import { box, cylinder, mat } from './materials';
 
-/** Every hall's table is this size (m). */
-export const TABLE_LENGTH = 7.2;
+/** Every hall's table is this size (m). (It was 7.2: lengthened 1.8 m, the candles, fruit stands and vases moving out with its ends, for the two big perfume trays either side of the incense bowl.) */
+export const TABLE_LENGTH = 9;
+/** A bottle of perfume on the table's trays stands this many times the size it's made (activities/perfumeKit.ts: 9 cm): seen from where one kneels, the bottles were specks. */
+export const PERFUME_ON_TABLE = 2;
 const VASE_H = 0.4;
 let vaseGeo: THREE.BufferGeometry | null = null;
 /** A celadon baluster vase (foot, round belly, narrow neck, flared lip), standing on y = 0. */
@@ -124,18 +126,20 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
   cupMesh.castShadow = false;
   g.add(cupMesh);
 
-  // 香水: two trays for bottles of perfume, one each side of the incense bowl at the front (between it and the vases):
-  // red lacquer with a gilt rim, twenty places to a tray, five across and four deep, filled from the front left.
+  // 香水: two trays for bottles of perfume, one each side of the incense bowl (between it and the vases): red lacquer
+  // with a gilt rim, twenty places to a tray, five across and four deep, filled from the front left. Big trays for big
+  // bottles (PERFUME_ON_TABLE): a metre across, most of the table's depth.
   const perfume: { x: number; y: number; z: number }[] = [];
-  const TRAY_W = 0.46, TRAY_D = 0.36, TRAY_X = 0.98, TRAY_Z = z + 0.2, COLS = 5, ROWS = PERFUME_PER_TRAY / COLS;
+  const PITCH = 0.085 * PERFUME_ON_TABLE, COLS = 5, ROWS = PERFUME_PER_TRAY / COLS;
+  const TRAY_W = COLS * PITCH + 0.1, TRAY_D = ROWS * PITCH + 0.1, TRAY_X = 0.62 + TRAY_W / 2, TRAY_Z = z + 0.02;
   for (let tray = 0; tray < PERFUME_TRAYS; tray++) {
     const tx = x + (tray === 0 ? -1 : 1) * TRAY_X;
-    g.add(box(TRAY_W, 0.018, TRAY_D, lacquer, tx, top, TRAY_Z, false));
+    g.add(box(TRAY_W, 0.024, TRAY_D, lacquer, tx, top, TRAY_Z, false));
     for (const s of [-1, 1]) {
-      g.add(box(TRAY_W + 0.02, 0.03, 0.012, gold, tx, top, TRAY_Z + s * (TRAY_D / 2), false));
-      g.add(box(0.012, 0.03, TRAY_D + 0.02, gold, tx + s * (TRAY_W / 2), top, TRAY_Z, false));
+      g.add(box(TRAY_W + 0.03, 0.045, 0.018, gold, tx, top, TRAY_Z + s * (TRAY_D / 2), false));
+      g.add(box(0.018, 0.045, TRAY_D + 0.03, gold, tx + s * (TRAY_W / 2), top, TRAY_Z, false));
     }
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) perfume.push({ x: tx + (c - (COLS - 1) / 2) * 0.082, y: top + 0.018, z: TRAY_Z + TRAY_D / 2 - 0.05 - r * 0.082 });
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) perfume.push({ x: tx + (c - (COLS - 1) / 2) * PITCH, y: top + 0.024, z: TRAY_Z + TRAY_D / 2 - 0.05 - PITCH / 2 - r * PITCH });
   }
 
   ctx.offeringTables.push({

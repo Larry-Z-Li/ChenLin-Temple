@@ -1,3 +1,4 @@
+import { PERFUME_ON_TABLE } from '../buildings/offeringTable';
 import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import * as THREE from 'three';
 import {
@@ -168,6 +169,7 @@ export class Offerings {
   onOffered: (kind: Offering['kind'], n: number) => void = () => {};
   /** `quiet`: its toast said already (a part of the basket offered: the daily limit's note says how many). */
   private m4c = new THREE.Color();
+  private bottleSize = new THREE.Vector3();
   private batches: Record<'fruit' | 'flower', { n: number; last: string; timer: ReturnType<typeof setTimeout> | null; quiet?: boolean }> = {
     fruit: { n: 0, last: '', timer: null },
     flower: { n: 0, last: '', timer: null },
@@ -693,7 +695,7 @@ export class Offerings {
       if (spot < 0) return;
       vis.perfume.set(o.id, { at, spot });
       const p = places[spot];
-      this.m.makeRotationY(spot * 1.7).setPosition(p.x, p.y, p.z);
+      this.m.makeRotationY(spot * 1.7).scale(this.bottleSize.setScalar(PERFUME_ON_TABLE)).setPosition(p.x, p.y, p.z); // (on the table a bottle stands big)
       for (const mesh of meshes) mesh.setMatrixAt(spot, this.m);
       meshes[0].setColorAt(spot, o.flower ? this.m4c.set(flowerColour(o.flower)).lerp(WHITE, 0.25) : PERFUME_TINTS[spot % PERFUME_TINTS.length]); // (its flower's colour, a little paler in the glass)
       for (const mesh of meshes) this.changed(mesh, vis.perfume.size);
