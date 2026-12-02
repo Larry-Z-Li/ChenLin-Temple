@@ -689,7 +689,7 @@ const ja: Record<I18nKey, string> = {
   'garden.heldMax': "種は一度に{n}個までしか持てません",
   'seed.holding': "持っている種：{n}／{max}。同時に育てられるのは一人{plants}株までです。",
   'seed.almondGroup': "アーモンドの木",
-  'seed.almondNote': "果樹園に植えると3時間で育ち、アーモンドが10個なります。アーモンド1個と花1輪で、香房で香水が1本作れます。1個摘まれるごとに功徳が20入ります。",
+  'seed.almondNote': "木と同じですが、香水づくりに必要です。",
   'offer.all': "すべて供える",
   'hall.slow': "ゆっくり",
 };

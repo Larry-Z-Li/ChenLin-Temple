@@ -687,7 +687,7 @@ const en = {
   'garden.heldMax': "You can hold only {n} seeds at a time",
   'seed.holding': "Seeds held: {n} of {max}. Each person may have {plants} plants growing at once.",
   'seed.almondGroup': "Almond tree",
-  'seed.almondNote': "Plant it in the tree garden: grown in 3 hours, with 10 almonds. An almond and a flower make a bottle of perfume at the perfume hut. Each almond someone picks earns you 20 merit.",
+  'seed.almondNote': "Like a tree, but needed for perfumes.",
   'offer.all': "Offer all",
   'hall.slow': "Slow",
 } as const;

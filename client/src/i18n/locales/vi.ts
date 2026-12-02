@@ -688,7 +688,7 @@ const vi: Record<I18nKey, string> = {
   'garden.heldMax': "Mỗi lần chỉ giữ được {n} hạt giống",
   'seed.holding': "Hạt đang giữ: {n}/{max}. Mỗi người trồng cùng lúc tối đa {plants} cây.",
   'seed.almondGroup': "Cây hạnh nhân",
-  'seed.almondNote': "Trồng trong vườn cây: lớn sau 3 giờ, có 10 hạt hạnh nhân. Một hạt hạnh nhân và một bông hoa làm thành một lọ nước hoa ở quầy chế hương. Mỗi hạt được hái, bạn được 20 công đức.",
+  'seed.almondNote': "Giống như cây ăn quả, nhưng cần để làm nước hoa.",
   'offer.all': "Dâng tất cả",
   'hall.slow': "Đi chậm",
 };

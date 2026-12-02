@@ -1028,7 +1028,7 @@ async function createWorld(W: number): Promise<World> {
   /** Plots a planting is being paid for in (its seed taken from the account: a moment), so two don't land in one. */
   const planting = new Map<string, string>();
   const plotMsg = (p: string, pl: Planted, now: number, mine = false): GardenPlot => ({
-    p, k: pl.k, by: pl.n, age: Math.max(0, now - pl.at),
+    p, k: pl.k, by: isTestName(pl.n) ? '行者' : pl.n, age: Math.max(0, now - pl.at), // (a tester's plants, those already in the ground too: 行者's, not the tester's name)
     ...(pl.d !== undefined ? { day: pl.d, picked: pl.c ?? 0 } : {}),
     ...(mine ? { mine: true as const } : {}),
   });

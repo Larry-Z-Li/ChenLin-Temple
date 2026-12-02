@@ -689,7 +689,7 @@ const zhHant: Record<I18nKey, string> = {
   'garden.heldMax': "一次最多只能持有 {n} 顆種子",
   'seed.holding': "持有種子：{n}／{max}。每人最多同時種 {plants} 株。",
   'seed.almondGroup': "杏仁樹",
-  'seed.almondNote': "種在果園：3 小時長成，結 10 顆杏仁。一顆杏仁加一朵花，可在製香坊做成一瓶香水。每被摘一顆，你得 20 功德。",
+  'seed.almondNote': "和果樹一樣，但製作香水需要它。",
   'offer.all': "全部供養",
   'hall.slow': "慢行",
 };

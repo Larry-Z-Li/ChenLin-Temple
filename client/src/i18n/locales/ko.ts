@@ -689,7 +689,7 @@ const ko: Record<I18nKey, string> = {
   'garden.heldMax': "씨앗은 한 번에 {n}개까지만 가질 수 있습니다",
   'seed.holding': "가진 씨앗: {n}/{max}. 한 사람이 동시에 {plants}포기까지 기를 수 있습니다.",
   'seed.almondGroup': "아몬드나무",
-  'seed.almondNote': "과수원에 심으면 3시간 만에 자라 아몬드 10개가 열립니다. 아몬드 하나와 꽃 한 송이로 향방에서 향수 한 병을 만듭니다. 하나가 따일 때마다 공덕 20을 얻습니다.",
+  'seed.almondNote': "나무와 같지만, 향수를 만드는 데 필요합니다.",
   'offer.all': "모두 올리기",
   'hall.slow': "천천히",
 };
