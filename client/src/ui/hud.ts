@@ -685,10 +685,10 @@ export class Hud {
     setInterval(tick, 1000);
   }
 
-  toast(msg: string, ms = 2800) {
+  toast(msg: string, ms = 2800, warn = false) {
     // (every one stays half as long again as it was asked to, and none under five seconds: they went before they were read)
     ms = Math.max(5000, Math.round(ms * 1.5));
-    const el = h('div', { class: 'toast' }, msg);
+    const el = h('div', { class: warn ? 'toast warn' : 'toast' }, msg); // (`warn`: in red: a warning from the temple's keepers)
     this.toasts.append(el);
     setTimeout(() => el.classList.add('out'), ms);
     setTimeout(() => el.remove(), ms + 600);

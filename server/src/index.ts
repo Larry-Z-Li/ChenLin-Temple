@@ -65,7 +65,7 @@ import {
   type WelcomeMsg,
 } from '../../shared/protocol';
 import {
-  PICKS_PER_HOUR, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT, isSeed, isTreeSeed, plotKind, plotStage, seedCost,
+  CROPS_BAN_PER_DAY, CROPS_WARN_PER_DAY, PLANTS_PER_DAY, SEEDS_MAX, TREE_FRUIT, isSeed, isTreeSeed, plotKind, plotStage, seedCost,
   type GardenPlot, type Purse, type Seed,
 } from '../../shared/garden';
 import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
@@ -145,6 +145,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
   if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
+  if (req.method === 'POST' && req.url?.startsWith('/api/unban')) return void unban(req, res);
   if (req.method === 'GET' && req.url === '/api/profile') return void profile(req, res);
   if (req.method === 'POST' && req.url === '/api/bug') return void bugReport(req, res);
   if (req.method === 'GET' && req.url === '/api/bugs') {
@@ -468,16 +469,6 @@ const saveNews = keeper(() => 'garden-news.json', 'garden', () => JSON.stringify
 /** What a tab carried when its socket closed, under the word it gave in hello: its hands on its next connection (any server's), within the half-hour. */
 const carriedOver = new Map<string, { inventory: Partial<Record<Fruit, number>>; flowers: Partial<Record<Flower, number>>; water: number; almond: number; perfumes: Flower[]; at: number }>();
 const CARRY_KEPT_MS = 30 * 60_000;
-/**
- * A person picks at most PICKS_PER_HOUR fruit (almonds too) off the trees in any hour, and as many flowers: counted for an
- * account, or a guest's own connection (an address is shared by many). False: refused, and told how long to wait.
- */
-function pickAllowed(c: { account: unknown; who: string; id: string; ws: unknown }, what: 'fruit' | 'flower', now: number) {
-  const key = `pick-${what}:${c.account ? c.who : `c:${c.id}`}`;
-  if (underLimit(key, PICKS_PER_HOUR, 3600_000, now)) return noteHit(key, now), true;
-  send(c as Parameters<typeof send>[0], { t: 'gardenDenied', reason: 'hour', wait: Math.max(0, (recent.get(key)?.[0] ?? now) + 3600_000 - now) });
-  return false;
-}
 /** Someone else picked what `owner` ('a:<account id>') planted: counted for them, and said at once if they're here (in any world). */
 function gardenPicked(owner: string, tree: boolean) {
   if (!owner.startsWith('a:')) return;
@@ -503,7 +494,7 @@ const templeDay = (now = Date.now()) => dayFormat.format(now);
 let fruitDay = templeDay();
 /** `${kind}|${who}|${hall}` -> fruit / flowers / water / incense offered there today. */
 const fruitToday = new Map<string, number>();
-const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL, perfume: PERFUME_PER_DAY_PER_HALL } as const;
+const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL, perfume: PERFUME_PER_DAY_PER_HALL, plant: PLANTS_PER_DAY, discard: CROPS_BAN_PER_DAY } as const; // (plant: seeds planted, counted under the 'garden' place)
 let fruitLoaded = false;
 try {
   const saved = JSON.parse((await loadSure('fruit-today.json', 'fruit')) ?? '{}') as { day?: string; counts?: Record<string, number> } | null;
@@ -626,6 +617,14 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
  * FLAGS_PER_WEEK again from now. The flags already on the lines stay up. Those in the temple are told at once.
  *   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" https://<host>/api/reset-flags
  */
+/** Lift an account's ban by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/unban?id=<account id>" (the id is in the server's log line of the ban). */
+async function unban(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!isAdmin(req)) return res.writeHead(403).end();
+  const id = new URL(req.url ?? '/', 'http://x').searchParams.get('id') ?? '';
+  const done = /^[A-Za-z0-9_-]{16}$/.test(id) && (await auth.ban(id, false));
+  if (done) console.log(`[ban] lifted by hand: account ${id}`);
+  res.writeHead(done ? 200 : 404).end(done ? 'unbanned' : 'no such account');
+}
 function resetFlagCounts(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!isAdmin(req)) return res.writeHead(403).end();
   const people = flagGivers.size;
@@ -1359,7 +1358,7 @@ async function createWorld(W: number): Promise<World> {
       // What this tab carried on its last connection (another server's, or this one before a reload or a deploy): in its hands again.
       c.carry = typeof msg.carry === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(msg.carry) ? msg.carry : null;
       const kept = c.carry ? carriedOver.get(c.carry) : undefined;
-      if (kept && Date.now() - kept.at < CARRY_KEPT_MS) Object.assign(c, { inventory: kept.inventory, flowers: kept.flowers, water: kept.water, almond: kept.almond, perfumes: kept.perfumes });
+      if (kept && c.account && Date.now() - kept.at < CARRY_KEPT_MS) Object.assign(c, { inventory: kept.inventory, flowers: kept.flowers, water: kept.water, almond: kept.almond, perfumes: kept.perfumes });
       if (c.carry) carriedOver.delete(c.carry);
       const now = Date.now();
       // (those near come as 'join's once they've said where they are: see refreshView)
@@ -1660,10 +1659,9 @@ async function createWorld(W: number): Promise<World> {
         if (!gardenLoaded || c.pursing) return denied('busy');
         const plot = msg.plot, seed = msg.seed, owner = c.who, name = c.account.name || c.info.name, id = c.account.id;
         if (plots.has(plot) || planting.has(plot)) return denied('taken');
-        let mine = 0; // (what they have in the ground in this garden, and on its way in)
-        for (const pl of plots.values()) if (pl.o === owner) mine++;
-        for (const o of planting.values()) if (o === owner) mine++;
-        if (mine >= PLANTS_PER_PERSON) return denied('limit'); // (flowers and trees together)
+        let coming = 0; // (theirs on its way into the ground: counted with today's)
+        for (const o of planting.values()) if (o === owner) coming++;
+        if (leftToday('plant', owner, 'garden', Date.now()) - coming <= 0) return denied('limit'); // (PLANTS_PER_DAY a temple day, flowers and trees together)
         c.pursing = true;
         planting.set(plot, owner);
         let had = false;
@@ -1679,6 +1677,7 @@ async function createWorld(W: number): Promise<World> {
           send(c, { t: 'purse', purse });
           if (!had) return denied('noSeed');
           const pl: Planted = { k: seed, o: owner, n: name, at: Date.now() };
+          countToday('plant', owner, 'garden', 1);
           plots.set(plot, pl);
           saveGarden();
           broadcast({ t: 'plot', p: plot, plot: plotMsg(plot, pl, pl.at) }, c.id);
@@ -1687,6 +1686,7 @@ async function createWorld(W: number): Promise<World> {
         break;
       }
       case 'harvest': {
+        if (!c.account) return send(c, { t: 'needAccount' }); // (picking, as planting, is an account's)
         const denied = (reason: Extract<ServerMsg, { t: 'gardenDenied' }>['reason']) => send(c, { t: 'gardenDenied', reason });
         const p = msg.plot, pl = typeof p === 'string' ? plots.get(p) : undefined, now = Date.now();
         if (!pl) return denied('gone');
@@ -1705,7 +1705,6 @@ async function createWorld(W: number): Promise<World> {
             return denied('gone');
           }
           if (pl.k === 'almond' ? c.almond >= ALMOND_MAX : inventoryCount(c) >= INVENTORY_MAX) return denied('full');
-          if (!pickAllowed(c, 'fruit', now)) return;
           pl.d = 0;
           pl.c = taken + 1;
           if (pl.k === 'almond') send(c, { t: 'almond', n: ++c.almond }); // (an almond: one in the hand, for the perfume hut)
@@ -1714,7 +1713,6 @@ async function createWorld(W: number): Promise<World> {
           else broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
         } else {
           if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= FLOWERS_CARRY_MAX) return denied('full');
-          if (!pickAllowed(c, 'flower', now)) return;
           plots.delete(p);
           c.flowers[pl.k] = (c.flowers[pl.k] ?? 0) + 1;
           broadcast({ t: 'plot', p, plot: null });
@@ -1725,11 +1723,25 @@ async function createWorld(W: number): Promise<World> {
         break;
       }
       case 'discard': {
-        // The inventory's "discard": one thing put down for good.
-        if (msg.what === 'fruit' && isFruit(msg.kind) && (c.inventory[msg.kind] ?? 0) > 0) c.inventory[msg.kind]!--;
-        else if (msg.what === 'flower' && isFlower(msg.kind) && (c.flowers[msg.kind] ?? 0) > 0) c.flowers[msg.kind]!--;
-        else if (msg.what === 'almond' && c.almond > 0) send(c, { t: 'almond', n: --c.almond });
-        else if (msg.what === 'perfume' && isFlower(msg.kind) && c.perfumes.includes(msg.kind)) {
+        // The inventory's "discard": one thing put down for good. A crop thrown away (fruit, a flower, the almond) is
+        // counted for its account's day: warned from CROPS_WARN_PER_DAY, banned at CROPS_BAN_PER_DAY.
+        if (!c.account) return;
+        let crop = false;
+        if (msg.what === 'fruit' && isFruit(msg.kind) && (c.inventory[msg.kind] ?? 0) > 0) c.inventory[msg.kind]!--, (crop = true);
+        else if (msg.what === 'flower' && isFlower(msg.kind) && (c.flowers[msg.kind] ?? 0) > 0) c.flowers[msg.kind]!--, (crop = true);
+        else if (msg.what === 'almond' && c.almond > 0) send(c, { t: 'almond', n: --c.almond }), (crop = true);
+        if (crop) {
+          const id = c.account.id, now = Date.now();
+          countToday('discard', c.who, 'garden', 1);
+          const n = CROPS_BAN_PER_DAY - leftToday('discard', c.who, 'garden', now);
+          if (n >= CROPS_BAN_PER_DAY) {
+            console.log(`[ban] account ${id}: ${n} crops thrown away today`);
+            send(c, { t: 'banned' });
+            void auth.ban(id);
+          } else if (n >= CROPS_WARN_PER_DAY) send(c, { t: 'cropWarning', n });
+          break;
+        }
+        if (msg.what === 'perfume' && isFlower(msg.kind) && c.perfumes.includes(msg.kind)) {
           c.perfumes.splice(c.perfumes.indexOf(msg.kind), 1);
           send(c, { t: 'perfume', n: c.perfumes.length, kinds: c.perfumes });
         } else if (msg.what === 'seed' && c.account && isSeed(msg.kind) && !c.pursing) {
@@ -1758,6 +1770,7 @@ async function createWorld(W: number): Promise<World> {
         const n = Number(msg.n);
         if (!Number.isInteger(n) || n < 0 || n >= PERFUME_MORTARS) return;
         if (!msg.on) return void (c.mortar === n && leaveMortar(c));
+        if (!c.account) return send(c, { t: 'needAccount' }); // (making perfume is an account's)
         if (mortars[n] && mortars[n] !== c.id) return send(c, { t: 'mortar', n, by: mortars[n] }); // (someone's there: told who)
         if (c.mortar >= 0 && c.mortar !== n) leaveMortar(c);
         c.mortar = n;
@@ -1790,6 +1803,7 @@ async function createWorld(W: number): Promise<World> {
         break;
       }
       case 'drawWater': {
+        if (!c.account) return send(c, { t: 'needAccount' }); // (carrying water is an account's)
         const now = Date.now();
         if (now - c.lastWater < 500) return;
         c.lastWater = now;

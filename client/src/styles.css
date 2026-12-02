@@ -643,3 +643,6 @@ body.touch:has(.panel.bag-panel:not(.hidden)) .joystick { display: none; }
 body.touch .choice-panel { bottom: 300px; }
 .choice-chip { font: inherit; font-size: 14px; color: inherit; cursor: pointer; padding: 6px 12px; pointer-events: auto; }
 .choice-all { align-self: flex-start; margin-top: 4px; pointer-events: auto; }
+
+/* A warning from the temple's keepers (crops thrown away, a ban): in red. */
+.toast.warn { background: rgba(150, 22, 22, 0.92); border-color: #ff7b6b; color: #fff; font-weight: 600; }

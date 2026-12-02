@@ -674,7 +674,7 @@ const vi: Record<I18nKey, string> = {
   'lectern.garden.l1': "Mua hạt giống bằng công đức ở quầy hạt giống",
   'lectern.garden.l2': "Gieo một hạt vào ô đất trống",
   'lectern.garden.l3': "Hoa và quả của ai cũng được hái: người trồng được công đức",
-  'lectern.garden.body': "Vườn hoa và vườn cây do mọi người cùng trồng. Ở quầy hạt giống, hạt được đổi bằng công đức: 10 cho hoa hoặc thảo dược, 100 cho cây. Bước vào ô đất trống, nhấn E và chọn một hạt. Hoa nở sau 1 giờ và nở trong 3 ngày; cây lớn sau 3 giờ với 10 quả, và mất đi khi hết quả hoặc sau 3 ngày. Mỗi lần bạn giữ được 5 hạt giống và trồng cùng lúc 5 cây; mỗi giờ hái được 10 bông hoa và 10 quả.\n\nXin cứ hái những gì người khác đã trồng. Chúng được trồng để như vậy và không ai phiền lòng: mỗi bông hoa hay mỗi quả bạn hái, người trồng được 20 công đức. Những gì hái được có thể đem dâng cúng trong điện. Đứng trên một cây để xem ai trồng và khi nào thu hoạch được.",
+  'lectern.garden.body': "Vườn hoa và vườn cây do mọi người cùng trồng. Ở quầy hạt giống, hạt được đổi bằng công đức: 10 cho hoa hoặc thảo dược, 100 cho cây. Bước vào ô đất trống, nhấn E và chọn một hạt. Hoa nở sau 1 giờ và nở trong 3 ngày; cây lớn sau 3 giờ với 10 quả, và mất đi khi hết quả hoặc sau 3 ngày. Mỗi lần bạn giữ được 20 hạt giống và trồng tối đa 20 cây một ngày. Bạn mang được 5 quả và 5 bông hoa, và mỗi ngày dâng ở mỗi điện tối đa 5 quả, 5 bông hoa.\n\nXin cứ hái những gì người khác đã trồng. Chúng được trồng để như vậy và không ai phiền lòng: mỗi bông hoa hay mỗi quả bạn hái, người trồng được 20 công đức. Những gì hái được có thể đem dâng cúng trong điện. Đứng trên một cây để xem ai trồng và khi nào thu hoạch được.",
   'lectern.garden.k1': "Ở quầy hạt giống: mua hạt",
   'lectern.garden.k2': "Ở ô đất trống: chọn hạt để gieo",
   'lectern.garden.k3': "Ở hoa đang nở hoặc cây đang có quả, của bất kỳ ai: hái",
@@ -684,13 +684,17 @@ const vi: Record<I18nKey, string> = {
   'bag.discardAsk': "Bỏ {item}?",
   'bag.discard': "Bỏ",
   'garden.hour': "Bạn đã hái {n} trong giờ này. Hái tiếp sau {time}.",
-  'garden.limit': "Bạn đang trồng {n} cây: nhiều nhất cho một người",
+  'garden.limit': "Hôm nay bạn đã trồng {n} cây, nhiều nhất trong một ngày. Mai trồng tiếp.",
   'garden.heldMax': "Mỗi lần chỉ giữ được {n} hạt giống",
-  'seed.holding': "Hạt đang giữ: {n}/{max}. Mỗi người trồng cùng lúc tối đa {plants} cây.",
+  'seed.holding': "Hạt đang giữ: {n}/{max}. Mỗi người trồng tối đa {plants} cây một ngày.",
   'seed.almondGroup': "Cây hạnh nhân",
   'seed.almondNote': "Giống như cây ăn quả, nhưng cần để làm nước hoa.",
   'offer.all': "Dâng tất cả",
   'hall.slow': "Đi chậm",
+  'account.needed': "Việc này cần có tài khoản: hãy đăng nhập ở màn hình bắt đầu.",
+  'crop.warning': "Phá bỏ quá nhiều cây trồng có thể bị máy chủ xử phạt.",
+  'crop.banned': "Tài khoản của bạn đã bị cấm vì phá bỏ cây trồng.",
+  'account.err.banned': "Tài khoản này đã bị cấm.",
 };
 
 export default vi;

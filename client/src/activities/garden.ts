@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT, TREE_LIFE_MS,
-  PICKS_PER_HOUR, fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
+  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, PLANTS_PER_DAY, SEEDS_MAX, TREE_FRUIT, TREE_LIFE_MS,
+  fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
 } from '../../../shared/garden';
 import { ALMOND_MAX, FLOWERS, FLOWERS_CARRY_MAX, FRUITS, HERBS, INVENTORY_MAX, type Flower, type Fruit } from '../../../shared/protocol';
 import { FLOWER_GARDEN, FLOWER_PLOT_BEDS, FLOWER_PLOT_SPOTS, ORCHARD_TREES, SEED_HUT, TREE_PLOT_SPOTS } from '../config/layout';
@@ -11,6 +11,7 @@ import { glowTexture } from '../core/textures';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
+import { account } from '../ui/account';
 import { h } from '../ui/dom';
 import type { Hud } from '../ui/hud';
 import { flowerColour, flowerInstances } from '../world/flowerBeds';
@@ -140,6 +141,7 @@ export class Garden {
       prompt: () => {
         const s = this.near, pl = s && this.plots.get(s.id);
         if (!s || this.mode === 'plant') return null;
+        if (!account.current) return { text: t('account.needed'), busy: true }; // (planting and picking are an account's)
         if (!pl) return { text: t(s.tree ? 'garden.plantTree' : 'garden.plantPrompt') };
         const age = Date.now() - pl.at;
         if (plotStage(pl.k, age) !== 'ripe') return null; // (still growing: the words over it say how long)
@@ -203,11 +205,10 @@ export class Garden {
       this.buying = null;
       this.setPurse(purse);
     });
-    net.on('gardenDenied', (reason, wait) => {
+    net.on('gardenDenied', (reason) => {
       this.buying = null;
-      if (reason === 'hour') return hud.toast(t('garden.hour', { n: PICKS_PER_HOUR, time: span(wait ?? 0) }), 4500);
-      const text = reason === 'limit' ? t('garden.limit', { n: PLANTS_PER_PERSON }) : reason === 'held' ? t('garden.heldMax', { n: SEEDS_MAX })
-        : t(({ login: 'garden.login', merit: 'garden.noMerit', noSeed: 'garden.noSeed', taken: 'garden.taken', unripe: 'garden.unripe', gone: 'garden.gone', full: 'prompt.handsFull', busy: 'garden.busy' } as const)[reason]);
+      const text = reason === 'limit' ? t('garden.limit', { n: PLANTS_PER_DAY }) : reason === 'held' ? t('garden.heldMax', { n: SEEDS_MAX })
+        : t(({ login: 'garden.login', merit: 'garden.noMerit', noSeed: 'garden.noSeed', taken: 'garden.taken', unripe: 'garden.unripe', gone: 'garden.gone', full: 'prompt.handsFull', busy: 'garden.busy', hour: 'garden.busy' } as const)[reason]); // ('hour': an older server's hourly limit, gone now)
       hud.toast(text, reason === 'login' || reason === 'limit' ? 4500 : 2800);
     });
     net.on('gardenNews', (flowers, fruit, live) => {
@@ -248,7 +249,7 @@ export class Garden {
     if (this.mode === 'shop') {
       this.panelTitle.textContent = t('seed.hut');
       const heldAll = Object.values(this.seeds).reduce((sum: number, k) => sum + (k ?? 0), 0);
-      body.append(h('div', { class: 'garden-balance' }, t('seed.balance', { n: left.toLocaleString() })), h('div', { class: 'garden-note' }, t('seed.holding', { n: heldAll, max: SEEDS_MAX, plants: PLANTS_PER_PERSON })));
+      body.append(h('div', { class: 'garden-balance' }, t('seed.balance', { n: left.toLocaleString() })), h('div', { class: 'garden-note' }, t('seed.holding', { n: heldAll, max: SEEDS_MAX, plants: PLANTS_PER_DAY })));
       const group = (title: I18nKey, note: I18nKey, list: readonly Seed[]) => {
         body.append(h('div', { class: 'garden-group' }, t(title)), h('div', { class: 'garden-note' }, t(note)));
         for (const s of list) {

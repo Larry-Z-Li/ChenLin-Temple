@@ -675,7 +675,7 @@ const zhHans: Record<I18nKey, string> = {
   'lectern.garden.l1': "在种子铺用功德买种子",
   'lectern.garden.l2': "在空的地方播下一颗",
   'lectern.garden.l3': "别人种的花果都可以摘：对方会得到功德",
-  'lectern.garden.body': "花园和果园都由大家一起种。种子铺的种子用功德换：花和药草 10，果树 100。走到空的地方，按 E 选一颗种子。花 1 小时后开，开三天；树 3 小时长成，结 10 颗果，摘完或三天后消失。每人一次最多持有 5 颗种子、同时种 5 株；每小时最多摘 10 朵花、10 颗果。\n\n请放心摘别人种的花果。这正是种下它们的用意，没有人会介意：你每摘一朵花或一颗果，种的人得 20 功德。摘到的可以拿去殿里供养。站到一株植物上，就能看到是谁种的、什么时候成熟。",
+  'lectern.garden.body': "花园和果园都由大家一起种。种子铺的种子用功德换：花和药草 10，果树 100。走到空的地方，按 E 选一颗种子。花 1 小时后开，开三天；树 3 小时长成，结 10 颗果，摘完或三天后消失。每人一次最多持有 20 颗种子、每天最多种 20 株。身上最多带 5 颗果、5 朵花；每殿每天最多各供 5 个。\n\n请放心摘别人种的花果。这正是种下它们的用意，没有人会介意：你每摘一朵花或一颗果，种的人得 20 功德。摘到的可以拿去殿里供养。站到一株植物上，就能看到是谁种的、什么时候成熟。",
   'lectern.garden.k1': "在种子铺：买种子",
   'lectern.garden.k2': "在空的地方：选一颗种子种下",
   'lectern.garden.k3': "在盛开的花或结果的树上（不论谁种的）：摘下",
@@ -685,13 +685,17 @@ const zhHans: Record<I18nKey, string> = {
   'bag.discardAsk': "丢弃{item}？",
   'bag.discard': "丢弃",
   'garden.hour': "这一小时已摘了 {n} 个，{time}后可以再摘。",
-  'garden.limit': "你已种了 {n} 株，每人最多这么多",
+  'garden.limit': "你今天已种了 {n} 株，是一天的上限。明天再种吧。",
   'garden.heldMax': "一次最多只能持有 {n} 颗种子",
-  'seed.holding': "持有种子：{n}／{max}。每人最多同时种 {plants} 株。",
+  'seed.holding': "持有种子：{n}／{max}。每人每天最多种 {plants} 株。",
   'seed.almondGroup': "杏仁树",
   'seed.almondNote': "和果树一样，但制作香水需要它。",
   'offer.all': "全部供养",
   'hall.slow': "慢行",
+  'account.needed': "这需要账号：请在开始画面登录。",
+  'crop.warning': "毁坏过多作物可能会受到服务器处分。",
+  'crop.banned': "你的账号因毁坏作物已被封禁。",
+  'account.err.banned': "此账号已被封禁。",
 };
 
 export default zhHans;

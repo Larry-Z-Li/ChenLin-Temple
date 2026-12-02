@@ -1,3 +1,4 @@
+import { account } from '../ui/account';
 import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import { nameBoard } from '../buildings/signs';
 import * as THREE from 'three';
@@ -263,7 +264,7 @@ export class WaterTable {
     this.table = tables[0];
     tables.forEach((table, i) => ctx.interactions.add({
       id: `water-table-${i}`, x: table.stand.x, z: table.stand.z, radius: 1.4,
-      prompt: () => (this.active ? null : this.offerings.water >= WATER_CARRY_MAX ? { text: t('prompt.carryingWater'), busy: true } : { text: t('prompt.drawWater') }),
+      prompt: () => (this.active ? null : !account.current ? { text: t('account.needed'), busy: true } : this.offerings.water >= WATER_CARRY_MAX ? { text: t('prompt.carryingWater'), busy: true } : { text: t('prompt.drawWater') }),
       onInteract: () => this.start(i),
     }));
     hud.onPourWater = () => {

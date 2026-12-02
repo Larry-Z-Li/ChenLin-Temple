@@ -100,7 +100,7 @@ export interface AccountPublic {
   seeds?: Partial<Record<Seed, number>>;
 }
 /** The `error` of a refused auth / account request. 'expired': a verify / reset link that is unknown, used or too old. */
-export type AuthError = 'email' | 'password' | 'name' | 'taken' | 'slow' | 'invalid' | 'off' | 'auth' | 'color' | 'settings' | 'merit' | 'progress' | 'origin' | 'unavailable' | 'expired' | 'server';
+export type AuthError = 'banned' | 'email' | 'password' | 'name' | 'taken' | 'slow' | 'invalid' | 'off' | 'auth' | 'color' | 'settings' | 'merit' | 'progress' | 'origin' | 'unavailable' | 'expired' | 'server';
 /** The languages verification and reset emails are written in (`lang` on signup, resend, forgot). */
 export type MailLang = 'zh-Hant' | 'zh-Hans' | 'en' | 'ja' | 'ko' | 'vi' | 'th';
 export const PASSWORD_MIN_LEN = 8;
@@ -132,7 +132,7 @@ export const FRUIT_REGROW_MS = 10 * 60 * 1000;
 /** Most fruit one person can carry at once. */
 export const INVENTORY_MAX = 5;
 /** Most flowers (herbs among them) one person can carry at once. */
-export const FLOWERS_CARRY_MAX = 10;
+export const FLOWERS_CARRY_MAX = 5;
 /** A stick of incense burns this long, then is gone. */
 export const INCENSE_BURN_MS = 30 * 60 * 1000;
 /** Offered fruit stays on the table this long, then is gone (its place frees up). */
@@ -454,6 +454,12 @@ export type ServerMsg =
    * each). `live`: just now (one more); otherwise all that's waiting for you (said as you come in). Answer with gardenAck.
    */
   | { t: 'gardenNews'; flowers: number; fruit: number; live?: true }
+  /** To you only: that needs an account (picking, planting, carrying anything, water, perfume): sign in on the start screen. */
+  | { t: 'needAccount' }
+  /** To you only: you've thrown away `n` crops today (CROPS_WARN_PER_DAY or more): at CROPS_BAN_PER_DAY the account is banned. */
+  | { t: 'cropWarning'; n: number }
+  /** To you only: your account has just been banned (too many crops destroyed): you carry on as a guest. */
+  | { t: 'banned' }
   /** To you only: part of your fruit was offered (`offered`), the rest (`kept`) stays with you: the hall's daily limit. */
   | { t: 'offerPartial'; hall: string; offered: number; kept: number }
   /** Midnight in the temple's time zone: today's offerings are cleared. */

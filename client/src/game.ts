@@ -494,6 +494,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const planted = (garden = new Garden(ctx, net, hud, player, camera, () => settings.merit, offerings));
   planted.onMerit = (n) => addMerit(n, 'garden');
   planted.onPurse = () => (hud.setMerit(meritLeft()), hud.setSeeds(planted.seeds));
+  // Things only an account does (picking, planting, carrying, water, perfume), asked for by a guest; and the keepers'
+  // word to one who throws crops away: a warning in red, and at the day's limit the account banned (a guest from then).
+  net.on('needAccount', () => hud.toast(t('account.needed'), 4000));
+  net.on('cropWarning', () => hud.toast(t('crop.warning'), 7000, true));
+  net.on('banned', () => {
+    hud.toast(t('crop.banned'), 12000, true);
+    account.refresh();
+  });
   // the inventory's "discard": gone from the hands here at once, and the server told
   hud.onDiscard = (what, kind) => {
     if (what === 'fruit' && kind) offerings.removeFruit(kind as Fruit);
@@ -1166,7 +1174,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       for (const u of ctx.updaters) u(dt, time);
       remotes.update(dt, camera);
       sky.update(dt);
-      sky.follow(player.pos, camera.getWorldDirection(lookDir));
+      sky.follow(player.pos, camera.getWorldDirection(lookDir), true); // (the wide shadow over the valley he looks down on)
       sky.center(camera.position);
       if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
@@ -1202,7 +1210,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     updateFarCull(dt, camera.position, graphicsLevel() === 'low' ? 1 : 2);
     updateStatueDetail(dt, camera.position); // (statues' full models near the camera only: phones ran out of memory with them all)
     drawStatueShadows(renderer, camera.position); // (a hall statue's own shadows, drawn once when its model arrives: statueLight.ts)
-    updateDrawDistance(dt, camera.position, graphicsLevel() === 'low' ? 500 : 650); // (meshes, the same on every device; far enough that from the ridge the whole temple shows; lights go on regardless)
+    // (On the flight in, on a computer above low graphics: everything on the site drawn, far and small alike. Not on a
+    // phone: what's first drawn is first loaded into its graphics memory, and phones run short of that flying in.)
+    updateDrawDistance(dt, camera.position, graphicsLevel() === 'low' ? 500 : 650, landing && !isTouchDevice && graphicsLevel() !== 'low'); // (meshes, the same on every device; far enough that from the ridge the whole temple shows; lights go on regardless)
     updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
     if (cloud.riding || bodhiBell.active || gw.controlling || seat.seated) circle.stop();
     circle.update(dt, input);
@@ -1280,7 +1290,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     perfume.applyCamera(camera, dt); // (at a mortar: closed in on it)
     waterTable.applyCamera(camera, dt); // (drawing water at the pond, likewise)
     sky.update(dt);
-    sky.follow(player.pos, camera.getWorldDirection(lookDir));
+    sky.follow(player.pos, camera.getWorldDirection(lookDir), landing);
     sky.center(camera.position);
     lap('camera + sky');
 

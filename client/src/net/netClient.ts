@@ -74,6 +74,11 @@ export interface NetEvents {
   /** A plant's flowers picked (by `by`, who now carries a `flower`). */
   flowerPicked: (plant: string, flower: Flower, by: string) => void;
   flowerDenied: (plant: string, reason: 'gone' | 'full') => void;
+  /** That needs an account (picking, planting, carrying, water, perfume). */
+  needAccount: () => void;
+  /** You've thrown away `n` crops today: a warning. And: your account has just been banned for it. */
+  cropWarning: (n: number) => void;
+  banned: () => void;
   /** The planted gardens (shared/garden.ts): a plot planted, changed, or (null) empty again. */
   plot: (p: string, plot: GardenPlot | null) => void;
   /** Someone (`by`) picked a plot's flower, or a fruit off its tree. */
@@ -349,6 +354,9 @@ export class NetClient {
       case 'pickDenied': return this.emit('pickDenied', msg.fruit, msg.reason);
       case 'flowerPicked': return this.emit('flowerPicked', msg.plant, msg.flower, msg.by);
       case 'flowerDenied': return this.emit('flowerDenied', msg.plant, msg.reason);
+      case 'needAccount': return this.emit('needAccount');
+      case 'cropWarning': return this.emit('cropWarning', msg.n);
+      case 'banned': return this.emit('banned');
       case 'plot': return this.emit('plot', msg.p, msg.plot);
       case 'harvested': return this.emit('harvested', msg.p, msg.seed, msg.by);
       case 'purse': return this.emit('purse', msg.purse);

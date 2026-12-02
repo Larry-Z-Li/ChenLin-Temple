@@ -1,3 +1,4 @@
+import { BASIN } from '../config/layout';
 import * as THREE from 'three';
 import { buildSkyChart, twinkleStars } from './skyChart';
 import { buildSkyClouds } from './skyClouds';
@@ -188,7 +189,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   wide.shadow.autoUpdate = false;
   wide.shadow.needsUpdate = true;
   scene.add(wide, wide.target);
-  const wideAt = new THREE.Vector3(), wideDir = new THREE.Vector3();
+  const wideAt = new THREE.Vector3(), wideDir = new THREE.Vector3(), valley = new THREE.Vector3(BASIN.x, 0, BASIN.z);
   let wideSet = false;
 
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 1, 0);
@@ -263,7 +264,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
    * on screen — from ~20 m behind you to ~130 m ahead — instead of wasting half of it behind the camera.
    */
   const boxAt = new THREE.Vector3(), lx = new THREE.Vector3(), ly = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  function follow(p: THREE.Vector3, look?: THREE.Vector3) {
+  function follow(p: THREE.Vector3, look?: THREE.Vector3, overValley = false) {
     if (!castSet || castDir.dot(lightDir) < 0.99999) { // (0.26°: see castDir)
       castSet = true;
       castDir.copy(lightDir);
@@ -286,13 +287,17 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     const u = snap(c.dot(lx)), v = snap(c.dot(ly)), d = c.dot(castDir);
     sun.target.position.copy(lx).multiplyScalar(u).addScaledVector(ly, v).addScaledVector(castDir, d);
     sun.position.copy(sun.target.position).addScaledVector(castDir, 200);
-    // the wide shadow: round you, drawn again when you've gone 50 m, or the sun (or moon) has moved a degree
-    if (!wideSet || wideAt.distanceToSquared(p) > 50 * 50 || wideDir.dot(castDir) < 0.99985) {
+    // The wide shadow: over the whole valley (its 520 m takes in all of the valley floor) while you're in it, and
+    // (`overValley`) while you look down on it from the ridge and fly in: the temple below then has its shadows from
+    // the first frame, where it used to be bare till you came within 260 m and they all came on at once. Out on the
+    // slopes, round you. Drawn again when its middle has moved 50 m, or the sun (or moon) a degree.
+    const w = overValley || Math.hypot(p.x - BASIN.x, p.z - BASIN.z) < 215 ? valley : p;
+    if (!wideSet || wideAt.distanceToSquared(w) > 50 * 50 || wideDir.dot(castDir) < 0.99985) {
       wideSet = true;
-      wideAt.copy(p);
+      wideAt.copy(w);
       wideDir.copy(castDir);
-      wide.target.position.copy(p);
-      wide.position.copy(p).addScaledVector(castDir, 550);
+      wide.target.position.copy(w);
+      wide.position.copy(w).addScaledVector(castDir, 550);
       wide.shadow.needsUpdate = true;
     }
   }

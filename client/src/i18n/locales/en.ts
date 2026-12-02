@@ -673,7 +673,7 @@ const en = {
   'lectern.garden.l1': "Buy seeds with merit at the seed hut",
   'lectern.garden.l2': "Plant one in an empty plot",
   'lectern.garden.l3': "Pick anyone's flowers and fruit: they earn merit",
-  'lectern.garden.body': "The flower garden and the fruit garden are planted by everyone. At the seed hut, seeds cost merit: 10 for a flower or a medicinal herb, 100 for a tree. Step onto an empty plot, press E and choose a seed. A flower blooms in 1 hour and lasts 3 days; a tree is grown in 3 hours with 10 fruit, and goes when they are picked or after 3 days. You can hold 5 seeds at a time and have 5 plants in the ground at once, and you may pick 10 flowers and 10 fruit an hour.\n\nPlease pick what others have grown. That is what it is for, and nobody minds: every flower or fruit you pick gives its planter 20 merit, and what you pick you can offer at the altars. Stand over a plant to see whose it is and when it will be ready.",
+  'lectern.garden.body': "The flower garden and the fruit garden are planted by everyone. At the seed hut, seeds cost merit: 10 for a flower or a medicinal herb, 100 for a tree. Step onto an empty plot, press E and choose a seed. A flower blooms in 1 hour and lasts 3 days; a tree is grown in 3 hours with 10 fruit, and goes when they are picked or after 3 days. You can hold 20 seeds at a time and plant 20 a day. You can carry 5 fruit and 5 flowers at a time, and offer 5 of each at a hall a day.\n\nPlease pick what others have grown. That is what it is for, and nobody minds: every flower or fruit you pick gives its planter 20 merit, and what you pick you can offer at the altars. Stand over a plant to see whose it is and when it will be ready.",
   'lectern.garden.k1': "At the seed hut: buy seeds",
   'lectern.garden.k2': "On an empty plot: choose a seed to plant",
   'lectern.garden.k3': "On a flower in bloom or a tree in fruit, whoever planted it: pick it",
@@ -683,13 +683,17 @@ const en = {
   'bag.discardAsk': "Discard {item}?",
   'bag.discard': "Discard",
   'garden.hour': "You have picked {n} this hour. More in {time}.",
-  'garden.limit': "You have {n} plants in the ground: the most one person may",
+  'garden.limit': "You have planted {n} today, the most in a day. More tomorrow.",
   'garden.heldMax': "You can hold only {n} seeds at a time",
-  'seed.holding': "Seeds held: {n} of {max}. Each person may have {plants} plants growing at once.",
+  'seed.holding': "Seeds held: {n} of {max}. Each person may plant {plants} a day.",
   'seed.almondGroup': "Almond tree",
   'seed.almondNote': "Like a tree, but needed for perfumes.",
   'offer.all': "Offer all",
   'hall.slow': "Slow",
+  'account.needed': "That needs an account: sign in on the start screen.",
+  'crop.warning': "Destroying too many crops may lead to server penalties.",
+  'crop.banned': "Your account has been banned for destroying crops.",
+  'account.err.banned': "This account has been banned.",
 } as const;
 
 export type I18nKey = keyof typeof en;

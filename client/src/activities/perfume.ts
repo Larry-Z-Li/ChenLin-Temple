@@ -1,3 +1,4 @@
+import { account } from '../ui/account';
 import * as THREE from 'three';
 import { PERFUME_CARRY_MAX, type Flower } from '../../../shared/protocol';
 import { pour as pourSound, woodFish } from '../audio/sfx';
@@ -90,7 +91,7 @@ export class Perfume {
     this.at = stations.map(() => null);
     stations.forEach((st, i) => ctx.interactions.add({
       id: `perfume-mortar-${i}`, x: st.x, z: st.z, radius: 0.75,
-      prompt: () => (this.active ? null : this.at[i] && this.at[i] !== net.id ? { text: t('prompt.mortarBusy'), busy: true } : this.offerings.perfume >= PERFUME_CARRY_MAX ? { text: t('perfume.full'), busy: true } : { text: t('prompt.makePerfume') }), // (as many bottles carried as may be: no pestle till some are offered)
+      prompt: () => (this.active ? null : !account.current ? { text: t('account.needed'), busy: true } : this.at[i] && this.at[i] !== net.id ? { text: t('prompt.mortarBusy'), busy: true } : this.offerings.perfume >= PERFUME_CARRY_MAX ? { text: t('perfume.full'), busy: true } : { text: t('prompt.makePerfume') }), // (as many bottles carried as may be: no pestle till some are offered)
       onInteract: () => this.ask(i),
     }));
     net.on('welcome', (msg) => {
