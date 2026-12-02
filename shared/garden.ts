@@ -34,15 +34,15 @@ export const SEEDS_MAX = 5;
 export const PLANTS_PER_PERSON = 5;
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
-/** A flower seed is in bloom after this long, and stays in bloom till someone picks it: flowers never wither. */
-export const FLOWER_GROW_MS = 12 * HOUR;
-/** A tree seed is grown after a day, then bears for three: TREE_FRUIT_PER_DAY fruit each day of them; then it dies. */
-export const TREE_GROW_MS = DAY, TREE_BEAR_DAYS = 3, TREE_FRUIT_PER_DAY = 10;
-export const TREE_LIFE_MS = TREE_GROW_MS + TREE_BEAR_DAYS * DAY;
+/** A flower seed is in bloom after an hour; unpicked, it dies three days after that and the plot is free. */
+export const FLOWER_GROW_MS = HOUR, FLOWER_LIFE_MS = FLOWER_GROW_MS + 3 * DAY;
+/** A tree seed is grown after three hours, with TREE_FRUIT fruit on it (none grow back); it dies when the last is picked, or three days after it grew. */
+export const TREE_GROW_MS = 3 * HOUR, TREE_FRUIT = 10;
+export const TREE_LIFE_MS = TREE_GROW_MS + 3 * DAY;
 /** Fruit (and almonds) one person may pick off the trees in any hour, and (counted apart) flowers: so what's grown goes round. */
 export const PICKS_PER_HOUR = 10;
 /** Merit to the one who planted it, when someone else plucks their flower, or picks a fruit off their tree. */
-export const FLOWER_PLUCK_MERIT = 20, FRUIT_PICK_MERIT = 10;
+export const FLOWER_PLUCK_MERIT = 20, FRUIT_PICK_MERIT = 20;
 
 /** A planted plot, as sent: `age` ms since it was planted (no clocks compared), `picked`: fruit taken off a tree on `day`. */
 export interface GardenPlot {
@@ -53,7 +53,7 @@ export interface GardenPlot {
   /** To its planter only. */
   mine?: true;
   age: number;
-  /** A tree: which bearing day (0…TREE_BEAR_DAYS−1) `picked` counts for (a new day: none picked yet). */
+  /** A tree: `picked`, how many of its TREE_FRUIT have been taken. (`day`: always 0 now; trees once bore afresh each day.) */
   day?: number;
   picked?: number;
 }
@@ -64,15 +64,14 @@ export interface Purse { seeds: Partial<Record<Seed, number>>; spent: number }
 /** Where a planting stands at `age` ms. */
 export function plotStage(k: Seed, age: number): 'growing' | 'ripe' | 'over' {
   if (isTreeSeed(k)) return age < TREE_GROW_MS ? 'growing' : age < TREE_LIFE_MS ? 'ripe' : 'over';
-  return age < FLOWER_GROW_MS ? 'growing' : 'ripe';
+  return age < FLOWER_GROW_MS ? 'growing' : age < FLOWER_LIFE_MS ? 'ripe' : 'over';
 }
 /** How far grown, 0…1. */
 export const plotGrowth = (k: Seed, age: number) => Math.max(0, Math.min(1, age / (isTreeSeed(k) ? TREE_GROW_MS : FLOWER_GROW_MS)));
 /** Ms till it's grown (0: it is). */
 export const plotRipeIn = (k: Seed, age: number) => Math.max(0, (isTreeSeed(k) ? TREE_GROW_MS : FLOWER_GROW_MS) - age);
-/** A bearing tree's day (0…TREE_BEAR_DAYS−1) at `age`, and the fruit left on it today given what was picked on `day`. */
-export const treeDay = (age: number) => Math.min(TREE_BEAR_DAYS - 1, Math.max(0, Math.floor((age - TREE_GROW_MS) / DAY)));
-export function fruitLeft(plot: { k: Seed; age: number; day?: number; picked?: number }) {
+/** The fruit left on a grown tree. */
+export function fruitLeft(plot: { k: Seed; age: number; picked?: number }) {
   if (!isTreeSeed(plot.k) || plotStage(plot.k, plot.age) !== 'ripe') return 0;
-  return TREE_FRUIT_PER_DAY - (plot.day === treeDay(plot.age) ? plot.picked ?? 0 : 0);
+  return Math.max(0, TREE_FRUIT - (plot.picked ?? 0));
 }

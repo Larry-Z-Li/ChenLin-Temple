@@ -139,7 +139,8 @@ export function twinkleStars(pos: number[], tint: number[], size: number[], amp:
   geo.setAttribute('size', new THREE.Float32BufferAttribute(size, 1));
   geo.setAttribute('phase', new THREE.Float32BufferAttribute(size.map(() => Math.random()), 1));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uPx: SKY_PX, uAmp: { value: amp }, uGlint: { value: glisten } },
+    // (the twinkle and the glints at 0.7 of what's asked: they were a little busy)
+    uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uPx: SKY_PX, uAmp: { value: amp * 0.7 }, uGlint: { value: glisten * 0.7 } },
     vertexShader: /* glsl */ `
       attribute vec3 tint; attribute float size, phase;
       uniform float uTime, uOpacity, uPx, uAmp, uGlint;

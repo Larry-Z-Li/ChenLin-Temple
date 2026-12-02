@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT_PER_DAY, TREE_LIFE_MS,
+  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT, TREE_LIFE_MS,
   PICKS_PER_HOUR, fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
 } from '../../../shared/garden';
 import { ALMOND_MAX, FLOWERS, FLOWERS_CARRY_MAX, FRUITS, HERBS, INVENTORY_MAX, type Flower, type Fruit } from '../../../shared/protocol';
@@ -103,7 +103,7 @@ export class Garden {
     const dyn = <T extends THREE.Object3D>(o: T) => ((o.userData.dynamic = true), (o.frustumCulled = false), ctx.scene.add(o), o);
     this.wood = dyn(new THREE.InstancedMesh(parts.wood, parts.bark, N));
     this.crown = dyn(new THREE.InstancedMesh(parts.crown, parts.leaf, N));
-    this.fruit = dyn(new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), N * TREE_FRUIT_PER_DAY));
+    this.fruit = dyn(new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), N * TREE_FRUIT));
     for (const m of [this.wood, this.crown, this.fruit]) {
       m.setColorAt(0, new THREE.Color(1, 1, 1));
       m.count = 0;

@@ -65,7 +65,7 @@ import {
   type WelcomeMsg,
 } from '../../shared/protocol';
 import {
-  PICKS_PER_HOUR, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT_PER_DAY, isSeed, isTreeSeed, plotKind, plotStage, seedCost, treeDay,
+  PICKS_PER_HOUR, PLANTS_PER_PERSON, SEEDS_MAX, TREE_FRUIT, isSeed, isTreeSeed, plotKind, plotStage, seedCost,
   type GardenPlot, type Purse, type Seed,
 } from '../../shared/garden';
 import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
@@ -1698,15 +1698,20 @@ async function createWorld(W: number): Promise<World> {
           return denied('gone');
         }
         if (isTreeSeed(pl.k)) {
-          const day = treeDay(age), taken = pl.d === day ? pl.c ?? 0 : 0;
-          if (taken >= TREE_FRUIT_PER_DAY) return denied('gone');
+          const taken = pl.c ?? 0;
+          if (taken >= TREE_FRUIT) { // (bare: it should have gone with its last fruit)
+            plots.delete(p), saveGarden();
+            broadcast({ t: 'plot', p, plot: null });
+            return denied('gone');
+          }
           if (pl.k === 'almond' ? c.almond >= ALMOND_MAX : inventoryCount(c) >= INVENTORY_MAX) return denied('full');
           if (!pickAllowed(c, 'fruit', now)) return;
-          pl.d = day;
+          pl.d = 0;
           pl.c = taken + 1;
           if (pl.k === 'almond') send(c, { t: 'almond', n: ++c.almond }); // (an almond: one in the hand, for the perfume hut)
           else c.inventory[pl.k] = (c.inventory[pl.k] ?? 0) + 1;
-          broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
+          if (pl.c >= TREE_FRUIT) plots.delete(p), broadcast({ t: 'plot', p, plot: null }); // (its last fruit: the tree goes, the plot is free)
+          else broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
         } else {
           if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= FLOWERS_CARRY_MAX) return denied('full');
           if (!pickAllowed(c, 'flower', now)) return;

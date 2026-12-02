@@ -4,7 +4,8 @@ import type { HallDef } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { Instrument, WorldContext } from '../core/context';
 import { mulberry32 } from '../core/math';
-import { canvasTexture, glowTexture } from '../core/textures';
+import { canvasTexture, glowTexture, textTexture } from '../core/textures';
+import { onLocaleChange, t } from '../i18n';
 import { haloPoints, nightGlow } from '../world/nightGlow';
 import { hallAt, interiorShown } from '../core/interiorCull';
 import { box, cylinder, mat } from './materials';
@@ -59,6 +60,22 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
   const rz0 = tableZ + 0.6, rz1 = f.frontInner - 0.05;
   items.add(box(1.7, 0.02, rz1 - rz0, mat(0xa8842c, { roughness: 0.8 }), hx, F + FLOOR_TOP, (rz0 + rz1) / 2, false));
   items.add(box(1.4, 0.035, rz1 - rz0, mat(0x8e1f1a, { roughness: 0.95 }), hx, F + FLOOR_TOP, (rz0 + rz1) / 2, false));
+  // "Slow" woven into the runner just inside the door, to be read as you come in (in a hall nobody runs, and all walk
+  // slower). Relettered with the language; kept out of the static merge for that.
+  {
+    const letter = () => textTexture(t('hall.slow'), { w: 512, h: 256, color: '#e8c76a', border: '#e8c76a', font: '900 132px "Noto Serif TC", "Songti TC", Georgia, serif' }); // (in a gold box, as a marking on a road is)
+    const slowMat = new THREE.MeshStandardMaterial({ map: letter(), transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const slow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.6).rotateX(-Math.PI / 2), slowMat); // (its top toward the altar: upright to one walking in)
+    slow.position.set(hx, F + FLOOR_TOP + 0.038, rz1 - 0.95);
+    slow.userData.dynamic = true;
+    slow.renderOrder = 1;
+    items.add(slow);
+    onLocaleChange(() => {
+      const old = slowMat.map;
+      slowMat.map = letter();
+      old?.dispose();
+    });
+  }
 
   // ---- Hanging banners: a pair flanking the altar, more along the side aisles between the thangkas ----
   const bannerLen = Math.min(3.4, f.H * 0.43);

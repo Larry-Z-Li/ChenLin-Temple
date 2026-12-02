@@ -7,6 +7,7 @@ import { canvasTexture } from '../core/textures';
 import { ridgePlan } from '../world/ridgeWalk';
 import { BASIN, STUPA_RIDGE, WATERFALL, caveFallsLocal } from '../config/layout';
 import { occupied } from '../world/caveFalls';
+import { isTouchDevice } from '../config/settings';
 import { nearestRiver } from '../world/stream';
 import { terrainHeight } from '../world/terrain';
 import { mat } from './materials';
@@ -582,7 +583,7 @@ function plainStupaMaterial(flags = false) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vStupaY;\nuniform float uStupaLit;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.86, 0.66 ) * uStupaLit * ${flags ? '1.25' : `mix( 1.15, 0.8, smoothstep( 0.0, ${(STUPA_H * 0.8).toFixed(2)}, vStupaY ) ) * step( -0.3, vStupaY )`};`);
+	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.85, 0.63 ) * uStupaLit * ${flags ? '1.0' : `0.95 * step( -0.3, vStupaY )`};`);
   };
   m.customProgramCacheKey = () => (flags ? 'stupaFlagsLit' : 'stupaPlainLit');
   return m;
@@ -640,7 +641,9 @@ export function buildMountainStupas(ctx: WorldContext) {
   // The west's, above the ridge walk, are seen from close by (from the walk, and from the halls under it): they are
   // the ridge's own chörten, windows, cornice, emblem and all (its stone terrace runs deep enough for a slope); a mesh per
   // 96 m square, as the ridge's are, so those out of view aren't drawn.
-  const west = spots.filter((p) => p.west), far = spots.filter((p) => !p.west);
+  // (On a computer all of them are: side by side at night the plain ones and the west's were plainly two different
+  // things. A phone keeps the plain chörten for the rest: it hasn't the triangles to spare.)
+  const west = spots.filter((p) => p.west || !isTouchDevice), far = spots.filter((p) => !p.west && isTouchDevice);
   const geos = stupaGeometries('ridge'), mats = stupaMaterials();
   const squares = new Map<string, StupaSpot[]>();
   for (const p of west) {
@@ -650,7 +653,7 @@ export function buildMountainStupas(ctx: WorldContext) {
   for (const list of squares.values()) for (const key of ['stone', 'body', 'gold', 'emblem'] as const) place(new THREE.InstancedMesh(geos[key], mats[key], list.length), list);
   // The rest, round the north, east and south, nobody comes near: the plain chörten, all one draw (its bounds the
   // whole valley's: never out of view as a whole, never culled by distance).
-  place(new THREE.InstancedMesh(plainStupaGeometry(), plainStupaMaterial(), far.length), far).name = 'mountain-stupas';
+  if (far.length) place(new THREE.InstancedMesh(plainStupaGeometry(), plainStupaMaterial(), far.length), far).name = 'mountain-stupas';
   // Top to top, a line of prayer flags from each to the next, all the way round: the hundred and eight strung as one
   // garland. Each line hangs in a shallow curve from parasol to parasol, a flag every metre and a half in the five
   // colours, in order (one mesh for them all; the cord itself is too fine to see from the valley, so isn't drawn).
