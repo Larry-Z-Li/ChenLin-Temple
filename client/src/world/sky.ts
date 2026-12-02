@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildSkyChart, twinkleStars } from './skyChart';
 import { buildSkyClouds } from './skyClouds';
 import { buildMilkyWay } from './milkyWay';
+import { DEFAULT_TEMPLE_TZ } from '../../../shared/protocol';
 import { settings } from '../config/settings';
 import { lerp, mulberry32, smoothstep } from '../core/math';
 import { glowTexture } from '../core/textures';
@@ -10,6 +11,17 @@ import { nightGlow } from './nightGlow';
 
 /** Shared lighting state read by other systems (lantern glow, birdsong vs crickets). */
 export const lighting = { daylight: 1, night: 0 };
+
+let templeTz = DEFAULT_TEMPLE_TZ;
+/** Use the server's time zone so everyone shares the temple's day (and offerings reset at its midnight). */
+export function setTempleTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    templeTz = tz;
+  } catch {
+    /* keep default */
+  }
+}
 
 let debugHours: number | null = null;
 let refresh = true;
@@ -21,9 +33,11 @@ export const setDebugHours = (h: number | null) => {
 /** Re-read the clock / setting on the next frame (e.g. after toggling "Always day"). */
 export const refreshSky = () => (refresh = true);
 
-/** Hours (0–24, fractional) on this device right now. */
-export function localHours(date = new Date()) {
-  return date.getHours() + date.getMinutes() / 60;
+/** Hours (0–24, fractional) at the temple right now. */
+export function templeHours(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: templeTz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return get('hour') + get('minute') / 60;
 }
 
 const ALWAYS_DAY_HOURS = 14.5;
@@ -195,7 +209,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     if (clockAcc > 1 || refresh) {
       clockAcc = 0;
       refresh = false;
-      hours = debugHours ?? (settings.timeOfDay === 'day' ? ALWAYS_DAY_HOURS : settings.timeOfDay === 'night' ? ALWAYS_NIGHT_HOURS : localHours());
+      hours = debugHours ?? (settings.timeOfDay === 'day' ? ALWAYS_DAY_HOURS : settings.timeOfDay === 'night' ? ALWAYS_NIGHT_HOURS : templeHours());
     }
     sunDirection(hours, sunDir);
     moonDir.set(-sunDir.x, -sunDir.y, 0.4).normalize();

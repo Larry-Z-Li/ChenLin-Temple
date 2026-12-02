@@ -841,6 +841,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     hud.setStatus(s, present);
   });
   net.on('welcome', (msg) => {
+    setTempleTimeZone(msg.tz);
     remotes.reset([]); // (those near come as 'join's)
     present = Math.max(1, msg.present);
     if (msg.world) hud.setWorld(msg.world);
