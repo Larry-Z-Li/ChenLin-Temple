@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>冥想區 · Meditation Mocks</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d9e4; font: 13px system-ui, sans-serif; color: #2c2418; }
+      canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+      .bar { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .bar span, .bar button { padding: 5px 12px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.82); font: inherit; }
+      .bar button { cursor: pointer; font-weight: 600; }
+      .tag { position: fixed; transform: translate(-50%, 0); padding: 6px 12px; border-radius: 8px; background: rgba(32, 24, 16, 0.78); color: #f6e7c4; font: 600 14px "Noto Serif TC", "Songti TC", serif; white-space: nowrap; pointer-events: none; text-align: center; letter-spacing: 0.04em; }
+      .tag small { display: block; margin-top: 2px; font: 400 12px system-ui, sans-serif; opacity: 0.85; letter-spacing: 0; }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div class="bar">
+      <span>冥想區 mocks — drag to look · click a label or 1 / 2</span>
+      <button type="button" id="overview">總覽</button>
+      <button type="button" id="garden">花園庭院</button>
+      <button type="button" id="zendo">禅堂</button>
+      <button type="button" id="night">夜 · night</button>
+    </div>
+    <script type="module" src="/src/dev/meditationMocks.ts"></script>
+  </body>
+</html>
