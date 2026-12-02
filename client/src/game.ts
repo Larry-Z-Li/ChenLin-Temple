@@ -22,7 +22,6 @@ import { SutraReader } from './activities/sutraReader';
 import { Ambient } from './audio/ambient';
 import { ChantPlayer } from './audio/chantPlayer';
 import { CaveMeditation } from './audio/caveMeditation';
-import { LampPrayer } from './audio/lampPrayer';
 import { unlockAudio } from './audio/sfx';
 import { Soundscape } from './audio/soundscape';
 import { CaveMusicPanel } from './ui/caveMusicPanel';
@@ -263,7 +262,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const remotes = new RemotePlayers(scene, (x, z) => ctx.ground.heightAt(x, z));
 
   const ambient = new Ambient();
-  const lampPrayer = new LampPrayer();
   const caveMeditation = new CaveMeditation();
   const caveMats = ['cave-mat-0', 'cave-mat-1', 'cave-mat-2', 'cave-mat-3', 'cave-mat-4'];
   let caveMusicWasOff = false; // (HUD was muted: we turned music on for the track, restore mute when it stops)
@@ -306,10 +304,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   if (/[?&]fps\b/.test(location.search)) settings.showFps = true; // ?fps in the address: show the counter this visit
   const hud: Hud = new Hud(uiEl, {
     onMusic: (on) => {
-      if (!on) {
-        lampPrayer.stop(); // (祈願文 BGM: quit by turning ambient music off)
-        caveMeditation.stop();
-      }
+      if (!on) caveMeditation.stop();
       ambient.setOn(on);
     },
     onSeatAction: (a) => seat.action(a),
@@ -586,7 +581,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     bodhiBell.ring(shot, () => // once the bell's sequence is over: the note (lighting a lamp earns no merit: blessing does)
       hud.toast(t(HALLS.find((h) => h.id === w.hallId)?.lamps ? 'wish.hungLong' : 'wish.hung'))); // (a month on a hall's wall; six in the lamp hall)
   };
-  blessing.onStart = () => lampPrayer.start(); // (祈願文 BGM when 祝福願望 is clicked; plays once until music off)
   blessing.onBlessed = () => (addMerit(10, 'blessing'), tally('prayer')); // (any wish, your own too)
   buildNightLights(); // every lamp is registered by now
   buildFloodlights(ctx);
@@ -1308,15 +1302,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     lap('other players');
     runUpdaters(dt, time);
     seat.update(dt);
-    const duck = chants.playing || blessing.singing || lampPrayer.playing || caveMeditation.playing ? 0.3 : 1; // lower ambience under chants / chorus / prayer BGM / cave music
-    ambient.duck = soundscape.duck = lampPrayer.duck = caveMeditation.duck = duck;
+    const duck = chants.playing || blessing.singing || caveMeditation.playing ? 0.3 : 1; // lower ambience under chants / chorus / cave music
+    ambient.duck = soundscape.duck = caveMeditation.duck = duck;
     soundscape.hush = caveMeditation.playing; // (no waterfall / nature under cave meditation music)
     player.avatar.setListening(chants.playing);
     player.avatar.setIncense(offerings.incense);
     player.avatar.holdBowl(waterTable.held); // (a bowl from the water table, empty or filled)
     mala.update(dt);
     ambient.update(dt);
-    lampPrayer.update(dt);
     caveMeditation.update(dt);
     chants.update(dt);
     soundscape.update(dt, player.pos, rig.yaw, player.mode === 'free' ? player.avatar.steps : -1);

@@ -64,7 +64,7 @@ export class LocalPlayer {
     if (input.isDown('KeyD', 'ArrowRight')) mx += 1;
     if (input.isDown('Space')) my += 1;
     if (input.isDown('KeyQ')) my -= 1;
-    const v = 16 * (input.isDown('ShiftLeft', 'ShiftRight', 'Shift') ? 3 : 1) * dt;
+    const v = 16 * (input.isDown('ShiftLeft', 'ShiftRight') ? 3 : 1) * dt;
     const s = Math.sin(camYaw), c = Math.cos(camYaw);
     this.pos.x += (s * mz + c * mx) * v;
     this.pos.z += (c * mz - s * mx) * v;
@@ -110,7 +110,7 @@ export class LocalPlayer {
       mag = Math.min(1, Math.hypot(mx, mz));
     }
 
-    const running = !this.indoors && (input.isDown('ShiftLeft', 'ShiftRight', 'Shift') || (mag > 0.95 && !(mx % 1 === 0 && mz % 1 === 0)));
+    const running = !this.indoors && (input.isDown('ShiftLeft', 'ShiftRight') || (mag > 0.95 && !(mx % 1 === 0 && mz % 1 === 0)));
     const target = _target.set(0, 0);
     if (mag > 0.05) {
       // Camera-relative: forward = (-sin θ, -cos θ), right = (cos θ, -sin θ)

@@ -91,8 +91,6 @@ export class LanternBlessing {
   onCount: (id: string, prayers: number) => void = () => {};
   /** You finished praying for a lantern (功德). */
   onBlessed: () => void = () => {};
-  /** 祝福願望 was clicked (before the lantern comes down). */
-  onStart: () => void = () => {};
 
   constructor(private ctx: WorldContext, private net: NetClient, private player: LocalPlayer, private hud: Hud) {
     for (const kind of ['lantern', 'chalice'] as const) {
@@ -165,7 +163,6 @@ export class LanternBlessing {
   /** Ask for the lantern; the server answers with a spot (or someone else got there first). */
   start(id: string, color: number, route: BlessRoute) {
     if (this.job || this.player.mode !== 'free') return;
-    this.onStart();
     this.job = { id, color, route, phase: 'wait', t: 0, path: [], leg: 0, yaw: route.start.yaw, back: [], clock: 0, bowFrom: 0, bowTill: 0, even: false };
     this.chorus.prime(); // (in this tap: a phone lets a sound begin only from a touch)
     this.player.anchor(route.start.x, this.ground(route.start), route.start.z, route.start.yaw, 'ritual', 'idle');

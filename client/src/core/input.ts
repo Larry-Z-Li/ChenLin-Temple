@@ -12,11 +12,6 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (isTyping(e)) return;
       this.down.add(e.code);
-      // Left and right Shift (and odd browsers that omit a proper code): either runs the avatar.
-      if (e.key === 'Shift') {
-        this.down.add(e.code === 'ShiftRight' || e.location === 2 ? 'ShiftRight' : 'ShiftLeft');
-        this.down.add('Shift');
-      }
       // Later subscribers (e.g. open panels) get first pick.
       for (let i = this.handlers.length - 1; i >= 0; i--) {
         if (this.handlers[i](e) === true) {
@@ -26,13 +21,7 @@ export class Input {
       }
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => {
-      this.down.delete(e.code);
-      if (e.key === 'Shift') {
-        this.down.delete(e.code === 'ShiftRight' || e.location === 2 ? 'ShiftRight' : 'ShiftLeft');
-        if (!this.down.has('ShiftLeft') && !this.down.has('ShiftRight')) this.down.delete('Shift');
-      }
-    });
+    window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => this.down.clear());
   }
 
