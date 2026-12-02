@@ -188,7 +188,7 @@ function buildButterflies(ctx: WorldContext) {
   const spots: [number, number][] = [
     [BODHI_TREE.x + 3, BODHI_TREE.z - 2], [CHERRY_GROVE.x - 16, CHERRY_GROVE.z + 6], [CHERRY_GROVE.x + 16, CHERRY_GROVE.z + 6],
     [-26.2, PLAZA.z + 3.8], [POND.x + 4, POND.z + 18], [DRAGON_POOL.x + 8, DRAGON_POOL.z], [DRAGON_SPRING.x + 4, DRAGON_SPRING.z],
-    [-34, PLAZA.z], [34, PLAZA.z], [ORCHARD.minX - 3, (ORCHARD.minZ + ORCHARD.maxZ) / 2], [ABBOT.x + 8, ABBOT.z + 6], [(DORM.minX + DORM.maxX) / 2 - 4, (DORM.minZ + DORM.maxZ) / 2],
+    [-34, PLAZA.z], [34, PLAZA.z], [ORCHARD.minX - 3, (ORCHARD.almondZ + ORCHARD.maxZ) / 2], [ABBOT.x + 8, ABBOT.z + 6], [(DORM.minX + DORM.maxX) / 2 - 4, (DORM.minZ + DORM.maxZ) / 2],
   ];
   const N = spots.length * 3;
   // Four wings in the XZ plane (body along Z); flapping squeezes them toward the body.
@@ -229,7 +229,7 @@ function buildButterflies(ctx: WorldContext) {
 function buildFireflies(ctx: WorldContext) {
   const areas: [number, number, number][] = [
     [POND.x, POND.z, 20], [CHERRY_GROVE.x, CHERRY_GROVE.z, 24], [DRAGON_POOL.x, DRAGON_POOL.z, 9], [BODHI_TREE.x, BODHI_TREE.z, 8],
-    [STUPA_COURT.x, STUPA_COURT.z + STUPA_COURT.half + 8, 10], [...spreadPoint(-62, 80), 12], [...spreadPoint(70, 66), 12], [ORCHARD.minX + 10, (ORCHARD.minZ + ORCHARD.maxZ) / 2, 14], [PLAZA.x, PLAZA.z, 14],
+    [STUPA_COURT.x, STUPA_COURT.z + STUPA_COURT.half + 8, 10], [...spreadPoint(-62, 80), 12], [...spreadPoint(70, 66), 12], [ORCHARD.minX + 10, (ORCHARD.almondZ + ORCHARD.maxZ) / 2, 14], [PLAZA.x, PLAZA.z, 14],
   ];
   const N = 200, rng = mulberry32(31);
   const base = Array.from({ length: N }, (_, i) => {

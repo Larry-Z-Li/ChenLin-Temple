@@ -4,9 +4,11 @@ import { box, cylinder, mat } from '../buildings/materials';
 import { plaster } from '../buildings/plaster';
 import { surface } from '../buildings/surfaces';
 import { FLOWER_GARDEN as G, FLOWER_GARDEN_GATES, GARDEN_FORK, GARDEN_WALKS, ORCHARD_GROUNDS as OG } from '../config/layout';
+import { buildMoonGate, MOON_GATE_W } from './flowerGarden';
 import { FRUIT_TYPES, THEME, type FruitType } from '../config/theme';
 import type { WorldContext } from '../core/context';
-import { mulberry32, range } from '../core/math';
+import { mulberry32 } from '../core/math';
+import { t } from '../i18n';
 import { buildFlowerBeds, type FlowerBed } from './flowerBeds';
 import { addLamp } from './lightPool';
 import { haloPoints, nightGlow } from './nightGlow';
@@ -16,7 +18,6 @@ const { bedR: BED_R, ringW: RING_W } = OG; // the trees' beds: mulch, and the st
 const { border: BORDER, eastBorder: EAST_BORDER, northBorder: NORTH_BORDER } = OG; // the borders' depths (east: flowers only, narrow; north: under the garden's wall)
 const HEDGE = 0.6; // the west and south borders: a low flowering hedge against the wall, flowers in front
 
-export interface OrchardTree { x: number; z: number; type: FruitType }
 
 /**
  * The orchard's grounds, so it and the flower garden read as one walled garden: the garden's low stone-and-plaster wall
@@ -33,7 +34,8 @@ export interface OrchardTree { x: number; z: number; type: FruitType }
  * instanced set (12 draws). Uses its own random numbers, never the vegetation's (its sequence places the flowers and
  * grass after the orchard).
  */
-export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
+/** `trees`: the plots the people plant trees in (activities/garden.ts grows them), row by row. `almonds`: the almond trees, the row before them (a bed each, as the plots have). */
+export function buildOrchardGrounds(ctx: WorldContext, trees: { x: number; z: number }[], almonds: { x: number; z: number }[] = []) {
   if (!trees.length) return;
   const h = (x: number, z: number) => ctx.ground.heightAt(x, z);
   const rng = mulberry32(51723);
@@ -41,8 +43,6 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
   const tiles = mat(THEME.roof, { roughness: 0.75 });
 
   // ---- the plan (ORCHARD_GROUNDS): the trees' grid, the walls round it, the walks along its alleys
-  const uniq = (v: number[]) => [...new Set(v.map((a) => Math.round(a * 1000) / 1000))].sort((a, b) => a - b);
-  const xs = uniq(trees.map((t) => t.x)), zs = uniq(trees.map((t) => t.z));
   const { west: WX, east: EX, north: NZ, south: SZ, walkZ, alleyX, face } = OG; // (walls: west, east, north (the garden's south wall), south)
   const gateZ = walkZ; // (the west gate opens onto the cross walk)
   const wFront = WX + face + BORDER, eFront = EX - face - EAST_BORDER, sFront = SZ - face - BORDER, nBack = NZ + face, nFront = nBack + NORTH_BORDER;
@@ -50,8 +50,6 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
   const lanterns: [number, number][] = [[gateX - 3.4, NZ + 1.05], [gateX + 3.4, NZ + 1.05]]; // either side of the garden's south gate
   const benchE = { x: eFront - 0.75, z: walkZ, face: -Math.PI / 2 }; // facing west, down the cross walk to the gate
   const benchS = { x: alleyX, z: sFront - 0.75, face: Math.PI }; // facing north, up the long walk
-  const treeAt = (col: number, row: number) => trees.find((t) => Math.abs(t.x - xs[Math.min(col, xs.length - 1)]) < 0.01 && Math.abs(t.z - zs[Math.min(row, zs.length - 1)]) < 0.01) ?? trees[0];
-  const nearestTree = (x: number, z: number) => trees.reduce((a, t) => (Math.hypot(t.x - x, t.z - z) < Math.hypot(a.x - x, a.z - z) ? t : a));
 
   /** A mesh of world-placed geometry, its origin moved to the middle (where the static merge and the culling see it). */
   const placed = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false) => {
@@ -69,16 +67,17 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
   // kept clear by zones.ts, as the footpaths are.)
   const cover = { rects: [] as number[][], discs: [] as number[][] };
 
-  // ---- the trees' beds: a low stone ring, a dome of dark mulch inside it
-  const ringProfile = [[BED_R, -0.05], [BED_R + RING_W, -0.05], [BED_R + RING_W, 0.1], [BED_R + RING_W - 0.05, 0.14], [BED_R + 0.03, 0.14], [BED_R, 0.1], [BED_R, -0.05]].map(([r, y]) => new THREE.Vector2(r, y));
+  // ---- the trees' beds: a low stone ring, a dome of dark mulch inside it (the almonds' wide, the plots' small)
   const rings: THREE.BufferGeometry[] = [], mulch: THREE.BufferGeometry[] = [];
   const soil = [0x3b2a1d, 0x4a3524, 0x55402c, 0x2f2218].map((c) => new THREE.Color(c));
-  for (const t of trees) {
-    const y = h(t.x, t.z);
-    cover.discs.push([t.x, t.z, BED_R + RING_W]);
-    rings.push(new THREE.LatheGeometry(ringProfile, 26).translate(t.x, y, t.z));
+  const treeBeds = [...almonds.map((t) => ({ ...t, r: BED_R, w: RING_W, seg: 26 })), ...trees.map((t) => ({ ...t, r: OG.plotR, w: OG.plotRing, seg: 16 }))];
+  for (const t of treeBeds) {
+    const y = h(t.x, t.z), B = t.r, W = t.w;
+    cover.discs.push([t.x, t.z, B + W]);
+    const ringProfile = [[B, -0.05], [B + W, -0.05], [B + W, 0.1], [B + W - 0.05, 0.14], [B + 0.03, 0.14], [B, 0.1], [B, -0.05]].map(([r, yy]) => new THREE.Vector2(r, yy));
+    rings.push(new THREE.LatheGeometry(ringProfile, t.seg).translate(t.x, y, t.z));
     // fan: centre, two rings out to the stone; a little lumpy, each facet its own shade of soil
-    const R = [0, 0.55, BED_R + 0.02], SEG = 16, pos: number[] = [], col: number[] = [];
+    const R = [0, B * 0.52, B + 0.02], SEG = t.seg > 20 ? 16 : 10, pos: number[] = [], col: number[] = [];
     const pt = (ri: number, k: number) => {
       const a = (k / SEG) * Math.PI * 2 + ri * 0.2, r = R[ri];
       const x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
@@ -118,21 +117,17 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
     }
     ctx.collisions.addBox(Math.min(ax, bx) - (alongX ? 0 : WALL_T / 2), Math.max(ax, bx) + (alongX ? 0 : WALL_T / 2), Math.min(az, bz) - (alongX ? WALL_T / 2 : 0), Math.max(az, bz) + (alongX ? WALL_T / 2 : 0));
   };
-  wallRun(WX, NZ, G.minX, NZ); // north-west: the garden's south wall carried on to the orchard's corner
-  wallRun(WX, NZ, WX, gateZ - 1.55); // west, either side of the gate
-  wallRun(WX, gateZ + 1.55, WX, SZ);
+  if (G.minX - WX > 0.1) wallRun(WX, NZ, G.minX, NZ); // (north-west, were the tree garden wider than the flower garden: it isn't)
+  wallRun(WX, NZ, WX, gateZ - MOON_GATE_W / 2); // west, either side of the moon gate
+  wallRun(WX, gateZ + MOON_GATE_W / 2, WX, SZ);
   wallRun(WX, SZ, EX, SZ); // south
   wallRun(EX, NZ, EX, SZ); // east: the garden's east wall carried on
-  // the west gate: two stone posts with a tiled cap (the garden's south gate)
-  for (const s of [-1, 1]) {
-    const z = gateZ + s * 1.3, y = h(WX, z) - 0.2;
-    ctx.scene.add(box(0.42, 1.85, 0.42, rimStone, WX, y, z), box(0.62, 0.08, 0.62, tiles, WX, y + 1.85, z), cylinder(0, 0.2, 0.22, tiles, WX, y + 1.93, z, 4));
-    ctx.collisions.addBox(WX - 0.22, WX + 0.22, z - 0.22, z + 0.22);
-  }
+  // the west gate: a moon gate, as the flower garden's is, the garden's name (果園) over it
+  buildMoonGate(ctx, WX, gateZ, () => t('map.orchard'), 'lacquer', { plain, rimStone, tiles });
 
   // ---- flower borders along the walls, edged in low stone (in front; the wall behind)
   const bed = (x0: number, x1: number, z0: number, z1: number, kinds: FlowerBed['kinds'], density = 0.85): FlowerBed => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, kinds, density });
-  const wBack = WX + face, eBack = EX - face, sBack = SZ - face, gap0 = gateZ - 1.85, gap1 = gateZ + 1.85;
+  const wBack = WX + face, eBack = EX - face, sBack = SZ - face, gap0 = gateZ - MOON_GATE_W / 2 - 0.1, gap1 = gateZ + MOON_GATE_W / 2 + 0.1;
   const lw = lanterns[0][0] - 0.6, le = lanterns[1][0] + 0.6;
   const beds: FlowerBed[] = [
     bed(wBack, wBack + HEDGE, nBack, gap0, ['azalea', 'hydrangea'], 0.8), bed(wBack + HEDGE, wFront, nBack, gap0, ['lavender', 'marigold']), // west, by the gate
@@ -200,7 +195,7 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
       break;
     }
   }
-  const pathLights: [number, number][] = [[WX - 1.4, gateZ + 2.6], fork, [benchE.x, walkZ - 1.95], [alleyX + 2, benchS.z]];
+  const pathLights: [number, number][] = [[WX - 1.4, gateZ + 3.1], [WX - 1.4, gateZ - 3.1], fork, [benchE.x + 0.3, walkZ + 1.3], [alleyX + 1.6, benchS.z + 0.2], [alleyX - 1.6, benchS.z + 0.2], [wFront + 0.35, walkZ + 1.3]];
   const haloPos: number[] = [], haloCol: number[] = [];
   for (const [x, z] of pathLights) {
     const y = h(x, z);
@@ -239,18 +234,13 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
     });
   });
 
-  // ---- harvest: baskets of picked fruit by the trees and the benches, a ladder against a tree, windfalls in the beds
+  // ---- harvest: baskets of picked fruit by the benches and inside the gate
   const wicker: THREE.BufferGeometry[] = [], fruit = new Map<FruitType, THREE.BufferGeometry[]>();
   const addFruit = (type: FruitType, g: THREE.BufferGeometry) => (fruit.get(type) ?? fruit.set(type, []).get(type)!).push(g.index ? g.toNonIndexed() : g);
-  const ladderTree = treeAt(1, 3), harvestTree = treeAt(1, 0);
-  const baskets: [number, number][] = [
-    [harvestTree.x + 2.0, harvestTree.z + 1.1], [harvestTree.x + 2.4, harvestTree.z + 0.4],
-    [ladderTree.x + 1.55, ladderTree.z + 1.25],
-    [alleyX - 2, benchS.z], [benchE.x, walkZ + 1.95],
-  ];
-  const ball = new THREE.IcosahedronGeometry(0.075, 1);
-  for (const [x, z] of baskets) {
-    const y = h(x, z), turn = rng() * Math.PI, type = nearestTree(x, z).type;
+  const baskets: [number, number][] = [[benchE.x + 0.15, walkZ - 1.3], [wFront + 0.4, walkZ - 1.35], [alleyX - 2.4, benchS.z + 0.15], [alleyX - 3.0, benchS.z - 0.1]];
+  const ball = new THREE.IcosahedronGeometry(0.075, 1), kinds = Object.keys(FRUIT_TYPES) as FruitType[];
+  baskets.forEach(([x, z], n) => {
+    const y = h(x, z), turn = rng() * Math.PI, type = kinds[(n * 2 + 1) % kinds.length];
     const at = (g: THREE.BufferGeometry) => wicker.push((g.index ? g.toNonIndexed() : g).rotateY(turn).translate(x, y, z));
     at(new THREE.CylinderGeometry(0.26, 0.2, 0.26, 12, 1, true).translate(0, 0.13, 0));
     at(new THREE.CircleGeometry(0.2, 12).rotateX(-Math.PI / 2).translate(0, 0.012, 0));
@@ -259,31 +249,9 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: OrchardTree[]) {
     const heap: [number, number, number][] = [[0, 0.27, 0], ...Array.from({ length: 6 }, (_, k): [number, number, number] => [Math.cos(k * 1.047) * 0.13, 0.225, Math.sin(k * 1.047) * 0.13])];
     for (const [fx, fy, fz] of heap) addFruit(type, ball.clone().translate(x + fx, y + fy, z + fz));
     ctx.collisions.addCircle(x, z, 0.3);
-  }
-  // windfalls: one or two in each bed
-  const windfall = new THREE.SphereGeometry(0.11, 8, 6).scale(1, 0.85, 1);
-  for (const t of trees) {
-    const n = rng() < 0.55 ? 1 : 2;
-    for (let k = 0; k < n; k++) {
-      const a = rng() * Math.PI * 2, r = range(rng, 0.45, 0.9), x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
-      addFruit(t.type, windfall.clone().translate(x, h(x, z) + 0.165, z));
-    }
-  }
+  });
   placed(mergeGeometries(wicker), mat(0x9c6b38, { roughness: 0.95, side: THREE.DoubleSide }), true);
   for (const [type, list] of fruit) placed(mergeGeometries(list), mat(FRUIT_TYPES[type].color, { roughness: 0.5 }));
-  // the ladder: leaning in from the long walk's side, its top in the leaves
-  {
-    const t = ladderTree, foot: [number, number] = [t.x + 1.5 * Math.sign(alleyX - t.x || 1), t.z], L = 3.0, lean = Math.asin(0.9 / L);
-    const parts = [bx(0.055, L, 0.045, -0.2, 0, 0), bx(0.055, L, 0.045, 0.2, 0, 0)];
-    for (let y = 0.32; y < L - 0.2; y += 0.36) parts.push(bx(0.42, 0.035, 0.035, 0, y, 0));
-    const yaw = Math.atan2(-(t.x - foot[0]), -(t.z - foot[1])); // (its local -z toward the trunk)
-    const ladder = new THREE.Mesh(mergeGeometries(parts).rotateX(-lean), surface('darkWood', 0x7a5a3a, { grain: 'up' }));
-    ladder.position.set(foot[0], h(...foot) - 0.03, foot[1]);
-    ladder.rotation.y = yaw;
-    ladder.castShadow = ladder.receiveShadow = true;
-    ctx.scene.add(ladder);
-    ctx.collisions.addCircle(foot[0], foot[1], 0.25);
-  }
 
   // ---- the valley's scatter (grass tufts, wild flowers: placed after this, where the orchard isn't reserved for them)
   // cleared off the beds and borders on the first frame, so no weeds stand in the mulch or among the borders

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assetUrl } from '../content/manifest';
 import { firstTexture } from '../core/loadQueue';
 import { applyNightLight } from '../world/lightPool';
+import { isTouchDevice } from '../config/settings';
 
 /**
  * Photo surfaces (Poly Haven, CC0: see assets/walls and assets/surfaces CREDITS.md) mapped by world position rather than
@@ -20,7 +21,7 @@ const SETS: Record<Kind, { folder: string; base: string; tile: number; avg: [num
 /** Which way wood grain runs on upright faces: 'along' as the photo (horizontal: beams, boards), 'up' (columns, posts). */
 type Grain = 'along' | 'up';
 
-const textures = new Map<Kind, { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture }>();
+const textures = new Map<Kind, { map: THREE.Texture; normalMap?: THREE.Texture; roughnessMap?: THREE.Texture }>();
 function texturesOf(kind: Kind) {
   let t = textures.get(kind);
   if (t) return t;
@@ -32,7 +33,9 @@ function texturesOf(kind: Kind) {
     if (colour) tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   };
-  textures.set(kind, (t = { map: load(`${base}-diff.jpg`, true), normalMap: load(`${base}-nor.jpg`, false), roughnessMap: load(`${base}-rough.jpg`, false) }));
+  // On a phone the photo alone, without its relief and roughness pictures: those two are 11 MB of graphics memory a
+  // surface (43 MB for the four), on screens where their grain hardly shows; phones ran out of memory flying in.
+  textures.set(kind, (t = isTouchDevice ? { map: load(`${base}-diff.jpg`, true) } : { map: load(`${base}-diff.jpg`, true), normalMap: load(`${base}-nor.jpg`, false), roughnessMap: load(`${base}-rough.jpg`, false) }));
   return t;
 }
 

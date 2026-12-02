@@ -1,8 +1,11 @@
+import { PERFUME_ON_TABLE } from '../buildings/offeringTable';
+import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import * as THREE from 'three';
 import {
-  FLOWER_REGROW_MS, FLOWERS_PER_VASE, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, MAX_WATER_PER_HALL, offeringLive,
+  FLOWER_REGROW_MS, FLOWERS_PER_VASE, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, MAX_PERFUME_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, offeringLive,
   type Anim, type Flower, type Fruit, type Offering,
 } from '../../../shared/protocol';
+import { isTreeSeed } from '../../../shared/garden';
 import { FRUIT_TYPES } from '../config/theme';
 import type { OfferingTable, WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
@@ -10,10 +13,13 @@ import { getLocale, t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Hud } from '../ui/hud';
-import { buildBouquets, type FlowerPlant } from '../world/flowerBeds';
+import { buildBouquets, flowerColour, type FlowerPlant } from '../world/flowerBeds';
 import type { FruitSpot, Orchard } from '../world/vegetation';
-import { waterBowlKit } from './waterTable';
+import { pour as pourSound } from '../audio/sfx';
+import { PERFUME_TINTS, perfumeBottleKit } from './perfumeKit';
+import { waterChaliceKit, waterJugKit } from './waterTable';
 
+const WHITE = new THREE.Color(1, 1, 1);
 /** 0 = empty-handed, 1 = holding unlit incense, 2 = holding lit incense. */
 export type IncenseState = 0 | 1 | 2;
 
@@ -30,10 +36,14 @@ const PILE = ([[0.21, 0, 10], [0.14, 0.09, 7], [0.075, 0.18, 4], [0.03, 0.26, 2]
 );
 /** How near a plant in flower you must be to pick it (m), and the grid its plants are sorted into for finding the nearest. */
 const PICK_REACH = 1.6, CELL = 2;
-/** Bowls of water a tier of the 供水 stands holds (two stands of five steps: 50 a hall). */
-const RACK_ROW = 5;
-/** The bowls on the stands: a little smaller than the one you carried yours in (avatar.ts's BOWL_HELD), 11 cm across. */
-const RACK_BOWL = new THREE.Vector3().setScalar(1.1);
+/**
+ * Pouring a jug along the chalices (seconds): the jug leaves your hands for the first, then for each one it moves over,
+ * tips, pours and rights itself, and after the last it lifts away and is gone.
+ */
+const POUR = { rise: 0.7, move: 0.3, tip: 0.2, flow: 0.45, right: 0.2, away: 0.6, tilt: 0.96 /* rad */, over: 0.4 /* m above a chalice's foot (its lip is 26 cm up) */ };
+const POUR_EACH = POUR.move + POUR.tip + POUR.flow + POUR.right;
+/** How far before a hall's table (and past its ends) its three offer buttons are up. */
+const OFFER_NEAR = 2.1, OFFER_END = 0.4;
 
 interface Stick { mesh: THREE.Mesh; tip: THREE.Sprite; at: number; emit: number }
 
@@ -53,32 +63,57 @@ interface TableVisual {
   table: OfferingTable;
   sticks: Map<string, Stick>;
   order: string[];
-  /** Fruit: one instanced mesh for the table (instance = its place, dealt round the plates in turn). */
+  /** Fruit: one instanced mesh for the table (instance = its place, a plate filled at a time: see fruitSpots). */
   fruits: Map<string, { at: number; spot: number }>;
   fruitSpots: [number, number][] | null;
+  /** Each of those places' end of the table (1: the right as you face it, -1: the left, 0: the middle). */
+  fruitSides: number[];
   fruitMesh: THREE.InstancedMesh | null;
   /** Flowers: one a vase (left to right), drawn as bunches (two meshes for the table, rebuilt as they change). */
   flowers: Map<string, { flower: Flower; vase: number }>;
   bouquets: THREE.InstancedMesh[];
-  /** Water: bowls on the rack's tiers (instance = its place), the bowls and their water two instanced meshes. */
-  water: Map<string, { at: number; spot: number }>;
-  waterMeshes: [THREE.InstancedMesh, THREE.InstancedMesh] | null;
+  /**
+   * Water: the seven chalices' level (fifths; the server's), when the next fifth evaporates, and what each chalice is
+   * drawn at (they ease to the level; while a jug is poured along them, one after another). The water itself is one
+   * instanced mesh (a disc a chalice).
+   */
+  water: { level: number; dropAt: number; shown: number[]; settled: boolean };
+  waterMesh: THREE.InstancedMesh | null;
+  /** Perfume: bottles on the two trays (instance = its place), their glass and their gilt tops two instanced meshes. */
+  perfume: Map<string, { at: number; spot: number }>;
+  perfumeMeshes: [THREE.InstancedMesh, THREE.InstancedMesh] | null;
 }
 
 /**
  * Fruit picking (orchard), flower picking (flower garden) and offerings (incense, fruit, flowers, water) at every
  * hall's table. Server-authoritative: everyone sees the same picked fruit and flowers, burning incense, fruit, bunches
- * in the vases and bowls of water. Incense burns out after INCENSE_BURN_MS, fruit and water go after an hour; the
+ * in the vases and water in the chalices. Incense burns out after INCENSE_BURN_MS, fruit goes after an hour; the
  * tables are cleared every five hours.
+ *
+ * Standing before a hall's table, three buttons are up: offer fruit, offer flowers, offer water (the HUD's: see
+ * `offers` and `offer`). Incense is its own, at the bowl. Water is a jug drawn at the release pond (waterTable.ts),
+ * poured along the table's seven chalices: each a fifth fuller, and a fifth evaporates every five minutes.
  */
 export class Offerings {
   inventory: Fruit[] = [];
   /** Flowers carried (a bunch of their own, beside the fruit). */
   flowers: Flower[] = [];
   /** What was last offered here (fruit, flowers, water or incense), so a 'daily' or partial answer names it. */
-  private lastKind: 'fruit' | 'flower' | 'water' | 'incense' = 'fruit';
-  /** Bowls of water carried (0 or 1): drawn at the release pond (waterTable.ts), offered on a hall's rack. */
+  private lastKind: 'fruit' | 'flower' | 'water' | 'incense' | 'perfume' = 'fruit';
+  /** Jugs of water carried (0 or 1): drawn at the release pond (waterTable.ts), poured into a hall's chalices. */
   water = 0;
+  /** An almond in the hand (0 or 1: off the almond trees, for the perfume hut), and bottles of perfume carried (made there: perfume.ts). */
+  almond = 0;
+  perfume = 0;
+  /** …and the flower each bottle was made with (its colour, its name). */
+  perfumes: Flower[] = [];
+  /** The hall table you stand before (its three offer buttons are up), if any. */
+  private before: TableVisual | null = null;
+  /** Offering water: asked of the server ('ask'), then, taken, the jug poured along the chalices ('pour': `t` seconds in, raising them `from` → `to`). */
+  private pouring: { vis: TableVisual; phase: 'ask' | 'pour'; t: number; from: number; to: number; stand: { x: number; z: number }; yaw: number; sounded: number } | null = null;
+  /** The jug being poured (yours has left your hands), and the thread of water from its spout. */
+  private jug: { g: THREE.Group; stream: THREE.Mesh } | null = null;
+  private waterAcc = 0;
   incense: IncenseState = 0;
   private picked = new Map<string, number>(); // fruit id -> Date.now() when picked
   private spots = new Map<string, FruitSpot>();
@@ -97,8 +132,6 @@ export class Offerings {
   private nearPlant: FlowerPlant | null = null;
   /** What was last offered (to word a 'full'). */
   private lastOffer: Offering['kind'] = 'fruit';
-  /** Fruit and water just offered in one go (one toast for both). */
-  private together = false;
 
   /** Take one fruit of a kind out of the basket (e.g. fed to a deer). */
   removeFruit(f: Fruit) {
@@ -106,6 +139,13 @@ export class Offerings {
     if (i < 0) return;
     this.inventory.splice(i, 1);
     this.hud.setInventory(this.inventory);
+  }
+  /** One flower of a kind out of the bunch you carry (it went into the perfume hut's mortar). */
+  takeFlower(f: Flower) {
+    const i = this.flowers.indexOf(f);
+    if (i < 0) return;
+    this.flowers.splice(i, 1);
+    this.hud.setFlowers(this.flowers);
   }
   private m = new THREE.Matrix4();
   private stickGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.3, 5).translate(0, 0.15, 0);
@@ -128,6 +168,8 @@ export class Offerings {
   /** You made an offering: incense, `n` fruit or flowers at once (they arrive one each: gathered into one), or a bowl of water. */
   onOffered: (kind: Offering['kind'], n: number) => void = () => {};
   /** `quiet`: its toast said already (a part of the basket offered: the daily limit's note says how many). */
+  private m4c = new THREE.Color();
+  private bottleSize = new THREE.Vector3();
   private batches: Record<'fruit' | 'flower', { n: number; last: string; timer: ReturnType<typeof setTimeout> | null; quiet?: boolean }> = {
     fruit: { n: 0, last: '', timer: null },
     flower: { n: 0, last: '', timer: null },
@@ -198,13 +240,19 @@ export class Offerings {
     ctx.scene.add(this.smoke);
 
     net.on('welcome', (msg) => {
-      // A fresh connection starts empty-handed on the server; mirror that.
-      this.inventory = [];
-      this.flowers = [];
-      this.water = 0;
+      // A fresh connection has what the server says it carries: nothing, or what this tab carried on its last
+      // connection (a change of server, a reload, a deploy: the hands aren't emptied).
+      const had = msg.carried, spread = <K extends string>(counts: Partial<Record<K, number>> = {}) => (Object.entries(counts) as [K, number][]).flatMap(([k, n]) => Array.from({ length: n ?? 0 }, () => k));
+      this.inventory = spread(had?.fruit);
+      this.flowers = spread(had?.flowers);
+      this.water = had?.water ?? 0;
+      this.almond = had?.almond ?? 0;
+      this.perfumes = had?.perfumes ?? [];
+      this.perfume = this.perfumes.length;
       this.hud.setInventory(this.inventory);
       this.hud.setFlowers(this.flowers);
-      this.hud.setWater(0);
+      this.hud.setWater(this.water);
+      this.hud.setPerfume(this.almond, this.perfumes);
       for (const id of [...this.picked.keys()]) this.regrow(id);
       for (const id of [...this.flowerPicked.keys()]) this.bloom(id);
       this.flowerAsked.clear();
@@ -213,6 +261,23 @@ export class Offerings {
       for (const [id, ago] of Object.entries(msg.flowers ?? {})) this.unbloom(id, now - ago);
       this.clearOfferings();
       for (const [hall, list] of Object.entries(msg.offerings)) for (const o of list) this.addOffering(hall, o);
+      for (const vis of this.tables.values()) this.setLevel(vis, ...(msg.water?.[vis.table.hallId] ?? [0, 0]), true);
+      this.endPour(); // (a connection made again in the middle of one: your jug is gone with the old one)
+    });
+    net.on('almond', (n) => {
+      if (n > this.almond) this.hud.toast(t('pick.gotAlmond'));
+      else if (n === this.almond && n > 0) this.hud.toast(t('pick.oneAlmond'));
+      this.almond = n;
+      this.hud.setPerfume(this.almond, this.perfumes);
+    });
+    net.on('perfume', (n, kinds) => {
+      this.perfume = n;
+      this.perfumes = kinds;
+      this.hud.setPerfume(this.almond, this.perfumes);
+    });
+    net.on('waterLevel', (hall, level, next) => {
+      const vis = this.tables.get(hall);
+      if (vis) this.setLevel(vis, level, next);
     });
     net.on('picked', (id, by) => {
       this.hide(id, Date.now());
@@ -221,6 +286,20 @@ export class Offerings {
         this.inventory.push(spot.type);
         this.hud.setInventory(this.inventory);
         this.hud.toast(t('pick.got', { fruit: fruitName(spot.type) }));
+      }
+    });
+    // the planted gardens (activities/garden.ts): a flower or a fruit you picked there is yours to carry
+    net.on('harvested', (_p, seed, by) => {
+      if (by !== net.id) return;
+      if (seed === 'almond') return; // (the almond in your hand is told by itself)
+      if (isTreeSeed(seed)) {
+        this.inventory.push(seed);
+        this.hud.setInventory(this.inventory);
+        this.hud.toast(t('pick.got', { fruit: fruitName(seed) }));
+      } else {
+        this.flowers.push(seed);
+        this.hud.setFlowers(this.flowers);
+        this.hud.toast(t('pick.gotFlower', { flower: flowerName(seed) }));
       }
     });
     net.on('pickDenied', (_id, reason) => this.hud.toast(t(reason === 'full' ? 'prompt.handsFull' : 'prompt.noRipe')));
@@ -241,8 +320,8 @@ export class Offerings {
       this.hud.setWater(n);
     });
     net.on('waterDenied', () => {
-      this.water = 1; // (the server says you carry one already)
-      this.hud.setWater(1);
+      this.water = WATER_CARRY_MAX; // (the server says you carry all you may already)
+      this.hud.setWater(this.water);
       this.hud.toast(t('prompt.carryingWater'));
     });
     net.on('offered', (hall, o, by) => {
@@ -264,28 +343,38 @@ export class Offerings {
           b.quiet = false;
           if (kind === 'fruit') {
             if (quiet) { /* (said by the part-offered note) */ }
-            else if (this.together) this.hud.toast(t('offer.fruitAndWaterDone', { n: b.n }));
             else this.hud.toast(b.n === 1 ? t('offer.fruitDone', { fruit: fruitName(b.last as Fruit) }) : t('offer.fruitsDone', { n: b.n }));
-            this.together = false;
           } else if (!quiet) this.hud.toast(b.n === 1 ? t('offer.flowerDone', { flower: flowerName(b.last as Flower) }) : t('offer.flowersDone', { n: b.n }));
           this.onOffered(kind, b.n);
           b.n = 0;
           b.timer = null;
         }, 150);
       } else if (o.kind === 'water') {
-        this.water = 0;
-        this.hud.setWater(0);
-        if (!this.together) this.hud.toast(t('offer.waterDone'));
+        // taken: your jug is the table's now, and is poured along the chalices (its toast when it's done)
+        this.water = Math.max(0, this.water - 1);
+        this.hud.setWater(this.water);
         this.onOffered('water', 1);
+        const w = this.pouring;
+        if (w?.phase === 'ask' && w.vis.table.hallId === hall) {
+          w.phase = 'pour';
+          w.t = 0;
+          w.from = Math.min(WATER_FIFTHS - 1, w.vis.water.level); // (the level's own message comes next: it's this one's fifth)
+          w.to = w.from + 1;
+          w.vis.water.shown.fill(w.from);
+        } else this.hud.toast(t('offer.waterDone'));
+      } else if (o.kind === 'perfume') {
+        this.hud.toast(o.flower ? `${t('perfume.named', { flower: flowerName(o.flower) })}: ${t('offer.perfumeDone')}` : t('offer.perfumeDone'));
+        this.onOffered('perfume', 1);
       } else if (o.kind === 'incense') {
         this.hud.toast(t('offer.incenseDone'));
         this.onOffered('incense', 1);
       }
     });
     net.on('offerDenied', (reason) => {
-      this.together = false;
-      const full = this.lastOffer === 'flower' ? 'offer.vasesFull' : this.lastOffer === 'water' ? 'offer.rackFull' : 'offer.full';
-      this.hud.toast(t(({ noFruit: 'offer.noFruit', noFlower: 'offer.noFlower', noWater: 'offer.noWater', daily: this.lastKind === 'flower' ? 'offer.dailyFlower' : this.lastKind === 'water' ? 'offer.dailyWater' : this.lastKind === 'incense' ? 'offer.dailyIncense' : 'offer.daily', full } as const)[reason] ?? full), reason === 'daily' ? 5000 : 2800);
+      if (this.pouring?.phase === 'ask') this.endPour(); // (not taken: the jug stays in your hands)
+      const full = this.lastOffer === 'flower' ? 'offer.vasesFull' : this.lastOffer === 'water' ? 'offer.rackFull' : this.lastOffer === 'perfume' ? 'offer.traysFull' : 'offer.full';
+      const daily = this.lastKind === 'flower' ? 'offer.dailyFlower' : this.lastKind === 'water' ? 'offer.dailyWater' : this.lastKind === 'incense' ? 'offer.dailyIncense' : this.lastKind === 'perfume' ? 'offer.dailyPerfume' : 'offer.daily';
+      this.hud.toast(t(({ noFruit: 'offer.noFruit', noFlower: 'offer.noFlower', noWater: 'offer.noWater', noPerfume: 'offer.noPerfume', daily, full } as const)[reason] ?? full), reason === 'daily' ? 5000 : 2800);
     });
     net.on('offerPartial', (_hall, offered, kept) => {
       // (instead of "Offered n": it comes before the offered ones, so before their batch has started)
@@ -296,7 +385,76 @@ export class Offerings {
   }
 
   get busy() {
-    return !!this.ritual;
+    return !!this.ritual || !!this.pouring;
+  }
+
+  /**
+   * The three offer buttons, while you stand before a hall's table: how much you carry of each (the buttons are up
+   * whatever you carry: one with nothing to give says where to get it). Null: not at a table, or in the middle of something.
+   */
+  get offers(): { fruit: number; flowers: number; water: number; perfume: number } | null {
+    return this.before && !this.busy && this.player.mode === 'free' ? { fruit: this.inventory.length, flowers: this.flowers.length, water: this.water, perfume: this.perfume } : null;
+  }
+
+  /** One of the offer buttons pressed. */
+  /**
+   * An offer button pressed (or its key). Water is poured at once (there's only the one kind). Fruit, flowers and
+   * perfume open a menu of what you carry of it: press one to offer one of that kind, or "Offer all" (`which`: the
+   * menu's answer).
+   */
+  offer(kind: 'fruit' | 'flower' | 'water' | 'perfume', which?: string) {
+    const vis = this.before;
+    if (!vis || this.busy || this.player.mode !== 'free') return;
+    const hall = vis.table.hallId;
+    this.lastOffer = this.lastKind = kind;
+    if (kind === 'water') {
+      if (!this.water) return this.hud.toast(t('offer.noWater'));
+      if (vis.water.level >= WATER_FIFTHS) return this.hud.toast(t('offer.rackFull'));
+      return this.startPour(vis);
+    }
+    const held: string[] = kind === 'fruit' ? this.inventory : kind === 'flower' ? this.flowers : this.perfumes;
+    if (!held.length) return this.hud.toast(t(kind === 'fruit' ? 'offer.noFruit' : kind === 'flower' ? 'offer.noFlower' : 'offer.noPerfume'));
+    if (which === undefined) return void this.openMenu(kind);
+    const chosen = which === 'all' ? [...held] : held.includes(which) ? [which] : [];
+    if (!chosen.length) return;
+    if (kind === 'fruit') this.net.offerFruits(hall, chosen as Fruit[], this.sideOf(vis.table, this.player.pos.x, this.player.pos.z)); // (onto the plates at your end of the table)
+    else if (kind === 'flower') {
+      const free = MAX_FLOWERS_PER_HALL - vis.flowers.size;
+      if (free <= 0) return this.hud.toast(t('offer.vasesFull'));
+      this.net.offerFlowers(hall, (chosen as Flower[]).slice(0, free));
+    } else {
+      if (vis.perfume.size >= MAX_PERFUME_PER_HALL) return this.hud.toast(t('offer.traysFull'));
+      this.net.offerPerfume(hall, chosen[0] as Flower);
+    }
+  }
+
+  /** The menu of what's carried of one kind, open at a table (kept in step as things are offered; shut on walking off). */
+  private menu: { kind: 'fruit' | 'flower' | 'perfume'; shown: string } | null = null;
+  private openMenu(kind: 'fruit' | 'flower' | 'perfume') {
+    const held: string[] = kind === 'fruit' ? this.inventory : kind === 'flower' ? this.flowers : this.perfumes;
+    if (!held.length || !this.before) return this.closeMenu();
+    const counts = new Map<string, number>();
+    for (const k of held) counts.set(k, (counts.get(k) ?? 0) + 1);
+    const items = [...counts].map(([k, n]) => ({
+      key: k, n,
+      name: kind === 'fruit' ? fruitName(k as Fruit) : kind === 'flower' ? flowerName(k as Flower) : t('perfume.named', { flower: flowerName(k as Flower) }),
+      colour: kind === 'fruit' ? FRUIT_TYPES[k as Fruit].color : flowerColour(k as Flower),
+    }));
+    this.menu = { kind, shown: held.join() };
+    this.hud.choose(t(kind === 'fruit' ? 'offer.btnFruit' : kind === 'flower' ? 'offer.btnFlowers' : 'offer.btnPerfume'), items, kind !== 'perfume' && held.length > 1, (key) => (key === null ? this.closeMenu() : this.offer(kind, key)));
+  }
+  private closeMenu() {
+    if (!this.menu) return;
+    this.menu = null;
+    this.hud.choose(null);
+  }
+  /** Each frame: the menu follows what's left in the hands, and goes when you leave the table. */
+  private tendMenu() {
+    const m = this.menu;
+    if (!m) return;
+    const held: string[] = m.kind === 'fruit' ? this.inventory : m.kind === 'flower' ? this.flowers : this.perfumes;
+    if (!this.before || this.player.mode !== 'free' || !held.length) return this.closeMenu();
+    if (held.join() !== m.shown) this.openMenu(m.kind);
   }
 
   private cell(x: number, z: number) {
@@ -320,59 +478,15 @@ export class Offerings {
   }
 
   private addTable(table: OfferingTable) {
-    const vis: TableVisual = { table, sticks: new Map(), order: [], fruits: new Map(), fruitSpots: null, fruitMesh: null, flowers: new Map(), bouquets: [], water: new Map(), waterMeshes: null };
+    const vis: TableVisual = { table, sticks: new Map(), order: [], fruits: new Map(), fruitSpots: null, fruitSides: [], fruitMesh: null, flowers: new Map(), bouquets: [], water: { level: 0, dropAt: 0, shown: new Array(WATER_CHALICES).fill(0), settled: true }, waterMesh: null, perfume: new Map(), perfumeMeshes: null };
     this.tables.set(table.hallId, vis);
     // visitors stand on the table's front side (south, unless the hall is turned)
     const fx = Math.sin(table.facing ?? 0), fz = Math.cos(table.facing ?? 0);
-    const add = (key: string, x: number, z: number, prompt: () => { text: string; busy?: boolean } | null, act: () => void) =>
-      this.ctx.interactions.add({ id: `${table.hallId}-${key}`, x, z, radius: 1.0, prompt, onInteract: act });
-
-    const stand = table.stand ?? { x: table.x + fx, z: table.z + fz }, hallTable = !!(table.slots.length || table.vases || table.waterRack); // (not the courtyard's burner)
-    add('incense', stand.x, stand.z, () => (this.ritual ? null : { text: t('prompt.placeIncense') }), () => this.startRitual(table));
-    // Fruit and the bowl of water you carry, offered together from before any fruit stand (the water onto the 供水 rack).
-    // (The water used to be offered on the incense's spot, and hid the incense while you carried it.)
-    const waterGoes = () => !!this.water && !this.ritual && !!vis.waterMeshes && vis.water.size < MAX_WATER_PER_HALL;
-    table.slots.forEach((slot, i) =>
-      add(`plate${i}`, slot.x + fx * 0.92, slot.z + fz * 0.92, () => {
-        const n = this.inventory.length, water = waterGoes();
-        if (!n && !this.water && this.flowers.length) return null; // (only flowers in hand: the vases' prompt instead)
-        if (n && water) return { text: t('prompt.offerFruitAndWater', { n }) };
-        if (water) return { text: t('prompt.offerWater') };
-        if (!n && this.water && !this.ritual) return { text: t('prompt.rackFull'), busy: true };
-        return { text: n ? t('prompt.offerAllFruit', { n }) : t('prompt.offerFruit') };
-      }, () => {
-        const water = waterGoes(), fruit = this.inventory.length > 0;
-        // Required: a clear message when there's nothing to offer.
-        if (!fruit && !water) return this.hud.toast(t('offer.noFruit'));
-        this.together = fruit && water; // (one toast for both: the fruit's, when it lands)
-        if (water) {
-          this.lastOffer = 'water';
-          this.lastKind = 'water';
-          this.net.offerWater(table.hallId);
-        }
-        if (fruit) {
-          this.lastOffer = 'fruit';
-          this.lastKind = 'fruit';
-          this.net.offerFruits(table.hallId, [...this.inventory]);
-        }
-      }),
-    );
-    // flowers: one into each free vase (left to right), offered from in front of any of them
-    const vasePrompt = () => {
-      if (!this.flowers.length) return null;
-      const free = MAX_FLOWERS_PER_HALL - vis.flowers.size;
-      return free <= 0 ? { text: t('prompt.vasesFull'), busy: true } : { text: t('prompt.offerFlowers', { n: Math.min(free, this.flowers.length) }) };
-    };
-    const offerFlowers = () => {
-      const free = MAX_FLOWERS_PER_HALL - vis.flowers.size;
-      if (!this.flowers.length || free <= 0) return;
-      this.lastOffer = 'flower';
-      this.lastKind = 'flower';
-      this.net.offerFlowers(table.hallId, this.flowers.slice(0, free));
-    };
-    const sx = Math.cos(table.facing ?? 0), sz = -Math.sin(table.facing ?? 0); // (along the table)
-    const at = table.vases?.length ? table.vases : hallTable ? [{ x: table.x + sx * 0.8, z: table.z + sz * 0.8 }] : []; // (no vases: still offered, not drawn)
-    at.forEach((v, i) => add(`vase${i}`, v.x + fx * 0.92, v.z + fz * 0.92, vasePrompt, offerFlowers));
+    // Incense: its own prompt, before the bowl. Fruit, flowers and water are the three buttons that come up anywhere
+    // along the table's front (see `offers`): they used to be prompts of their own before each plate and vase, which
+    // one you got depending on where exactly you stood and what you carried.
+    const stand = table.stand ?? { x: table.x + fx, z: table.z + fz };
+    this.ctx.interactions.add({ id: `${table.hallId}-incense`, x: stand.x, z: stand.z, radius: 1.0, prompt: () => (this.busy ? null : { text: t('prompt.placeIncense') }), onInteract: () => this.startRitual(table) });
 
     // Instanced fruit and water bowls, made now (hidden) so their shaders compile with the rest at the start.
     const spots = this.fruitSpots(vis);
@@ -385,16 +499,23 @@ export class Offerings {
       mesh.name = `fruit-${table.hallId}`;
       this.ctx.scene.add(mesh);
     }
-    const rack = table.waterRack;
-    if (rack?.tiers.length) {
-      const kit = waterBowlKit(), n = rack.tiers.length * RACK_ROW;
-      vis.waterMeshes = [new THREE.InstancedMesh(kit.bowl, kit.gold, n), new THREE.InstancedMesh(kit.water, kit.waterMat, n)];
-      for (const mesh of vis.waterMeshes) {
-        for (let i = 0; i < n; i++) mesh.setMatrixAt(i, this.hidden(rack.x, rack.y, rack.z));
+    if (table.chalices?.length) {
+      const kit = waterChaliceKit(), mesh = (vis.waterMesh = new THREE.InstancedMesh(kit.water, kit.waterMat, table.chalices.length));
+      for (let i = 0; i < table.chalices.length; i++) mesh.setMatrixAt(i, this.hidden(table.chalices[i].x, table.chalices[i].y, table.chalices[i].z));
+      mesh.visible = false;
+      mesh.name = `water-${table.hallId}`;
+      this.ctx.scene.add(mesh);
+    }
+    if (table.perfume?.length) { // the bottles on the two trays: glass (each its own tint) and gilt tops
+      const kit = perfumeBottleKit(), n = table.perfume.length, at = table.perfume[0];
+      vis.perfumeMeshes = [new THREE.InstancedMesh(kit.glass, kit.glassMat, n), new THREE.InstancedMesh(kit.cap, kit.goldMat, n)];
+      for (const mesh of vis.perfumeMeshes) {
+        for (let i = 0; i < n; i++) mesh.setMatrixAt(i, this.hidden(at.x, at.y, at.z));
         mesh.visible = false;
-        mesh.name = `water-${table.hallId}`;
+        mesh.name = `perfume-${table.hallId}`;
         this.ctx.scene.add(mesh);
       }
+      vis.perfumeMeshes[0].setColorAt(0, PERFUME_TINTS[0]);
     }
   }
 
@@ -403,12 +524,41 @@ export class Offerings {
     return this.m.makeScale(0, 0, 0).setPosition(x, y, z);
   }
 
-  /** The table's places for fruit, in the order they're filled: round the plates in turn, each only up to what it holds. */
+  /**
+   * The table's places for fruit, in the order they're filled: a plate at a time, each filled before the next is begun,
+   * so what you offer lies together on one plate (dealt round the plates in turn, six fruit went onto six plates, one
+   * on each). The lowest plates first, and of those the ones nearest the table's middle.
+   */
   private fruitSpots(vis: TableVisual) {
     if (vis.fruitSpots) return vis.fruitSpots;
-    const piles = vis.table.slots.map((s) => s.pile ?? PILE), out: [number, number][] = [];
-    for (let k = 0, most = Math.max(0, ...piles.map((p) => p.length)); k < most; k++) piles.forEach((p, si) => k < p.length && out.push([si, k]));
+    const { slots, x, z } = vis.table, out: [number, number][] = [];
+    const from = (s: { x: number; z: number }) => Math.hypot(s.x - x, s.z - z);
+    const plates = slots.map((_, si) => si).sort((a, b) => Math.round((slots[a].y - slots[b].y) * 100) || Math.round((from(slots[a]) - from(slots[b])) * 100) || slots[a].x - slots[b].x || slots[a].z - slots[b].z);
+    for (const si of plates) (slots[si].pile ?? PILE).forEach((_, k) => out.push([si, k]));
+    vis.fruitSides = out.map(([si]) => this.sideOf(vis.table, slots[si].x, slots[si].z) ?? 0);
     return (vis.fruitSpots = out);
+  }
+
+  /** Which end of a table a point is at, as you stand facing the table: 1 your right, -1 your left; none within a step of its middle. */
+  private sideOf(table: OfferingTable, x: number, z: number): -1 | 1 | undefined {
+    const f = table.facing ?? 0, along = (x - table.x) * Math.cos(f) - (z - table.z) * Math.sin(f);
+    return Math.abs(along) < 0.25 ? undefined : along > 0 ? 1 : -1;
+  }
+
+  /**
+   * The first place free for a fruit offered from one end of the table: on that end's plates, in the order they're
+   * filled, so standing at the right you fill the right-hand plate. Any plate when those are full, or no end was said.
+   */
+  private freeFruitSpot(vis: TableVisual, side?: -1 | 1) {
+    const n = this.fruitSpots(vis).length, taken = new Set<number>();
+    for (const f of vis.fruits.values()) taken.add(f.spot);
+    let any = -1;
+    for (let i = 0; i < n; i++) {
+      if (taken.has(i)) continue;
+      if (!side || !vis.fruitSides[i] || vis.fruitSides[i] === side) return i;
+      if (any < 0) any = i;
+    }
+    return any;
   }
 
   /** The first place not taken. */
@@ -420,7 +570,7 @@ export class Offerings {
   }
 
   private startRitual(table: OfferingTable) {
-    if (this.ritual || this.player.mode !== 'free') return;
+    if (this.busy || this.player.mode !== 'free') return;
     const stand = table.stand ?? { x: table.x + Math.sin(table.facing ?? 0), z: table.z + Math.cos(table.facing ?? 0) };
     const bowl = table.bowl ?? { x: table.x, z: table.z };
     const yaw = Math.atan2(-(bowl.x - stand.x), -(bowl.z - stand.z));
@@ -520,10 +670,10 @@ export class Offerings {
       this.ctx.scene.add(mesh);
       vis.sticks.set(o.id, { mesh, tip, at, emit: Math.random() });
     } else if (o.kind === 'fruit' && o.fruit) {
-      // dealt round the plates in turn, into the first place free (a short table shows what fits)
+      // onto the plate being filled, into its first place free (a short table shows what fits)
       const mesh = vis.fruitMesh, spots = this.fruitSpots(vis);
       if (!mesh || vis.fruits.has(o.id)) return;
-      const spot = this.freeSpot(vis.fruits.values(), spots.length);
+      const spot = this.freeFruitSpot(vis, o.side);
       if (spot < 0) return;
       vis.fruits.set(o.id, { at, spot });
       const [si, k] = spots[spot], slot = table.slots[si], [px, py, pz] = (slot.pile ?? PILE)[k];
@@ -538,16 +688,18 @@ export class Offerings {
       if (vase < 0) return;
       vis.flowers.set(o.id, { flower: o.flower, vase });
       this.rebuildBouquets(vis);
-    } else if (o.kind === 'water') {
-      const meshes = vis.waterMeshes, rack = table.waterRack;
-      if (!meshes || !rack || vis.water.has(o.id)) return;
-      const spot = this.freeSpot(vis.water.values(), rack.tiers.length * RACK_ROW);
+    } else if (o.kind === 'perfume') {
+      const meshes = vis.perfumeMeshes, places = table.perfume;
+      if (!meshes || !places || vis.perfume.has(o.id)) return;
+      const spot = this.freeSpot(vis.perfume.values(), places.length);
       if (spot < 0) return;
-      vis.water.set(o.id, { at, spot });
-      const tier = rack.tiers[Math.floor(spot / RACK_ROW)], k = (spot % RACK_ROW) / (RACK_ROW - 1), z1 = (tier as { z1?: number }).z1 ?? tier.z;
-      this.m.makeRotationY(spot * 2.1).scale(RACK_BOWL).setPosition(tier.x0 + (tier.x1 - tier.x0) * k, tier.y, tier.z + (z1 - tier.z) * k); // (each turned its own way: the glints differ)
-      for (const mesh of meshes) mesh.setMatrixAt(spot, this.m), this.changed(mesh, vis.water.size);
-    }
+      vis.perfume.set(o.id, { at, spot });
+      const p = places[spot];
+      this.m.makeRotationY(spot * 1.7).scale(this.bottleSize.setScalar(PERFUME_ON_TABLE)).setPosition(p.x, p.y, p.z); // (on the table a bottle stands big)
+      for (const mesh of meshes) mesh.setMatrixAt(spot, this.m);
+      meshes[0].setColorAt(spot, o.flower ? this.m4c.set(flowerColour(o.flower)).lerp(WHITE, 0.25) : PERFUME_TINTS[spot % PERFUME_TINTS.length]); // (its flower's colour, a little paler in the glass)
+      for (const mesh of meshes) this.changed(mesh, vis.perfume.size);
+    } // (water: not a thing on the table any more, but the chalices' level, told on its own: see setLevel)
   }
 
   /** Instances moved: upload, re-bound, and draw the mesh only while it has something in it. */
@@ -558,19 +710,183 @@ export class Offerings {
     mesh.visible = live > 0;
   }
 
-  /** Take an offering off its table (fruit or water whose hour is up). */
+  /** Take an offering off its table (fruit, or a bottle of perfume, whose hour is up). */
   private removeOffering(vis: TableVisual, id: string) {
-    const f = vis.fruits.get(id), w = vis.water.get(id), table = vis.table;
+    const f = vis.fruits.get(id), b = vis.perfume.get(id), table = vis.table;
     if (f && vis.fruitMesh) {
       vis.fruits.delete(id);
       vis.fruitMesh.setMatrixAt(f.spot, this.hidden(table.x, table.y, table.z));
       this.changed(vis.fruitMesh, vis.fruits.size);
     }
-    if (w && vis.waterMeshes && table.waterRack) {
-      vis.water.delete(id);
-      const r = table.waterRack;
-      for (const mesh of vis.waterMeshes) mesh.setMatrixAt(w.spot, this.hidden(r.x, r.y, r.z)), this.changed(mesh, vis.water.size);
+    if (b && vis.perfumeMeshes && table.perfume) {
+      vis.perfume.delete(id);
+      const p = table.perfume[b.spot];
+      for (const mesh of vis.perfumeMeshes) mesh.setMatrixAt(b.spot, this.hidden(p.x, p.y, p.z)), this.changed(mesh, vis.perfume.size);
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // 供水: the chalices' water, and pouring a jug along them
+
+  /** A table's chalices are at `level` fifths (the server's word), the next fifth going in `next` ms. `now`: drawn so at once (a welcome), not eased to. */
+  private setLevel(vis: TableVisual, level: number, next: number, now = false) {
+    const w = vis.water;
+    w.level = Math.max(0, Math.min(WATER_FIFTHS, level));
+    w.dropAt = Date.now() + next;
+    w.settled = false;
+    if (now) w.shown.fill(w.level);
+    this.drawLevels(vis);
+  }
+
+  /** The water in a table's chalices, as each is to be drawn now. */
+  private drawLevels(vis: TableVisual) {
+    const mesh = vis.waterMesh, cups = vis.table.chalices;
+    if (!mesh || !cups) return;
+    const kit = waterChaliceKit();
+    let wet = 0;
+    cups.forEach((c, i) => {
+      const fifths = vis.water.shown[i] ?? 0;
+      if (fifths < 0.04) return void mesh.setMatrixAt(i, this.hidden(c.x, c.y, c.z));
+      const { y, r } = kit.surface(fifths);
+      wet++;
+      mesh.setMatrixAt(i, this.m.makeRotationY(i * 2.1).scale(this.sc.set(r, 1, r)).setPosition(c.x, c.y + y, c.z)); // (each turned its own way: the glints differ)
+    });
+    this.changed(mesh, wet);
+  }
+  private sc = new THREE.Vector3();
+
+  /** The chalices: a fifth gone when its time comes, and each one's water easing to where it should be. */
+  private updateWater(dt: number) {
+    const now = Date.now(), check = (this.waterAcc += dt) > 2;
+    if (check) this.waterAcc = 0;
+    for (const vis of this.tables.values()) {
+      const w = vis.water;
+      if (check && w.level > 0 && now >= w.dropAt) {
+        while (w.level > 0 && now >= w.dropAt) (w.level--, (w.dropAt += WATER_DROP_MS));
+        w.settled = false;
+      }
+      if (w.settled || this.pouring?.vis === vis) continue; // (a jug being poured along them sets them itself)
+      let moving = false;
+      for (let i = 0; i < w.shown.length; i++) {
+        const d = w.level - w.shown[i];
+        if (Math.abs(d) < 0.01) w.shown[i] = w.level;
+        else (w.shown[i] += d * Math.min(1, dt * 1.2)), (moving = true);
+      }
+      w.settled = !moving;
+      this.drawLevels(vis);
+    }
+  }
+
+  /** The 供水 button, with a jug in hand and room in the chalices: step up to the table and ask the server. */
+  private startPour(vis: TableVisual) {
+    const table = vis.table, f = table.facing ?? 0;
+    const stand = table.stand ?? { x: table.x + Math.sin(f), z: table.z + Math.cos(f) };
+    const yaw = Math.atan2(-(table.x - stand.x), -(table.z - stand.z));
+    this.player.anchor(stand.x, this.ctx.ground.heightAt(stand.x, stand.z), stand.z, yaw, 'ritual', 'idle');
+    this.ctx.interactions.enabled = false;
+    const w = (this.pouring = { vis, phase: 'ask' as 'ask' | 'pour', t: 0, from: 0, to: 0, stand, yaw, sounded: -1 });
+    this.net.offerWater(table.hallId);
+    // (no answer: a connection half-dead after the phone slept. Let go, the jug still yours.)
+    setTimeout(() => this.pouring === w && w.phase === 'ask' && this.endPour(), 4000);
+  }
+
+  /** The pouring is over (or never began): the jug put away, and you your own again. */
+  private endPour() {
+    if (!this.pouring) return;
+    const { vis } = this.pouring;
+    this.pouring = null;
+    if (this.jug) this.jug.g.visible = false;
+    vis.water.settled = false; // (whatever the chalices were being drawn at: to their level)
+    this.player.release();
+    this.ctx.interactions.enabled = true;
+  }
+
+  private updatePour(dt: number) {
+    const w = this.pouring;
+    if (!w || w.phase !== 'pour') return;
+    const cups = w.vis.table.chalices;
+    if (!cups?.length) return this.endPour();
+    w.t += dt;
+    const kit = waterJugKit(), chalice = waterChaliceKit();
+    if (!this.jug) { // made at the first pouring
+      const g = new THREE.Group(), body = new THREE.Mesh(kit.jug, kit.gold);
+      const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.006, 1, 6, 1, true).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: 0x9fd4ee, emissive: 0x2a6f95, emissiveIntensity: 0.9, roughness: 0.1, transparent: true, opacity: 0.85 }));
+      g.add(body);
+      this.ctx.scene.add(g, stream);
+      this.jug = { g, stream };
+    }
+    const { g, stream } = this.jug, f = w.vis.table.facing ?? 0, fx = Math.sin(f), fz = Math.cos(f);
+    const smooth = (k: number) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+    // where the jug hangs over a chalice, tipped by `tilt`: its spout's tip stays over the cup's middle as it tips
+    const over = (i: number, tilt: number, out: THREE.Vector3) => {
+      const c = cups[i], reach = kit.spout.x * Math.cos(tilt) + kit.spout.y * Math.sin(tilt);
+      return out.set(c.x + fx * reach, c.y + POUR.over, c.z + fz * reach);
+    };
+    const P = this.player.pos, hands = this.v1.set(P.x - Math.sin(w.yaw) * 0.4, P.y + 1.18, P.z - Math.cos(w.yaw) * 0.4);
+    const n = cups.length, at = w.t - POUR.rise, i = Math.min(n - 1, Math.max(0, Math.floor(at / POUR_EACH))), into = at - i * POUR_EACH;
+    let tilt = 0, scale = 1, flowing = false;
+    if (at < 0) { // out from what you carry: it appears at your hands, and goes to the first
+      g.position.lerpVectors(hands, over(0, 0, this.v2), smooth(w.t / POUR.rise));
+      scale = Math.min(1, w.t / 0.3);
+    }
+    else if (at >= n * POUR_EACH) { // the last one filled: it lifts away, and is gone
+      const k = smooth((at - n * POUR_EACH) / POUR.away);
+      over(n - 1, 0, g.position).y += 0.16 * k;
+      scale = 1 - k;
+    } else if (into < POUR.move) g.position.lerpVectors(over(Math.max(0, i - 1), 0, this.v2), over(i, 0, this.v3), i ? smooth(into / POUR.move) : 1);
+    else {
+      const a = into - POUR.move;
+      tilt = POUR.tilt * (a < POUR.tip ? smooth(a / POUR.tip) : a < POUR.tip + POUR.flow ? 1 : 1 - smooth((a - POUR.tip - POUR.flow) / POUR.right));
+      flowing = a >= POUR.tip * 0.7 && a < POUR.tip + POUR.flow;
+      over(i, tilt, g.position);
+      // this chalice fills as the water runs; those before it are filled, those after still as they were
+      const k = Math.min(1, Math.max(0, (a - POUR.tip * 0.7) / (POUR.flow + POUR.tip * 0.3)));
+      w.vis.water.shown[i] = w.from + (w.to - w.from) * k;
+      if (flowing && w.sounded < i) (w.sounded = i), pourSound(POUR.flow + 0.1);
+    }
+    for (let k = 0; k < n; k++) if (k < i || at >= n * POUR_EACH) w.vis.water.shown[k] = w.to;
+    this.drawLevels(w.vis);
+    // its spout toward the altar (away from you), tipping forward over the cup
+    g.quaternion.setFromAxisAngle(this.yAxis, Math.atan2(fz, -fx)).multiply(this.q.setFromAxisAngle(this.zAxis, -tilt));
+    g.scale.setScalar(Math.max(0.001, scale));
+    g.visible = scale > 0.02;
+    stream.visible = flowing;
+    if (flowing) {
+      const tip = g.localToWorld(this.v2.copy(kit.spout)), c = cups[i], bottom = c.y + chalice.surface(w.vis.water.shown[i]).y;
+      stream.position.copy(tip);
+      stream.scale.set(1, Math.max(0.01, tip.y - bottom), 1);
+    }
+    // you, turned to the chalice being filled, an arm out toward it
+    const c = cups[i];
+    this.player.anchor(w.stand.x, this.ctx.ground.heightAt(w.stand.x, w.stand.z), w.stand.z, Math.atan2(-(c.x - w.stand.x), -(c.z - w.stand.z)), 'ritual', at >= n * POUR_EACH ? 'idle' : 'reach');
+    if (at < n * POUR_EACH + POUR.away) return;
+    // done: its toast, and a few steps aside along the table's front, as after incense
+    this.hud.toast(t('offer.waterDone'));
+    g.visible = stream.visible = false;
+    const side = Math.random() < 0.5 ? -1 : 1, table = w.vis.table;
+    this.pouring = null;
+    w.vis.water.settled = false;
+    this.ritual = { table, step: RITUAL.length - 1, t: 0, stand: w.stand, yaw: w.yaw, aside: { t: 0, to: { x: w.stand.x + Math.cos(f) * 1.3 * side, z: w.stand.z - Math.sin(f) * 1.3 * side } } };
+  }
+  private v1 = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
+  private v3 = new THREE.Vector3();
+  private q = new THREE.Quaternion();
+  private yAxis = new THREE.Vector3(0, 1, 0);
+  private zAxis = new THREE.Vector3(0, 0, 1);
+
+  /** The hall table whose front you stand before (within its length, a couple of metres out), if any. */
+  private tableBefore() {
+    const p = this.player.pos;
+    for (const vis of this.tables.values()) {
+      const tb = vis.table;
+      if (!tb.slots.length && !tb.vases && !tb.chalices && !tb.perfume) continue; // (the courtyard's burner: incense only)
+      const dx = p.x - tb.x, dz = p.z - tb.z;
+      if (Math.abs(dx) > tb.length || Math.abs(dz) > tb.length) continue;
+      const f = tb.facing ?? 0, out = dx * Math.sin(f) + dz * Math.cos(f), along = dx * Math.cos(f) - dz * Math.sin(f);
+      if (out > 0.3 && out < OFFER_NEAR && Math.abs(along) < tb.length / 2 + OFFER_END) return vis;
+    }
+    return null;
   }
 
   /** The bunches in the table's vases, made again (a handful of flowers: two meshes for the table). */
@@ -592,7 +908,7 @@ export class Offerings {
       return { kind: f.flower, x: v.x + Math.cos(a) * r, y: v.y + 0.02 - ring * 0.02, z: v.z + Math.sin(a) * r, yaw: (f.vase % n) * 2.4 + stem * 1.3, bloomOnly: ring >= 2 };
     });
     vis.bouquets = buildBouquets(items);
-    const layers = (vis.fruitMesh ?? vis.waterMeshes?.[0])?.layers; // (on the hall's interior layer, like the rest of its table: see interiorCull)
+    const layers = (vis.fruitMesh ?? vis.waterMesh)?.layers; // (on the hall's interior layer, like the rest of its table: see interiorCull)
     for (const m of vis.bouquets) (layers && m.layers.mask !== layers.mask && (m.layers.mask = layers.mask), this.ctx.scene.add(m));
   }
 
@@ -601,7 +917,7 @@ export class Offerings {
       for (const s of vis.sticks.values()) this.ctx.scene.remove(s.mesh);
       vis.sticks.clear();
       vis.order = [];
-      for (const id of [...vis.fruits.keys(), ...vis.water.keys()]) this.removeOffering(vis, id);
+      for (const id of [...vis.fruits.keys(), ...vis.perfume.keys()]) this.removeOffering(vis, id); // (the chalices' water isn't cleared: it goes of itself)
       if (vis.flowers.size) vis.flowers.clear(), this.rebuildBouquets(vis);
     }
   }
@@ -609,8 +925,12 @@ export class Offerings {
   private ambientAcc = 0;
 
   update(dt: number) {
+    this.tendMenu();
     const now = Date.now();
     this.updateRitual(dt);
+    this.updatePour(dt);
+    this.updateWater(dt);
+    this.before = this.busy || this.player.mode !== 'free' ? null : this.tableBefore();
     // the flower garden: the nearest plant in flower in reach, for the pick interaction (nothing to look up elsewhere)
     this.nearPlant = this.plants.size && this.player.mode === 'free' ? this.findPlant(this.player.pos.x, this.player.pos.z) : null;
     // The big courtyard burner always smoulders a little.
@@ -639,12 +959,12 @@ export class Offerings {
       for (const [id, at] of this.picked) if (now - at >= FRUIT_REGROW_MS) this.regrow(id);
       for (const [id, at] of this.flowerPicked) if (now - at >= FLOWER_REGROW_MS) this.bloom(id);
     }
-    // Fruit and water whose hour is up, off the tables (checked every few seconds).
+    // Fruit whose hour is up, off the tables (checked every few seconds).
     if ((this.expireAcc += dt) > 5) {
       this.expireAcc = 0;
       for (const vis of this.tables.values()) {
         for (const [id, f] of vis.fruits) if (!offeringLive('fruit', now - f.at)) this.removeOffering(vis, id);
-        for (const [id, w] of vis.water) if (!offeringLive('water', now - w.at)) this.removeOffering(vis, id);
+        for (const [id, b] of vis.perfume) if (!offeringLive('perfume', now - b.at)) this.removeOffering(vis, id);
       }
     }
 

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { DEITIES, type DeityId } from '../config/deities';
-import { FLAG_LECTERNS, GREAT_WHEELS, HALL_LECTERNS, PAVED, STUPA_LECTERNS } from '../config/layout';
+import { FLAG_LECTERNS, GARDEN_LECTERN, GREAT_WHEELS, HALL_LECTERNS, PAVED, STUPA_LECTERNS } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { canvasTexture, glowTexture, stoneTexture } from '../core/textures';
 import { onLocaleChange, t, type I18nKey } from '../i18n';
 import { h } from '../ui/dom';
 import { glowQuads } from './greatWheelModel';
 import { assetUrl, ownServerUrl } from '../content/manifest';
+import { groundShadow } from '../world/groundShadows';
 
-type Kind = 'wheel' | 'stupa' | 'hall' | 'lamps' | 'flags';
+type Kind = 'wheel' | 'stupa' | 'hall' | 'lamps' | 'flags' | 'garden';
 const PAVING_TOP = 0.071; // (the paving slabs' tops: see decor.ts)
 const SERIF = '"Noto Serif TC", "Songti TC", serif';
 
@@ -24,6 +25,7 @@ export function buildLecterns(ctx: WorldContext) {
     ...STUPA_LECTERNS.map((s) => ({ ...s, kind: 'stupa' as Kind })),
     ...HALL_LECTERNS.map((s) => ({ ...s, kind: (s.lamps ? 'lamps' : 'hall') as Kind, deities: s.lamps ? [] : s.deities })),
     ...FLAG_LECTERNS.map((s) => ({ ...s, kind: 'flags' as Kind })), // (one by each flag hut)
+    { ...GARDEN_LECTERN, kind: 'garden' as Kind }, // (beside the seed hut: the gardens, and that anyone's flowers and fruit are there to be picked)
   ];
   for (const w of GREAT_WHEELS)
     for (let s = 0; s < 4; s++) {
@@ -58,7 +60,7 @@ export function buildLecterns(ctx: WorldContext) {
     onLocaleChange(draw);
     return m;
   };
-  const plaques = { wheel: plaqueMat('wheel'), stupa: plaqueMat('stupa'), hall: plaqueMat('hall'), lamps: plaqueMat('lamps'), flags: plaqueMat('flags') }; // (one for all the halls: the panel names each)
+  const plaques = { wheel: plaqueMat('wheel'), stupa: plaqueMat('stupa'), hall: plaqueMat('hall'), lamps: plaqueMat('lamps'), flags: plaqueMat('flags'), garden: plaqueMat('garden') }; // (one for all the halls: the panel names each)
   const stone = new THREE.MeshStandardMaterial({ map: stoneTexture(), color: 0xb9b2a5, roughness: 0.95 });
   const marks: { x: number; z: number; yaw: number; y: number; phase: number }[] = [];
 
@@ -78,6 +80,7 @@ export function buildLecterns(ctx: WorldContext) {
     g.add(top);
     g.traverse((o) => (o.castShadow = o.receiveShadow = true));
     ctx.scene.add(g);
+    groundShadow(p.x, y, p.z, 1.5, 1.25, p.yaw);
     ctx.collisions.addCircle(p.x, p.z, 0.45);
 
     // the badge over it (drawn with all the others, see below; it turns/bobs where it is)
@@ -152,6 +155,7 @@ const KEYS: Record<Kind, [string, I18nKey, string][]> = {
   hall: [['E', 'prompt.sit', ''], ['E', 'prompt.hallWish', ''], ['E', 'lantern.bless', ''], ['E', 'prompt.strikeBowl', ''], ['E', 'prompt.offerFruit', '']],
   lamps: [['E', 'prompt.hallWish', ''], ['E', 'lantern.bless', '']],
   flags: [['E', 'flag.prompt', '']],
+  garden: [['E', 'seed.buyPrompt', ''], ['E', 'garden.plantPrompt', ''], ['E', 'lectern.garden.pick', '']],
 };
 
 /**

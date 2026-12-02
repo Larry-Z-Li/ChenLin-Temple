@@ -58,12 +58,14 @@ export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3
  * each) only within a quarter of `dist`, middling ones within about half, and the big shapes (halls, the stupa, trees,
  * the merged world) the whole way; so a view across the map still shows the whole temple, at far less cost.
  */
-export function updateDrawDistance(dt: number, eye: THREE.Vector3, dist: number) {
+export function updateDrawDistance(dt: number, eye: THREE.Vector3, dist: number, all = false) {
   if ((acc += dt) < 0.25) return;
   acc = 0;
   for (const it of items) {
     const d = Math.hypot(it.c.x - eye.x, it.c.y - eye.y, it.c.z - eye.z) - it.r;
-    const show = d < Math.min(it.max, dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1));
+    // (`all`: everything, whatever its size or its own reach: the flight in from the ridge, where the whole site is in
+    // view at once and things coming on one by one as you near them was the flight's give-away)
+    const show = all || d < Math.min(it.max, dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1));
     for (const o of it.objs) o.visible = show;
   }
 }

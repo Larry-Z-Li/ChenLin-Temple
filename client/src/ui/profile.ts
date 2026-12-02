@@ -19,9 +19,9 @@ const MAP: (string | null)[][] = [
 ];
 /** What game.ts counts (`count.<what>`), in the Profile's order: prayer wheels and great wheels turned, laps of the
  * stupa, fruit, flowers and water offered, prayers for others' lamps, lamps lit. */
-const COUNTS = ['wheel', 'greatWheel', 'lap', 'fruit', 'flower', 'water', 'prayer', 'lamp'];
+const COUNTS = ['wheel', 'greatWheel', 'lap', 'fruit', 'flower', 'water', 'perfume', 'prayer', 'lamp'];
 /** Merit sources, as game.ts tallies them (`merit.<source>`). */
-const SOURCES = ['flag', 'greatWheel', 'wheel', 'circuit', 'prostration', 'incense', 'water', 'fruit', 'flower', 'deer', 'blessing'];
+const SOURCES = ['flag', 'greatWheel', 'wheel', 'circuit', 'prostration', 'incense', 'water', 'perfume', 'fruit', 'flower', 'deer', 'blessing', 'garden'];
 
 let open: HTMLElement | null = null;
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString();
@@ -63,6 +63,8 @@ function meritBlock() {
   const tracked = Object.entries(prog).reduce((sum, [k, n]) => sum + (k.startsWith('merit.') ? n : 0), 0);
   const list: Node[] = rows.map(([s, n]) => row(t(`profile.src.${s}` as I18nKey), n));
   if (total > tracked) list.push(row(t('profile.earlier'), total - tracked, true)); // (merit from before the breakdown was kept)
+  const spent = account.current?.spent ?? 0;
+  if (spent > 0) list.push(row(t('profile.spent'), spent, true)); // (on seeds at the seed hut: what's left to spend is the total less this)
   return h('section', { class: 'profile-sec' },
     h('div', { class: 'profile-merit' }, h('span', { class: 'profile-merit-n' }, total.toLocaleString()), h('span', { class: 'profile-merit-l' }, t('profile.merit'))),
     list.length ? h('div', { class: 'profile-rows' }, ...list) : null);

@@ -520,6 +520,79 @@ function marigold(rng: Rng): Plant {
   return { bloom, leaf };
 }
 
+// ---- 藥草, the medicinal herbs (grown from seed in the flower garden as the flowers are: shared/garden.ts)
+
+/** Ginseng (人參): one stalk ~0.3 m, a whorl of four five-fingered leaves at its top, a head of red berries above them. */
+function ginseng(rng: Rng): Plant {
+  const bloom = new Parts(), leaf = new Parts();
+  const top = v3(R(rng, -0.02, 0.02), R(rng, 0.24, 0.32), R(rng, -0.02, 0.02));
+  leaf.add(...stem(v3(), top, 0.007));
+  const leaflet = petal('kite', 0.12, 0.052, { cup: 0.12, curl: -0.1, base: 0.78, tip: 1.05 }), ph = rng() * TAU;
+  for (let w = 0; w < 4; w++) {
+    const a = ph + (w / 4) * TAU + R(rng, -0.2, 0.2), hub = top.clone().add(v3(Math.sin(a) * 0.085, 0.02, Math.cos(a) * 0.085));
+    leaf.add(...stem(top, hub, 0.004));
+    for (let k = -2; k <= 2; k++) leaf.add(leaflet, sprout(hub, v3(Math.sin(a + k * 0.55), R(rng, -0.05, 0.18), Math.cos(a + k * 0.55)), 1.1 - Math.abs(k) * 0.17));
+  }
+  const head = top.clone().add(v3(0, R(rng, 0.09, 0.13), 0));
+  leaf.add(...stem(top, head, 0.004));
+  const berry = ball(rng, { jit: 0.06, dark: 0.75, light: 1.2 });
+  for (let i = 0; i < 9; i++) {
+    const a = rng() * TAU, e = R(rng, -0.4, 1.3);
+    bloom.add(berry, mat(head.x + Math.cos(e) * Math.sin(a) * 0.027, head.y + Math.sin(e) * 0.024, head.z + Math.cos(e) * Math.cos(a) * 0.027, 0, rng() * TAU, 0, 0.0135));
+  }
+  return { bloom, leaf };
+}
+
+/** Mint (薄荷): a bushy clump ~0.3 m of upright stems, leaves in pairs up each, a small pale spike on every tip. */
+function mint(rng: Rng): Plant {
+  const bloom = new Parts(), leaf = new Parts();
+  const lf = petal('kite', 0.062, 0.038, { cup: 0.2, curl: -0.12, base: 0.72, tip: 1.05 }), spike = spindle(0.7, 1.08), ph = rng() * TAU;
+  for (let s = 0; s < 7; s++) {
+    const a = ph + (s / 7) * TAU + R(rng, -0.3, 0.3), r0 = s === 0 ? 0 : R(rng, 0.03, 0.09), hgt = R(rng, 0.2, 0.32);
+    const foot = v3(Math.sin(a) * r0, 0, Math.cos(a) * r0), top = v3(Math.sin(a) * (r0 + 0.04), hgt, Math.cos(a) * (r0 + 0.04));
+    leaf.add(...stem(foot, top, 0.004));
+    for (let k = 1; k <= 4; k++) {
+      const p = foot.clone().lerp(top, k / 4.4), b = a + k * 1.57 + R(rng, -0.3, 0.3);
+      for (const side of [0, Math.PI]) leaf.add(lf, sprout(p, v3(Math.sin(b + side), 0.35, Math.cos(b + side)), R(rng, 0.8, 1.15)));
+    }
+    bloom.add(spike, facing(top.clone().add(v3(0, 0.022, 0)), v3(Math.sin(a) * 0.15, 1, Math.cos(a) * 0.15), rng() * TAU, [0.011, 0.036, 0.011]));
+  }
+  return { bloom, leaf };
+}
+
+/** Mugwort (艾草): grey-green and feathery, ~0.45 m: a few upright stems of cut leaves, small pale buds up their tips. */
+function mugwort(rng: Rng): Plant {
+  const bloom = new Parts(), leaf = new Parts();
+  const frond = petal('diamond', 0.11, 0.024, { curl: -0.18, base: 0.78, tip: 1.06 }), bud = spindle(0.75, 1.05), ph = rng() * TAU;
+  for (let s = 0; s < 5; s++) {
+    const a = ph + (s / 5) * TAU + R(rng, -0.3, 0.3), r0 = R(rng, 0.01, 0.07), hgt = R(rng, 0.34, 0.5);
+    const foot = v3(Math.sin(a) * r0, 0, Math.cos(a) * r0), top = v3(Math.sin(a) * (r0 + 0.07), hgt, Math.cos(a) * (r0 + 0.07));
+    leaf.add(...stem(foot, top, 0.005));
+    for (let k = 1; k <= 6; k++) {
+      const p = foot.clone().lerp(top, k / 7), b = rng() * TAU;
+      for (const j of [-0.45, 0, 0.45]) leaf.add(frond, sprout(p, v3(Math.sin(b + j), R(rng, 0.15, 0.5), Math.cos(b + j)), R(rng, 0.75, 1.1) * (1 - k * 0.07)));
+    }
+    for (let i = 0; i < 3; i++) bloom.add(bud, facing(top.clone().add(v3(R(rng, -0.012, 0.012), i * 0.024, R(rng, -0.012, 0.012))), v3(Math.sin(a) * 0.2, 1, Math.cos(a) * 0.2), rng() * TAU, [0.009, 0.024, 0.009]));
+  }
+  return { bloom, leaf };
+}
+
+/** Lingzhi (靈芝): three lacquer-red caps, pale at the rim, on short dark stalks out of a mossy stump. */
+function lingzhi(rng: Rng): Plant {
+  const bloom = new Parts(), leaf = new Parts();
+  leaf.add(ball(rng, { jit: 0.2, dark: 0.5, light: 0.95, mottle: 0.15 }), mat(0, 0.03, 0, 0, rng() * TAU, 0, [0.11, 0.05, 0.09]));
+  const cap = pad(1, 10, { dome: 0.32, centre: 0.8, rim: 1.25 }), under = pad(1, 10, { dome: -0.1, centre: 1.5, rim: 1.6 }), ph = rng() * TAU;
+  for (let i = 0; i < 3; i++) {
+    const a = ph + i * 2.1 + R(rng, -0.4, 0.4), r0 = R(rng, 0.03, 0.08), y = R(rng, 0.09, 0.2) - i * 0.02, r = R(rng, 0.065, 0.1) * (1 - i * 0.12);
+    const foot = v3(Math.sin(a) * r0 * 0.4, 0.03, Math.cos(a) * r0 * 0.4), top = v3(Math.sin(a) * r0, y, Math.cos(a) * r0);
+    leaf.add(...stem(foot, top, 0.011), 0x5a3a2a, 1);
+    const lean = v3(Math.sin(a) * 0.35, 1, Math.cos(a) * 0.35), spin = rng() * TAU;
+    bloom.add(cap, facing(top, lean, spin, [r, r, r * 0.8]));
+    bloom.add(under, facing(top.clone().add(v3(0, -0.004, 0)), lean, spin, [r * 0.97, r, r * 0.78]), 0xe8d8b8, 1);
+  }
+  return { bloom, leaf };
+}
+
 interface Spec {
   build: (rng: Rng) => Plant;
   /** Plants a square metre at density 1. */
@@ -593,6 +666,26 @@ const SPECS: Record<FlowerKind, Spec> = {
     build: marigold, dens: 7, r: 0.14, tilt: 0.08, sway: 0.03, reach: 120, shadow: 0, rough: [0.65, 0.85], speck: [0.4, 0.45],
     blooms: [[0xf08a12, 3], [0xf8c41a, 3], [0xe0620e, 2], [0xf4a81a, 2], [0xb8401a, 0.8]],
     greens: [0x355e2a, 0x3e6a30, 0x2f5426],
+  },
+  ginseng: {
+    build: ginseng, dens: 5, r: 0.2, tilt: 0.06, sway: 0.04, reach: 120, shadow: 0, rough: [0.4, 0.8], speck: [0, 0.2],
+    blooms: [[0xd0202a, 3], [0xb81a22, 1.5], [0xe03a2a, 1]],
+    greens: [0x3f7a3a, 0x4a8540, 0x386e36],
+  },
+  mint: {
+    build: mint, dens: 5, r: 0.2, tilt: 0.08, sway: 0.05, reach: 120, shadow: 0, rough: [0.7, 0.75], speck: [0.2, 0.3],
+    blooms: [[0xcbb8e6, 3], [0xe6dcf2, 2], [0xb49ad8, 1]],
+    greens: [0x4f9a55, 0x5aa85e, 0x458c50],
+  },
+  mugwort: {
+    build: mugwort, dens: 4, r: 0.22, tilt: 0.1, sway: 0.07, reach: 130, shadow: 0, rough: [0.8, 0.85], speck: [0.3, 0.4],
+    blooms: [[0xd8d2a0, 3], [0xc8c088, 2], [0xe4dfc0, 1]],
+    greens: [0x7f9a78, 0x8aa482, 0x748e70],
+  },
+  lingzhi: {
+    build: lingzhi, dens: 5, r: 0.2, tilt: 0.05, sway: 0.004, reach: 120, shadow: 0, rough: [0.3, 0.9], speck: [0.15, 0.4],
+    blooms: [[0x9a2e1c, 3], [0x7a2416, 2], [0xb8501c, 1]],
+    greens: [0x5e5a3a, 0x6a6440, 0x54523a],
   },
 };
 
@@ -755,6 +848,33 @@ export function buildFlowerBeds(ctx: WorldContext, beds: FlowerBed[], plants?: F
   return root;
 }
 
+/**
+ * One kind's plants as two instanced meshes (blooms, foliage) with room for `capacity`, for plants that come and go
+ * (the planted garden: activities/garden.ts sets their matrices, colours and count). Kept out of the static merge and
+ * always drawn (their plants may stand anywhere). `colours`: the kind's bloom and leaf colours, to choose from.
+ */
+export function flowerInstances(ctx: WorldContext, kind: FlowerKind, capacity: number) {
+  if (!hooked.has(ctx)) {
+    hooked.add(ctx);
+    ctx.updaters.push(function flowerWind(_dt: number, time: number) {
+      WIND_TIME.value = time;
+    });
+  }
+  const k = kindOf(kind), s = SPECS[kind], white = new THREE.Color(1, 1, 1);
+  const meshes = ([0, 1] as const).map((part) => {
+    const mesh = new THREE.InstancedMesh(k.geo[part], k.mat[part], capacity);
+    mesh.setColorAt(0, white);
+    mesh.count = 0;
+    mesh.name = `planted-${kind}-${part === 0 ? 'blooms' : 'foliage'}`;
+    mesh.castShadow = part === 1;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.userData.dynamic = true;
+    return mesh;
+  }) as [THREE.InstancedMesh, THREE.InstancedMesh];
+  return { meshes, r: s.r, blooms: s.blooms.map(([c]) => c), greens: s.greens };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Cut flowers: a bunch in a vase (the halls' offering tables)
 
@@ -762,6 +882,7 @@ export function buildFlowerBeds(ctx: WorldContext, beds: FlowerBed[], plants?: F
 const BOUQUET: Record<FlowerKind, [number, number]> = {
   peony: [0.28, 0.36], chrysanthemum: [0.5, 0.7], camellia: [0.26, 0.26], iris: [0.45, 0.33], hydrangea: [0.2, 0.36],
   azalea: [0.2, 0.55], lotusLily: [0.5, 1], cosmos: [0.6, 0.3], lavender: [0.45, 0.6], marigold: [0.65, 1.1],
+  ginseng: [0.6, 0.75], mint: [0.6, 0.8], mugwort: [0.5, 0.55], lingzhi: [0.8, 1],
 };
 /** The kind's leading colour (its first and commonest bloom): the HUD's chip, and an offered bunch. */
 export const flowerColour = (kind: FlowerKind) => SPECS[kind].blooms[0][0];

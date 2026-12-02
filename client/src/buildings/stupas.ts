@@ -2,9 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
-import { lerp, smoothstep } from '../core/math';
+import { lerp, mulberry32, range, smoothstep } from '../core/math';
 import { canvasTexture } from '../core/textures';
 import { ridgePlan } from '../world/ridgeWalk';
+import { BASIN, STUPA_RIDGE, WATERFALL, caveFallsLocal } from '../config/layout';
+import { occupied } from '../world/caveFalls';
+import { isTouchDevice } from '../config/settings';
+import { nearestRiver } from '../world/stream';
 import { terrainHeight } from '../world/terrain';
 import { mat } from './materials';
 import { haloPoints, nightGlow } from '../world/nightGlow';
@@ -334,7 +338,7 @@ function stupaMaterials() {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   });
   nightGlow.track((n) => {
-    body.emissiveIntensity = 0.62 * n;
+    body.emissiveIntensity = 0.95 * n; // (well lit: each stands floodlit against the dark slope. It was 0.62, with a halo round it that's gone)
     emblem.emissiveIntensity = 0.3 * n;
   });
   return (mats = { stone: mat(0x8f8a80, { roughness: 1 }), body, gold: mat(THEME.goldLeaf, { metalness: 0.8, roughness: 0.3 }), emblem });
@@ -499,5 +503,184 @@ export function buildStupas(ctx: WorldContext) {
     sparkCol.push(1, 0.9, 0.6);
   }
   ctx.scene.add(haloPoints(pos, col, 16, 0.55), haloPoints(spark, sparkCol, 3.5, 0.9));
+  return spots;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 一百零八塔: a hundred and eight chörtens round the valley, up on the mountains
+
+/** How many, and the band of the slopes they stand in (metres from the valley's middle): further out along the ridge walk's arc, above its own chörtens. */
+const RING = { count: 108, rMin: 318, rMax: 392, walkMin: 398, walkMax: 448, seed: 1080 };
+
+/**
+ * The plain chörten, for the ones nobody walks up to (some 450 triangles, one mesh, its colours in its corners, no
+ * picture): a deep stone footing (they stand on slopes), the white body with its three windows a side, the red
+ * cornice, four steps, the vase dome with the Kalachakra's niche on each side, the harmika, the gold spire, parasol
+ * and jewel. In the stupa's design units (the body 6 across), scaled as the others are.
+ */
+function plainStupaGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, hex: number) => {
+    const n = (g.index ? g.toNonIndexed() : g), c = new THREE.Color(hex), col = new Float32Array(n.attributes.position.count * 3);
+    for (let i = 0; i < col.length; i += 3) col.set([c.r, c.g, c.b], i);
+    n.deleteAttribute('uv');
+    n.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(n);
+  };
+  const slab = (w: number, h: number, y: number) => new THREE.BoxGeometry(w, h, w).translate(0, y + h / 2, 0);
+  const WHITE = 0xf2eee5, RED = 0x8a2a1e, STONE = 0xb4ad9f, GOLD = 0xd8a93e, BLUE = 0x23509c;
+  add(slab(6.7, 6, -6), STONE); // the footing, down into the slope
+  add(slab(6, 3.4, 0), WHITE); // the body (the others' proportions: the windows are theirs too)
+  add(slab(6.4, 0.68, 3.4), RED); // the cornice
+  [5.3, 4.65, 4.0, 3.35].forEach((w, i) => add(slab(w, 0.5, 4.08 + i * 0.5), WHITE));
+  add(new THREE.CylinderGeometry(1.62, 1.62, 0.12, 10).translate(0, 6.08 + 0.06, 0), RED);
+  add(new THREE.LatheGeometry([[1.36, 0], [1.47, 1.0], [1.55, 1.66], [1.38, 2.1], [0.9, 2.36], [0, 2.46]].map(([r, y]) => new THREE.Vector2(r, y)), 10).translate(0, BUMPA_Y, 0), WHITE);
+  add(slab(1.2, 0.75, 8.5), WHITE);
+  add(new THREE.CylinderGeometry(0.2, 0.62, 1.8, 8).translate(0, 9.27 + 0.9, 0), GOLD);
+  add(new THREE.CylinderGeometry(0.75, 0.75, 0.14, 8).translate(0, 11.1, 0), GOLD);
+  add(new THREE.OctahedronGeometry(0.3, 0).scale(1, 1.6, 1).translate(0, 11.9, 0), GOLD);
+  // Each side: its three windows (a red frame round a coloured pane, a gold lintel: flat colours, no picture), and on
+  // the dome the Kalachakra's niche (a gold flame arch, a blue ground, the emblem a red and gold mark). Flat panels a
+  // hand proud of the wall, their pieces side by side (not laid over each other: far off, layers would flicker).
+  const quad = (w: number, h: number, x: number, y: number, z: number) => new THREE.PlaneGeometry(w, h).translate(x, y + h / 2, z);
+  const arch = (w: number, h: number, peak: number) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w / 2, 0), sh.lineTo(w / 2, 0), sh.lineTo(w / 2, h), sh.quadraticCurveTo(w / 2, h + peak * 0.6, 0, h + peak), sh.quadraticCurveTo(-w / 2, h + peak * 0.6, -w / 2, h), sh.closePath();
+    return new THREE.ShapeGeometry(sh, 4);
+  };
+  const PANES = [0x23509c, 0xb8392b, 0x2c7a4c];
+  for (let k = 0; k < 4; k++) {
+    const side: [THREE.BufferGeometry, number][] = [];
+    for (let i = 0; i < 3; i++) {
+      const cx = (i - 1) * 1.75, W = 0.8, H = 2.0, y0 = 0.72, f = 0.14, z = 3.0 + 0.28;
+      side.push([quad(W - 2 * f, H - 2 * f, cx, y0 + f, z), PANES[i]], [quad(W, f, cx, y0, z), RED], [quad(W, f, cx, y0 + H - f, z), RED]);
+      for (const sx of [-1, 1]) side.push([quad(f, H - 2 * f, cx + (sx * (W - f)) / 2, y0 + f, z), RED]);
+      side.push([quad(W + 0.32, 0.26, cx, y0 + H, z), GOLD]);
+    }
+    const ny = BUMPA_Y + 0.1, nz = 1.62;
+    side.push([arch(1.3, 1.05, 0.62).translate(0, ny, nz), GOLD], [arch(0.98, 0.9, 0.5).translate(0, ny + 0.14, nz + 0.26), BLUE]);
+    side.push([quad(0.3, 0.62, 0, ny + 0.42, nz + 0.52), 0xb8392b], [quad(0.5, 0.16, 0, ny + 0.2, nz + 0.52), GOLD]);
+    for (const [g, hex] of side) add(g.rotateY((k * Math.PI) / 2), hex);
+  }
+  const g = mergeGeometries(parts).scale(NORM, NORM, NORM);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * The plain chörten's material: its colours from its corners, and after dark lit as the others are, the whitewash
+ * and the gold glowing warm in their own colours (floodlit from its foot: brightest low on the body), so the garland
+ * of them shows round the whole valley at night.
+ */
+function plainStupaMaterial(flags = false) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: flags ? 0.9 : 0.82, side: flags ? THREE.DoubleSide : THREE.FrontSide });
+  const level = { value: 0 }, nightLight = THREE.MeshStandardMaterial.prototype.onBeforeCompile;
+  nightGlow.track((n) => (level.value = n));
+  m.onBeforeCompile = (shader, renderer) => {
+    nightLight.call(m, shader, renderer);
+    shader.uniforms.uStupaLit = level;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vStupaY;').replace('#include <project_vertex>', '#include <project_vertex>\n\tvStupaY = transformed.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vStupaY;\nuniform float uStupaLit;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.85, 0.63 ) * uStupaLit * ${flags ? '1.0' : `0.95 * step( -0.3, vStupaY )`};`);
+  };
+  m.customProgramCacheKey = () => (flags ? 'stupaFlagsLit' : 'stupaPlainLit');
+  return m;
+}
+
+/**
+ * 一百零八塔: a hundred and eight white chörtens strung round the whole valley, up on the mountains: a garland of
+ * them, each on the best knoll along its own bearing (the string wandering in and out as the ridges do), facing the
+ * temple. Along the ridge walk's arc (the west) they stand further out, above the walk's own, and are built in full;
+ * the rest nobody comes near, and are the plain chörten.
+ */
+export function buildMountainStupas(ctx: WorldContext) {
+  const rng = mulberry32(RING.seed), step = (Math.PI * 2) / RING.count;
+  const clear = (x: number, z: number) => {
+    if (Math.hypot(x - WATERFALL.x, z - WATERFALL.z) < 40 || nearestRiver(x, z).d < 18) return false;
+    const [lx, lz] = caveFallsLocal(x, z);
+    return !(Math.hypot(lx, lz + 20) < 60 && occupied(lx, lz, 8));
+  };
+  const spots: (StupaSpot & { west: boolean })[] = [];
+  let prev: number | null = null;
+  for (let i = 0; i < RING.count; i++) {
+    const az0 = -Math.PI + (i + 0.5) * step;
+    const onWalk = az0 > STUPA_RIDGE.bearingFrom - 0.08 && az0 < STUPA_RIDGE.bearingTo + 0.08, r0 = onWalk ? RING.walkMin : RING.rMin, r1 = onWalk ? RING.walkMax : RING.rMax;
+    let placed = false;
+    for (let tries = 0; tries < 12 && !placed; tries++) {
+      const az = az0 + (tries ? range(rng, -0.45, 0.45) * step : range(rng, -0.16, 0.16) * step);
+      const at = (r: number): [number, number] => [BASIN.x + Math.sin(az) * r, BASIN.z + Math.cos(az) * r];
+      let best = -Infinity, bestR = r0;
+      for (let r = r0; r <= r1; r += 3) {
+        const p = at(r);
+        if (!clear(...p)) continue;
+        const score = terrainHeight(...p) - 0.3 * r; // (the best knoll: the highest, the general rise outward discounted)
+        if (score > best) (best = score), (bestR = r);
+      }
+      if (best === -Infinity) continue;
+      const r: number = Math.min(r1, Math.max(r0, prev === null || tries ? bestR : lerp(prev, bestR, 0.6) + range(rng, -5, 5)));
+      const [x, z] = at(r);
+      if (!clear(x, z)) continue;
+      const s = range(rng, 1.15, 1.45);
+      let y = Infinity; // (down at the lowest ground under it: the footing takes up the slope)
+      for (let k = 0; k < 8; k++) y = Math.min(y, terrainHeight(x + Math.cos(k * 0.785) * 2.6 * s, z + Math.sin(k * 0.785) * 2.6 * s));
+      spots.push({ x, z, y: y + 1.2 * s, yaw: Math.atan2(BASIN.x - x, BASIN.z - z) + range(rng, -0.2, 0.2), s, west: onWalk });
+      prev = r;
+      placed = true;
+    }
+  }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const place = (mesh: THREE.InstancedMesh, list: StupaSpot[]) => {
+    list.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.s, p.s, p.s))));
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    ctx.scene.add(mesh);
+    return mesh;
+  };
+  // The west's, above the ridge walk, are seen from close by (from the walk, and from the halls under it): they are
+  // the ridge's own chörten, windows, cornice, emblem and all (its stone terrace runs deep enough for a slope); a mesh per
+  // 96 m square, as the ridge's are, so those out of view aren't drawn.
+  // (On a computer all of them are: side by side at night the plain ones and the west's were plainly two different
+  // things. A phone keeps the plain chörten for the rest: it hasn't the triangles to spare.)
+  const west = spots.filter((p) => p.west || !isTouchDevice), far = spots.filter((p) => !p.west && isTouchDevice);
+  const geos = stupaGeometries('ridge'), mats = stupaMaterials();
+  const squares = new Map<string, StupaSpot[]>();
+  for (const p of west) {
+    const k = `${Math.floor(p.x / 96)},${Math.floor(p.z / 96)}`;
+    (squares.get(k) ?? squares.set(k, []).get(k)!).push(p);
+  }
+  for (const list of squares.values()) for (const key of ['stone', 'body', 'gold', 'emblem'] as const) place(new THREE.InstancedMesh(geos[key], mats[key], list.length), list);
+  // The rest, round the north, east and south, nobody comes near: the plain chörten, all one draw (its bounds the
+  // whole valley's: never out of view as a whole, never culled by distance).
+  if (far.length) place(new THREE.InstancedMesh(plainStupaGeometry(), plainStupaMaterial(), far.length), far).name = 'mountain-stupas';
+  // Top to top, a line of prayer flags from each to the next, all the way round: the hundred and eight strung as one
+  // garland. Each line hangs in a shallow curve from parasol to parasol, a flag every metre and a half in the five
+  // colours, in order (one mesh for them all; the cord itself is too fine to see from the valley, so isn't drawn).
+  {
+    const FLAGS = [0x2f5fb8, 0xf4f1e8, 0xc8312b, 0x2f8a4c, 0xe8b91e].map((c) => new THREE.Color(c));
+    const pos: number[] = [], col: number[] = [];
+    const top = (p: StupaSpot) => new THREE.Vector3(p.x, p.y + 11.05 * NORM * p.s, p.z);
+    let n = 0;
+    spots.forEach((p, i) => {
+      const a = top(p), b = top(spots[(i + 1) % spots.length]), len = a.distanceTo(b);
+      if (len > 90 || len < 4) return; // (across the waterfall's ravine, say: no line)
+      const count = Math.max(3, Math.round(len / 1.5)), sag = len * 0.07, w = (len / count) * 0.36, h = 0.95;
+      const dir = b.clone().sub(a).setY(0).normalize();
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count, c = a.clone().lerp(b, t);
+        c.y -= sag * 4 * t * (1 - t);
+        const c0 = FLAGS[n++ % FLAGS.length], x0 = c.x - dir.x * w, z0 = c.z - dir.z * w, x1 = c.x + dir.x * w, z1 = c.z + dir.z * w;
+        pos.push(x0, c.y, z0, x1, c.y, z1, x1, c.y - h, z1, x0, c.y, z0, x1, c.y - h, z1, x0, c.y - h, z0);
+        for (let v = 0; v < 6; v++) col.push(c0.r, c0.g, c0.b);
+      }
+    });
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const flags = new THREE.Mesh(geo, plainStupaMaterial(true)); // (lit after dark as the chörtens are: the garland shows all the way round, as the ridge walk's lights do in the west)
+    flags.name = 'mountain-stupa-flags';
+    ctx.scene.add(flags);
+  }
+  if (import.meta.env.DEV) console.log(`[stupas] ${spots.length} of ${RING.count} round the mountains (${west.length} of them the west's, in full)`);
   return spots;
 }

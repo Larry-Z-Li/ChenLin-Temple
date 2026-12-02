@@ -29,8 +29,10 @@ export interface OfferingTable {
   slots: { x: number; y: number; z: number; pile?: number[][] }[];
   /** The 8 vase mouths, left to right (flowers go in them). */
   vases?: { x: number; y: number; z: number }[];
-  /** The 供水 rack (empty steps): each tier's surface y, centre z and the row's two ends (x0,z) to (x1,z1; z1 = z unless the hall is turned) that the 7 bowls spread over. */
-  waterRack?: { x: number; y: number; z: number; tiers: { y: number; z: number; x0: number; x1: number; z1?: number }[] };
+  /** The seven water chalices behind the incense bowl (供水), left to right: where each one's foot stands. */
+  chalices?: { x: number; y: number; z: number }[];
+  /** The places for bottles of perfume (香水) on the table's two trays, in the order they're filled. */
+  perfume?: { x: number; y: number; z: number }[];
   /** Where visitors stand to offer incense (default: in front of the table). */
   stand?: { x: number; z: number };
   /** Where offered sticks are planted (default: the bowl on the table). */

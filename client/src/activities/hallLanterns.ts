@@ -1,3 +1,4 @@
+import { nameBoard } from '../buildings/signs';
 import * as THREE from 'three';
 import { HALL_WISH_SLOTS, type Wish } from '../../../shared/protocol';
 import { box, cylinder, mat } from '../buildings/materials';
@@ -6,7 +7,6 @@ import { rug } from '../buildings/hallFurnishings';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { hallAt, nearHall } from '../core/interiorCull';
-import { canvasTexture } from '../core/textures';
 import { t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
@@ -88,7 +88,7 @@ export class HallLanterns {
   /** What's open in the panel (to refresh it when a lantern changes). */
   private view: { side: number } | { wish: string } | null = null;
   private routes: { start: { x: number; z: number; yaw: number }; side: number }[] = [];
-  private spotAt: (spot: number, side: number) => { path: { x: number; z: number }[]; yaw: number };
+  private spotAt: (spot: number, side: number) => ReturnType<BlessRoute['to']>;
 
   constructor(ctx: WorldContext, private net: NetClient, private hud: Hud, private player: LocalPlayer, ui: HTMLElement, public myName: string, readonly hallId: string, private blessing: LanternBlessing) {
     const hall = HALLS.find((x) => x.id === hallId)!;
@@ -147,7 +147,7 @@ export class HallLanterns {
         for (let r = 0; r < GRID; r++) root.add(box(w, 0.07, 0.08, red, gx, rail0 + r * row - 0.035, wall + 0.06));
         for (const e of [-1, 1]) root.add(box(0.12, GRID * row + 0.3, 0.12, red, gx + (e * w) / 2, rail0 - 0.9, wall + 0.06));
       }
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.55), new THREE.MeshStandardMaterial({ map: signTexture(lampName(hallId, s < 0 ? 0 : 1).sign) }));
+      const sign = nameBoard(() => lampName(hallId, s < 0 ? 0 : 1).sign, { w: 1.9, h: 0.55, tone: 'lacquer', texW: 512, texH: 148 });
       if (lamps) sign.rotation.y = -s * Math.PI / 2;
       sign.position.set(lamps ? s * (ew - 0.04) : gx, lamps ? F + GRID * T_RISE + 1.0 : rail0 + (GRID - 1) * row + 0.55, lamps ? 0 : wall + 0.04);
       root.add(sign);
@@ -175,7 +175,7 @@ export class HallLanterns {
       this.bodies.setColorAt(i, DARK);
       halo.push(p.x, p.y + (this.chalices ? 0.47 : -0.55) * this.scale, p.z);
     });
-    this.halos = haloPoints(halo, new Array(halo.length).fill(0), 0.95, 0.85, 0.6);
+    this.halos = haloPoints(halo, new Array(halo.length).fill(0), 0.95, 0.85, 0.6, true);
     root.add(this.bodies, this.trims, this.halos);
     // Bounds that cover the whole wall: computed lazily from the instances they'd be zero-sized (an unlit lamp has
     // no flame), the lit flames would be culled as off-screen.
@@ -206,12 +206,20 @@ export class HallLanterns {
     this.spotAt = (spot, s) => {
       if (lamps) { // along the terrace's foot, facing it
         const z = SPOT_X[spot % SPOT_X.length] * 0.5, path = [W(standX(s), 0, 0), W(standX(s), 0, z)].map((v) => ({ x: v.x, z: v.z }));
-        return { path, yaw: yawOf(s, 0) };
+        // (the view from the side: the lamps of the terrace faced, from the hall's middle, in the little room there is)
+        const lit = W(standX(s) + s * 2.5, 0, z), here = W(standX(s), 0, z), mid = W(standX(s), 0, z - (Math.sign(z) || 1));
+        return { path, yaw: yawOf(s, 0), view: { deities: { x: lit.x, z: lit.z }, side: { x: mid.x - here.x, z: mid.z - here.z }, maxSide: 2.5, maxBack: 2.5 } };
       }
       const sx = Math.max(-hw + 1.3, Math.min(hw - 1.3, tl.x + SPOT_X[spot % SPOT_X.length])), sz = tl.z + 1.9, aisle = s * (hw - 2.2);
       // along the side of the hall (round the altar), then in to the spot
       const path = [W(aisle, 0, wall + (lamps ? GRID * T_TREAD + 1.2 : 1.7)), W(aisle, 0, sz), W(sx, 0, sz)].map((v) => ({ x: v.x, z: v.z }));
-      return { path, yaw: root.rotation.y };
+      // The view from the side while bowing: the altar straight ahead of the spot (its deities stand along it, behind
+      // the table), seen from the spot's own side of the hall (nothing then stands between the camera and the one
+      // bowing), with the room there is to that wall and back toward the doors. (Straight ahead, not the altar's
+      // middle: the camera then only ever moves square to the walls, and stays inside them.)
+      const out = Math.sign(sx - tl.x) || 1, here = W(sx, 0, sz), beside = W(sx + out, 0, sz), altar = W(sx, 0, tl.z - 2.5);
+      const view = { deities: { x: altar.x, z: altar.z }, side: { x: beside.x - here.x, z: beside.z - here.z }, maxSide: Math.max(2, Math.min(6.5, hw - Math.abs(sx) - 1.5)), maxBack: Math.max(1, Math.min(6, hall.depth / 2 - sz - 2)) };
+      return { path, yaw: root.rotation.y, view };
     };
 
     this.panel = h('div', { class: 'wish-overlay hidden', onclick: (e: MouseEvent) => e.target === this.panel && this.close() });
@@ -618,21 +626,6 @@ const GATE_LAMPS: Record<string, [string, I18nKey]> = {
 export function lampName(hallId: string, _side?: number): { sign: string; key: I18nKey } {
   const [sign, key] = GATE_LAMPS[hallId] ?? ['消災延壽光明燈', 'lamp.longevity'];
   return { sign, key };
-}
-
-function signTexture(text: string) {
-  return canvasTexture(512, 148, (g) => {
-    g.fillStyle = '#7a1f16';
-    g.fillRect(0, 0, 512, 148);
-    g.strokeStyle = '#d9a441';
-    g.lineWidth = 8;
-    g.strokeRect(4, 4, 504, 140);
-    g.fillStyle = '#e8c76a';
-    g.font = `700 ${Math.min(84, Math.floor(452 / text.length))}px "Noto Serif TC", "Songti TC", serif`; // (smaller for the longer names)
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(text, 256, 78);
-  });
 }
 
 /** A small writing table: an unlit butter lamp (or paper lantern), a coil of red string, scissors, a pencil and paper slips. */

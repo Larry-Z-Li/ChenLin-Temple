@@ -88,6 +88,11 @@ interface StoredAccount {
   progress: Record<string, number>;
   settings: Record<string, unknown> | null;
   plan: AccountPlan;
+  /** The gardens (shared/garden.ts): merit spent on seeds, and the seeds held. Missing: none. Only the game changes them (`purse` below). */
+  spent?: number;
+  seeds?: Record<string, number>;
+  /** Banned (when): it can't be signed in to, and every session of it is ended. Taken off by hand (unban, below). */
+  banned?: number;
   /** The address is confirmed (Google's always is). Missing in accounts from before verification: false for password ones. */
   verified: boolean;
   /** Session generation: sessions made in another are no longer good (bumped by a password reset). Missing = 0. */
@@ -365,6 +370,8 @@ export function createAuth(opts: AuthOptions) {
     progress: a.progress ?? {},
     settings: a.settings ?? null,
     plan: a.plan ?? 'free',
+    spent: a.spent ?? 0,
+    seeds: a.seeds ?? {},
   });
   async function loadAccount(id: string) {
     const a = ID_RE.test(id) ? await loadJson<StoredAccount>(`acct:${id}`) : null;
@@ -414,6 +421,7 @@ export function createAuth(opts: AuthOptions) {
     cacheSession(sessHash, s);
   }
   async function startSession(req: http.IncomingMessage, res: http.ServerResponse, a: StoredAccount) {
+    if (a.banned) throw new HttpError(403, 'banned'); // (every way in: password, Google, a confirmation or reset link)
     const token = randomBytes(32).toString('base64url');
     await writeSession(sha256(token), { acct: a.id, exp: Date.now() + SESSION_MS, epoch: a.epoch });
     res.setHeader('set-cookie', cookieFor(req, token, SESSION_MS / 1000));
@@ -451,7 +459,7 @@ export function createAuth(opts: AuthOptions) {
     }
     if (!s || s.exp <= Date.now()) return null;
     const account = await loadAccount(s.acct);
-    if (!account || (s.epoch ?? 0) !== account.epoch) return null; // (a password reset since: signed out here)
+    if (!account || account.banned || (s.epoch ?? 0) !== account.epoch) return null; // (a password reset since: signed out here; or banned)
     return { token, sessHash, session: s, account };
   }
 
@@ -981,6 +989,52 @@ export function createAuth(opts: AuthOptions) {
           console.warn(`[auth] ${method} ${p} failed:`, (e as Error).message); // (never the body, cookie or token)
           reply(res, 500, { error: 'server' });
         }
+      }
+    },
+    /**
+     * The gardens' side of an account, for the game (the seed hut, planting): `change` gets its merit (raised first to
+     * `merit`, what the player's own page says it has earned: by the rule every save of it goes by), what it has spent
+     * and the seeds it holds, and changes the last two; false: nothing is saved. Returns the purse as it is after (null:
+     * no such account, or the store failed).
+     */
+    async purse(id: string, merit: number | null, change: (a: { merit: number; spent: number; seeds: Record<string, number> }) => boolean) {
+      try {
+        return await withLock(`acct:${id}`, async () => {
+          const a = await loadAccount(id);
+          if (!a) return null;
+          const before = a.merit;
+          if (merit !== null && Number.isFinite(merit) && merit >= 0) a.merit = Math.max(a.merit, Math.min(Math.floor(merit), a.merit + MERIT_STEP_MAX, Number.MAX_SAFE_INTEGER));
+          const view = { merit: a.merit, spent: a.spent ?? 0, seeds: { ...(a.seeds ?? {}) } };
+          if (change(view)) {
+            a.spent = Math.max(0, Math.floor(view.spent));
+            a.seeds = Object.fromEntries(Object.entries(view.seeds).filter(([, n]) => n > 0));
+            a.updated = Date.now();
+            await saveJson(`acct:${a.id}`, a);
+          } else a.merit = before;
+          return { spent: a.spent ?? 0, seeds: a.seeds ?? {} };
+        });
+      } catch (e) {
+        console.warn('[auth] purse change failed:', (e as Error).message);
+        return null;
+      }
+    },
+    /** Ban an account (`on`), or lift its ban: banned, it can't be signed in to and its sessions are ended (its sockets carry on as guests). False: no such account. */
+    async ban(id: string, on = true) {
+      try {
+        const done = await withLock(`acct:${id}`, async () => {
+          const a = await loadAccount(id);
+          if (!a) return false;
+          if (on) (a.banned = Date.now()), (a.epoch = (a.epoch ?? 0) + 1);
+          else delete a.banned;
+          a.updated = Date.now();
+          await saveJson(`acct:${a.id}`, a);
+          return true;
+        });
+        if (done && on) opts.onSessionsEnded?.(id);
+        return done;
+      } catch (e) {
+        console.warn('[auth] ban failed:', (e as Error).message);
+        return false;
       }
     },
     /** For the WebSocket upgrade: the account behind its cookie, if the socket was opened from our own page. */

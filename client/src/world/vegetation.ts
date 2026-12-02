@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ridgePlan } from './ridgeWalk';
-import { BASIN, BODHI_TREE, CHERRY_GROVE, ORCHARD, PLAZA, spreadPoint } from '../config/layout';
-import { FRUIT_TYPES, type FruitType } from '../config/theme';
+import { BASIN, BODHI_TREE, CHERRY_GROVE, PLAZA, spreadPoint, ALMOND_TREES, TREE_PLOT_SPOTS } from '../config/layout';
+import { ORCHARD_COLS, ORCHARD_ROWS } from '../../../shared/ids';
+import { type FruitType } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, pick, range, type Rng } from '../core/math';
 import { terrainHeight } from './terrain';
 import { buildOrchardGrounds } from './orchardGrounds';
-import { basinDist, inStreamVista, isReserved } from './zones';
+import { basinDist, builtSince, inStreamVista, isReserved as reservedNow } from './zones';
+
+/** The scatter's question: reserved as the valley was planted (zones.ts builtSince says why); what's built since is left out after the drawing. */
+const isReserved = (x: number, z: number, margin?: number, includeOrchard?: boolean) => reservedNow(x, z, margin, includeOrchard, true);
 
 // ---------- Instancing helper ----------
 
@@ -152,7 +156,9 @@ export function buildVegetation(ctx: WorldContext) {
   const sp = { pine: pine(), broad, cypress: cypress(), cherry: broad, maple: broad, bamboo: bamboo(), bush: bush() };
 
   const place = (s: Species, x: number, z: number, scale: number, tint?: THREE.Color, collide = true) => {
-    s.add(x, terrainHeight(x, z) - 0.1, z, scale, rng() * Math.PI * 2, tint);
+    const turn = rng() * Math.PI * 2;
+    if (builtSince(x, z, 3)) return; // (drawn, as it always was; not planted)
+    s.add(x, terrainHeight(x, z) - 0.1, z, scale, turn, tint);
     if (collide && basinDist(x, z) < BASIN.radius + 15) ctx.collisions.addCircle(x, z, 0.35 * scale, false, true);
   };
 
@@ -239,7 +245,41 @@ export function buildVegetation(ctx: WorldContext) {
 
   const orchard = buildOrchard(ctx, rng);
   buildFlowers(ctx, rng);
-  return { orchard };
+  return { orchard, almonds: buildAlmonds(ctx) };
+}
+
+/**
+ * 杏仁樹: the tree garden's first row of almond trees (ALMOND_TREES): the orchard's pruned shape under a pale
+ * blossom, hung with almonds in their green hulls. They're always there to pick (one in the hand at a time: the server's
+ * count), so none is taken off the tree. Their own random numbers: the valley's planting stays as it was.
+ */
+function buildAlmonds(ctx: WorldContext): { x: number; z: number }[] {
+  if (!ALMOND_TREES.length) return []; // (none stand by themselves now: almond trees are planted from seed, activities/garden.ts)
+  const rng = mulberry32(60417);
+  const trees = new Species([
+    { geo: fruitTreeWood(), mat: BARK },
+    { geo: new THREE.IcosahedronGeometry(1.5, 1).scale(1, 0.85, 1).translate(0, 2.6, 0), mat: white(), tint: true },
+  ]);
+  const BLOSSOM = [0xf3dfe2, 0xf0d6dc, 0xf6e7e6, 0xecd3d6].map((c) => new THREE.Color(c));
+  const at: THREE.Vector3[] = [];
+  for (const { x, z } of ALMOND_TREES) {
+    const y = terrainHeight(x, z);
+    trees.add(x, y, z, 1, rng() * 6, pick(rng, BLOSSOM));
+    ctx.collisions.addCircle(x, z, 0.3, false, true);
+    for (let k = 0; k < 9; k++) {
+      const a = rng() * Math.PI * 2, e = range(rng, -0.4, 0.5);
+      at.push(new THREE.Vector3(x + Math.cos(a) * Math.cos(e) * 1.45, y + 2.55 + Math.sin(e) * 1.2, z + Math.sin(a) * Math.cos(e) * 1.45));
+    }
+  }
+  trees.build(ctx.scene);
+  // the almonds: small pointed hulls, grey-green, each hanging its own way
+  const nuts = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6).scale(0.8, 1.35, 0.72), new THREE.MeshStandardMaterial({ color: 0x9aa56f, roughness: 0.8 }), at.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  at.forEach((p, i) => nuts.setMatrixAt(i, m.compose(p, q.setFromEuler(e.set((rng() - 0.5) * 0.7, rng() * 6.28, (rng() - 0.5) * 0.7)), one)));
+  nuts.castShadow = true;
+  nuts.name = 'almonds';
+  ctx.scene.add(nuts);
+  return ALMOND_TREES.map((t) => ({ ...t }));
 }
 
 /** A pruned fruit tree's wood: a short trunk opening into three limbs up into the crown (an open-centre tree). */
@@ -250,50 +290,21 @@ function fruitTreeWood() {
   return merge([trunkGeo(1.0, 0.16), new THREE.IcosahedronGeometry(0.12, 0).scale(1, 0.8, 1).translate(0, 0.98, 0), ...limbs]); // (a knot where they part, over the trunk's open top)
 }
 
-function buildOrchard(ctx: WorldContext, rng: Rng): Orchard {
-  const types = Object.keys(FRUIT_TYPES) as FruitType[];
-  const trees = new Species([
-    { geo: fruitTreeWood(), mat: BARK },
-    { geo: new THREE.IcosahedronGeometry(1.5, 1).scale(1, 0.85, 1).translate(0, 2.6, 0), mat: white(), tint: true },
-  ]);
-  const fruitPos: Record<FruitType, THREE.Vector3[]> = Object.fromEntries(types.map((t) => [t, []])) as never;
-  const spots: FruitSpot[] = [];
-  const treeList: Orchard['trees'] = [];
-  let row = 0;
-  for (let z = ORCHARD.minZ; z <= ORCHARD.maxZ; z += ORCHARD.spacing, row++) {
-    const type = types[row % types.length]; // one fruit per row
-    for (let x = ORCHARD.minX; x <= ORCHARD.maxX; x += ORCHARD.spacing) {
-      const y = terrainHeight(x, z);
-      trees.add(x, y, z, 1, rng() * 6, pick(rng, GREENS));
-      ctx.collisions.addCircle(x, z, 0.3, false, true);
-      const tree: Orchard['trees'][number] = { x, z, type, spots: [] };
-      treeList.push(tree);
-      for (let k = 0; k < 9; k++) {
-        const a = rng() * Math.PI * 2, e = range(rng, -0.4, 0.6);
-        const p = new THREE.Vector3(x + Math.cos(a) * Math.cos(e) * 1.45, y + 2.6 + Math.sin(e) * 1.2, z + Math.sin(a) * Math.cos(e) * 1.45);
-        const spot = { id: `fruit-${type}-${spots.length}`, type, position: p, index: fruitPos[type].length };
-        spots.push(spot);
-        tree.spots.push(spot);
-        fruitPos[type].push(p);
-      }
-    }
-  }
-  trees.build(ctx.scene);
-  buildOrchardGrounds(ctx, treeList); // (walls, walks, beds, borders: its own random numbers, so `rng` runs on as before)
+/** A pruned fruit tree's parts (its wood, its crown and their materials: the crown tinted a tree), for the tree garden's planted trees (activities/garden.ts). */
+export const fruitTreeParts = () => ({ wood: fruitTreeWood(), bark: BARK, crown: new THREE.IcosahedronGeometry(1.5, 1).scale(1, 0.85, 1).translate(0, 2.6, 0), leaf: white(), greens: GREENS });
 
-  const fruitGeo = new THREE.SphereGeometry(0.13, 8, 6);
-  const m = new THREE.Matrix4();
-  const meshes = {} as Orchard['meshes'];
-  for (const t of types) {
-    const list = fruitPos[t];
-    const mesh = new THREE.InstancedMesh(fruitGeo, new THREE.MeshStandardMaterial({ color: FRUIT_TYPES[t].color, roughness: 0.5 }), list.length);
-    list.forEach((p, i) => mesh.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
-    mesh.castShadow = true;
-    mesh.name = `fruit-${t}`;
-    ctx.scene.add(mesh);
-    meshes[t] = mesh;
+/**
+ * The tree garden's grounds (its trees are planted by the people now: activities/garden.ts grows them in its plots).
+ * The orchard that stood here had 24 trees of nine fruit: the valley's random numbers are still drawn for them, so the
+ * wild flowers and grass scattered after it fall where they always did.
+ */
+function buildOrchard(ctx: WorldContext, rng: Rng): Orchard {
+  for (let tree = 0; tree < ORCHARD_ROWS * ORCHARD_COLS; tree++) {
+    rng(), pick(rng, GREENS);
+    for (let k = 0; k < 9; k++) rng(), range(rng, -0.4, 0.6);
   }
-  return { meshes, trees: treeList };
+  buildOrchardGrounds(ctx, TREE_PLOT_SPOTS, ALMOND_TREES); // (walls, walks, beds, borders: its own random numbers, so `rng` runs on as before)
+  return { meshes: {} as Orchard['meshes'], trees: [] };
 }
 
 function buildFlowers(ctx: WorldContext, rng: Rng) {
@@ -314,11 +325,12 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
 
   const addFlower = (x: number, z: number, palette: number[], shape: number) => {
     const y = terrainHeight(x, z);
-    const s = range(rng, 0.8, 1.3);
-    lists[shape].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, rng() * 6), new THREE.Vector3(s, s, s)));
-    colors[shape].push(new THREE.Color(pick(rng, palette)));
-    tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, rng() * 6), new THREE.Vector3(s, s, s)));
-    tuftColors.push(pick(rng, GREENS));
+    const s = range(rng, 0.8, 1.3), turn = rng() * 6, colour = pick(rng, palette), tuftTurn = rng() * 6, green = pick(rng, GREENS);
+    if (builtSince(x, z, 0.4)) return; // (drawn, as it always was; not planted)
+    lists[shape].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(s, s, s)));
+    colors[shape].push(new THREE.Color(colour));
+    tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, tuftTurn), new THREE.Vector3(s, s, s)));
+    tuftColors.push(green);
   };
 
   // Natural-looking patches
@@ -359,9 +371,10 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * (BASIN.radius + 10);
     const x = BASIN.x + Math.sin(a) * r, z = BASIN.z + Math.cos(a) * r;
     if (isReserved(x, z, 0.3, false)) continue;
-    const s = range(rng, 0.6, 1.4);
-    tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, terrainHeight(x, z), z), q.setFromAxisAngle(up, rng() * 6), new THREE.Vector3(s, s * range(rng, 0.7, 1.4), s)));
-    tuftColors.push(pick(rng, GREENS));
+    const s = range(rng, 0.6, 1.4), turn = rng() * 6, tall = range(rng, 0.7, 1.4), green = pick(rng, GREENS);
+    if (builtSince(x, z, 0.3, false)) continue; // (grass grows in the orchard, as it did; not in the hut)
+    tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, terrainHeight(x, z), z), q.setFromAxisAngle(up, turn), new THREE.Vector3(s, s * tall, s)));
+    tuftColors.push(green);
   }
   // (open-ended: a cone's base faces down into the ground, never seen; without it, half the triangles)
   const tuftGeo = merge([

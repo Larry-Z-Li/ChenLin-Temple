@@ -1,9 +1,9 @@
+import { signTexture } from './signs';
 import * as THREE from 'three';
 import { HALLS, PLATFORM_H, hallYaw } from '../config/layout';
 import { THEME } from '../config/theme';
 import { unlockAudio } from '../audio/sfx';
 import type { WorldContext } from '../core/context';
-import { canvasTexture } from '../core/textures';
 import { t } from '../i18n';
 import { playQimenWarp } from '../ui/qimenWarp';
 import { box, mat } from './materials';
@@ -31,23 +31,6 @@ function goKuji(article: string) {
   void playQimenWarp().then(() => location.assign(kujiArticleUrl(article)));
 }
 
-function plaque(ch: string) {
-  return canvasTexture(256, 256, (g) => {
-    g.fillStyle = '#1a1008';
-    g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#c9a24a';
-    g.lineWidth = 10;
-    g.beginPath();
-    g.arc(128, 128, 108, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = '#f0d58a';
-    g.font = '700 150px "Noto Serif TC", "Songti TC", serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(ch, 128, 138);
-  });
-}
-
 function doorMesh(ch: string) {
   const g = new THREE.Group();
   const red = mat(THEME.column, { roughness: 0.55 });
@@ -67,7 +50,7 @@ function doorMesh(ch: string) {
   );
   veil.position.set(0, H / 2, 0);
   g.add(veil);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshStandardMaterial({ map: plaque(ch), roughness: 0.5, metalness: 0.2 }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshStandardMaterial({ map: signTexture(ch, { w: 256, h: 256, tone: 'lacquer' }), roughness: 0.5 }));
   face.position.set(0, H - 0.55, 0.15);
   g.add(face);
   return g;

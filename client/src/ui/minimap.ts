@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { h } from './dom';
 import { TRAVEL_SPOTS, type TravelSpot } from '../config/layout';
 import { drawTempleMap, mapProjector } from './mapDraw';
+import { labelSpots } from './mapStyles';
 
 /** Small round map in the corner (south-up). Click it for the big map. */
 export class Minimap {
@@ -87,14 +88,20 @@ export class BigMap {
     this.show(!this.isOpen);
   }
 
-  /** The destination nearest the pointer (within a finger's width). */
+  /**
+   * The destination nearest the pointer (within a finger's width). Measured to its name plaque, where it has one: the
+   * plaque is what lights up and what people press, and some stand apart from their place (the waterfall's 24 m in
+   * from the falls, clear of the compass; the pagodas' a little out from theirs). Measured to the place itself, a press
+   * on the waterfall's plaque did nothing, and the spot that did was off beside it.
+   */
   private spotAt(e: MouseEvent | PointerEvent) {
     const r = this.canvas.getBoundingClientRect();
     const { X, Y } = mapProjector(r.width);
     const px = e.clientX - r.left, py = e.clientY - r.top;
     let best: TravelSpot | null = null, bd = Math.max(22, r.width * 0.04);
     for (const s of TRAVEL_SPOTS) {
-      const d = Math.hypot(X(s.at.x) - px, Y(s.at.z) - py);
+      const at = labelSpots.get(s.nameKey) ?? s.at;
+      const d = Math.hypot(X(at.x) - px, Y(at.z) - py);
       if (d < bd) [best, bd] = [s, d];
     }
     return best;

@@ -31,6 +31,26 @@ export function whoosh(strength = 1, length = 1.6) {
   src.start(t);
 }
 
+/** Water poured from a jug into a cup: a thin, bright trickle, `length` seconds. */
+export function pour(length = 0.55) {
+  const a = ctx(), t = a.currentTime;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * length), a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i * 0.011) * Math.sin(i * 0.0037)); // (a little unevenness: it gurgles)
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = buf;
+  f.type = 'bandpass';
+  f.Q.value = 2.2;
+  f.frequency.setValueAtTime(2600, t);
+  f.frequency.exponentialRampToValueAtTime(1500, t + length); // (the note falls as the cup fills)
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.09 * Math.max(0.01, settings.sfxVolume), t + 0.06);
+  g.gain.setValueAtTime(0.09 * Math.max(0.01, settings.sfxVolume), t + length * 0.75);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(t);
+}
+
 /** One beat of a great wing: a deep push of air (a low whump with a breathy tail), not a cloud's light whoosh. */
 export function wingFlap(strength = 1) {
   const a = ctx(), t = a.currentTime, len = 0.75;

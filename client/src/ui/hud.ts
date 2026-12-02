@@ -4,6 +4,7 @@ import { FRUIT_TYPES } from '../config/theme';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
 import type { NetStatus } from '../net/netClient';
 import { refreshSky } from '../world/sky';
+import { isTreeSeed, type Seed } from '../../../shared/garden';
 import { flowerColour } from '../world/flowerBeds';
 import { account } from './account';
 import { h } from './dom';
@@ -18,6 +19,7 @@ export interface HudCallbacks {
   /** Beads or a sutra while standing. */
   onStandAction(action: 'beads' | 'sutra' | 'prostrate'): void;
   onChants(): void;
+  onFastTravel(): void;
   onMap(): void;
   /** Tapping the interaction prompt = pressing E (touch-friendly; tap repeatedly for wheels). */
   onPrompt(): void;
@@ -25,6 +27,8 @@ export interface HudCallbacks {
   onWheelOff(): void;
   /** The "Q · Circle the stupa" hint, tapped. */
   onCircle?(): void;
+  /** One of the three offer buttons at a hall's table (fruit, flowers, water). */
+  onOffer?(kind: 'fruit' | 'flower' | 'water' | 'perfume'): void;
   onBow(): void;
   onBeadStep(dir: 1 | -1): void;
   onGraphics(): void;
@@ -34,6 +38,9 @@ export class Hud {
   readonly root: HTMLElement;
   private status: HTMLElement;
   private prompt: HTMLElement;
+  private offerBar: HTMLElement;
+  private offerBtns: { el: HTMLButtonElement; n: HTMLElement }[] = [];
+  private offersShown = '';
   private wheelOff: HTMLElement;
   private circleHint: HTMLElement;
   private info: HTMLElement;
@@ -44,12 +51,15 @@ export class Hud {
   private musicBtn: HTMLButtonElement;
   private help: HTMLElement;
   private settingsPanel: HTMLElement;
-  private gfxBtns: Record<'high' | 'low', HTMLButtonElement>;
+  private gfxBtns: Record<'high' | 'medium' | 'low', HTMLButtonElement>;
   private fpsBtns: Record<'on' | 'off', HTMLElement>;
   private capBtns: [number, HTMLElement][] = [];
   private fpsEl = h('div', { class: 'fps hidden' });
   private todBtns: Record<'temple' | 'day' | 'night', HTMLButtonElement>;
   private inventory: HTMLElement;
+  private bag!: HTMLElement;
+  private bagBtn!: HTMLButtonElement;
+  private bagN!: HTMLElement;
   private beadBtns: HTMLElement;
   private lastStatus: { s: NetStatus; n: number } = { s: 'connecting', n: 0 };
 
@@ -81,7 +91,7 @@ export class Hud {
       });
       return el;
     };
-    const gfx = (level: 'high' | 'low', key: I18nKey) =>
+    const gfx = (level: 'high' | 'medium' | 'low', key: I18nKey) =>
       h('button', { class: 'seg-btn', i18n: key, onclick: () => {
         settings.graphics = level;
         setSessionGraphics(null); // manual pick: drop the auto probe override
@@ -89,7 +99,7 @@ export class Hud {
         this.renderGraphics();
         cb.onGraphics();
       } });
-    this.gfxBtns = { high: gfx('high', 'settings.high'), low: gfx('low', 'settings.low') };
+    this.gfxBtns = { high: gfx('high', 'settings.high'), medium: gfx('medium', 'settings.medium'), low: gfx('low', 'settings.low') };
     const tod = (v: 'temple' | 'day' | 'night', key: I18nKey) =>
       h('button', { class: 'seg-btn', i18n: key, onclick: () => {
         settings.timeOfDay = v;
@@ -155,7 +165,7 @@ export class Hud {
       h(
         'div',
         { class: 'settings-body' },
-        row('settings.graphics', h('div', { class: 'seg' }, this.gfxBtns.high, this.gfxBtns.low)),
+        row('settings.graphics', h('div', { class: 'seg' }, this.gfxBtns.high, this.gfxBtns.medium, this.gfxBtns.low)),
         row('settings.timeOfDay', h('div', { class: 'seg' }, this.todBtns.temple, this.todBtns.day, this.todBtns.night)),
         row('settings.fps', h('div', { class: 'seg' }, this.fpsBtns.on, this.fpsBtns.off)),
         row('settings.fpsCap', h('div', { class: 'seg' }, ...this.capBtns.map(([, b]) => b))),
@@ -164,6 +174,9 @@ export class Hud {
         row('hud.language', lang),
         h('div', { class: 'setting-row account-row' }, h('span', { i18n: 'account.title' }), h('div', { class: 'seg' }, resendBtn, acctBtn), acctInfo),
         h('div', { class: 'setting-row bug-row' }, h('span', { i18n: 'bug.title' }), h('div', { class: 'seg' }, bugSend), bugText, bugNote),
+        // Back to the start menu (in the temple only: the start page is where it goes). The page is loaded afresh, as
+        // signing out does: you leave the temple, and come in again by name, robe, hall and server.
+        h('div', { class: 'setting-row start-menu-row' }, h('span', { i18n: 'settings.startMenu' }), h('div', { class: 'seg' }, h('button', { class: 'seg-btn account-btn', type: 'button', i18n: 'settings.toStartMenu', onclick: () => location.reload() }))),
       ),
     );
 
@@ -182,6 +195,14 @@ export class Hud {
 
     this.info = h('div', { class: 'info hidden' });
     this.prompt = h('button', { class: 'prompt hidden', onclick: () => cb.onPrompt() });
+    // Before a hall's offering table: offer fruit, offer flowers, offer water (G, H, J on a keyboard), each with how
+    // much of it you carry; one you've none of is dimmed, and says where to get it when pressed.
+    this.offerBar = h('div', { class: 'offer-bar hidden' }, ...([['fruit', 'offer.btnFruit', 'G'], ['flower', 'offer.btnFlowers', 'H'], ['water', 'offer.btnWater', 'J'], ['perfume', 'offer.btnPerfume', 'K']] as const).map(([kind, key, k]) => {
+      const n = h('span', { class: 'offer-n' });
+      const el = h('button', { class: 'offer-btn', onclick: () => cb.onOffer?.(kind) }, h('kbd', {}, k), h('span', { i18n: key }), n) as HTMLButtonElement;
+      this.offerBtns.push({ el, n });
+      return el;
+    }));
     this.wheelOff = h('button', { class: 'prompt wheel-off hidden', onclick: () => cb.onWheelOff() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.gwOff' })); // (red: the way off, apart from the gold "mash E")
     this.circleHint = h('button', { class: 'prompt circle-hint hidden', onclick: () => cb.onCircle?.() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.circle' })); // (a small hint in the stupa court; E stays the incense's)
     this.toasts = h('div', { class: 'toasts' });
@@ -209,8 +230,15 @@ export class Hud {
       h('button', { class: 'icon-btn big', i18nTitle: 'beads.prev', onclick: () => cb.onBeadStep(-1) }, '◀'),
       h('button', { class: 'icon-btn big', i18nTitle: 'beads.next', onclick: () => cb.onBeadStep(1) }, '▶'),
     );
-    this.inventory = h('div', { class: 'inventory hidden' });
-    // Standing: bow, prostrations, beads, chants, sutras (fly by tapping the big map).
+    // What's carried (fruit, flowers, seeds, water, an almond, perfume): a panel of its own, opened from the hotbar
+    // (they were chips standing over the corner of the view: with seeds too, more than a phone has room for).
+    this.inventory = h('div', { class: 'bag-list' });
+    this.bag = h('aside', { class: 'panel bag-panel hidden' },
+      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title', i18n: 'hud.inventory' }), close(() => this.toggleBag(false))),
+      this.inventory,
+    );
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.toggleBag(false); });
+    // Standing: bow, prostrations, beads, chants, sutras, fast travel.
     // each with a line icon over its label (the label a span of its own: a locale change rewrites only that)
     const act = (name: string, key: I18nKey, onclick: () => void) => h('button', { class: 'icon-btn', onclick }, icon(name) as unknown as Node, h('span', { i18n: key })) as HTMLButtonElement;
     this.standBtns.prostrate = act('prostrate', 'seat.prostrate', () => cb.onStandAction('prostrate'));
@@ -224,7 +252,10 @@ export class Hud {
       this.standBtns.beads,
       (this.chantBtns[1] = act('chant', 'hud.chants', () => cb.onChants())),
       this.standBtns.sutra,
+      (this.bagBtn = act('bag', 'hud.inventory', () => this.toggleBag())),
+      act('cloud', 'hud.fastTravel', () => cb.onFastTravel()),
     );
+    this.bagBtn.append((this.bagN = h('b', { class: 'bag-n hidden' })));
 
     // 功德: rank and merit. Folded to start with on a portrait phone; it stays in view (above them) while other menus are open.
     let meritOpen = !(isTouchDevice && matchMedia('(orientation: portrait)').matches);
@@ -243,7 +274,7 @@ export class Hud {
       ),
     );
 
-    this.root = h('div', { class: 'hud' }, top, this.info, this.prompt, this.wheelOff, this.circleHint, this.seatBar, this.beadBtns, this.inventory, quick, this.toasts, this.help, this.settingsPanel);
+    this.root = h('div', { class: 'hud' }, top, this.info, this.prompt, this.offerBar, this.wheelOff, this.circleHint, this.seatBar, this.beadBtns, this.bag, quick, this.toasts, this.help, this.settingsPanel);
     parent.append(this.root, this.merit); // the drawer outside the HUD layer, so it can sit over the menus' backdrops
     this.renderMusic();
     this.renderFps();
@@ -336,6 +367,7 @@ export class Hud {
   renderGraphics() {
     const level = graphicsLevel();
     this.gfxBtns.high.classList.toggle('active', level === 'high');
+    this.gfxBtns.medium.classList.toggle('active', level === 'medium');
     this.gfxBtns.low.classList.toggle('active', level === 'low');
   }
 
@@ -391,6 +423,19 @@ export class Hud {
     if (this.prompt.dataset.text === `${busy}|${label}|${key}|${text}`) return; // avoid rebuilding every frame (keeps taps reliable)
     this.prompt.dataset.text = `${busy}|${label}|${key}|${text}`;
     this.prompt.replaceChildren(...(busy || label ? [] : [h('kbd', {}, key)]), h('span', {}, text));
+  }
+
+  /** The three offer buttons: what you carry of each (shown before a hall's table), or null to put them away. */
+  setOffers(o: { fruit: number; flowers: number; water: number; perfume: number } | null) {
+    const key = o ? `${o.fruit}|${o.flowers}|${o.water}|${o.perfume}` : '';
+    if (key === this.offersShown) return; // (asked every frame: only a change touches the page)
+    this.offersShown = key;
+    this.offerBar.classList.toggle('hidden', !o);
+    if (!o) return;
+    [o.fruit, o.flowers, o.water, o.perfume].forEach((n, i) => {
+      this.offerBtns[i].el.classList.toggle('none', !n);
+      this.offerBtns[i].n.textContent = n > 1 ? `×${n}` : '';
+    });
   }
 
   private wheelOffSpan: HTMLSpanElement | null = null;
@@ -449,7 +494,36 @@ export class Hud {
   }
 
   /** What's carried: fruit, flowers (each grouped by kind) and a bowl of water. */
-  private carried: { fruits: Fruit[]; flowers: Flower[]; water: number } = { fruits: [], flowers: [], water: 0 };
+  private carried: { fruits: Fruit[]; flowers: Flower[]; water: number; almond: number; perfumes: Flower[]; seeds: Partial<Record<Seed, number>> } = { fruits: [], flowers: [], water: 0, almond: 0, perfumes: [], seeds: {} };
+  /**
+   * A menu of things to choose from (which fruit, flower or bottle to offer at a hall's table): a button each, "Offer
+   * all" when asked for, a close button. `pick` gets the one pressed ('all', or null for closed). `title` null: put away.
+   */
+  private choice: HTMLElement | null = null;
+  choose(title: string | null, items: { key: string; name: string; colour: number; n: number }[] = [], all = false, pick: (key: string | null) => void = () => {}) {
+    this.choice?.remove();
+    this.choice = null;
+    if (title === null) return;
+    const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+    this.choice = h('aside', { class: 'panel bag-panel choice-panel' },
+      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, title), h('button', { class: 'icon-btn', i18nTitle: 'common.close', onclick: () => pick(null) }, '✕')),
+      h('div', { class: 'bag-list' },
+        h('div', { class: 'bag-row' }, ...items.map((it) => h('button', { class: 'fruit-chip choice-chip', onclick: () => pick(it.key) }, h('span', { class: 'fruit-dot', style: `background:${hex(it.colour)}` }), `${it.name} ×${it.n}`))),
+        ...(all ? [h('button', { class: 'seed-buy choice-all', onclick: () => pick('all') }, t('offer.all'))] : [])),
+    );
+    this.root.append(this.choice);
+  }
+  /** The inventory panel (the hotbar's bag): open, shut, or the other. */
+  toggleBag(v?: boolean) {
+    const open = v ?? this.bag.classList.contains('hidden');
+    this.bag.classList.toggle('hidden', !open);
+    this.bagBtn.classList.toggle('active', open);
+  }
+  /** The seeds held (bought at the seed hut: activities/garden.ts). */
+  setSeeds(seeds: Partial<Record<Seed, number>>) {
+    this.carried.seeds = seeds;
+    this.renderInventory();
+  }
   /** The water chip's "pour it out?" is open. */
   private askPour = false;
   private askPourTimer = 0;
@@ -476,20 +550,52 @@ export class Hud {
     this.renderInventory();
   }
 
+  /** An almond in the hand (0 or 1: for the perfume hut), and bottles of perfume carried. */
+  setPerfume(almond: number, perfumes: Flower[]) {
+    this.carried.almond = almond;
+    this.carried.perfumes = perfumes;
+    this.renderInventory();
+  }
+  /** "Discard" pressed on something in the inventory, and confirmed: one of it goes (the game tells the server). */
+  onDiscard: (what: 'fruit' | 'flower' | 'almond' | 'perfume' | 'seed', kind?: string) => void = () => {};
+  /** The inventory item whose "Discard this?" is open (`<what>:<kind>`). */
+  private askDrop: string | null = null;
+  private askDropTimer = 0;
+
   private renderInventory() {
-    const { fruits, flowers, water } = this.carried;
-    this.inventory.classList.toggle('hidden', !fruits.length && !flowers.length && !water);
+    const { fruits, flowers, water, almond, perfumes, seeds } = this.carried;
     const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-    const chip = (name: string, colour: number, n: number) => h('span', { class: 'fruit-chip', title: name }, h('span', { class: 'fruit-dot', style: `background:${hex(colour)}` }), `${name} ×${n}`);
+    const btn = 'font:inherit;font-size:13px;color:inherit;cursor:pointer;';
+    // Each thing carried is a button: press it and it asks "Discard …?" (Discard / Keep; left unanswered, put away).
+    const chip = (name: string, colour: number, n: number, what: 'fruit' | 'flower' | 'almond' | 'perfume' | 'seed', kind?: string) => {
+      const key = `${what}:${kind ?? ''}`, dot = h('span', { class: 'fruit-dot', style: `background:${hex(colour)}` });
+      const shut = () => ((this.askDrop = null), this.renderInventory());
+      if (this.askDrop === key) return h('span', { class: 'fruit-chip', style: 'flex-wrap:wrap;row-gap:4px;border-radius:14px' }, dot, t('bag.discardAsk', { item: name }),
+        h('button', { class: 'fruit-chip', style: `${btn}padding:2px 10px`, onclick: () => (shut(), this.onDiscard(what, kind)) }, t('bag.discard')),
+        h('button', { class: 'fruit-chip', style: `${btn}padding:2px 10px`, onclick: shut }, t('water.keep')));
+      return h('button', { class: 'fruit-chip', style: btn, title: t('bag.discardAsk', { item: name }), onclick: () => {
+        this.askDrop = key;
+        this.renderInventory();
+        clearTimeout(this.askDropTimer);
+        this.askDropTimer = window.setTimeout(() => this.askDrop === key && shut(), 6000);
+      } }, dot, `${name} ×${n}`);
+    };
     const group = <K extends string>(list: K[]) => {
       const counts = new Map<K, number>();
       for (const k of list) counts.set(k, (counts.get(k) ?? 0) + 1);
       return [...counts];
     };
-    const chips: HTMLElement[] = [
-      ...group(fruits).map(([f, n]) => chip(t(FRUIT_TYPES[f].nameKey as I18nKey), FRUIT_TYPES[f].color, n)),
-      ...group(flowers).map(([f, n]) => chip(t(`flower.${f}` as I18nKey), flowerColour(f), n)),
+    const held = (Object.entries(seeds) as [Seed, number][]).filter(([, n]) => n > 0);
+    const seedChip = (sd: Seed, n: number) => (sd === 'almond' ? chip(t('fruit.almond'), 0x9aa56f, n, 'seed', sd) : isTreeSeed(sd) ? chip(t(FRUIT_TYPES[sd].nameKey as I18nKey), FRUIT_TYPES[sd].color, n, 'seed', sd) : chip(t(`flower.${sd}` as I18nKey), flowerColour(sd), n, 'seed', sd));
+    const sections: [I18nKey, HTMLElement[]][] = [
+      ['bag.fruit', group(fruits).map(([f, n]) => chip(t(FRUIT_TYPES[f].nameKey as I18nKey), FRUIT_TYPES[f].color, n, 'fruit', f))],
+      ['bag.flowers', group(flowers).map(([f, n]) => chip(t(`flower.${f}` as I18nKey), flowerColour(f), n, 'flower', f))],
+      ['bag.seeds', held.map(([sd, n]) => seedChip(sd, n))],
+      // (a bottle is its flower's: named for it, and its colour)
+      ['perfume.chip', group(perfumes).map(([f, n]) => chip(t('perfume.named', { flower: t(`flower.${f}` as I18nKey) }), flowerColour(f), n, 'perfume', f))],
     ];
+    const chips: HTMLElement[] = [];
+    if (almond) chips.push(chip(t('almond.chip'), 0x9aa56f, almond, 'almond'));
     if (water) {
       // the bowl of water: press it to pour the water out (asked first)
       const btn = 'font:inherit;font-size:13px;color:inherit;cursor:pointer;';
@@ -503,9 +609,15 @@ export class Hud {
           this.renderInventory();
           clearTimeout(this.askPourTimer);
           this.askPourTimer = window.setTimeout(() => this.askPour && ((this.askPour = false), this.renderInventory()), 6000); // (left unanswered: put away)
-        } }, dot, t('water.chip')));
+        } }, dot, water > 1 ? `${t('water.chip')} ×${water}` : t('water.chip')));
     }
-    this.inventory.replaceChildren(...chips);
+    sections.push(['bag.other', chips]);
+    const rows = sections.filter(([, list]) => list.length).flatMap(([title, list]) => [h('div', { class: 'bag-group', i18n: title }), h('div', { class: 'bag-row' }, ...list)]);
+    this.inventory.replaceChildren(...(rows.length ? rows : [h('div', { class: 'bag-empty', i18n: 'bag.empty' })]));
+    // on the hotbar's button: how many things are in the hands (seeds wait in the bag: not counted)
+    const n = fruits.length + flowers.length + water + almond + perfumes.length;
+    this.bagN.textContent = String(n);
+    this.bagN.classList.toggle('hidden', n === 0);
   }
 
   /** The banner up top announcing an update (counting down to it), or null to take it down. */
@@ -573,8 +685,10 @@ export class Hud {
     setInterval(tick, 1000);
   }
 
-  toast(msg: string, ms = 2800) {
-    const el = h('div', { class: 'toast' }, msg);
+  toast(msg: string, ms = 2800, warn = false) {
+    // (every one stays half as long again as it was asked to, and none under five seconds: they went before they were read)
+    ms = Math.max(5000, Math.round(ms * 1.5));
+    const el = h('div', { class: warn ? 'toast warn' : 'toast' }, msg); // (`warn`: in red: a warning from the temple's keepers)
     this.toasts.append(el);
     setTimeout(() => el.classList.add('out'), ms);
     setTimeout(() => el.remove(), ms + 600);

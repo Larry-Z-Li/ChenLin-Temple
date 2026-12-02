@@ -11,6 +11,7 @@ const PATHS: Record<string, string> = {
   prostrate: '<circle cx="5" cy="17.5" r="2"/><path d="M7.5 16.5C10 11 15 9.5 18.5 12l1.5 8"/><path d="M18.5 12 14 20h6"/><path d="M2 21h20"/>', // a full prostration, brow to the floor
   stand: '<circle cx="9" cy="4.5" r="2"/><path d="M9 7.5v7l-3 6M9 14.5l3 6M5 11l4-2.5 4 2.5"/><path d="M19 20V8M16 11l3-3 3 3"/>', // standing up
   cloud: '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',
+  bag: '<path d="M5.5 9h13l1 11.5h-15z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9.5 13.5h5"/>', // a cloth bag: what's carried
 };
 
 export function icon(name: keyof typeof PATHS | string) {

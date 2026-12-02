@@ -266,7 +266,7 @@ function finish(r: { status: number; data: Record<string, unknown> }): string | 
 }
 
 const ERR: Record<string, I18nKey> = {
-  email: 'account.err.email', password: 'account.err.password', name: 'account.err.name', taken: 'account.err.taken',
+  banned: 'account.err.banned', email: 'account.err.email', password: 'account.err.password', name: 'account.err.name', taken: 'account.err.taken',
   slow: 'account.err.slow', bot: 'account.err.bot', expired: 'account.resetExpired', invalid: 'account.err.invalid', off: 'account.err.off', network: 'account.err.network', generic: 'account.err.generic',
 };
 

@@ -45,11 +45,14 @@ export const nightGlow = {
       for (const m of [this.lanternBody, this.stoneWindow, this.paper, ...lampBodies]) (m.fog = !clear), (m.needsUpdate = true);
     }
     this.lanternBody.emissiveIntensity = 0.35 + 1.4 * night;
-    this.lanternHalo.opacity = 0.55 * night;
-    this.lanternHalo.visible = night > 0.01; // (by day the glows aren't drawn at all: each is a draw call)
+    // The round halos round lanterns, lamps and stone lantern windows are gone: a flat disc of light hung in the air
+    // round every lamp read as a sticker, not as light (visitors said so). The lamps' own glow is in their bodies and
+    // their light on the ground; on high graphics the picture's own glow (core/ambientShade.ts) bleeds soft light.
+    this.lanternHalo.opacity = 0;
+    this.lanternHalo.visible = false;
     this.stoneWindow.emissiveIntensity = 0.9 + 2.2 * night;
-    this.stoneHalo.opacity = 0.6 * night;
-    this.stoneHalo.visible = night > 0.01;
+    this.stoneHalo.opacity = 0;
+    this.stoneHalo.visible = false;
     this.paper.emissiveIntensity = 0.3 + 1.6 * night;
     for (const fn of tracked) fn(night);
   },
@@ -86,17 +89,24 @@ export function whiteColors(geo: THREE.BufferGeometry) {
 
 /**
  * Soft additive halos (one draw call) at the given points, fading in after dark.
- * `size` is the halo diameter in metres; `day` is the opacity kept in daylight (e.g. indoor lamps).
+ * `size` is the halo diameter in metres; `day` is the opacity kept in daylight (e.g. indoor lamps). Only `flame` ones
+ * are drawn now: the glow of a lit lamp cup. (The wide discs round lanterns and path lamps read as stickers hung in
+ * the air, and went; with them, by mistake, went the lamps' flames' glow: a lit cup looked unlit.)
  */
-export function haloPoints(positions: number[], colors: number[], size: number, max = 0.7, day = 0) {
+export function haloPoints(positions: number[], colors: number[], size: number, max = 0.7, day = 0, flame = false) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   const mat = new THREE.PointsMaterial({ map: glowTexture(), size, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: day, depthWrite: false, blending: THREE.AdditiveBlending });
   const points = new THREE.Points(geo, mat);
-  nightGlow.track((n) => {
-    mat.opacity = day + (max - day) * n;
-    points.visible = mat.opacity > 0.01;
-  });
+  if (flame) { // (a small flame's own glow: a lit lamp cup on a hall's shelves. These stay)
+    nightGlow.track((n) => {
+      mat.opacity = day + (max - day) * n;
+      points.visible = mat.opacity > 0.01;
+    });
+    return points;
+  }
+  points.visible = false; // (a lantern's or a path lamp's: not drawn any more, see nightGlow.update. Kept, so whatever adds one needn't change)
+  mat.opacity = 0;
   return points;
 }

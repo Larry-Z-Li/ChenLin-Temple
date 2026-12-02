@@ -19,6 +19,8 @@ export const LOCALES: Record<string, { label: string; load: () => Promise<Dict> 
   en: { label: 'English', load: async () => en },
   ja: { label: '日本語', load: () => import('./locales/ja').then((m) => m.default) },
   ko: { label: '한국어', load: () => import('./locales/ko').then((m) => m.default) },
+  vi: { label: 'Tiếng Việt', load: () => import('./locales/vi').then((m) => m.default) },
+  th: { label: 'ภาษาไทย', load: () => import('./locales/th').then((m) => m.default) },
 };
 
 let current = 'en';

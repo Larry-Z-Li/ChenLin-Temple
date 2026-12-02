@@ -17,7 +17,7 @@ const DEFAULT_FROM = '辰霖學院 Chenlin Academy <no-reply@chenlin9.com>';
 const MAX_PER_DAY = Math.max(1, Number(process.env.MAIL_PER_DAY) || 100);
 const MAX_PER_HOUR = Math.max(1, Math.min(MAX_PER_DAY, Number(process.env.MAIL_PER_HOUR) || Math.min(40, MAX_PER_DAY)));
 
-export const MAIL_LANGS: readonly MailLang[] = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko'];
+export const MAIL_LANGS: readonly MailLang[] = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko', 'vi', 'th'];
 export const mailLang = (v: unknown): MailLang => (MAIL_LANGS.includes(v as MailLang) ? (v as MailLang) : 'zh-Hant');
 
 /** Local development (never production, never Render): links may be logged when there is no key. */
@@ -117,6 +117,22 @@ const VERIFY: Record<MailLang, Words> = {
     valid: '이 링크는 24시간 동안 유효합니다. 7일 이내에 확인되지 않은 계정은 삭제됩니다.',
     ignore: '가입하신 적이 없다면 이 메일은 무시하셔도 됩니다.',
   },
+  vi: {
+    subject: '辰霖學院: Xin xác nhận email của bạn',
+    lead: 'Chào mừng bạn đến với 辰霖學院 Học viện Thần Lâm. Xin xác nhận địa chỉ email bằng nút bên dưới; sau đó bạn có thể treo đèn lồng ước nguyện và cờ cầu nguyện trong chùa.',
+    button: 'Xác nhận email',
+    orOpen: 'Hoặc mở liên kết này trong trình duyệt:',
+    valid: 'Liên kết này có hiệu lực trong 24 giờ. Tài khoản không được xác nhận trong 7 ngày sẽ bị xóa.',
+    ignore: 'Nếu bạn không đăng ký, bạn có thể bỏ qua email này.',
+  },
+  th: {
+    subject: '辰霖學院: โปรดยืนยันอีเมลของคุณ',
+    lead: 'ยินดีต้อนรับสู่ 辰霖學院 สถาบันเฉินหลิน โปรดยืนยันอีเมลของคุณด้วยปุ่มด้านล่าง จากนั้นคุณจะแขวนโคมอธิษฐานและธงมนตร์ในวัดได้',
+    button: 'ยืนยันอีเมล',
+    orOpen: 'หรือเปิดลิงก์นี้ในเบราว์เซอร์:',
+    valid: 'ลิงก์นี้ใช้ได้ 24 ชั่วโมง บัญชีที่ไม่ได้ยืนยันภายใน 7 วันจะถูกลบ',
+    ignore: 'หากคุณไม่ได้สมัคร ก็ไม่ต้องสนใจอีเมลนี้',
+  },
 };
 
 const RESET: Record<MailLang, Words> = {
@@ -159,6 +175,22 @@ const RESET: Record<MailLang, Words> = {
     orOpen: '또는 이 링크를 브라우저에서 열어 주세요:',
     valid: '이 링크는 1시간 동안 유효하며 한 번만 사용할 수 있습니다.',
     ignore: '요청하신 적이 없다면 이 메일은 무시하셔도 됩니다. 비밀번호는 바뀌지 않습니다.',
+  },
+  vi: {
+    subject: '辰霖學院: Đặt lại mật khẩu',
+    lead: 'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản 辰霖學院 Học viện Thần Lâm của bạn. Hãy chọn mật khẩu mới bằng nút bên dưới.',
+    button: 'Đặt lại mật khẩu',
+    orOpen: 'Hoặc mở liên kết này trong trình duyệt:',
+    valid: 'Liên kết này có hiệu lực trong 1 giờ và chỉ dùng được một lần.',
+    ignore: 'Nếu bạn không yêu cầu, hãy bỏ qua email này: mật khẩu của bạn vẫn giữ nguyên.',
+  },
+  th: {
+    subject: '辰霖學院: ตั้งรหัสผ่านใหม่',
+    lead: 'เราได้รับคำขอตั้งรหัสผ่านใหม่สำหรับบัญชี 辰霖學院 สถาบันเฉินหลิน ของคุณ เลือกรหัสผ่านใหม่ด้วยปุ่มด้านล่าง',
+    button: 'ตั้งรหัสผ่านใหม่',
+    orOpen: 'หรือเปิดลิงก์นี้ในเบราว์เซอร์:',
+    valid: 'ลิงก์นี้ใช้ได้ 1 ชั่วโมง และใช้ได้เพียงครั้งเดียว',
+    ignore: 'หากคุณไม่ได้ขอ ก็ไม่ต้องสนใจอีเมลนี้ รหัสผ่านของคุณจะยังเหมือนเดิม',
   },
 };
 

@@ -12,7 +12,7 @@ export interface Settings {
    * 'auto' = phones boot low (then may probe up to high); desktop starts high and may fall to low.
    * Manual 'high' / 'low' skip the probe.
    */
-  graphics: 'auto' | 'high' | 'low';
+  graphics: 'auto' | 'high' | 'medium' | 'low';
   /** Set when 'auto' found this device too slow for high (kept, so it won't probe again). */
   autoLow: boolean;
   /** Set when a phone's high probe settled successfully (next visit still boots low, then promotes sooner). */
@@ -115,7 +115,7 @@ export function setSessionGraphics(level: 'high' | 'low' | null) {
  */
 const HIGH_DROPPED = 'temple.highDropped';
 export function dropChosenHigh() {
-  if (!isTouchDevice || settings.graphics !== 'high') return;
+  if (!isTouchDevice || (settings.graphics !== 'high' && settings.graphics !== 'medium')) return; // (medium holds all high does but the shadows' one picture)
   settings.graphics = 'auto';
   settings.autoHigh = false;
   settings.autoLow = true;
@@ -191,9 +191,13 @@ export function endHighProbe(ok: boolean) {
   saveSettings();
 }
 
-export function graphicsLevel(): 'high' | 'low' {
-  if (settings.graphics === 'high') return 'high';
-  if (settings.graphics === 'low') return 'low';
+/**
+ * High: everything. Medium: all of it but the sun's shadows (the dearest single thing drawn: the temple drawn a second
+ * time from the sun, and read at every dot of the picture); picked by hand only. Low: no shadows either, no grass and
+ * small flowers, half the lamps, a nearer horizon.
+ */
+export function graphicsLevel(): 'high' | 'medium' | 'low' {
+  if (settings.graphics !== 'auto') return settings.graphics;
   if (sessionLevel) return sessionLevel;
   // Auto: a strong phone starts high; a mid one starts high once a try at it has held (see game.ts), else low; a weak
   // one stays low. Desktop starts high. Any of them low for good once high proved too much (autoLow). Starting high

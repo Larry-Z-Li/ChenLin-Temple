@@ -2,17 +2,16 @@ import * as THREE from 'three';
 import { WAYMARKS, type WaymarkArm } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
-import { canvasTexture } from '../core/textures';
+import { signTexture } from './signs';
 import { onLocaleChange, t, type I18nKey } from '../i18n';
 import { addLamp } from '../world/lightPool';
 import { nightGlow } from '../world/nightGlow';
 import { box, cylinder, mat } from './materials';
+import { groundShadow } from '../world/groundShadows';
 
 const wood = mat(0x4a2214, { roughness: 0.7 });
 const red = mat(THEME.column, { roughness: 0.55 });
 const stone = mat(0x9a958a, { roughness: 0.95 });
-const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-const timber = '#3a1c10', timberHi = '#5a3220', glyph = hex(THEME.goldLeaf);
 
 function bearingOf(yaw: number): 'E' | 'N' | 'W' | 'S' | null {
   const x = Math.cos(yaw), z = -Math.sin(yaw), eps = 1e-3;
@@ -33,8 +32,8 @@ export function waymarkArmText(arm: WaymarkArm): string {
 }
 
 /** The plates: 0.3 m tall (a 160 px grid), the lettering ~19 cm, filling them; each plate as long as its words. */
-const GRID_H = 160, PX_PER_M = GRID_H / 0.3, PAD = 34, MIN_W = 220;
-const PLATE_FONT = '700 104px "Noto Serif TC", "Songti TC", Georgia, serif';
+const GRID_H = 160, PX_PER_M = GRID_H / 0.3, PAD = 46, MIN_W = 220;
+const PLATE_FONT = '700 78px "Noto Serif TC", "Songti TC", Georgia, serif';
 let measurer: CanvasRenderingContext2D | null = null;
 /** A plate's length on the grid (px) for these words. */
 function plateWidth(label: string) {
@@ -42,36 +41,9 @@ function plateWidth(label: string) {
   measurer.font = PLATE_FONT;
   return Math.max(MIN_W, Math.ceil(measurer.measureText(label).width) + PAD * 2);
 }
-/** Carved timber: grain board, gold-painted glyphs (squeezed to fit, in another language); the finger tip is the arrow. */
+/** The shared sign style (painted dark wood, double gold line, gold-leaf lettering); the finger tip is the arrow. */
 function plateTex(label: string, w: number) {
-  return canvasTexture(w * 2, GRID_H * 2, (c) => {
-    c.scale(2, 2); // (drawn at twice the grid: sharp up close)
-    c.fillStyle = timber;
-    c.fillRect(0, 0, w, GRID_H);
-    c.strokeStyle = timberHi;
-    c.lineWidth = 1.5;
-    for (let y = 12; y < GRID_H; y += 11) {
-      c.beginPath();
-      c.moveTo(0, y + Math.sin(y * 0.4) * 2);
-      c.lineTo(w, y + Math.sin(y * 0.4 + 1) * 2);
-      c.stroke();
-    }
-    c.strokeStyle = 'rgba(0,0,0,0.35)';
-    c.lineWidth = 4;
-    c.strokeRect(7, 7, w - 14, GRID_H - 14);
-    c.strokeStyle = 'rgba(255,220,160,0.12)';
-    c.lineWidth = 2;
-    c.strokeRect(11, 11, w - 22, GRID_H - 22);
-    c.fillStyle = glyph;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = PLATE_FONT;
-    c.shadowColor = 'rgba(0,0,0,0.45)';
-    c.shadowBlur = 0;
-    c.shadowOffsetX = 2;
-    c.shadowOffsetY = 3;
-    c.fillText(label, w / 2, GRID_H / 2 + 4, w - PAD * 1.4);
-  });
+  return signTexture(label, { w: w * 2, h: GRID_H * 2, tone: 'wood', font: PLATE_FONT.replace('104px', '160px') });
 }
 
 /** The post's top radius: the fingers start at it. */
@@ -164,6 +136,7 @@ export function buildWaymarks(ctx: WorldContext) {
     const y = ctx.ground.heightAt(spot.x, spot.z);
     g.position.set(spot.x, y, spot.z);
     ctx.scene.add(g);
+    groundShadow(spot.x, y, spot.z, 1.3);
     ctx.collisions.addCircle(spot.x, spot.z, 0.35);
     addLamp({ x: spot.x, y: y + (g.userData.lampY as number), z: spot.z, color: 0xffc48a, intensity: 5, range: 8, decay: 1.6 });
   }

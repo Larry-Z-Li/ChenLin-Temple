@@ -66,6 +66,38 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em
 body.touch .prompt.wheel-off, body.touch .prompt.circle-hint { bottom: 290px; }
 @media (max-height: 500px) { body.touch .prompt.wheel-off, body.touch .prompt.circle-hint { bottom: 120px; } }
 .prompt.busy { opacity: 0.7; font-style: italic; }
+/* before a hall's offering table: offer fruit, flowers, water (above the prompt, which is the incense's) */
+/* making perfume at a mortar: the steps, what to do now, and the ways out (the view is closed in on the mortar above it) */
+.perfume-card { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); padding: 12px 14px 14px; gap: 10px; }
+.perfume-title { font: 600 16px var(--serif); text-align: center; }
+.perfume-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; font-size: 11px; line-height: 1.25; text-align: center; color: var(--muted); }
+.perfume-steps li { counter-increment: s; padding: 4px 2px; border-radius: 8px; border: 1px solid transparent; }
+.perfume-steps li::before { content: counter(s); display: block; font: 600 13px var(--sans); }
+.perfume-steps li.done { opacity: 0.55; }
+.perfume-steps li.now { color: var(--ink); border-color: var(--gold); background: rgba(255, 255, 255, 0.07); }
+.perfume-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.perfume-bar > div { height: 100%; width: 0; background: var(--gold); transition: width 0.08s linear; }
+.perfume-act { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+.perfume-act kbd { font: 600 12px var(--sans); padding: 1px 7px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.7; }
+.perfume-act.none { opacity: 0.5; }
+.perfume-act:disabled { opacity: 0.6; }
+.perfume-hint { min-height: 1.3em; font-size: 13px; text-align: center; color: var(--muted); }
+.perfume-ways { display: flex; justify-content: space-between; gap: 8px; }
+.perfume-ways .icon-btn { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 0 12px; }
+.perfume-ways kbd { font: 600 11px var(--sans); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--panel-border); }
+body.touch .perfume-card kbd { display: none; }
+body.intro .start-menu-row { display: none; } /* (on the start page already) */
+.offer-bar { position: absolute; bottom: 162px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: calc(100vw - 24px); width: max-content; }
+.offer-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(8px); font-size: 15px; cursor: pointer; white-space: nowrap; }
+.offer-btn:active { transform: scale(0.97); }
+.offer-btn.none { opacity: 0.55; }
+.offer-btn kbd { font: 600 12px var(--sans); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--panel-border); }
+.offer-n { font-size: 13px; color: var(--muted); }
+.offer-n:empty { display: none; }
+body.touch .offer-bar { bottom: 290px; gap: 6px; }
+body.touch .offer-btn { font-size: 14px; padding: 9px 13px; }
+body.touch .offer-btn kbd { display: none; }
+@media (max-height: 500px) { body.touch .offer-bar { bottom: 120px; } }
 .prompt.label { cursor: default; pointer-events: none; font: 15px var(--serif); }
 
 .seatbar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(8px); max-width: calc(100vw - 32px); overflow-x: auto; }
@@ -585,3 +617,52 @@ html[lang='en'] .entry-server-btn, html[lang='en'] .entry-server-item { letter-s
 .thangka-view-title { font: 600 18px/1.4 var(--display); letter-spacing: 0.12em; color: #f3dcaa; text-align: center; }
 .thangka-view-close { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(243, 220, 170, 0.55); background: rgba(16, 20, 26, 0.6); color: #f3dcaa; font-size: 18px; cursor: pointer; }
 @keyframes thangka-in { from { opacity: 0; } }
+
+/* The planted gardens (activities/garden.ts): the seed hut's shop and the seeds held (one panel), and the words that
+   stand in the air over a planting. */
+.garden-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 32px)); max-height: min(74vh, 600px); z-index: 30; pointer-events: auto; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.garden-list { overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 6px; -webkit-overflow-scrolling: touch; }
+.garden-balance { font: 600 15px var(--sans); padding: 2px 0 4px; }
+.garden-group { margin-top: 8px; font: 600 13px var(--sans); letter-spacing: 0.06em; color: var(--gold); }
+.garden-note { font-size: 12.5px; line-height: 1.45; opacity: 0.82; }
+.seed-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px 4px 10px; border-radius: 10px; border: 1px solid var(--panel-border); background: rgba(255, 255, 255, 0.05); color: inherit; font: inherit; text-align: left; }
+.seed-row .fruit-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
+.seed-name { flex: 1; font-size: 15px; }
+.seed-held { font-size: 13px; opacity: 0.8; min-width: 2.2em; text-align: right; }
+.seed-buy { flex: none; min-width: 84px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--panel-border); background: var(--accent); color: var(--accent-ink); font: 600 13px var(--sans); cursor: pointer; }
+.seed-buy:disabled { background: transparent; color: inherit; opacity: 0.45; cursor: default; }
+button.seed-pick { width: 100%; cursor: pointer; padding-right: 12px; }
+button.seed-pick:hover, .seed-buy:not(:disabled):hover { border-color: var(--accent); }
+.plot-tag { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; padding: 7px 13px 8px; border-radius: 12px; background: rgba(22, 24, 30, 0.62); border: 1px solid var(--panel-border); text-align: center; white-space: nowrap; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.plot-tag::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: rgba(22, 24, 30, 0.62); border-right: 1px solid var(--panel-border); border-bottom: 1px solid var(--panel-border); }
+.plot-tag-name { font: 600 14.5px var(--sans); }
+.plot-tag-sub { font-size: 12.5px; opacity: 0.85; margin-top: 1px; }
+body.intro .plot-tag, body.intro .garden-panel { display: none !important; }
+
+/* The inventory (the hotbar's bag): what's carried, in a panel over the hotbar. */
+.bag-panel { left: 50%; transform: translateX(-50%); bottom: 88px; width: min(360px, calc(100vw - 24px)); max-height: min(52vh, 420px); z-index: 20; pointer-events: auto; }
+.bag-list { overflow-y: auto; padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.bag-group { margin-top: 4px; font: 600 12.5px var(--sans); letter-spacing: 0.06em; color: var(--gold); }
+.bag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.bag-empty { padding: 10px 0 4px; font-size: 14px; opacity: 0.8; }
+.quick-actions .icon-btn { position: relative; }
+.bag-n { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #d9a441; color: #17191d; font: 700 10px/16px var(--sans); text-align: center; }
+body.touch .bag-n { right: 2px; top: 1px; }
+body.touch .bag-panel { bottom: 80px; }
+@media (orientation: landscape) and (max-height: 540px) { body.touch .bag-panel { bottom: 70px; max-height: 60vh; } }
+body.touch:has(.panel.bag-panel:not(.hidden)) .joystick { display: none; }
+
+.perfume-pick-title { font-size: 12.5px; opacity: 0.85; margin-bottom: 4px; }
+.perfume-pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: auto; }
+.perfume-pick .fruit-chip { font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
+
+/* The menu of what to offer at a hall's table (which fruit, flower or bottle). */
+.choice-panel { z-index: 25; bottom: 150px; }
+body.touch .choice-panel { bottom: 300px; }
+.choice-chip { font: inherit; font-size: 14px; color: inherit; cursor: pointer; padding: 6px 12px; pointer-events: auto; }
+.choice-all { align-self: flex-start; margin-top: 4px; pointer-events: auto; }
+
+/* A warning from the temple's keepers (crops thrown away, a ban): in red. */
+.toast.warn { background: rgba(150, 22, 22, 0.92); border-color: #ff7b6b; color: #fff; font-weight: 600; }
+
+.perfume-needs { font-size: 13px; text-align: center; color: var(--gold); }

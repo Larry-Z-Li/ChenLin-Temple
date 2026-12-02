@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { applyNightLight } from '../world/lightPool';
+import { surfaceDetail } from './surfaceDetail';
 
 /**
  * Static batching: the buildings are made of thousands of small meshes, and every mesh costs a draw
@@ -139,6 +141,12 @@ function plainMaterial(like: THREE.MeshStandardMaterial) {
   const k = matKey(like);
   let m = plainMats.get(k);
   if (!m) plainMats.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: qRough(like.roughness), metalness: qMetal(like.metalness), flatShading: like.flatShading, side: like.side, polygonOffset: like.polygonOffset, polygonOffsetFactor: like.polygonOffsetFactor, polygonOffsetUnits: like.polygonOffsetUnits })));
+  if (!m.userData.detailed) { // (worn paint, stone and plaster: a few percent of variation, worked out in the shader: core/surfaceDetail.ts)
+    m.userData.detailed = true;
+    m.onBeforeCompile = (sh) => { applyNightLight(sh); surfaceDetail(sh); }; // (the lamplight patch every standard material gets, kept)
+    const base = THREE.MeshStandardMaterial.prototype.customProgramCacheKey;
+    m.customProgramCacheKey = function (this: THREE.Material) { return `${base.call(this)}|detail`; };
+  }
   return m;
 }
 

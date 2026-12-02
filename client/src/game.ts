@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
+import type { Flower, Fruit } from '../../shared/protocol';
 import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX, WORLDS } from '../../shared/protocol';
 import { VIEW_R_OUT } from '../../shared/view';
 import { Circumambulation } from './activities/circumambulation';
@@ -27,6 +28,7 @@ import { Soundscape } from './audio/soundscape';
 import { CaveMusicPanel } from './ui/caveMusicPanel';
 import { buildBenches } from './buildings/benches';
 import { fullStatueCount, updateStatueDetail } from './buildings/statue';
+import { drawStatueShadows } from './buildings/statueLight';
 import { initModelLoading } from './core/modelLoader';
 import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
@@ -34,16 +36,19 @@ import { buildNineSyllables } from './buildings/nineSyllables';
 import { buildQimenDoors } from './buildings/qimenDoors';
 import { buildEaveLanterns, buildHall } from './buildings/hall';
 import { buildLecterns } from './buildings/lecterns';
-import { buildHuts } from './buildings/hut';
+import { buildHuts, buildPerfumeHut } from './buildings/hut';
+import { buildSeedHut } from './buildings/seedHut';
+import { Garden } from './activities/garden';
+import { Perfume } from './activities/perfume';
 import { buildPagodas } from './buildings/pagodas';
 import { buildMapBoard } from './buildings/mapBoard';
 import { PrayerWheels } from './buildings/prayerWheels';
 import { GreatWheels } from './buildings/greatWheel';
-import { buildStupas } from './buildings/stupas';
+import { buildMountainStupas, buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
 import { closeThangka, thangkaShown } from './ui/thangkaView';
 import { saveResume, type Resume } from './ui/resume';
-import { BASIN, BODHI_TREE, caveFallsLocal, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
+import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, caveFallsLocal, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
 import { markCrashed, phoneTier } from './config/device';
@@ -73,12 +78,15 @@ import { buildKoi } from './world/koi';
 import { buildLanterns } from './world/lanterns';
 import { buildLeaves } from './world/leaves';
 import { buildPrayerFlags } from './world/prayerFlags';
-import { buildSky, setDebugHours } from './world/sky';
+import { buildSky, lighting, setDebugHours, setTempleTimeZone } from './world/sky';
+import { useColourGrade } from './core/colourGrade';
+import { setSurfaceDetail } from './core/surfaceDetail';
 import { buildTerrain, buildTerrainSkirt } from './world/terrain';
 import { cullFar, farCulled, updateFarCull } from './core/farCull';
 import { registerDrawDistance, updateDrawDistance } from './core/drawDistance';
 import { mergeRigid, mergeStatic } from './core/staticMerge';
 import { warmShaders } from './core/warmShaders';
+import { GradualReveal } from './core/gradualReveal';
 import { viewer } from './core/viewer';
 import { assignInteriors, hallAt, interiorLayer, isGlow, updateInteriors } from './core/interiorCull';
 import { buildVegetation } from './world/vegetation';
@@ -88,6 +96,9 @@ import { buildFireflies } from './world/fireflies';
 import { inCaveRecess } from './world/caveFalls';
 import { buildCaveFallsWorld } from './world/caveFallsWorld';
 import { buildRocks } from './world/rocks';
+import { buildGroundShadows } from './world/groundShadows';
+import { AmbientShade } from './core/ambientShade';
+import { riverWaterMaterial } from './world/water';
 
 /**
  * Build the world and start rendering. It opens on the entry screen's intro (your monk pacing on the
@@ -114,7 +125,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // The sun's shadow map is drawn every other frame (see the loop): a few hundred draws saved each time, and the light and
   // its map stay matched in between, so nothing jumps
   renderer.shadowMap.autoUpdate = false;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  useColourGrade(renderer, import.meta.env.DEV && location.search.includes('nograde')); // (the film curve, and the temple's grade: core/colourGrade.ts; ?nograde, local runs: without it, to compare)
   renderer.toneMappingExposure = 1.0;
   appEl.append(renderer.domElement);
 
@@ -184,17 +195,20 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   buildRiverColliders(ctx);
   buildFireflies(ctx); // (after dark, over the streams' banks and round the pond)
   const stupas = buildStupas(ctx);
+  buildMountainStupas(ctx); // (一百零八塔: a hundred and eight more round the valley, up on the mountains: plain ones, one draw)
   buildPrayerFlags(ctx, stupas);
   const flagRing = buildFlagRing(ctx); // (the ring of lines round the temples Garuda hangs flags on)
   staticBuild(() => buildDecorations(ctx, stupas));
   staticBuild(() => buildLanterns(ctx));
   staticBuild(() => buildGardens(ctx, models));
-  const flowerGarden = staticBuild(() => buildFlowerGarden(ctx)); // (walls, paths, edging and lights merge; the beds' instanced flowers stay as they are)
+  staticBuild(() => buildFlowerGarden(ctx)); // (walls, paths, edging and lights merge; the beds' instanced flowers stay as they are)
   const waterTableBuilt = staticBuild(() => buildWaterTables(ctx)); // 取水 round the release pond (their bowls stay instanced)
   buildCourtLights(ctx); // (the stupa court's ground lights: on its paving, which the gardens lay)
   const ridge = staticBuild(() => buildRidgePath(ctx));
   staticBuild(() => buildPagodas(ctx));
   staticBuild(() => buildHuts(ctx));
+  staticBuild(() => buildSeedHut(ctx)); // (種子舖: seeds for the two gardens)
+  const perfumeStations = staticBuild(() => buildPerfumeHut(ctx)); // (製香坊: its three mortars' places)
   buildKoi(ctx);
   buildLeaves(ctx, camera);
   const { orchard } = staticBuild(() => buildVegetation(ctx)); // (fixed scenery: tiled for the draw distance)
@@ -203,19 +217,33 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // Real lights for the hall interiors nearest you (8, or 4 on low graphics); outdoor lamps use the night light map. See lightPool.
   const lights = new LightPool(scene, 8);
 
-  // High / low graphics: pixel ratio, shadows, grass & flowers, how many lamps really light.
+  const shade = new AmbientShade(renderer);
+  /** The soft rounds under small things (world/groundShadows.ts): put away where the shade above does their work. */
+  let groundRounds: THREE.Object3D | null = null;
+  if (import.meta.env.DEV && location.search.includes('shadeonly')) shade.only = true;
+  // High / medium / low graphics: pixel ratio, shadows (high only), grass & flowers, how many lamps really light.
   // On high the resolution adapts (see measure): sharpness gives way first, before shadows or lights.
   const SCALES = [2, 1.75, 1.5, 1.25, 1];
   // (every device starts at 1.5x, a weak phone at 1x, and steps up after a sustained high frame rate, or down when it sags)
   let scaleStep = phoneTier === 'weak' ? 4 : 2;
   const pixelRatio = () => Math.min(window.devicePixelRatio, SCALES[scaleStep]);
   const applyGraphics = () => {
-    const low = graphicsLevel() === 'low';
+    const level = graphicsLevel(), low = level === 'low', shadows = level === 'high'; // (medium: high without the sun's shadows)
     lights.setActive(low ? 4 : 8);
     renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
-    renderer.shadowMap.enabled = !low;
-    sky.sun.castShadow = !low;
+    renderer.shadowMap.enabled = shadows;
+    sky.sun.castShadow = shadows;
+    // (the wide shadow past the near one: world/sky.ts; it's a light, and counted only when shown. Not on phones: its
+    // map is another 16 MB of graphics memory, and iPhones on Auto already run out of it flying in: the reports say so)
+    sky.wide.visible = shadows && !isTouchDevice;
+    // The shade in corners and under things, and the glow round lamps and the deities (core/ambientShade.ts): high
+    // graphics. On a phone only when High was chosen by hand (not what Auto settles on), and in its lighter form: on
+    // phones there was none of it, so High there had flat corners and no glow at all. (?noshade, local runs: without.)
+    shade.lite = isTouchDevice;
+    shade.enabled = level === 'high' && (!isTouchDevice || settings.graphics === 'high') && !(import.meta.env.DEV && location.search.includes('noshade'));
     for (const m of ctx.detailMeshes) m.visible = !low;
+    setSurfaceDetail(!low); // (the flat colours' wear and grain: core/surfaceDetail.ts)
+    if (groundRounds) groundRounds.visible = !low && !shade.enabled; // (after the line above: it's one of those)
     scene.traverse((o) => {
       const mat = (o as THREE.Mesh).material;
       if (mat) (Array.isArray(mat) ? mat : [mat]).forEach((m) => (m.needsUpdate = true));
@@ -259,7 +287,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const chants = new ChantPlayer();
   // Birdsong comes from the orchard, the Bodhi tree, the cherry avenue and the forest edge.
   const birdPoints = [
-    ...orchard.trees.map((t) => new THREE.Vector3(t.x, 3, t.z)),
+    ...TREE_PLOT_SPOTS.filter((_, i) => i % 9 === 4).map((t) => new THREE.Vector3(t.x, 3, t.z)),
     new THREE.Vector3(BODHI_TREE.x, 6, BODHI_TREE.z),
     ...[PLAZA.z - 10, PLAZA.z + 2].flatMap((z) => [new THREE.Vector3(-16, 4, z), new THREE.Vector3(16, 4, z)]),
     new THREE.Vector3(CHERRY_GROVE.x, 4, CHERRY_GROVE.z),
@@ -268,9 +296,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const soundscape = new Soundscape(birdPoints);
 
   const bigMap = new BigMap(uiEl);
-  const openMap = () => (circle.stop(), seat.endStanding(), bigMap.toggle());
-  const minimap = new Minimap(uiEl, openMap);
-  /** No flying from inside a hall: step outside first. */
+  const minimap = new Minimap(uiEl, () => bigMap.toggle());
+  /** Inside a hall's walls. No flying from there (step outside first), no running, and a slower walk. */
   const insideHall = () => HALLS.some((h) => {
     const [ex, ez] = hallHalf(h);
     return Math.abs(player.pos.x - h.x) < ex && Math.abs(player.pos.z - h.z) < ez;
@@ -288,10 +315,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     onSeatAction: (a) => seat.action(a),
     onStandAction: (a) => phase === 'play' && !circle.active && !landing && !cloud.riding && !bodhiBell.active && seat.standAction(a),
     onChants: () => chantPanel.show(!chantPanel.isOpen),
-    onMap: openMap,
+    onFastTravel: () => (insideHall() ? hud.toast(t('travel.inside')) : (circle.stop(), seat.endStanding(), bigMap.toggle(true))),
+    onMap: () => bigMap.toggle(),
     onPrompt: () => (circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : !seat.seated && useInteraction()),
     onWheelOff: () => (circle.active ? circle.stop() : gw.getOff()),
     onCircle: () => startCircle(),
+    onOffer: (kind) => offerings.offer(kind),
     onBow: () => bow(),
     onBeadStep: (dir) => mala.step(dir),
     onGraphics: () => applyGraphics(),
@@ -316,12 +345,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // (sent with a bug report from Settings: which server, where you stood, what you were at)
   // `gfx`: what the graphics held (to tell a phone running out of graphics memory from one whose graphics gave up mid-frame).
   hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase: landing ? 'landing' : phase, gfx: gfxNote(), scale: SCALES[scaleStep], full: fullStatueCount() });
+  let revealNote = () => ''; // (how the first-time sending went: set once the frames begin)
   const gfxNote = () => {
     try {
       const m = renderer.info.memory, lost = Number(sessionStorage.getItem('temple.lostAt') || 0);
       return [phoneTier ?? 'desktop', graphicsLevel(), `px ${renderer.getPixelRatio()}`, `tex ${m.textures}`, `geo ${m.geometries}`, `progs ${renderer.info.programs?.length ?? '?'}`,
         `draws ${renderer.info.render.calls}`, `up ${Math.round(performance.now() / 1000)} s`, `drawn ${livedFor.toFixed(1)} s`, lost ? `lost ${Math.round((Date.now() - lost) / 1000)} s ago` : 'first loss',
-        `mem ${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? '?'}`].join(' · ');
+        `mem ${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? '?'}`, revealNote()].join(' · ');
     } catch {
       return '?';
     }
@@ -399,12 +429,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   net.on('push', (id, by, speed) => wheels.setSpeed(id, speed, false, by === net.id ? 'self' : by)); // whoever pushed last owns its turns
   // 功德: 1 for every 5 turns of a wheel you set going; incense 10, a fruit offered 1, a deer fed 1,
   // a great prostration (大禮拜) 10, hanging a lantern 100, praying for one 20
-  hud.setMerit(settings.merit);
+  // (what's shown is what's left to spend: all earned, less what went on seeds at the seed hut)
+  let garden: Garden | undefined;
+  const meritLeft = () => Math.max(0, settings.merit - (garden?.spent ?? 0));
+  hud.setMerit(meritLeft());
   const addMerit = (n: number, source: string) => {
     settings.merit += n;
     account.addProgress(`merit.${source}`, n); // (the Profile's breakdown; signed-in players only)
     saveSettings();
-    hud.meritPop(n, settings.merit); // "+n" floats over to the 功德 drawer
+    hud.meritPop(n, meritLeft()); // "+n" floats over to the 功德 drawer
   };
   /** The Profile's counts (`count.<what>` on the account, signed-in players only): wheels turned, laps, offerings, prayers, lamps. */
   const tally = (what: string, n = 1) => {
@@ -416,13 +449,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // account's merit and settings (the language too, if it has one).
   account.onChange((acc, kind) => {
     if (acc && kind !== 'update') {
-      hud.setMerit(settings.merit);
+      hud.setMerit(meritLeft());
       hud.syncSettings();
       if (settings.langChosen && settings.lang !== getLocale()) void setLocale(settings.lang);
     }
     if (kind === 'in' || kind === 'out') net.reconnect();
   });
-  if (account.current) { hud.setMerit(settings.merit); hud.syncSettings(); } // (it answered before the world was built)
+  if (account.current) { hud.setMerit(meritLeft()); hud.syncSettings(); } // (it answered before the world was built)
   let wheelTurns = 0;
   // 繞塔: each clockwise lap of the stupa circled on autopilot (press Q there), 20 and, from the first on, a trail of
   // light; laps walked on foot count for nothing
@@ -483,15 +516,36 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   circle.onStart = () => seat.endStanding();
   circle.onPress = () => hud.bumpMash();
   const startCircle = () => {
-    if (phase !== 'play' || landing || bodhiBell.active || cloud.riding || gw.controlling || seat.seated || offerings.busy || blessing.active || waterTable.active) return;
+    if (phase !== 'play' || landing || bodhiBell.active || cloud.riding || gw.controlling || seat.seated || offerings.busy || blessing.active || waterTable.active || perfume.active) return;
     circle.canStart && circle.start();
   };
   sutra.onClose = () => seat.setFocus('sutra'); // the reader's ✕: put the sutra away (seated or standing; beads stay)
-  const offerings = new Offerings(ctx, net, hud, orchard, player, flowerGarden.plants);
+  const offerings = new Offerings(ctx, net, hud, orchard, player);
+  // The planted gardens: seeds bought with merit at the seed hut, planted in the flower garden's beds and the tree garden's plots.
+  const planted = (garden = new Garden(ctx, net, hud, player, camera, () => settings.merit, offerings));
+  planted.onMerit = (n) => addMerit(n, 'garden');
+  planted.onPurse = () => (hud.setMerit(meritLeft()), hud.setSeeds(planted.seeds));
+  // Things only an account does (picking, planting, carrying, water, perfume), asked for by a guest; and the keepers'
+  // word to one who throws crops away: a warning in red, and at the day's limit the account banned (a guest from then).
+  net.on('needAccount', () => hud.toast(t('account.needed'), 4000));
+  net.on('cropWarning', () => hud.toast(t('crop.warning'), 7000, true));
+  net.on('banned', () => {
+    hud.toast(t('crop.banned'), 12000, true);
+    account.refresh();
+  });
+  // the inventory's "discard": gone from the hands here at once, and the server told
+  hud.onDiscard = (what, kind) => {
+    if (what === 'fruit' && kind) offerings.removeFruit(kind as Fruit);
+    else if (what === 'flower' && kind) offerings.takeFlower(kind as Flower);
+    net.discard(what, kind);
+  };
   // incense 5, a fruit 1 each (a basketful: one "+n"), a flower 3 each, a bowl of water 5
-  offerings.onOffered = (kind, n) => (addMerit(kind === 'incense' || kind === 'water' ? 5 : 3 * n, kind), tally(kind, n)); // (flowers and fruit: 3 each)
+  offerings.onOffered = (kind, n) => (addMerit(kind === 'incense' || kind === 'water' || kind === 'perfume' ? 5 : 3 * n, kind), tally(kind, n)); // (flowers and fruit: 3 each; incense, water, a bottle of perfume: 5)
   const waterTable = new WaterTable(ctx, net, player, hud, offerings, waterTableBuilt);
   waterTable.onStart = () => (circle.stop(), seat.endStanding());
+  // Making perfume at the hut's mortars (and picking an almond for it): the view closes in on the mortar while you're at one.
+  const perfume = new Perfume(ctx, net, player, hud, offerings, perfumeStations, uiEl);
+  perfume.onStart = () => (circle.stop(), seat.endStanding());
   const cloud = new CloudRide(ctx, player, rig, hud);
   bigMap.onTravel = (spot) => {
     if (insideHall()) return hud.toast(t('travel.inside'));
@@ -503,6 +557,18 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const instruments = new Instruments(ctx, net, player);
   // A lantern wall (光明燈) in every hall (not the open shrines).
   const blessing = new LanternBlessing(ctx, net, player, hud);
+  blessing.camera = rig; // (the view from the side, of the one bowing and the deities, while the bows last)
+  // The lamp prayer's chorus is sung over a blessing: a chant that was playing waits for it, and goes on after.
+  let chantWaits = false;
+  blessing.onSinging = (on) => {
+    if (on) {
+      chantWaits = chants.playing;
+      if (chantWaits) chants.fadeOut();
+    } else if (chantWaits) {
+      chantWaits = false;
+      if (!chants.playing) chants.toggle();
+    }
+  };
   const lanternWalls = staticBuild(() => HALLS.filter((h) => h.kind === 'hall').map((h) => new HallLanterns(ctx, net, hud, player, uiEl, settings.name, h.id, blessing)));
   blessing.onHeld = (id) => lanternWalls.forEach((w) => w.heldChanged(id));
   blessing.onCount = (id, n) => lanternWalls.forEach((w) => w.counted(id, n));
@@ -527,6 +593,62 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // Thousands of small static meshes → a few hundred (draw calls are what phones struggle with).
   // `?nomerge` in the address skips it (to tell a merging problem from a modelling one).
   const noMerge = /[?&]nomerge\b/.test(location.search);
+  groundRounds = buildGroundShadows(ctx); // (the soft rounds under benches, lecterns, signs and wheel stands: asked for as each was built)
+
+  // Shadows for what stands out of doors. The builders' boxes and cylinders cast one (above a size); anything made as a
+  // shape of its own never had it switched on, and thin members never reached the size: a foot bridge's planks and
+  // rails, the great wheels, the stupa's terraces, gates and roofs stood in the sun with no shadow under them. So,
+  // before the merge (which keeps casters apart from the rest): every solid thing out of doors whose top stands 0.4 m
+  // or more above the ground under it casts one. Judged by where its top is, not by its own thickness: a bridge's deck
+  // is a hand thick, and a man's height above the stream. The whole scene, not only the fixed scenery: the great
+  // wheels turn, and aren't of it.
+  //
+  // Not: what's inside a hall (the sun doesn't reach it); glass, glows and unlit or shader-drawn things (signs' faces,
+  // the sky, water); what lies on the ground (paving, kerbs, steps); the vast (the land itself); nor, of things drawn many
+  // at once, those under half a metre across each (grass, pebbles, a bed's blooms, the bottles on a shelf: the sun's
+  // map draws 7 cm to a dot, so theirs would be a smudge, and there are a quarter of a million triangles of them).
+  // On high graphics only: on medium and low there are no shadows at all.
+  {
+    const bounds = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3(), item = new THREE.Vector3(), first = new THREE.Matrix4();
+    let more = 0, tris = 0;
+    const casts = (m: THREE.Mesh) => {
+      const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material & { isMeshStandardMaterial?: boolean; isMeshLambertMaterial?: boolean; isMeshPhongMaterial?: boolean };
+      if (!mat || mat.transparent || !(mat.isMeshStandardMaterial || mat.isMeshLambertMaterial || mat.isMeshPhongMaterial) || interiorLayer(m)) return false;
+      const im = m as THREE.InstancedMesh, g = m.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (im.isInstancedMesh) {
+        if (!im.count) return false;
+        if (!im.boundingBox) im.computeBoundingBox();
+        bounds.copy(im.boundingBox!);
+      } else bounds.copy(g.boundingBox!);
+      bounds.applyMatrix4(m.matrixWorld);
+      bounds.getSize(size);
+      bounds.getCenter(mid);
+      if (bounds.max.y - ctx.ground.heightAt(mid.x, mid.z) < 0.4 || Math.max(size.x, size.z) >= 120) return false;
+      if (!im.isInstancedMesh) return true; // (a small thing alone is a part of something: a baluster of a bridge's rail, and merged with the rest of it below)
+      g.boundingBox!.getSize(item);
+      im.getMatrixAt(0, first);
+      return Math.max(item.x, item.y, item.z) * first.getMaxScaleOnAxis() * m.matrixWorld.getMaxScaleOnAxis() >= 0.5;
+    };
+    const visit = (o: THREE.Object3D, indoors: boolean) => {
+      indoors ||= !!o.userData.interiorAt;
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !m.castShadow && !indoors && m.geometry?.attributes?.position && casts(m)) {
+        m.castShadow = true;
+        more++;
+        if (import.meta.env.DEV) tris += ((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3) * ((m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1);
+      }
+      for (const c of o.children) visit(c, indoors);
+    };
+    scene.updateMatrixWorld(true);
+    visit(scene, false);
+    if (import.meta.env.DEV) console.info(`[shadows] ${more} more things cast one (${Math.round(tris / 1000)}k triangles)`);
+  }
+  { // the rivers' water: the shade goes by its surface, not the river bed seen through it (core/ambientShade.ts)
+    const water = riverWaterMaterial(), rivers: THREE.Mesh[] = [];
+    scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === water) rivers.push(o as THREE.Mesh); });
+    shade.addSurfaces(rivers);
+  }
   const merged = noMerge ? { before: 0, after: 0 } : mergeStatic(scene, staticRoots, { skip: new Set(ctx.detailMeshes), keepForRaycast: new Set(ctx.cameraBlockers), zone: interiorLayer });
   let rigid = 0;
   if (!noMerge) scene.traverse((o) => o.userData.rigid && (rigid += mergeRigid(o)));
@@ -761,6 +883,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // Global keys (lowest priority — the seat handler, registered after, gets first pick while seated)
   input.onKey((e) => {
     if (phase !== 'play' || landing || bodhiBell.active) return false; // the entry screen, the flight down, the bell
+    if (perfume.active) return perfume.handleKey(e); // at a mortar: E does the step, Q starts over, Esc leaves; nothing else
     if (thangkaShown() && (e.code === 'KeyE' || e.code === 'Escape')) return !e.repeat && closeThangka(), true; // (a thangka seen whole: put away)
     if (e.code === 'KeyE') {
       if (!e.repeat) circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : useInteraction('E'); // each tap counts; holding doesn't auto-push
@@ -770,6 +893,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     if (e.code === 'KeyQ' && gw.controlling) return !e.repeat && gw.getOff(), true;
     if (e.code === 'KeyQ' && !player.flying && circle.canStart) return !e.repeat && startCircle(), true;
     if (e.code === 'KeyB') return !e.repeat && bow(), true;
+    // before a hall's offering table: G fruit, H flowers, J water, K perfume (its buttons)
+    if ((e.code === 'KeyG' || e.code === 'KeyH' || e.code === 'KeyJ' || e.code === 'KeyK') && offerings.offers) return !e.repeat && offerings.offer(e.code === 'KeyG' ? 'fruit' : e.code === 'KeyH' ? 'flower' : e.code === 'KeyJ' ? 'water' : 'perfume'), true;
     // Standing: 2 beads, 3 sutra (seated, the seat bar handles the number keys).
     // Dev preview only: F toggles flying (never in the live build).
     if ((import.meta.env.DEV || tester) && e.code === 'KeyF' && !e.repeat && !seat.seated && !cloud.riding) {
@@ -779,7 +904,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       return true;
     }
     if (e.code === 'KeyX' && hud.noticeOpen) return hud.setUpdateNotice(null), true; // (X closes the update banner)
-    if (e.code === 'KeyM') return openMap(), true;
+    if (e.code === 'KeyM') return bigMap.toggle(), true;
     if (e.code === 'Escape' && bigMap.isOpen) return bigMap.show(false), true;
     if (e.code === 'Escape' && blessing.active) return blessing.cancel(), true;
     const openWall = lanternWalls.find((w) => w.isOpen);
@@ -1010,6 +1135,19 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       }).observe({ type: 'longtask', buffered: false });
     } catch { /* (not in every browser) */ }
   }
+  // What a frame sends the graphics chip for the first time (vertices, pictures), kept to a share a frame: the first
+  // frame of a visit used to send the whole temple at once, and phones gave the graphics up (see GradualReveal).
+  const reveal = new GradualReveal(import.meta.env.DEV && location.search.includes('noreveal') ? Infinity : isTouchDevice ? 6e6 : 32e6); // (?noreveal, local runs only: all at once as before, to compare)
+  revealNote = () => reveal.note();
+  if (import.meta.env.DEV) Object.assign(window, { __reveal: reveal, __renderer: renderer, __scene: scene, __camera: camera, __player: player, __rig: rig, __shade: shade }); // (for looking at it in a local run)
+  const draw = () => {
+    reveal.before(scene, camera);
+    // (lamps bleed light into the dark: core/ambientShade.ts. After dark, and in a hall at any hour: its lamps, candles
+    // and lit butter lamps glow there by day too; outdoors by day, the sky and white walls would only haze)
+    shade.glow = import.meta.env.DEV && location.search.includes('noglow') ? 0 : Math.max(lighting.night, player.indoors ? 0.7 : 0);
+    shade.render(scene, camera); // (to the screen: through the corners' and contacts' shade where that's on, see applyGraphics)
+    reveal.after();
+  };
   const frame = (now: number) => {
     if (stall) {
       // (with the JS heap before and after: a big drop during the gap means it was garbage collection)
@@ -1067,14 +1205,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       for (const u of ctx.updaters) u(dt, time);
       remotes.update(dt, camera);
       sky.update(dt);
-      sky.follow(player.pos, camera.getWorldDirection(lookDir));
+      sky.follow(player.pos, camera.getWorldDirection(lookDir), true); // (the wide shadow over the valley he looks down on)
       sky.center(camera.position);
       if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
       updateStatueDetail(dt, camera.position);
+      drawStatueShadows(renderer, camera.position);
       crumb(() => ({ scale: SCALES[scaleStep], full: fullStatueCount(), world: myWorld }));
       renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
-      renderer.render(scene, camera);
+      draw();
       livedFor += dt;
       measure();
       return;
@@ -1101,11 +1240,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     lights.update(dt, player.pos);
     updateFarCull(dt, camera.position, graphicsLevel() === 'low' ? 1 : 2);
     updateStatueDetail(dt, camera.position); // (statues' full models near the camera only: phones ran out of memory with them all)
-    updateDrawDistance(dt, camera.position, graphicsLevel() === 'low' ? 500 : 650); // (meshes, the same on every device; far enough that from the ridge the whole temple shows; lights go on regardless)
+    drawStatueShadows(renderer, camera.position); // (a hall statue's own shadows, drawn once when its model arrives: statueLight.ts)
+    // (On the flight in, on a computer above low graphics: everything on the site drawn, far and small alike. Not on a
+    // phone: what's first drawn is first loaded into its graphics memory, and phones run short of that flying in.)
+    updateDrawDistance(dt, camera.position, graphicsLevel() === 'low' ? 500 : 650, landing && !isTouchDevice && graphicsLevel() !== 'low'); // (meshes, the same on every device; far enough that from the ridge the whole temple shows; lights go on regardless)
     updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
     if (cloud.riding || bodhiBell.active || gw.controlling || seat.seated) circle.stop();
     circle.update(dt, input);
-    if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active && !waterTable.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
+    player.indoors = insideHall(); // (in a hall: no running, a slower walk)
+    if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active && !waterTable.active && !perfume.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
     if (devXYZ) {
       // yaw 0 = north (−Z); show the cardinal the avatar faces (for correcting 路標 arms).
       const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
@@ -1131,12 +1274,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       caveMusic.sync();
     }
 
-    document.body.classList.toggle('cinematic', bodhiBell.active || garudaFlags.active || waterTable.active); // the bell's camera: bottom buttons out of the way
+    document.body.classList.toggle('cinematic', bodhiBell.active || garudaFlags.active || waterTable.active || perfume.active); // the bell's camera: bottom buttons out of the way
     hud.setWheelOff(gw.canLeave || circle.active, circle.active ? 'prompt.circleOff' : 'prompt.gwOff');
-    hud.setCircleHint(phase === 'play' && !landing && !circle.active && !gw.controlling && !seat.seated && !cloud.riding && !bodhiBell.active && !offerings.busy && !blessing.active && !waterTable.active && circle.canStart);
+    hud.setCircleHint(phase === 'play' && !landing && !circle.active && !gw.controlling && !seat.seated && !cloud.riding && !bodhiBell.active && !offerings.busy && !blessing.active && !waterTable.active && !perfume.active && circle.canStart);
     garudaFlags.update(dt);
     waterTable.update(dt);
-    if (bodhiBell.active || garudaFlags.active || waterTable.active) hud.setPrompt(null);
+    perfume.update(dt);
+    // before a hall's offering table: its three buttons (fruit, flowers, water), unless something else has you
+    hud.setOffers(phase === 'play' && !landing && !seat.seated && !cloud.riding && !blessing.active && !bodhiBell.active && !garudaFlags.active && !waterTable.active && !perfume.active && !gw.controlling && !circle.active ? offerings.offers : null);
+    if (bodhiBell.active || garudaFlags.active || waterTable.active || perfume.active) hud.setPrompt(null);
     else if (circle.active) {
       const p = circle.prompt();
       hud.setPrompt(p.text, p.busy, true);
@@ -1155,13 +1301,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
 
     wheels.update(dt);
     offerings.update(dt);
+    planted.update(dt);
     blessing.update(dt);
     lap('lights, culling, activities');
     remotes.update(dt, camera);
     lap('other players');
     runUpdaters(dt, time);
     seat.update(dt);
-    const duck = chants.playing ? 0.3 : 1; // lower ambience under chants
+    const duck = chants.playing || blessing.singing || lampPrayer.playing || caveMeditation.playing ? 0.3 : 1; // lower ambience under chants / chorus / prayer BGM / cave music
     ambient.duck = soundscape.duck = lampPrayer.duck = caveMeditation.duck = duck;
     soundscape.hush = caveMeditation.playing; // (no waterfall / nature under cave meditation music)
     player.avatar.setListening(chants.playing);
@@ -1181,9 +1328,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     rig.update(dt, player.pos, seat.seated ? 1.0 : 1.55, ctx.cameraBlockers, ctx.ground);
     bodhiBell.applyCamera(camera);
     garudaFlags.applyCamera(camera, dt); // (Garuda's cinematic, when one is running)
+    perfume.applyCamera(camera, dt); // (at a mortar: closed in on it)
     waterTable.applyCamera(camera, dt); // (drawing water at the pond, likewise)
     sky.update(dt);
-    sky.follow(player.pos, camera.getWorldDirection(lookDir));
+    sky.follow(player.pos, camera.getWorldDirection(lookDir), landing);
     sky.center(camera.position);
     lap('camera + sky');
 
@@ -1206,7 +1354,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     lap('network + maps');
     const shadowNow = (++shadowTick & 1) === 0;
     renderer.shadowMap.needsUpdate = shadowNow;
-    renderer.render(scene, camera);
+    draw();
     stallReport(shadowNow);
     livedFor += dt;
     playedFor += dt;

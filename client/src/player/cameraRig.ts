@@ -6,7 +6,7 @@ import { clamp, damp, dampAngle } from '../core/math';
 /** How far up you can tilt (radians below the horizontal for the camera, i.e. looking up). */
 const MIN_PITCH = -1.25;
 
-const _dir = new THREE.Vector3(), _pos = new THREE.Vector3(), _over = new THREE.Vector3(), _look = new THREE.Vector3();
+const _dir = new THREE.Vector3(), _pos = new THREE.Vector3(), _over = new THREE.Vector3(), _look = new THREE.Vector3(), _aim = new THREE.Vector3();
 
 export class CameraRig {
   yaw = 0; // 0 = camera south of the player, looking north
@@ -29,6 +29,11 @@ export class CameraRig {
   private lastUserLook = 0;
   /** When set, the camera eases toward this yaw until the user drags. */
   private yawGoal: number | null = null;
+  /**
+   * A held shot (see sideShot): where the camera stands and what it looks at, how far into it we are (0–1, eased both
+   * ways: a slow pan in, and back to the usual view behind the player when it's let go), and when it was asked for.
+   */
+  private shot = { pos: new THREE.Vector3(), look: new THREE.Vector3(), on: false, k: 0, at: 0, checked: false };
 
   constructor(private camera: THREE.PerspectiveCamera, dom: HTMLElement) {
     dom.addEventListener('pointerdown', (e) => {
@@ -102,6 +107,36 @@ export class CameraRig {
     if (dist !== undefined) this.targetDist = dist;
   }
 
+  /**
+   * Pan round to a view from the side of two things (the one praying, at `a`, and the altar's deities, at `b`; both on
+   * the floor), and hold it until endShot or until the user moves the camera. From the side given (`side`: a direction
+   * on the ground, across the line between them), at most `maxSide` out. Where the screen is too narrow to hold both
+   * from square-on (a phone held upright), the camera stands further back behind `a` (at most `maxBack`), looking
+   * along past it: a view over the shoulder, from the side.
+   */
+  sideShot(a: THREE.Vector3, b: THREE.Vector3, side: { x: number; z: number }, maxSide: number, maxBack: number) {
+    const ux = b.x - a.x, uz = b.z - a.z, d = Math.hypot(ux, uz) || 1, fx = ux / d, fz = uz / d;
+    const sl = Math.hypot(side.x, side.z) || 1, sx = side.x / sl, sz = side.z / sl;
+    const half = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) * 0.7; // (both well inside the frame's width)
+    const D = Math.max(1.5, Math.min(maxSide, d * 1.5));
+    let back = -d / 2, aA = 0, aB = 0; // (square-on, level with the middle of the two, to begin with)
+    for (; ; back += 0.25) {
+      aA = Math.atan2(back, D), aB = Math.atan2(back + d, D); // the angles to each, from straight across
+      if ((aB - aA) / 2 <= half || back >= maxBack) break;
+    }
+    const mid = (aA + aB) / 2, reach = D * Math.tan(mid) - back; // where the middle of the view meets the line between them
+    this.shot.pos.set(a.x - fx * back + sx * D, a.y + 1.6, a.z - fz * back + sz * D);
+    this.shot.look.set(a.x + fx * reach, a.y + 1.95, a.z + fz * reach);
+    this.shot.on = true;
+    this.shot.checked = false;
+    this.shot.at = performance.now();
+  }
+
+  /** Let the shot go: the camera eases back behind the player. */
+  endShot() {
+    this.shot.on = false;
+  }
+
   update(dt: number, target: THREE.Vector3, headHeight: number, blockers: THREE.Object3D[], ground: Ground) {
     if (this.yawGoal !== null) this.yaw = dampAngle(this.yaw, this.yawGoal, 4, dt);
     this.dist = damp(this.dist, this.targetDist, 8, dt);
@@ -136,6 +171,24 @@ export class CameraRig {
       pos.lerp(over, k);
       this.camera.position.copy(pos);
       this.camera.lookAt(_look.copy(pos).sub(dir)); // along the view direction, from wherever the camera now is
+      return;
+    }
+    const s = this.shot;
+    if (s.on && this.lastUserLook > s.at) s.on = false; // (the user took the camera: theirs again)
+    s.k = clamp(s.k + (s.on ? dt / 2.6 : -dt / 1.6), 0, 1);
+    if (s.k > 0) {
+      if (s.on && !s.checked) { // once: a pillar or wall between the two and the camera, and it stands this side of it
+        s.checked = true;
+        const to = _aim.copy(s.pos).sub(s.look), far = to.length();
+        this.ray.set(s.look, to.divideScalar(far));
+        this.ray.far = far + 0.3;
+        this.hits.length = 0;
+        const h = this.ray.intersectObjects(blockers, false, this.hits)[0];
+        if (h) s.pos.copy(s.look).addScaledVector(to, Math.max(1.2, h.distance - 0.4));
+      }
+      const e = s.k * s.k * (3 - 2 * s.k);
+      this.camera.position.copy(pos.lerp(s.pos, e));
+      this.camera.lookAt(_aim.copy(this.focus).lerp(s.look, e));
       return;
     }
     this.camera.position.copy(pos);
