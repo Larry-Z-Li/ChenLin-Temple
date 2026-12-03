@@ -29,9 +29,12 @@ export class CaveMusicPanel {
     parent.appendChild(this.root);
   }
 
+  private shown = false;
   setVisible(on: boolean) {
+    if (on === this.shown) return;
+    this.shown = on;
     this.root.classList.toggle('hidden', !on);
-    if (on) applyI18n(this.root);
+    if (on) applyI18n(this.root); // (once, as it comes up: it's called every frame)
   }
 
   sync() {

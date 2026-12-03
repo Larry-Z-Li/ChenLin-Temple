@@ -234,9 +234,7 @@ document.getElementById('night')!.onclick = () => {
   for (const l of nightLamps) l.intensity = night ? (l.distance > 6 ? 1.1 : 0.85) : 0;
 };
 
-let view = -1;
 const setView = (v: number) => {
-  view = v;
   if (v < 0) {
     camera.position.set(0, 9, 28);
     controls.target.set(0, 1.2, 0);

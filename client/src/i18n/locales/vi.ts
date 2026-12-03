@@ -695,6 +695,10 @@ const vi: Record<I18nKey, string> = {
   'crop.banned': "Tài khoản của bạn đã bị cấm vì phá bỏ cây trồng.",
   'account.err.banned': "Tài khoản này đã bị cấm.",
   'perfume.needs': "Cần có: một hạt hạnh nhân, một bông hoa",
+  'caveMusic.title': "Nhạc thiền 528Hz thanh lọc",
+  'caveMusic.short': "13 phút",
+  'caveMusic.full': "1 giờ",
+  'caveMusic.stop': "Dừng",
 };
 
 export default vi;

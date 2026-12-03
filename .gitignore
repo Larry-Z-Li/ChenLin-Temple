@@ -21,3 +21,6 @@ client/public/assets/chants/library/
 # the canon (CBETA): tens of thousands of text files, some 700 MB, written by scripts/cbeta-import.py. Here locally
 # (so it reads in local dev) and on the CDN only
 client/public/assets/sutras/cbeta/
+
+# the hour-long meditation recording (58 MB): on the CDN only (client/src/audio/caveMeditation.ts links it by its fingerprint)
+client/public/assets/ceremony/528hz-purification-1h.m4a

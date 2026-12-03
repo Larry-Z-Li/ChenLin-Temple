@@ -695,6 +695,10 @@ const th: Record<I18nKey, string> = {
   'crop.banned': "บัญชีของคุณถูกระงับเพราะทำลายพืชผล",
   'account.err.banned': "บัญชีนี้ถูกระงับ",
   'perfume.needs': "สิ่งที่ต้องใช้: อัลมอนด์หนึ่งเม็ด ดอกไม้หนึ่งดอก",
+  'caveMusic.title': "ดนตรีสมาธิ 528Hz ชำระจิต",
+  'caveMusic.short': "13 นาที",
+  'caveMusic.full': "1 ชั่วโมง",
+  'caveMusic.stop': "หยุด",
 };
 
 export default th;

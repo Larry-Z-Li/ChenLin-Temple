@@ -151,7 +151,8 @@ export const account = {
       }
       let acc = (r.data.account as AccountPublic | null | undefined) ?? null;
       // Localhost: auto sign in as a verified dummy (POST /api/auth/dev) so 点灯 works without real mail.
-      if (!acc && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+      // (the dev build only, never the built page; `?guest` in the address: stay a guest, to see what guests see)
+      if (!acc && import.meta.env.DEV && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) && !/[?&]guest\b/.test(location.search)) {
         const d = await api('POST', '/api/auth/dev');
         if (d.status === 200) acc = (d.data.account as AccountPublic | null | undefined) ?? null;
         else refreshing = null; // (dev login failed: allow another try after reload / HMR)

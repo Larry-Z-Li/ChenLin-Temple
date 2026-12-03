@@ -874,14 +874,22 @@ export function createAuth(opts: AuthOptions) {
     }
   }
 
-  /** Localhost play only: a verified dummy account so 点灯 / flags work without real sign-up mail. */
+  /**
+   * Localhost play only: a verified dummy account so 点灯 / flags work without real sign-up mail.
+   *
+   * Never on the live server: it answers 404 on Render, in a production run, or with the shared store (DEV_LOGIN),
+   * and elsewhere the caller must be on this machine by the socket's own address. Not by `ipOf`: that
+   * reads the address from headers a proxy sets (cf-connecting-ip, x-forwarded-for), which anyone calling the server
+   * directly can write themselves: "127.0.0.1" in a header was a way in to a verified account for anybody.
+   */
+  const DEV_LOGIN = !process.env.RENDER && process.env.NODE_ENV !== 'production' && !process.env.UPSTASH_REDIS_REST_URL;
   const DEV_EMAIL = 'dev@localhost';
-  const isLoopbackIp = (ip: string) => {
-    const s = ip.replace(/^::ffff:/i, '').toLowerCase();
-    return s === '127.0.0.1' || s === '::1' || s === 'localhost';
+  const isLoopbackIp = (ip: string | undefined) => {
+    const s = (ip ?? '').replace(/^::ffff:/i, '').toLowerCase();
+    return s === '127.0.0.1' || s === '::1';
   };
   async function devLogin(req: http.IncomingMessage, res: http.ServerResponse) {
-    if (!isLoopbackIp(opts.ipOf(req))) throw new HttpError(403, 'forbidden');
+    if (!DEV_LOGIN || !isLoopbackIp(req.socket.remoteAddress)) throw new HttpError(404, 'off');
     if (!allow(`dev-login:${opts.ipOf(req)}`, 20)) throw new HttpError(429, 'slow');
     const account = await withLock(`email:${DEV_EMAIL}`, async () => {
       const held = await store.load(`acct-email:${DEV_EMAIL}`);
@@ -960,7 +968,7 @@ export function createAuth(opts: AuthOptions) {
     ['/api/auth/resend', ['POST', resend]],
     ['/api/auth/forgot', ['POST', forgot]],
     ['/api/auth/reset', ['POST', reset]],
-    ['/api/auth/dev', ['POST', devLogin]],
+    ['/api/auth/dev', ['POST', devLogin]], // (answers 404 anywhere but a dev run on this machine: see DEV_LOGIN)
     ['/api/account', ['PUT', update]],
   ]);
 

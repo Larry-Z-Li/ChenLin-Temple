@@ -543,6 +543,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   perfume.onStart = () => (circle.stop(), seat.endStanding());
   const cloud = new CloudRide(ctx, player, rig, hud);
   bigMap.onTravel = (spot) => {
+    if (phase !== 'play' || landing) return; // (the start page's map, or still flying in: a map to look at)
     if (insideHall()) return hud.toast(t('travel.inside'));
     if (seat.seated || player.mode !== 'free') return hud.toast(t('travel.standUp'));
     cloud.flyTo(spot.arrive);

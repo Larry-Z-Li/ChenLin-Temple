@@ -1,5 +1,5 @@
 import { settings } from '../config/settings';
-import { assetUrl, ownServerUrl } from '../content/manifest';
+import { assetUrl, audioUrl, ownServerUrl } from '../content/manifest';
 import { damp } from '../core/math';
 
 export type CaveTrack = 'short' | 'full';
@@ -8,6 +8,13 @@ const FILES: Record<CaveTrack, string> = {
   short: '528hz-purification.m4a',
   full: '528hz-purification-1h.m4a',
 };
+/**
+ * The hour-long recording is 58 MB: not in the repository (.gitignore), on the CDN only, as the chant library's are,
+ * linked by its fingerprint (scripts/assetHashes.mjs: the first ten of its SHA-256; scripts/upload-assets.mjs sends it
+ * from a computer that has the file). In local dev it's read from this computer, if it's here.
+ */
+const FULL_ON_CDN = 'f1bfcf8ba2';
+const urlOf = (which: CaveTrack) => (which === 'full' ? audioUrl('ceremony', { id: 'cave-full', title: '', file: FILES.full, cdn: FULL_ON_CDN }) : assetUrl('ceremony', FILES.short));
 
 /**
  * 洞瀑 recess meditation music (ceremony/528hz-*). Choice of short cut or full hour; ducks under chants.
@@ -49,7 +56,7 @@ export class CaveMeditation {
   play(which: CaveTrack) {
     this.active = true;
     this.track = which;
-    this.el.src = assetUrl('ceremony', FILES[which]);
+    this.el.src = urlOf(which);
     this.el.currentTime = 0;
     void this.el.play().catch(() => {
       this.active = false;
