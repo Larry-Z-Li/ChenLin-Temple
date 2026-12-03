@@ -69,7 +69,10 @@ export interface NetEvents {
   notice: (kind: 'update', inMs: number) => void;
   /** The server runs a newer build than this tab (or turned our version away): reload. */
   outdated: () => void;
-  fed: (deer: string, by: string, fruit: Fruit) => void;
+  /** `meals`: what that deer has eaten today, this one counted (absent: an older server, which didn't count). */
+  fed: (deer: string, by: string, fruit: Fruit, meals?: number) => void;
+  /** That deer has eaten all it will today (your fruit is still yours). */
+  deerFull: (deer: string) => void;
   pickDenied: (fruit: string, reason: 'gone' | 'full') => void;
   /** A plant's flowers picked (by `by`, who now carries a `flower`). */
   flowerPicked: (plant: string, flower: Flower, by: string) => void;
@@ -350,7 +353,8 @@ export class NetClient {
       case 'flagsLeft': return this.emit('flagsLeft', msg.left, msg.next);
       case 'flagStation': return this.emit('flagStation', msg.station, msg.busy);
       case 'notice': return this.emit('notice', msg.kind, msg.in);
-      case 'fed': return this.emit('fed', msg.deer, msg.by, msg.fruit);
+      case 'fed': return this.emit('fed', msg.deer, msg.by, msg.fruit, msg.meals);
+      case 'deerFull': return this.emit('deerFull', msg.deer);
       case 'pickDenied': return this.emit('pickDenied', msg.fruit, msg.reason);
       case 'flowerPicked': return this.emit('flowerPicked', msg.plant, msg.flower, msg.by);
       case 'flowerDenied': return this.emit('flowerDenied', msg.plant, msg.reason);
@@ -431,17 +435,17 @@ export class NetClient {
   }
 
   /** Offline the lantern goes up locally (lost on reload). */
-  hangWish(title: string, text: string, color: number, name: string, slot: number, board: WishBoard = 'garden', side?: number, anon = false) {
-    if (!this.send({ t: 'wish', title, text, color, board, side, slot, anon })) {
-      this.emit('wishAdded', { id: `l${++this.localSeq}`, board, slot, title, text, color, name: anon ? '' : name, at: Date.now(), ...(anon ? { anon: true as const } : {}) }, true);
+  hangWish(title: string, text: string, color: number, name: string, slot: number, board: WishBoard = 'garden', side?: number, anon = false, hidden = false) {
+    if (!this.send({ t: 'wish', title, text, color, board, side, slot, anon, hidden })) {
+      this.emit('wishAdded', { id: `l${++this.localSeq}`, board, slot, title, text, color, name: anon ? '' : name, at: Date.now(), ...(anon ? { anon: true as const } : {}), ...(hidden ? { hidden: true as const } : {}) }, true);
     }
   }
 
-  /** Change title, wish text, light colour or privacy on a lantern you hung (offline: applied locally). */
-  editWish(id: string, title: string, text: string, color: number, prev: Wish, anon = !!prev.anon) {
-    if (!this.send({ t: 'wishEdit', id, title, text, color, anon })) {
-      const { anon: _a, ...rest } = prev;
-      this.emit('wishUpdated', { ...rest, title, text, color, ...(anon ? { anon: true as const, name: '' } : {}) });
+  /** Change title, wish text, light colour or privacy (the name, the words) on a lantern you hung (offline: applied locally). */
+  editWish(id: string, title: string, text: string, color: number, prev: Wish, anon = !!prev.anon, hidden = !!prev.hidden) {
+    if (!this.send({ t: 'wishEdit', id, title, text, color, anon, hidden })) {
+      const { anon: _a, hidden: _h, ...rest } = prev;
+      this.emit('wishUpdated', { ...rest, title, text, color, ...(anon ? { anon: true as const, name: '' } : {}), ...(hidden ? { hidden: true as const } : {}) });
     }
   }
 

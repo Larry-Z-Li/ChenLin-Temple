@@ -2,13 +2,18 @@ import * as THREE from 'three';
 import { BASIN } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { mulberry32, noise2 } from '../core/math';
-import { nearestRiver } from './stream';
-import { terrainHeight } from './terrain';
+import { asPlanted, nearestRiver } from './stream';
+import { plantedTerrainHeight, terrainHeight } from './terrain';
 import { scattered } from './vegetation';
 import { builtSince, isReserved as reservedNow } from './zones';
 
 /** The scatter's question: reserved as the valley was planted (zones.ts builtSince says why); what's built since is left out after the drawing. */
 const isReserved = (x: number, z: number, margin?: number) => reservedNow(x, z, margin, true, true);
+/** The nearest river the valley was planted with (not the falls garden's channels, dug since). */
+function plantedRiverDist(x: number, z: number) {
+  asPlanted.on = true;
+  try { return nearestRiver(x, z).d; } finally { asPlanted.on = false; }
+}
 
 /**
  * Boulders and outcrops over the land: thick on the mountainsides and the steep ground, scattered sparsely over the
@@ -44,11 +49,12 @@ export function buildRocks(ctx: WorldContext) {
   for (let t = 0; t < 30000 && placed < 350; t++) {
     const a = rng() * Math.PI * 2, r = 60 + Math.sqrt(rng()) * 400, x = BASIN.x + Math.sin(a) * r, z = BASIN.z + Math.cos(a) * r;
     const cluster = noise2(x * 0.018, z * 0.018); // rocks gather in some places, not others
-    const e = 2, slope = Math.hypot(terrainHeight(x + e, z) - terrainHeight(x - e, z), terrainHeight(x, z + e) - terrainHeight(x, z - e)) / (2 * e);
+    // (how steep, by the ground as the valley was planted on it: raising the falls moved no rock, see zones.ts builtSince)
+    const e = 2, slope = Math.hypot(plantedTerrainHeight(x + e, z) - plantedTerrainHeight(x - e, z), plantedTerrainHeight(x, z + e) - plantedTerrainHeight(x, z - e)) / (2 * e);
     const mountain = r > BASIN.radius - 5;
     const want = (mountain ? 0.08 + Math.min(0.4, slope * 0.5) : 0.008) * Math.max(0, cluster * 1.8 - 0.55);
     if (rng() > want) continue;
-    if (isReserved(x, z, 3) || nearestRiver(x, z).d < 6) continue;
+    if (isReserved(x, z, 3) || plantedRiverDist(x, z) < 6) continue;
     const size = (mountain ? 0.6 + rng() * rng() * 3.2 : 0.35 + rng() * 0.8) * (1 + slope * 0.4);
     put(x, z, size);
     placed++;

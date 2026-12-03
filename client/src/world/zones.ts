@@ -1,12 +1,13 @@
-import { hallHalf, FLAG_LECTERNS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BENCHES_PLANTED, FLOWER_GARDEN_PLANTED, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, PICNIC_TABLES_PLANTED, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT } from '../config/layout';
+import { hallHalf, FALLS_GARDEN, FALLS_GARDEN_OFF, fallsPondDist, inFallsGarden, onFallsPatio, FLAG_LECTERNS, FLAG_POLES_TAKEN_DOWN, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BENCHES_PLANTED, FLOWER_GARDEN_PLANTED, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, PICNIC_TABLES_PLANTED, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT } from '../config/layout';
 import { FOOTPATH_HALF, nearSteppingStone } from './paths';
 import { allBridges, bridgeSpurs, inBridge } from './bridgePlan';
 import { occupied } from './caveFalls';
+import { onLookout, onLookoutTop } from './fallsLookout';
 import { smoothstep } from '../core/math';
 import { onRidgeTerrace } from './ridgeWalk';
-import { nearestOnStream, nearestRiver, nearStream } from './stream';
+import { asPlanted as plantedRivers, nearestOnStream, nearestRiver, nearStream } from './stream';
 
-const POLES = FLAG_LINES.flat().filter((a) => a.pole);
+const POLES = [...FLAG_LINES.flat().filter((a) => a.pole), ...FLAG_POLES_TAKEN_DOWN]; // (with those taken down: the valley was planted round them)
 
 const inRect = (x: number, z: number, r: Rect, m: number) => x >= r.minX - m && x <= r.maxX + m && z >= r.minZ - m && z <= r.maxZ + m;
 
@@ -15,6 +16,25 @@ const inRect = (x: number, z: number, r: Rect, m: number) => x >= r.minX - m && 
 function caveFallsTaken(x: number, z: number, margin: number) {
   const [lx, lz] = caveFallsLocal(x, z);
   return Math.hypot(lx, lz + 20) < 60 && occupied(lx, lz, margin);
+}
+
+/** How far the nearest river is (`planted`: of those the valley was planted with: not the falls garden's channels). */
+function riverDist(x: number, z: number, planted: boolean) {
+  if (!planted) return nearestRiver(x, z).d;
+  plantedRivers.on = true;
+  try { return nearestRiver(x, z).d; } finally { plantedRivers.on = false; }
+}
+/** In the falls garden: its pond, its channels, the raked sand and the statue's mound (where no grass grows). */
+export function fallsGardenTaken(x: number, z: number, margin = 0) {
+  if (!inFallsGarden(x, z, 2)) return false;
+  const [lx, lz] = caveFallsLocal(x, z), G = FALLS_GARDEN;
+  if (!FALLS_GARDEN_OFF.pond && fallsPondDist(lx, lz) < G.pond.r + 0.8 + margin) return true;
+  if (!FALLS_GARDEN_OFF.sand && Math.hypot(lx - G.sand.lx, lz - G.sand.lz) < G.sand.r + 0.5 + margin) return true;
+  if (!FALLS_GARDEN_OFF.mound && Math.hypot(lx - G.mound.lx, lz - G.mound.lz) < G.mound.top + 0.6 + margin) return true;
+  if (Math.hypot(lx - G.gazebo.lx, lz - G.gazebo.lz) < G.gazebo.r + 0.6 + margin) return true;
+  if (onFallsPatio(lx, lz, 0.5 + margin)) return true;
+  const q = nearestRiver(x, z);
+  return !!q.def.garden && q.d < q.def.halfWidth + 0.9 + margin;
 }
 
 /**
@@ -30,6 +50,12 @@ export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   if (Math.abs(x - SEED_HUT.x) < SEED_HUT.reach + margin && Math.abs(z - SEED_HUT.z) < SEED_HUT.reach + margin) return true; // (the seed hut)
   if (Math.hypot(x - GARDEN_LECTERN.x, z - GARDEN_LECTERN.z) < 1 + margin) return true; // (the gardens' lectern)
   if (inRect(x, z, { minX: FLOWER_GARDEN.minX, maxX: FLOWER_GARDEN.maxX, minZ: FLOWER_GARDEN.minZ, maxZ: FLOWER_GARDEN_PLANTED.minZ }, Math.min(margin, 2) + 0.5)) return true; // (the flower garden's north part)
+  // the falls garden: its trees, shrubs, rocks and flowers are its own, planted by hand (fallsGarden.ts); the meadow's
+  // grass (`orchard` false: the grass's question) still grows on its lawns, off its water, sand and stones
+  if (orchard ? inFallsGarden(x, z, Math.min(margin, 3)) : fallsGardenTaken(x, z, margin)) return true;
+  // the lookouts under the gorge's west wall, their stairs and the upper terrace (fallsLookout.ts): raised and cut since;
+  // the grass keeps to their tops
+  { const [lx, lz] = caveFallsLocal(x, z); if (lx > -75 && lx < -4 && lz > -18 && lz < 26 && (orchard ? onLookout(lx, lz, Math.min(margin, 3)) : onLookout(lx, lz, 0.5) && !onLookoutTop(lx, lz))) return true; }
   const g = ORCHARD_GROUNDS;
   return orchard && inRect(x, z, { minX: g.west, maxX: g.east, minZ: g.north, maxZ: g.south }, Math.min(margin, 2)); // (the orchard, wall to wall, and a little outside)
 }
@@ -85,7 +111,7 @@ export function isReserved(x: number, z: number, margin = 1.5, includeOrchard = 
   const c = LANTERN_CANOPY;
   if (inRect(x, z, { minX: -c.x - 0.5, maxX: c.x + 0.5, minZ: c.z0 - 0.5, maxZ: c.z1 + 0.5 }, margin)) return true;
   if (Math.hypot(x - INCENSE_BURNER.x, z - INCENSE_BURNER.z) < 3 + margin || Math.hypot(x - STELE.x, z - STELE.z) < 1.5 + margin) return true;
-  if (nearestRiver(x, z).d < 2.8 + margin) return true;
+  if (riverDist(x, z, asPlanted) < 2.8 + margin) return true;
   for (const w of GREAT_WHEELS) if (Math.abs(x - w.x) < w.reach + margin && Math.abs(z - w.z) < w.reach + margin) return true;
   for (const w of WHEEL_ROWS) {
     const z1 = w.zStart + (w.count - 1) * w.spacing;

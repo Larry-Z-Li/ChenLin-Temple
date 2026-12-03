@@ -54,7 +54,7 @@ export class HallLanterns {
   private pending: string | null = null;
   /** What was last sent, a new lamp's ('new') or an edit's (its id), till it's taken: refused (too soon, the hook just
    * taken, a word not allowed), the form opens with it again rather than empty. */
-  private draft: { key: string; title: string; text: string; color: number; anon: boolean } | null = null;
+  private draft: { key: string; title: string; text: string; color: number; anon: boolean; hidden: boolean } | null = null;
   /** The wall (0 left, 1 right) the lamp being written is for: a refusal goes back to its menu. */
   private pendingSide = 0;
   /** The server your lamp in this hall hangs on, when it's another one (one a person in each hall, across them all), else 0. */
@@ -68,6 +68,8 @@ export class HallLanterns {
   private editing: string | null = null;
   /** Ids the server says this address owns (Edit / no Report) — not matched by display name. */
   private owned = new Set<string>();
+  /** The words of your own hidden wishes (everyone's copy, the one in the welcome's pack or a change made elsewhere, has them empty). */
+  private ownTexts = new Map<string, string>();
   /** Lanterns you've reported this visit. */
   private reported = new Set<string>();
   private hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -228,6 +230,7 @@ export class HallLanterns {
     const onWall = (w: Wish) => (w.board === 'hall' ? 'baosheng' : w.board) === hallId; // 'hall': saved before every hall had a wall
     net.on('welcome', (msg) => {
       this.owned = new Set(msg.myWishes);
+      this.ownTexts = new Map(Object.entries(msg.myWishTexts ?? {}));
       this.elsewhere = msg.wishesElsewhere?.[hallId] ?? 0;
       for (const id of [...this.wishes.keys()]) this.remove(id);
       for (const w of msg.wishes) if (onWall(w)) this.add(w);
@@ -259,6 +262,7 @@ export class HallLanterns {
     });
     net.on('wishRemoved', (id) => {
       this.owned.delete(id);
+      this.ownTexts.delete(id);
       this.remove(id);
       this.refresh();
     });
@@ -389,8 +393,17 @@ export class HallLanterns {
     return [...this.wishes.values()].filter((w) => wallOf(w.slot) === side);
   }
 
+  /** A hidden wish as it's kept here: your own with its words (kept by), anyone else's as it came, without them. */
+  private words(w: Wish): Wish {
+    if (!w.hidden) return this.ownTexts.delete(w.id), w;
+    if (w.text) return this.ownTexts.set(w.id, w.text), w; // (with its words: it's yours)
+    const text = this.ownTexts.get(w.id);
+    return text ? { ...w, text } : w;
+  }
+
   private add(w: Wish) {
     if (this.wishes.has(w.id) || w.slot < 0 || w.slot >= HALL_WISH_SLOTS) return;
+    w = this.words(w);
     const prev = this.bySlot.get(w.slot);
     if (prev) this.remove(prev.id);
     this.wishes.set(w.id, w);
@@ -405,6 +418,7 @@ export class HallLanterns {
   /** Title, wish or light colour changed on a lantern already on this wall. */
   private update(w: Wish) {
     if (!this.wishes.has(w.id) || w.slot < 0 || w.slot >= HALL_WISH_SLOTS) return;
+    w = this.words(w);
     this.wishes.set(w.id, w);
     this.bySlot.set(w.slot, w);
     const c = new THREE.Color(lanternHex(w.color));
@@ -523,13 +537,13 @@ export class HallLanterns {
     this.said = null; // (on to the form: what was said is done with)
     this.view = null;
     const d = this.draft?.key === 'new' ? this.draft : undefined;
-    showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color, anon) => {
-      this.draft = { key: 'new', title, text, color, anon };
+    showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color, anon, hidden) => {
+      this.draft = { key: 'new', title, text, color, anon, hidden };
       this.pending = title;
       this.pendingSide = side;
-      this.net.hangWish(title, text, color, this.myName, slot, this.hallId, side, anon);
+      this.net.hangWish(title, text, color, this.myName, slot, this.hallId, side, anon, hidden);
       this.player.gesture('reach', 0.8);
-    }, () => this.openGrid(side), d && { title: d.title, text: d.text, color: d.color, anon: d.anon });
+    }, () => this.openGrid(side), d && { title: d.title, text: d.text, color: d.color, anon: d.anon, hidden: d.hidden });
   }
 
   /** A claimed lantern: the wish, how often it's been blessed, and 祝福願望 (or Edit, if this address owns it). */
@@ -565,6 +579,8 @@ export class HallLanterns {
       h('div', { class: 'wish-card' },
         h('div', { class: 'wish-heading' }, `${t('lantern.number', { n: (w.slot % PER_WALL) + 1 })} · ${w.title}`),
         w.text ? h('p', { class: 'wish-body' }, w.text) : null,
+        // (hidden: its words are its owner's; they're told only they see them, the rest that they're kept)
+        w.hidden ? h('p', { class: 'wish-hidden-note', i18n: mine ? 'wish.hiddenYours' : 'wish.hiddenOthers' }) : null,
         h('div', { class: 'wish-meta' }, wishMeta(w)),
         h('div', { class: 'wish-meta' }, t('lantern.prayers', { n: w.prayers ?? 0 })),
         report,
@@ -590,14 +606,14 @@ export class HallLanterns {
       this.panel,
       this.hud,
       'hallWish.heading',
-      (title, text, color, anon) => {
-        this.draft = { key: id, title, text, color, anon };
+      (title, text, color, anon, hidden) => {
+        this.draft = { key: id, title, text, color, anon, hidden };
         this.editing = id;
-        this.net.editWish(id, title, text, color, w, anon);
+        this.net.editWish(id, title, text, color, w, anon, hidden);
       },
       () => this.openWish(id),
       {
-        title: was.title, text: was.text, color: was.color, anon: !!was.anon, submitKey: 'wish.save',
+        title: was.title, text: was.text, color: was.color, anon: !!was.anon, hidden: !!was.hidden, submitKey: 'wish.save',
         // take it down for good (not while it's off the wall being blessed)
         onDelete: this.blessing.holder(id) ? undefined : () => {
           this.net.deleteWish(id);

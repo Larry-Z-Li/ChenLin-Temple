@@ -58,9 +58,9 @@ export function showWishForm(
   panel: HTMLElement,
   _hud: Hud, // (its messages are said in the form itself now)
   headingKey: I18nKey,
-  onHang: (title: string, text: string, color: number, anon: boolean) => void,
+  onHang: (title: string, text: string, color: number, anon: boolean, hidden: boolean) => void,
   close: () => void,
-  opts?: { title?: string; text?: string; color?: number; anon?: boolean; submitKey?: I18nKey; onDelete?: () => void },
+  opts?: { title?: string; text?: string; color?: number; anon?: boolean; hidden?: boolean; submitKey?: I18nKey; onDelete?: () => void },
 ) {
   // Delete (your own, when editing): a second click to be sure
   const onDelete = opts?.onDelete;
@@ -88,19 +88,25 @@ export function showWishForm(
       },
     }),
   );
-  // Private: hung without your name (others see "Anonymous" and can pray for it all the same)
-  let anon = !!opts?.anon;
-  const sw = h('button', { class: `wish-switch${anon ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(anon), 'aria-labelledby': 'wish-private-l' }) as HTMLButtonElement;
-  sw.addEventListener('click', () => {
-    anon = !anon;
-    sw.classList.toggle('on', anon);
-    sw.setAttribute('aria-checked', String(anon));
-  });
-  const privacy = h('div', { class: 'wish-private' },
-    h('div', { class: 'wish-private-text' },
-      h('span', { class: 'wish-private-l', id: 'wish-private-l', i18n: 'wish.private', onclick: () => sw.click() }),
-      h('span', { class: 'wish-private-hint', i18n: 'wish.privateHint' })),
-    sw);
+  // Two switches: Private, hung without your name (others see "Anonymous"); Hide my wish, its words yours alone (others
+  // see the title). Either way it's prayed for all the same.
+  const toggle = (id: string, label: I18nKey, hint: I18nKey, on: boolean, set: (on: boolean) => void) => {
+    const sw = h('button', { class: `wish-switch${on ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-labelledby': id }) as HTMLButtonElement;
+    sw.addEventListener('click', () => {
+      on = !on;
+      set(on);
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', String(on));
+    });
+    return h('div', { class: 'wish-private' },
+      h('div', { class: 'wish-private-text' },
+        h('span', { class: 'wish-private-l', id, i18n: label, onclick: () => sw.click() }),
+        h('span', { class: 'wish-private-hint', i18n: hint })),
+      sw);
+  };
+  let anon = !!opts?.anon, hidden = !!opts?.hidden;
+  const privacy = toggle('wish-private-l', 'wish.private', 'wish.privateHint', anon, (on) => (anon = on));
+  const hiding = toggle('wish-hide-l', 'wish.hide', 'wish.hideHint', hidden, (on) => (hidden = on));
   // (what's wrong with it is said here in the form, where you're writing, not in a toast)
   const note = h('div', { class: 'wish-note hidden', role: 'status' });
   const say = (msg: string) => {
@@ -113,7 +119,7 @@ export function showWishForm(
     const tt = title.value.trim();
     if (!tt) return say(t('wish.empty'));
     if (isBlocked(`${tt} ${text.value}`)) return say(t('wish.blocked'));
-    onHang(tt.slice(0, WISH_TITLE_MAX), text.value.trim(), color, anon);
+    onHang(tt.slice(0, WISH_TITLE_MAX), text.value.trim(), color, anon, hidden);
     close();
   };
   panel.replaceChildren(
@@ -122,6 +128,7 @@ export function showWishForm(
       title, text,
       h('div', { class: 'wish-swatches' }, ...swatches),
       privacy,
+      hiding,
       note,
       h('div', { class: 'wish-actions' },
         del,

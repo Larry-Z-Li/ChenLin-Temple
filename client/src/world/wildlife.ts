@@ -11,7 +11,8 @@ import { FRUIT_TYPES } from '../config/theme';
 import { t } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
-import { lighting } from './sky';
+import { DEER_MEALS_PER_DAY } from '../../../shared/protocol';
+import { lighting, templeDate } from './sky';
 import { createCat } from './cat';
 import { isReserved } from './zones';
 
@@ -280,8 +281,16 @@ function glowSprite() {
 
 // ---------------------------------------------------------------- the system
 
-/** Deer (feed them apples), the cat on the steps, butterflies by day and fireflies by night. */
-/** How near a deer's middle comes to any structure (m): its body's half-length and a little more, so no part of it goes in. */
+/** The way out of two things at once (each a unit vector or null): between them, or either alone. */
+function keepClear(a: [number, number] | null, b: [number, number] | null): [number, number] | null {
+  if (!a || !b) return a ?? b;
+  const x = a[0] + b[0], z = a[1] + b[1], l = Math.hypot(x, z);
+  return l > 1e-6 ? [x / l, z / l] : [-a[1], a[0]]; // (opposite ways: along between them)
+}
+
+/** Deer (feed them fruit, three a day each), the cat on the steps, butterflies by day and fireflies by night. */
+/** How near a deer's middle comes to any structure (m): its body's half-length and a little more, so no part of it goes in
+ * (a hall's walls, and the stone platform it stands on and its steps: a deer keeps to the earth). */
 const DEER_PERIMETER = 1.35;
 
 export class Wildlife {
@@ -328,6 +337,7 @@ export class Wildlife {
       d.item = {
         id, x: 0, z: 0, radius: 2.0,
         prompt: () => {
+          if (this.meals(id) >= DEER_MEALS_PER_DAY) return { text: t('prompt.deerFull'), busy: true };
           const f = this.offerings.inventory[0];
           return f ? { text: t('prompt.feedDeer', { fruit: t(FRUIT_TYPES[f].nameKey) }) } : { text: t('prompt.deerWantsApple'), busy: true };
         },
@@ -337,7 +347,12 @@ export class Wildlife {
       this.deer.push(d);
     });
 
-    net.on('fed', (deerId, by, fruit) => {
+    net.on('welcome', (msg) => {
+      this.fedDay = templeDate();
+      this.fed = new Map(Object.entries(msg.deerFed ?? {}));
+    });
+    net.on('fed', (deerId, by, fruit, meals) => {
+      if (meals !== undefined) this.meals(deerId), this.fed.set(deerId, meals);
       const d = this.deer.find((x) => x.id === deerId);
       if (!d) return;
       d.happy = 0;
@@ -352,6 +367,16 @@ export class Wildlife {
       updateHearts(dt);
       this.update(dt, time);
     });
+  }
+
+  /** What each deer has eaten today (from the server: everyone's feeding here), and which day that is. */
+  private fed = new Map<string, number>();
+  private fedDay = '';
+  /** What a deer has eaten today (a new temple day: nothing yet, all of them). */
+  private meals(id: string) {
+    const today = templeDate();
+    if (today !== this.fedDay) (this.fedDay = today), this.fed.clear();
+    return this.fed.get(id) ?? 0;
   }
 
   private feed(d: Deer) {
@@ -432,7 +457,7 @@ export class Wildlife {
       const moving = fleeing || gl > 0.15;
       if (moving) {
         let nx = d.pos.x + (gx / gl) * step, nz = d.pos.z + (gz / gl) * step;
-        const out = this.ctx.collisions.away(nx, nz, DEER_PERIMETER);
+        const out = keepClear(this.ctx.collisions.away(nx, nz, DEER_PERIMETER), this.ctx.ground.offBuilt(nx, nz, DEER_PERIMETER)); // (walls and posts, and the platforms and steps they stand on)
         if (out) {
           if (!fleeing || out[0] * gx + out[1] * gz < 0) { // (a new one, or walking away has led to another: away from that too)
             d.fleeUntil = now + 2.5 + (hash(d.seed, k) % 3);

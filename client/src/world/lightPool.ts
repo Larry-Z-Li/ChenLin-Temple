@@ -318,14 +318,16 @@ export class LightPool {
     this.slots.forEach((s, i) => (s.light.visible = on && i < this.active));
   }
 
-  /** Both shader variants (lights on, lights off) built up front, by `on` and `off` in turn, so neither switch hitches mid-game. */
-  async prewarm(on: () => Promise<void>, off: () => Promise<void>) {
-    const was = this.on;
-    this.setOn(true);
-    await on();
-    this.setOn(false);
-    await off();
-    this.setOn(was);
+  /** Whether the real lights are switched on now (the shaders built behind the loading screen are this way's). */
+  get isOn() {
+    return this.on;
+  }
+  /** `ask` run with the lights shown on (or off), then as they were: for building that variant's shaders, a lot at a time,
+   * with nothing drawn in between (so the other variant is built with the temple on screen, and neither switch hitches). */
+  asIf(on: boolean, ask: () => void) {
+    const was = this.slots.map((s) => s.light.visible);
+    this.slots.forEach((s, i) => (s.light.visible = on && i < this.active));
+    try { ask(); } finally { this.slots.forEach((s, i) => (s.light.visible = was[i])); }
   }
 
   private level(l: Lamp) {

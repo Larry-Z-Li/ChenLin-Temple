@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BASIN, PLAY_RADIUS, POND, RIVERS } from '../config/layout';
+import { BASIN, FALLS_GARDEN, FALLS_GARDEN_OFF, FALLS_POND, PLAY_RADIUS, POND, RIVERS, caveFallsAt, fallsPondReach } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range, smoothstep } from '../core/math';
 import { colourGlowMaterial, haloPoints, nightGlow, whiteColors } from './nightGlow';
@@ -105,6 +105,63 @@ export function buildPond(ctx: WorldContext) {
   buildWaterLanterns(ctx, K.flowerGeo);
 }
 
+/**
+ * The falls garden's lotus pond: still water to its rim (its inlet falls in over rocks on the uphill side, its spill
+ * leaves over another row: buildStream), thick with pads and lotus round its edges and open in the middle for the
+ * koi; no one walks into it. Its shore's boulders and plants are the garden's (fallsGarden.ts).
+ */
+export function buildFallsPond(ctx: WorldContext) {
+  if (FALLS_GARDEN_OFF.pond) return; // (taken out)
+  const P = FALLS_POND, L = FALLS_GARDEN.pond, rng = mulberry32(3391), K = lotusKit();
+  /** A point of the pond in the world: `r` m from its middle toward `a` (the falls' frame; its outline: fallsPondReach). */
+  const at = (a: number, r: number) => caveFallsAt(L.lx + Math.cos(a) * r, L.lz + Math.sin(a) * r);
+  // the water: a fan out to its outline (a little under the bank all round)
+  const N = 72, pos: number[] = [0, 0, 0], idx: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, [x, z] = at(a, fallsPondReach(a) + 0.25);
+    pos.push(x - P.x, 0, z - P.z);
+    idx.push(0, 1 + ((i + 1) % N), 1 + i);
+  }
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  if ((geo.attributes.normal as THREE.BufferAttribute).getY(0) < 0) geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]])), geo.computeVertexNormals(); // (facing up, whichever way the frame is turned)
+  const water = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x2f6f70, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.78 }));
+  water.position.set(P.x, P.level, P.z);
+  water.receiveShadow = true;
+  ctx.scene.add(water);
+  for (let a = 0; a < Math.PI * 2; a += 0.9 / (P.r - 0.6)) ctx.collisions.addCircle(...at(a, fallsPondReach(a) - 0.6), 0.6);
+  // pads in drifts round the edge (clear of the white water under the inlet and at the spill), a lotus on every third
+  const [ix, iz] = caveFallsAt(...FALLS_GARDEN.inlet[FALLS_GARDEN.inlet.length - 1]), [ox, oz] = caveFallsAt(...FALLS_GARDEN.outlet[0]);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const padMs: THREE.Matrix4[] = [], spots: THREE.Vector3[] = [];
+  for (let c = 0; c < 13; c++) {
+    const ca = rng() * Math.PI * 2, cr = 0.5 + rng() * 0.34, n = 8 + Math.floor(rng() * 8);
+    for (let k = 0; k < n; k++) {
+      const a = ca + (rng() - 0.5) * 0.9, reach = fallsPondReach(a), r = Math.min(reach - 1.0, cr * reach + (rng() - 0.5) * 3.2), [x, z] = at(a, r);
+      if (Math.hypot(x - ix, z - iz) < 3.2 || Math.hypot(x - ox, z - oz) < 2.6) continue;
+      const p = new THREE.Vector3(x, P.level + 0.02, z), s = range(rng, 0.7, 1.6);
+      padMs.push(new THREE.Matrix4().compose(p, q.setFromAxisAngle(up, rng() * 6), new THREE.Vector3(s, 1, s)));
+      if (k % 3 === 0) spots.push(p);
+    }
+  }
+  const pads = new THREE.InstancedMesh(K.padGeo, K.padMat, padMs.length);
+  padMs.forEach((pm, i) => pads.setMatrixAt(i, pm));
+  pads.receiveShadow = true;
+  const flowers = new THREE.InstancedMesh(K.flowerGeo, K.flowerMat, spots.length), pods = new THREE.InstancedMesh(K.podGeo, K.podMat, spots.length);
+  const haloPos: number[] = [], haloCol: number[] = [];
+  spots.forEach((p, i) => {
+    const s = range(rng, 2.2, 3.0), c = rng() < 0.7 ? K.pink : K.white;
+    m.compose(p.clone().setY(p.y + 0.03), q.setFromAxisAngle(up, rng() * 6), new THREE.Vector3(s, s, s));
+    flowers.setMatrixAt(i, m);
+    pods.setMatrixAt(i, m);
+    flowers.setColorAt(i, c);
+    haloPos.push(p.x, p.y + 0.28, p.z);
+    haloCol.push(c.r, c.g * 0.9, c.b);
+  });
+  ctx.scene.add(pads, flowers, pods, haloPoints(haloPos, haloCol, 1.6, 0.55));
+}
+
 /** Lotus-shaped candle lanterns (放水燈) drifting slowly around the pond. */
 function buildWaterLanterns(ctx: WorldContext, flowerGeo: THREE.BufferGeometry) {
   const rng = mulberry32(4242);
@@ -185,7 +242,7 @@ function riverWater() {
         float c2 = pow(1.0 - abs(rnoise(p * 2.9 + vec2(4.0, -uTime * 0.16)) * 2.0 - 1.0), 8.0);
         float caustic = (c1 + c2) * 0.1 * depth;
         float streak = smoothstep(0.62, 0.88, n1 * 0.6 + n2 * 0.4) * 0.2;
-        float white = vFoam * (0.55 + 0.45 * smoothstep(0.35, 0.7, n2 + rnoise(p * 5.0) * 0.4));
+        float white = vFoam * (0.2 + 0.8 * smoothstep(0.42, 0.8, n2 * 0.7 + rnoise(p * vec2(5.0, 2.4)) * 0.6)); // (broken white water, the stream showing through it: not a white sheet)
         vec3 V = normalize(cameraPosition - vRiverW);
         float riverFres = pow(1.0 - clamp(V.y + (n1 - 0.5) * 0.1, 0.0, 1.0), 3.0);
         vec3 wcol = mix(uShallow, uDeep, depth) + caustic;
@@ -253,7 +310,7 @@ export function buildStream(ctx: WorldContext) {
     for (const w of weirs) {
       const q = S[w], level = S[back(w)].wl;
       for (let i = back(w); i <= w; i++) S[i].y = Math.max(S[i].y, level); // (held level behind it, not rising)
-      for (const o of S) o.foam = Math.max(o.foam, smoothstep(-0.2, 0.4, o.s - q.s) * (1 - smoothstep(WEIR_RUN, WEIR_RUN + 4.5, o.s - q.s)));
+      for (const o of S) o.foam = Math.max(o.foam, smoothstep(-0.2, 0.4, o.s - q.s) * (1 - smoothstep(WEIR_RUN, WEIR_RUN + 4.5, o.s - q.s)) * (1 - 0.5 * smoothstep(0.8, WEIR_RUN + 1.5, o.s - q.s))); // (whitest under the rocks, thinning as it runs on)
       sill(q, level);
     }
     // Where it runs into a pool the water falls into it over a row of rocks MOUTH m from its end, and where it leaves
@@ -434,6 +491,7 @@ export function buildRiverColliders(ctx: WorldContext) {
       return Math.abs(u) < b.length / 2 + 0.3 && Math.abs(v) < across;
     });
   };
+  const fords = FALLS_GARDEN.fords.filter((_, i) => i > 0 || !FALLS_GARDEN_OFF.pond).map(([lx, lz, r]) => [...caveFallsAt(lx, lz), r] as [number, number, number]); // (the spill's went with the pond)
   for (const river of RIVERS) {
     const curve = new THREE.CatmullRomCurve3(river.points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
     const L = riverLength(river), p = new THREE.Vector3();
@@ -441,8 +499,9 @@ export function buildRiverColliders(ctx: WorldContext) {
       curve.getPointAt(s / L, p);
       if (Math.hypot(p.x - BASIN.x, p.z - BASIN.z) > PLAY_RADIUS + 4) continue; // beyond the walkable valley
       if (Math.hypot(p.x - POND.x, p.z - POND.z) < POND.radius) continue; // the pond has its own rim
+      if (river.garden && Math.hypot(p.x - FALLS_POND.x, p.z - FALLS_POND.z) < FALLS_POND.r) continue; // (so has the falls garden's)
       const r = river.halfWidth * 0.8;
-      if (onBridge(p.x, p.z, r)) continue;
+      if (onBridge(p.x, p.z, r) || fords.some(([fx, fz, fr]) => Math.hypot(p.x - fx, p.z - fz) < fr + r)) continue; // (the garden's channels are stepped over on flat stones)
       ctx.collisions.addCircle(p.x, p.z, r);
     }
   }

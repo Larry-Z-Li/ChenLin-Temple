@@ -30,6 +30,32 @@ export class Ground {
     this.rampsX.push({ minZ, maxZ, x0, x1, h0, h1 });
   }
 
+  /**
+   * Whether a circle of `radius` at (x, z) reaches onto built ground (a hall's platform, a hut's floor, their steps), and if
+   * so the way off it: a unit vector, away from all it touches together, the deeper the more (as CollisionWorld.away).
+   * Null if it's clear. For animals, which keep to the earth (people walk up onto them).
+   */
+  offBuilt(x: number, z: number, radius: number): [number, number] | null {
+    let ax = 0, az = 0, hit = false;
+    const box = (minX: number, maxX: number, minZ: number, maxZ: number) => {
+      const px = Math.max(minX, Math.min(x, maxX)), pz = Math.max(minZ, Math.min(z, maxZ));
+      let ox = x - px, oz = z - pz;
+      const d = Math.hypot(ox, oz);
+      if (d >= radius) return;
+      if (d < 1e-5) [ox, oz] = [x - (minX + maxX) / 2, z - (minZ + maxZ) / 2]; // (on it: out from its middle)
+      const l = Math.hypot(ox, oz) || 1, depth = radius - d;
+      ax += (ox / l) * depth;
+      az += (oz / l) * depth;
+      hit = true;
+    };
+    for (const p of this.pads) box(p.minX, p.maxX, p.minZ, p.maxZ);
+    for (const r of this.ramps) box(r.minX, r.maxX, Math.min(r.z0, r.z1), Math.max(r.z0, r.z1));
+    for (const r of this.rampsX) box(Math.min(r.x0, r.x1), Math.max(r.x0, r.x1), r.minZ, r.maxZ);
+    if (!hit) return null;
+    const l = Math.hypot(ax, az);
+    return l > 1e-6 ? [ax / l, az / l] : [1, 0];
+  }
+
   heightAt(x: number, z: number) {
     for (const s of this.surfaces) if (s.override && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) { const v = s.f(x, z); if (v !== null) return v; }
     let h = terrainHeight(x, z);

@@ -152,15 +152,21 @@ export class CameraRig {
     this.hits.length = 0; // (one array for every frame's hits)
     const hit = this.ray.intersectObjects(blockers, false, this.hits)[0];
     if (hit) allowed = Math.max(0.4, hit.distance - 0.3);
-    // …and where the ground rises steeply across the way (a cliff), rather than lifting the camera up over it
-    for (let s = 0.6; s < allowed; s += 1.0) {
-      const px = this.focus.x + dir.x * s, pz = this.focus.z + dir.z * s;
-      if (ground.heightAt(px, pz) + 0.3 > this.focus.y + dir.y * s + 1.2) { allowed = Math.max(0.4, s - 0.4); break; }
+    // …and where the ground rises steeply across the way (a cliff), rather than lifting the camera up over it. Found to
+    // a tenth of a metre: looked for a metre at a time, it stopped up to a metre inside a sheer face (the gorge's walls
+    // behind the lookouts), was lifted to the ground's height there, the cliff's top, and jumped about with your back to it.
+    const cliff = (s: number) => ground.heightAt(this.focus.x + dir.x * s, this.focus.z + dir.z * s) + 0.3 > this.focus.y + dir.y * s + 1.2;
+    for (let s = 0.5; s < allowed + 0.4; s += 0.5) {
+      if (!cliff(s)) continue;
+      let f = s;
+      while (f > 0.25 && cliff(f - 0.1)) f -= 0.1;
+      allowed = Math.max(0.4, Math.min(allowed, f - 0.4));
+      break;
     }
     this.curDist = allowed < this.curDist ? allowed : damp(this.curDist, allowed, 5, dt);
 
     const pos = _pos.copy(this.focus).addScaledVector(dir, this.curDist);
-    pos.y = Math.max(pos.y, ground.heightAt(pos.x, pos.z) + 0.3);
+    pos.y = Math.max(pos.y, Math.min(ground.heightAt(pos.x, pos.z) + 0.3, pos.y + 1.6)); // (over a slope's rise, never up a cliff)
     // Tilting up past the horizon: glide in to just above the head and look up the same way (at the sky,
     // not the back of your own head); tilting back down returns to the usual view from behind.
     const up = clamp((-0.1 - this.pitch) / 0.75, 0, 1), k = up * up * (3 - 2 * up);

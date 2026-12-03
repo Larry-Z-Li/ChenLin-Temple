@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, PLANTS_PER_DAY, SEEDS_MAX, TREE_FRUIT, TREE_LIFE_MS,
-  fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
+  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PICKS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, FLOWER_PLANTS_PER_DAY, FLOWER_SEEDS_MAX, TREE_FRUIT, TREE_LIFE_MS, TREE_PLANTS_PER_DAY, TREE_SEEDS_MAX, seedsMax,
+  flowerPicksLeft, fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
 } from '../../../shared/garden';
 import { ALMOND_MAX, FLOWERS, FLOWERS_CARRY_MAX, FRUITS, HERBS, INVENTORY_MAX, type Flower, type Fruit } from '../../../shared/protocol';
 import { FLOWER_GARDEN, FLOWER_PLOT_BEDS, FLOWER_PLOT_SPOTS, ORCHARD_TREES, SEED_HUT, TREE_PLOT_SPOTS } from '../config/layout';
@@ -48,8 +48,8 @@ const BLOSSOM = [0xf3dfe2, 0xf0d6dc, 0xf6e7e6, 0xecd3d6].map((c) => new THREE.Co
  * The planted gardens (shared/garden.ts): the flower garden's beds and the tree garden's plots grow what people plant.
  * Seeds are bought with merit at the seed hut (E there: the shop); stepping onto an empty plot lights it, and E opens
  * the seeds you hold to plant one. A flower blooms in twelve hours, a tree is grown in a day and bears ten fruit a day
- * for three. Over anyone's planting, its planter, what it is and how long till it's grown stand in the air above it.
- * Anyone picks what's grown; its planter earns merit for it, told at once, or as they next come in.
+ * for three. Over anyone's planting, its planter, what it is and how long till it's grown (grown: how many flowers or
+ * fruit are left) stand in the air above it. A flower bears FLOWER_PICKS to pick, then it's gone. Anyone picks what's grown; its planter earns merit for it, told at once, or as they next come in.
  *
  * The server keeps the plots, the seeds held and the merit spent; this draws them: the garden's own flower plants,
  * instanced a kind (a plot's plants grow from a sprig to full size, in bloom when grown), pruned fruit trees that grow
@@ -164,9 +164,10 @@ export class Garden {
     });
     ctx.interactions.add({
       id: 'seed-hut', x: SEED_HUT.x + Math.sin(SEED_HUT.yaw) * 1.6, z: SEED_HUT.z + Math.cos(SEED_HUT.yaw) * 1.6, radius: 2.6,
-      prompt: () => (this.mode === 'shop' ? null : { text: t('seed.buyPrompt') }),
-      onInteract: () => this.show('shop'),
+      prompt: () => (this.mode === 'shop' ? null : !account.current ? { text: t('account.needed'), busy: true } : { text: t('seed.buyPrompt') }), // (buying seeds is an account's, as planting is)
+      onInteract: () => { if (account.current) this.show('shop'); },
     });
+    account.onChange(() => { if (!account.current && this.mode) this.show(null); }); // (signed out with the shop open: it shuts)
 
     net.on('welcome', (msg) => {
       this.plots.clear(), this.mine.clear();
@@ -206,8 +207,10 @@ export class Garden {
       this.setPurse(purse);
     });
     net.on('gardenDenied', (reason) => {
+      const bought = this.buying, trees = reason === 'held' ? !!bought && isTreeSeed(bought) : !!this.plantSpot?.tree; // (which kind's limit it was)
       this.buying = null;
-      const text = reason === 'limit' ? t('garden.limit', { n: PLANTS_PER_DAY }) : reason === 'held' ? t('garden.heldMax', { n: SEEDS_MAX })
+      const text = reason === 'limit' ? t(trees ? 'garden.limitTreesDay' : 'garden.limitFlowersDay', { n: trees ? TREE_PLANTS_PER_DAY : FLOWER_PLANTS_PER_DAY })
+        : reason === 'held' ? t(trees ? 'garden.heldMaxTrees' : 'garden.heldMaxFlowers', { n: trees ? TREE_SEEDS_MAX : FLOWER_SEEDS_MAX })
         : t(({ login: 'garden.login', merit: 'garden.noMerit', noSeed: 'garden.noSeed', taken: 'garden.taken', unripe: 'garden.unripe', gone: 'garden.gone', full: 'prompt.handsFull', busy: 'garden.busy', hour: 'garden.busy' } as const)[reason]); // ('hour': an older server's hourly limit, gone now)
       hud.toast(text, reason === 'login' || reason === 'limit' ? 4500 : 2800);
     });
@@ -248,14 +251,16 @@ export class Garden {
     const dot = (s: Seed) => h('span', { class: 'fruit-dot', style: `background:${hex(seedColour(s))}` });
     if (this.mode === 'shop') {
       this.panelTitle.textContent = t('seed.hut');
-      const heldAll = Object.values(this.seeds).reduce((sum: number, k) => sum + (k ?? 0), 0);
-      body.append(h('div', { class: 'garden-balance' }, t('seed.balance', { n: left.toLocaleString() })), h('div', { class: 'garden-note' }, t('seed.holding', { n: heldAll, max: SEEDS_MAX, plants: PLANTS_PER_DAY })));
+      /** Seeds held of one kind: tree seeds all together, or flower seeds all together. */
+      const heldOf = (trees: boolean) => (Object.entries(this.seeds) as [Seed, number][]).reduce((sum, [k, n]) => sum + (isTreeSeed(k) === trees ? n ?? 0 : 0), 0);
+      body.append(h('div', { class: 'garden-balance' }, t('seed.balance', { n: left.toLocaleString() })),
+        h('div', { class: 'garden-note' }, t('seed.holding', { flowers: heldOf(false), fmax: FLOWER_SEEDS_MAX, trees: heldOf(true), tmax: TREE_SEEDS_MAX, fday: FLOWER_PLANTS_PER_DAY, tday: TREE_PLANTS_PER_DAY })));
       const group = (title: I18nKey, note: I18nKey, list: readonly Seed[]) => {
         body.append(h('div', { class: 'garden-group' }, t(title)), h('div', { class: 'garden-note' }, t(note)));
         for (const s of list) {
           const cost = seedCost(s), held = this.seeds[s] ?? 0;
           body.append(h('div', { class: 'seed-row' }, dot(s), h('span', { class: 'seed-name' }, seedName(s)), h('span', { class: 'seed-held' }, held ? `×${held}` : ''),
-            h('button', { class: 'seed-buy', disabled: left < cost || heldAll >= SEEDS_MAX ? '' : undefined, onclick: () => { this.buying = s; this.net.seedBuy(s, 1, this.merit()); } }, t('seed.buy', { n: cost }))));
+            h('button', { class: 'seed-buy', disabled: left < cost || heldOf(isTreeSeed(s)) >= seedsMax(s) ? '' : undefined, onclick: () => { this.buying = s; this.net.seedBuy(s, 1, this.merit()); } }, t('seed.buy', { n: cost }))));
         }
       };
       group('seed.flowers', 'seed.flowerNote', FLOWERS.filter((f) => !HERB_SET.has(f)));
@@ -366,7 +371,7 @@ export class Garden {
     const age = now - pl.at, stage = plotStage(pl.k, age), tree = isTreeSeed(pl.k);
     const who = this.mine.has(id) ? t('garden.tagYours', { plant: seedName(pl.k) }) : t('garden.tagBy', { name: pl.by, plant: seedName(pl.k) });
     if (stage === 'growing') return `${who}\n${t(tree ? 'garden.grownIn' : 'garden.bloomsIn', { time: span(plotRipeIn(pl.k, age)) })}`;
-    if (!tree) return `${who}\n${t('garden.inBloom')}`;
+    if (!tree) return `${who}\n${t('garden.flowersLeft', { n: flowerPicksLeft({ ...pl, age }), max: FLOWER_PICKS })}`;
     const left = fruitLeft({ ...pl, age });
     return `${who}\n${left > 0 ? t('garden.fruitLeft', { n: left }) : t('garden.noFruitToday')}`;
   }
@@ -409,7 +414,8 @@ export class Garden {
         this.ctx.scene.add(...set.meshes);
       }
       const c = counts.get(pl.k) ?? counts.set(pl.k, [0, 0]).get(pl.k)!;
-      const many = SHRUBS.has(pl.k) ? 1 : 3, grown = 0.2 + 0.8 * g;
+      // (a clump's plants lose their blooms one by one as its flowers are picked; a bush keeps its own till the last)
+      const many = SHRUBS.has(pl.k) ? 1 : 3, grown = 0.2 + 0.8 * g, inBloom = Math.ceil((many * flowerPicksLeft({ ...pl, age })) / FLOWER_PICKS);
       for (let j = 0; j < many; j++) {
         const a = hash(n * 3) * 6.28 + j * 2.1, r = many === 1 ? 0 : 0.2, k = (0.85 + hash(n * 5 + j * 11) * 0.3) * grown * (many === 1 ? 1 : 1.3);
         m.compose(pos.set(s.x + Math.cos(a) * r, s.y, s.z + Math.sin(a) * r), q.setFromAxisAngle(up, hash(n * 13 + j) * 6.28), sc.set(k, k, k));
@@ -417,7 +423,7 @@ export class Garden {
         leaves.setMatrixAt(c[1], m);
         leaves.setColorAt(c[1], col.set(set.greens[Math.floor(hash(n * 19 + j) * set.greens.length)]));
         c[1]++;
-        if (stage !== 'ripe') continue;
+        if (j >= inBloom) continue;
         blooms.setMatrixAt(c[0], m);
         blooms.setColorAt(c[0], col.set(set.blooms[Math.floor(hash(n * 23) * Math.min(3, set.blooms.length))])); // (a plot's plants one colour, of the kind's commonest three)
         c[0]++;

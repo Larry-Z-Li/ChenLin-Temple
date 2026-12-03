@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { BASIN, CAVE_FALLS, DRAGON_POOL, POND, TERRAIN_SIZE, caveFallsAt, caveFallsLocal } from '../config/layout';
+import { BASIN, CAVE_FALLS, DRAGON_POOL, FALLS_GARDEN, FALLS_GARDEN_OFF, FALLS_LIFT, FALLS_POND, POND, TERRAIN_SIZE, caveFallsAt, caveFallsLocal, fallsPondDist } from '../config/layout';
 import { fbm, lerp, noise2, smoothstep } from '../core/math';
 import { shapeRidge } from './ridgeWalk';
 import { groundDetail } from './groundDetail';
+import { lookoutGround } from './fallsLookout';
 import { footprint as caveFallsFootprint, landAt as caveFallsLand, patchSink, POOL_LEVEL as FALLS_POOL_LEVEL } from './caveFalls';
 import { RIVERS, type RiverDef } from '../config/layout';
-import { nearestOn, nearestOnStream, nearestRiver, nearStream, riverFrame, riverHalfWidth, riverLength } from './stream';
+import { asPlanted, nearestOn, nearestOnStream, nearestRiver, nearStream, riverFrame, riverHalfWidth, riverLength } from './stream';
 
 /**
  * Valley floor is flat; the ring of mountains rises beyond BASIN.radius.
@@ -15,6 +16,16 @@ export function terrainHeight(x: number, z: number) {
   const base = baseHeight(x, z), q = nearestRiver(x, z);
   const hw = riverHalfWidth(q.def, q.s);
   return q.d < hw + BANK_OUT ? bankHeight(q.d, hw, riverLevelAt(q.def, q.s, x, z), base) : base;
+}
+
+/**
+ * The land as the valley was planted on it: before the falls were raised and their garden dug. The scatter of trees and
+ * rocks decides by this ground (how steep, how high), so that the garden moved none of them (zones.ts builtSince);
+ * what it plants stands on the ground as it is.
+ */
+export function plantedTerrainHeight(x: number, z: number) {
+  asPlanted.on = true;
+  try { return terrainHeight(x, z); } finally { asPlanted.on = false; }
 }
 
 /** The land before the rivers' own banks are cut into it (the valley, the ridge terrace, the swales and the ravine). */
@@ -30,8 +41,9 @@ export const POND_LEVEL = -0.45;
 export const DRAGON_LEVEL = -0.86;
 /** The level of the pool a river's end lies in (just under its water, so the river tucks beneath), or null. */
 export function riverEndPool(def: RiverDef, end: 0 | 1): number | null {
-  if (def.falls && !end) return CAVE_FALLS.y + FALLS_POOL_LEVEL; // (out of the waterfall's pool)
+  if (def.falls && !end) return CAVE_FALLS.y - (asPlanted.on ? FALLS_LIFT : 0) + FALLS_POOL_LEVEL; // (out of the waterfall's pool)
   const f = riverFrame(def, end ? riverLength(def) : 0);
+  if (def.garden) return Math.hypot(f.x - FALLS_POND.x, f.z - FALLS_POND.z) < FALLS_POND.r + 3 ? FALLS_POND.level - 0.03 : null;
   if (Math.hypot(f.x - POND.x, f.z - POND.z) < POND.radius + 3) return POND_LEVEL - 0.03;
   if (Math.hypot(f.x - DRAGON_POOL.x, f.z - DRAGON_POOL.z) < DRAGON_POOL.r + 3) return DRAGON_LEVEL - 0.03;
   return null;
@@ -46,6 +58,7 @@ export function riverMouthPool(def: RiverDef, end: 0 | 1): { x: number; z: numbe
 function findMouthPool(def: RiverDef, end: 0 | 1): { x: number; z: number; r: number } | null {
   if (def.falls && !end) return null;
   const f = riverFrame(def, end ? riverLength(def) : 0);
+  if (def.garden) return Math.hypot(f.x - FALLS_POND.x, f.z - FALLS_POND.z) < FALLS_POND.r + 3 ? { x: FALLS_POND.x, z: FALLS_POND.z, r: FALLS_POND.r } : null;
   if (Math.hypot(f.x - POND.x, f.z - POND.z) < POND.radius + 3) return { x: POND.x, z: POND.z, r: POND.radius };
   if (Math.hypot(f.x - DRAGON_POOL.x, f.z - DRAGON_POOL.z) < DRAGON_POOL.r + 3) return { x: DRAGON_POOL.x, z: DRAGON_POOL.z, r: DRAGON_POOL.r + 0.6 };
   return null;
@@ -69,7 +82,7 @@ export function riverEndMeets(def: RiverDef, end: 0 | 1): number | null {
   if (p !== null) return p;
   const f = riverFrame(def, end ? riverLength(def) : 0);
   for (const o of RIVERS) {
-    if (o === def) continue;
+    if (o === def || (asPlanted.on && o.garden)) continue;
     const q = nearestOn(o, f.x, f.z);
     if (q.d < 4) return waterLevel(o, q.s) - 0.01;
   }
@@ -86,6 +99,8 @@ function naturalLevels(def: RiverDef) {
   const L = riverLength(def), n = Math.ceil(L) + 1, raw = new Float32Array(n), t = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const f = riverFrame(def, i), hw = riverHalfWidth(def, i) + 1.2;
+    // (a garden channel, inside its pond's rim: the pond's own hollow isn't the channel's ground)
+    if (def.garden && Math.hypot(f.x - FALLS_POND.x, f.z - FALLS_POND.z) < FALLS_POND.r + 1) { raw[i] = Infinity; continue; }
     raw[i] = Math.min(baseHeight(f.x, f.z), baseHeight(f.x + f.nx * hw, f.z + f.nz * hw), baseHeight(f.x - f.nx * hw, f.z - f.nz * hw)) - FREEBOARD;
   }
   for (let i = 0; i < n; i++) { // the lowest nearby (so no bank is ever under water), then averaged (so it runs smoothly)
@@ -96,8 +111,8 @@ function naturalLevels(def: RiverDef) {
   const sm = Float32Array.from(t);
   for (let i = 0; i < n; i++) {
     let a = 0, c = 0;
-    for (let k = Math.max(0, i - 5); k <= Math.min(n - 1, i + 5); k++) (a += t[k]), c++;
-    sm[i] = Math.min(t[i], a / c);
+    for (let k = Math.max(0, i - 5); k <= Math.min(n - 1, i + 5); k++) if (t[k] < Infinity) (a += t[k]), c++;
+    sm[i] = c ? Math.min(t[i], a / c) : Infinity;
   }
   return sm;
 }
@@ -110,21 +125,32 @@ function naturalLevels(def: RiverDef) {
 function solveLevels() {
   const out = new Map<RiverDef, Float32Array>();
   for (const def of RIVERS) {
+    if (asPlanted.on && def.garden) continue;
     const lv = naturalLevels(def), n = lv.length, from = riverEndPool(def, 0), to = riverEndPool(def, 1);
     const m0 = riverMouth(def, 0) ?? MOUTH, m1 = riverMouth(def, 1) ?? MOUTH; // (the steps lie on the pools' rims)
+    if (def.garden && from === null) { // a channel led off another river: level with it where it leaves, all the way to the rocks it falls over
+      const f = riverFrame(def, 0);
+      for (const o of RIVERS) {
+        const q = o === def || !out.has(o) ? null : nearestOn(o, f.x, f.z);
+        if (!q || q.d >= 4) continue;
+        const m = out.get(o)!;
+        lv.fill(m[Math.min(m.length - 1, Math.round(q.s))] - 0.01);
+        break;
+      }
+    }
     if (from !== null) for (let i = 0; i < n; i++) { // (out of the pool's basin, where the land is low, at the pool's level)
-      const below = def.falls ? from : i <= m0 ? from : from - MOUTH_STEP;
-      lv[i] = i <= 14 ? below : Math.min(lv[i], below);
+      const below = def.falls ? from : i <= m0 ? from : from - (def.drop ?? MOUTH_STEP);
+      lv[i] = i <= (def.garden ? m0 + 2 : 14) ? below : Math.min(lv[i], below);
     }
     for (let i = 1; i < n; i++) lv[i] = Math.min(lv[i], lv[i - 1]);
     if (to !== null) for (let i = 0; i < n; i++) lv[i] = i > n - 1 - m1 ? to : Math.max(lv[i], to + MOUTH_STEP);
     out.set(def, lv);
   }
   for (const def of RIVERS) {
-    if (riverEndPool(def, 1) !== null) continue;
+    if (!out.has(def) || riverEndPool(def, 1) !== null) continue;
     const lv = out.get(def)!, n = lv.length, f = riverFrame(def, riverLength(def));
     for (const o of RIVERS) {
-      const q = o === def ? null : nearestOn(o, f.x, f.z);
+      const q = o === def || !out.has(o) ? null : nearestOn(o, f.x, f.z);
       if (!q || q.d >= 4) continue;
       const m = out.get(o)!, j = Math.min(m.length - 1, Math.round(q.s)), a = lv[n - 1], w = m[j];
       if (a < w) { const j0 = Math.max(0, j - 20), w0 = m[j0]; for (let i = j0; i < m.length; i++) m[i] = Math.min(m[i], i >= j ? a : w0 + (a - w0) * ((i - j0) / (j - j0 || 1))); }
@@ -149,10 +175,10 @@ export function riverLevelAt(def: RiverDef, s: number, x: number, z: number) {
   }
   return waterLevel(def, s);
 }
-let levels: Map<RiverDef, Float32Array> | null = null;
+let levels: Map<RiverDef, Float32Array> | null = null, levelsPlanted: Map<RiverDef, Float32Array> | null = null;
 /** The water's level `s` m along a river. */
 export function waterLevel(def: RiverDef, s: number) {
-  const t = (levels ??= solveLevels()).get(def)!;
+  const t = (asPlanted.on ? (levelsPlanted ??= solveLevels()) : (levels ??= solveLevels())).get(def)!;
   const i = Math.max(0, Math.min(t.length - 1, s)), i0 = Math.floor(i), i1 = Math.min(t.length - 1, i0 + 1);
   return t[i0] + (t[i1] - t[i0]) * (i - i0);
 }
@@ -252,7 +278,50 @@ export function groundColour(x: number, y: number, z: number, slope: number, c: 
   // (mud only under the pools' water; dry ground round them stays grass)
   if ((y < POND_LEVEL && Math.hypot(x - POND.x, z - POND.z) < POND.radius + 0.3) || (y < DRAGON_LEVEL && Math.hypot(x - DRAGON_POOL.x, z - DRAGON_POOL.z) < DRAGON_POOL.r + 0.6))
     c.lerp(mud, smoothstep(0, 0.6, (Math.hypot(x - POND.x, z - POND.z) < POND.radius + 0.3 ? POND_LEVEL : DRAGON_LEVEL) - y));
+  if (!FALLS_GARDEN_OFF.pond && y < FALLS_POND.level && Math.hypot(x - FALLS_POND.x, z - FALLS_POND.z) < FALLS_POND.r * 1.3) c.lerp(mud, smoothstep(0, 0.6, FALLS_POND.level - y)); // (under its water: wherever its outline runs)
   return c;
+}
+
+// ---- the falls garden's ground (all in the falls' own frame: x across, z toward the valley) ----
+/**
+ * How far below the falls' own level the open ground lies: nothing at the gorge's mouth, all of FALLS_LIFT where the
+ * meadow is the valley's again, falling away between (so the stream runs down through the garden).
+ */
+export function fallsSag(lx: number, lz: number) {
+  return FALLS_LIFT * smoothstep(16, 62, Math.hypot(lx * 0.9, Math.max(0, lz - 4)));
+}
+/** The garden's open ground (y) before anything is shaped on it. */
+const gardenSlope = (lx: number, lz: number) => CAVE_FALLS.y - fallsSag(lx, lz);
+/** The level of the raked sand's bed (y): the slope's own height at its middle. */
+export const FALLS_SAND_LEVEL = gardenSlope(FALLS_GARDEN.sand.lx, FALLS_GARDEN.sand.lz);
+/**
+ * The garden's shaping of that ground (`h`): the lotus pond's level shore and its hollow, cut into the slope above it
+ * (a rocky bank its inlet falls down) and banked up below (its spill falls down the outside); the statue's mound, with
+ * a ramp up the side it faces for its steps; the sand's level bed.
+ */
+function gardenGround(lx: number, lz: number, h: number) {
+  const G = FALLS_GARDEN, P = G.pond;
+  let dx = lx - P.lx, dz = lz - P.lz, d = fallsPondDist(lx, lz); // (from its middle, by its own outline: P.r at its rim)
+  if (!FALLS_GARDEN_OFF.pond && d < P.r + 7) { // (the pond taken out: none of this)
+    const shore = P.level + 0.42, up = smoothstep(0.55, 0.92, -dz / (Math.hypot(dx, dz) || 1)); // (1: on the uphill side, where the inlet comes down)
+    h = lerp(h, shore, 1 - smoothstep(P.r + lerp(2, -0.2, up), P.r + lerp(6.5, 1.2, up), d));
+    // (rockwork heaped round the inlet's lip, to hold its water till it falls)
+    const [ix, iz] = G.inlet[G.inlet.length - 2], id = Math.hypot(lx - ix, lz - iz);
+    h += 0.55 * Math.exp(-(id * id) / (2 * 2.2 * 2.2)) * smoothstep(P.r - 0.5, P.r + 0.4, d);
+    h -= (shore - (P.level - 1.1)) * (1 - smoothstep(P.r - 2.6, P.r + 1.2, d)); // (its hollow: the waterline just inside the rim)
+  }
+  const M = G.mound;
+  (dx = lx - M.lx), (dz = lz - M.lz), (d = Math.hypot(dx, dz));
+  if (!FALLS_GARDEN_OFF.mound && d < M.r + 1.5) { // (the mound taken out: none of this)
+    const s = Math.sin(M.yaw), c = Math.cos(M.yaw), along = dx * s + dz * c, across = Math.abs(dx * c - dz * s);
+    const bump = M.h * (1 - smoothstep(M.top, M.r, d));
+    const ramp = M.h * (1 - Math.min(1, Math.max(0, (along - M.top) / (M.r + 1 - M.top))));
+    h += lerp(bump, Math.max(bump, ramp), along > 0 ? 1 - smoothstep(1.0, 1.9, across) : 0);
+  }
+  const S = G.sand;
+  d = Math.hypot(lx - S.lx, lz - S.lz);
+  if (!FALLS_GARDEN_OFF.sand && d < S.r + 3.5) h = lerp(h, FALLS_SAND_LEVEL, 1 - smoothstep(S.r + 0.6, S.r + 3.5, d));
+  return h;
 }
 
 /** The ground before the ridge terrace is cut into it (what the stupa ridge is planned on). */
@@ -286,7 +355,7 @@ export function rawTerrainHeight(x: number, z: number) {
   // The other rivers: a shallow swale on the valley floor; outside it, a gorge whose bed climbs
   // upstream (water comes down into the valley) or drops downstream (water leaves it).
   const q = nearestRiver(x, z);
-  if (!q.def.falls && q.d < 40) {
+  if (!q.def.falls && !q.def.garden && q.d < 40) { // (the garden's channels are cut by their banks alone)
     const R0 = BASIN.radius - 8;
     const out = Math.max(0, Math.hypot(q.px - BASIN.x, q.pz - BASIN.z) - R0);
     const bed = -0.35 + out * (q.s < q.len * 0.5 ? 0.16 : -0.05);
@@ -298,8 +367,11 @@ export function rawTerrainHeight(x: number, z: number) {
   // The cave waterfall (洞瀑): a gorge cut into the mountain front, its pool, stairs and ledge (see caveFalls.ts)
   const [cx, cz] = caveFallsLocal(x, z), fw = caveFallsFootprint(cx, cz);
   if (fw > 0) {
-    const L = caveFallsLand(cx, cz), y = CAVE_FALLS.y + L.y;
+    // (the falls stand FALLS_LIFT higher than the meadow did; the open ground below them falls away to it: fallsSag)
+    const L = caveFallsLand(cx, cz), y = CAVE_FALLS.y - (asPlanted.on ? FALLS_LIFT : fallsSag(cx, cz)) + L.y;
     h = lerp(h, lerp(Math.max(h, y), y, L.cut), fw);
+    if (!asPlanted.on && cz > 6) h = lerp(h, gardenGround(cx, cz, h), fw);
+    if (!asPlanted.on) h = lookoutGround(cx, cz, h); // (觀瀑台, under the west wall: fallsLookout.ts)
   }
 
   // Lotus pond depression

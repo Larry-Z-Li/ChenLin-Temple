@@ -84,6 +84,14 @@ export class CaveMeditation {
     this.onStop();
   }
 
+  /** Ended by getting up off the mat: faded out over a second or two (update pauses it once it's quiet), not cut. */
+  fadeOut() {
+    if (!this.active && !this.track) return;
+    this.active = false;
+    this.track = null;
+    this.onStop();
+  }
+
   update(dt: number) {
     const target = this.active && settings.musicOn ? settings.musicVolume * this.duck : 0;
     this.level = damp(this.level, target, 2, dt);

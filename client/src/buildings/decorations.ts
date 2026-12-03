@@ -24,8 +24,8 @@ export function buildDecorations(ctx: WorldContext, stupas: StupaSpot[]) {
   buildManiPiles(ctx, stupas);
 }
 
-/** 石燈籠: base, post, firebox with glowing windows, hexagonal roof, finial. */
-function buildStoneLanterns(ctx: WorldContext) {
+/** A stone lantern's parts (its stone, its lit windows, and the stone's material): the courtyards' here, the falls garden's in world/fallsGarden.ts. */
+export function stoneLanternParts() {
   const stoneGeo = merge([
     new THREE.CylinderGeometry(0.3, 0.34, 0.14, 6).translate(0, 0.07, 0),
     new THREE.CylinderGeometry(0.11, 0.13, 0.75, 6).translate(0, 0.14 + 0.375, 0),
@@ -35,7 +35,13 @@ function buildStoneLanterns(ctx: WorldContext) {
     new THREE.SphereGeometry(0.07, 8, 6).translate(0, 1.7, 0),
   ]);
   const windowGeo = new THREE.BoxGeometry(0.372, 0.2, 0.372).translate(0, 1.16, 0);
-  const stones = new THREE.InstancedMesh(stoneGeo, mat(STONE, { roughness: 1, flatShading: true }), STONE_LANTERNS.length);
+  return { stoneGeo, windowGeo, stoneMat: mat(STONE, { roughness: 1, flatShading: true }) };
+}
+
+/** 石燈籠: base, post, firebox with glowing windows, hexagonal roof, finial. */
+function buildStoneLanterns(ctx: WorldContext) {
+  const { stoneGeo, windowGeo, stoneMat } = stoneLanternParts();
+  const stones = new THREE.InstancedMesh(stoneGeo, stoneMat, STONE_LANTERNS.length);
   const glow = new THREE.InstancedMesh(windowGeo, nightGlow.stoneWindow, STONE_LANTERNS.length);
   const m = new THREE.Matrix4(), haloPos: number[] = [], haloCol: number[] = [];
   STONE_LANTERNS.forEach(([x, z], i) => {

@@ -888,8 +888,11 @@ export function createAuth(opts: AuthOptions) {
     const s = (ip ?? '').replace(/^::ffff:/i, '').toLowerCase();
     return s === '127.0.0.1' || s === '::1';
   };
+  /** Come through a proxy (one on the same machine makes everyone's address this machine's): never the dev sign-in.
+   * (Vite's own proxy, in a local run, adds no such header.) */
+  const proxied = (req: http.IncomingMessage) => ['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip'].some((h) => req.headers[h] !== undefined);
   async function devLogin(req: http.IncomingMessage, res: http.ServerResponse) {
-    if (!DEV_LOGIN || !isLoopbackIp(req.socket.remoteAddress)) throw new HttpError(404, 'off');
+    if (!DEV_LOGIN || !isLoopbackIp(req.socket.remoteAddress) || proxied(req)) throw new HttpError(404, 'off');
     if (!allow(`dev-login:${opts.ipOf(req)}`, 20)) throw new HttpError(429, 'slow');
     const account = await withLock(`email:${DEV_EMAIL}`, async () => {
       const held = await store.load(`acct-email:${DEV_EMAIL}`);

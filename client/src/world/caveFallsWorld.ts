@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CAVE_FALLS, caveFallsAt } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { buildCaveFalls, CAVE_RECESS, colliders } from './caveFalls';
-import { box, cylinder, mat } from '../buildings/materials';
+import { buildFallsLookout } from './fallsLookout';
+import { CUSHION_SEAT_Y, roundCushions } from '../buildings/cushion';
 import { lighting } from './sky';
 import { riverWaterMaterial } from './water';
 import { coarseHeightAt, groundColour, riverBankTint, terrainHeight } from './terrain';
@@ -14,7 +15,7 @@ import { coarseHeightAt, groundColour, riverBankTint, terrainHeight } from './te
  */
 export function buildCaveFallsWorld(ctx: WorldContext) {
   const { x, y, z, yaw } = CAVE_FALLS;
-  for (const [lx, lz, r] of colliders()) ctx.collisions.addCircle(...caveFallsAt(lx, lz), r);
+  buildFallsLookout(ctx, colliders()); // (the gorge's circles, but where the lookout reshaped its ground; and the lookout's stones)
 
   buildCaveMats(ctx);
 
@@ -42,24 +43,17 @@ export function buildCaveFallsWorld(ctx: WorldContext) {
 }
 
 /**
- * Five meditation mats on the floor of the recess behind the fall, in a shallow arc facing out through the falling
- * water: a square mat (座布團) with a round cushion on it, each a seat.
+ * Five meditation cushions on the floor of the recess behind the fall, in a shallow arc facing out through the falling
+ * water: the halls' round ones (蒲團), each a seat. (Their ids keep "mat": the music panel and the server know them so.)
  */
 function buildCaveMats(ctx: WorldContext) {
-  const R = CAVE_RECESS, s = Math.sin(CAVE_FALLS.yaw), c = Math.cos(CAVE_FALLS.yaw);
-  const matCloth = mat(0x6e2a22, { roughness: 0.95 }), edge = mat(0x3a1a14, { roughness: 0.95 }), zafu = mat(0x2f3a5a, { roughness: 0.9 });
-  const g = new THREE.Group();
+  const R = CAVE_RECESS, s = Math.sin(CAVE_FALLS.yaw), c = Math.cos(CAVE_FALLS.yaw), spots: [number, number, number][] = [];
   for (let i = 0; i < 5; i++) {
     const lx = R.x + (i - 2) * 1.55, lz = R.z + 1.6 - 0.09 * (i - 2) ** 2 * 1.55; // (the arc's ends drawn back a little)
     const [wx, wz] = caveFallsAt(lx, lz), wy = ctx.ground.heightAt(wx, wz);
-    const m = new THREE.Group();
-    m.position.set(wx, wy, wz);
-    m.rotation.y = CAVE_FALLS.yaw + Math.atan2(-(i - 2) * 0.12, 1); // (facing out, turned a touch toward the middle)
-    m.add(box(0.9, 0.04, 0.9, edge, 0, 0, 0), box(0.84, 0.035, 0.84, matCloth, 0, 0.035, 0), cylinder(0.21, 0.23, 0.13, zafu, 0, 0.07, -0.08, 16));
-    g.add(m);
-    const id = `cave-mat-${i}`, yaw = m.rotation.y + Math.PI; // (local +z, out toward the water and the temple)
-    ctx.seats.set(id, { id, kind: 'cushion', x: wx - Math.sin(m.rotation.y) * 0.08, y: wy + 0.2, z: wz - Math.cos(m.rotation.y) * 0.08, yaw, exit: [-s * 0.95, -c * 0.95], occupiedBy: null });
+    spots.push([wx, wy, wz]);
+    const id = `cave-mat-${i}`, yaw = CAVE_FALLS.yaw + Math.atan2(-(i - 2) * 0.12, 1) + Math.PI; // (facing out toward the water and the temple, turned a touch toward the middle)
+    ctx.seats.set(id, { id, kind: 'cushion', x: wx, y: wy + CUSHION_SEAT_Y, z: wz, yaw, exit: [-s * 0.95, -c * 0.95], occupiedBy: null });
   }
-  g.traverse((o) => (o.castShadow = o.receiveShadow = true));
-  ctx.scene.add(g);
+  ctx.scene.add(roundCushions(spots));
 }

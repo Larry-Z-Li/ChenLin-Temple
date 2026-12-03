@@ -23,6 +23,11 @@ export function setTempleTimeZone(tz: string) {
   }
 }
 
+/** The temple's date, 'YYYY-MM-DD' (its days run midnight to midnight in its time zone, as the server counts them). */
+export function templeDate(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: templeTz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
 let debugHours: number | null = null;
 let refresh = true;
 /** Development: force a time of day (null = follow the clock). */

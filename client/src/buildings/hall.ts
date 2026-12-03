@@ -13,6 +13,7 @@ import { clamp } from '../core/math';
 import { hallAt, nearHall } from '../core/interiorCull';
 import { furnishHall, hangPalaceLanterns, type CushionBlock } from './hallFurnishings';
 import { box, cylinder, mat } from './materials';
+import { CUSHION_PROFILE } from './cushion';
 import { lacquerAltar } from './altar';
 import { plaster } from './plaster';
 import { surface } from './surfaces';
@@ -512,8 +513,6 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 /** A side-wall thangka's painting (m): see the thangkas in buildHallSouth. */
 const THANGKA_W = 2.4, THANGKA_H = 3.6;
 const CUSHION_R = 0.5;
-/** Plump round kneeling cushion (蒲團), base at y = 0. */
-const CUSHION_PROFILE = [[0, 0], [0.44, 0], [0.49, 0.04], [0.5, 0.1], [0.485, 0.16], [0.44, 0.205], [0.3, 0.228], [0, 0.235]];
 
 /**
  * Kneeling cushions in a grid filling the floor in front of the offering table, split by a centre

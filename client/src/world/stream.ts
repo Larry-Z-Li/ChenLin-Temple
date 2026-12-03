@@ -76,6 +76,7 @@ export const riverLength = (def: RiverDef) => rivers.find((r) => r.def === def)!
 export function riverHalfWidth(def: RiverDef, s: number) {
   const L = riverLength(def);
   if (def.falls) return 1.85 + 0.9 * smoothstep(L - 14, L, s);
+  if (def.garden) return def.halfWidth * (0.92 + 0.12 * Math.sin(s * 0.5 + def.points.length)); // (a channel: narrow, and nearly even)
   return def.halfWidth * (0.85 + 0.3 * Math.sin(s * 0.07 + def.points.length));
 }
 
@@ -105,6 +106,11 @@ export function nearestOn(def: RiverDef, x: number, z: number) {
   return { d: bd, s: bs };
 }
 
+/**
+ * While on, the rivers are those the valley was planted with (the falls garden's channels left out): the scatter of
+ * trees and rocks asks about that valley, so that digging the garden moved none of them (zones.ts builtSince).
+ */
+export const asPlanted = { on: false };
 const _nb = { d: Infinity, s: 0, len: 0, px: 0, pz: 0, behind: 0, def: RIVERS[0] };
 /** Test one segment against the running best (_nb), writing in place. */
 function testSeg(x: number, z: number, r: (typeof rivers)[number], g: Seg, i: number, scale: number) {
@@ -120,12 +126,12 @@ export function nearestRiver(x: number, z: number) {
   _nb.d = Infinity; _nb.s = 0; _nb.len = 0; _nb.px = 0; _nb.pz = 0; _nb.behind = 0; _nb.def = RIVERS[0];
   const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
   for (const r of rivers) {
-    if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
+    if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ || (asPlanted.on && r.def.garden)) continue;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const ks = r.grid.get(cellKey(cx + i, cz + j)); if (ks) for (const k of ks) testSeg(x, z, r, r.segs[k], k, 1); }
   }
   if (_nb.d <= CELL) return { ..._nb };
   for (const r of rivers) { // further off: the straight legs are near enough
-    if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
+    if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ || (asPlanted.on && r.def.garden)) continue;
     const sc = r.length / r.coarseLength;
     for (let i = 0; i < r.coarse.length; i++) testSeg(x, z, r, r.coarse[i], i, sc);
   }

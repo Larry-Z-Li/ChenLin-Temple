@@ -349,6 +349,7 @@ body.touch .minimap-btn { display: grid; place-items: center; position: fixed; r
 .lectern-card .wish-actions { position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 16px 18px 18px; background: linear-gradient(to bottom, rgba(22, 24, 30, 0), rgba(22, 24, 30, 0.94) 45%); border-radius: 0 0 16px 16px; }
 .wish-body { margin: 0; font: 16px/1.6 var(--serif); white-space: pre-wrap; word-break: break-word; }
 .wish-meta { font-size: 13px; opacity: 0.75; text-align: right; }
+.wish-hidden-note { margin: 0; font: italic 14px/1.5 var(--serif); color: var(--muted); }
 .pill-btn { height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--panel-border); background: var(--panel); color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
 .pill-btn:focus-visible { outline: 2px solid #f3dcaa; outline-offset: 2px; } /* (the panels' gold, not the browser's blue) */
 .wish-actions .primary-btn { height: 40px; padding: 0 20px; }
@@ -457,6 +458,7 @@ body.touch .bead-btns { gap: 10px; }
 .cave-music-btn:disabled { opacity: 0.45; cursor: default; }
 body.seated .cave-music { bottom: 100px; } /* above the seat bar */
 body.touch .cave-music { bottom: 298px; } /* above the phone E prompt (234px) */
+body.touch.seated .cave-music { bottom: 96px; } /* seated: no E prompt, just above the seat bar (not over the sitter) */
 body.cinematic .cave-music { display: none !important; }
 @media (orientation: landscape) and (max-height: 540px) {
   body.touch .cave-music { bottom: 128px; } /* above landscape prompt (70px) */

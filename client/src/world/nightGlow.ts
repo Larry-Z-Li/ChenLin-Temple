@@ -25,16 +25,19 @@ export const nightGlow = {
     lampBodies.push(m);
     return m;
   },
+  /** Whether the lamps are drawn clear of the fog now (night): the shaders built behind the loading screen are this way's. */
+  get clear() {
+    return lampsClear;
+  },
   /**
-   * Both versions of the lamps' shaders (fogged by day, clear of the fog by night) compiled up front: `run` is called
-   * with the lamps the other way round, then they're put back. Switching later just picks the other one (three keeps
-   * every version a material has used), so dusk and dawn don't freeze the game while it compiles.
+   * Both versions of the lamps' shaders (fogged by day, clear of the fog by night) are built up front: `ask` is run with
+   * the lamps as by night (`clear`) or by day, then they're put back as they are, before anything is drawn. Switching
+   * later just picks the other one (three keeps every version a material has used), so dusk and dawn don't freeze it.
    */
-  async prewarmBoth(run: () => Promise<void>) {
-    const set = (clear: boolean) => { for (const m of [this.lanternBody, this.stoneWindow, this.paper, ...lampBodies]) (m.fog = !clear), (m.needsUpdate = true); };
-    set(!lampsClear);
-    await run();
-    set(lampsClear);
+  asIf(clear: boolean, ask: () => void) {
+    const set = (c: boolean) => { for (const m of [this.lanternBody, this.stoneWindow, this.paper, ...lampBodies]) if (m.fog === c) (m.fog = !c), (m.needsUpdate = true); };
+    set(clear);
+    try { ask(); } finally { set(lampsClear); }
   },
   update(night: number) {
     // after dark every lamp shines through the fog, however far (by day they're fogged like everything else); the

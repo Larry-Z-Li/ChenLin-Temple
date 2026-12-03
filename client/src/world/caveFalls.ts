@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries as mergeAll } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glowTexture } from '../core/textures';
 import { mulberry32 } from '../core/math';
+import { onLookout, onLookoutTop } from './fallsLookout';
 import { groundDetail } from './groundDetail';
 
 const mergeGeometries = (g: THREE.BufferGeometry[]) => (g.length ? mergeAll(g) : new THREE.BufferGeometry());
@@ -164,7 +165,9 @@ function cliffRise(over: number, x: number, z: number, a: number, jag: number) {
 /** Where the land is the waterfall's (1) or the terrain's own (0), for blending at its edges. */
 export const footprint = (x: number, z: number) => (1 - sstep(170, 190, Math.abs(x))) * (1 - sstep(60, 72, z)) * (1 - sstep(-92, -110, z));
 /** The finer patch of ground drawn over the gorge (the coarse terrain is sunk out of sight under its middle). */
-const PATCH = { x0: -40, x1: 40, z0: -46, z1: 18 };
+const GORGE = { x0: -40, x1: 40, z0: -46, z1: 18 };
+/** (the drawn patch reaches on over the garden below the falls: its pond, channels and mound want finer ground than the terrain's squares) */
+const PATCH = { x0: -80, x1: 42, z0: -46, z1: 62 }; // (and west, over the upper lookout and on along the hill: fallsLookout.ts)
 const patchInset = (x: number, z: number) => Math.min(x - PATCH.x0, PATCH.x1 - x, z - PATCH.z0, PATCH.z1 - z);
 /** How far under the patch the coarse terrain should sink here (0 near the patch's edge, where they meet). */
 export function patchSink(x: number, z: number, h: number, heightAt: (x: number, z: number) => number) {
@@ -329,8 +332,9 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
       const k = 1 - meet[i];
       const al = Math.hypot((x - ALC.x) / ALC.rx, (z - ALC.z) / ALC.rz);
       c.lerp(soil, (al < 1.1 && y < FLOOR_Y + 0.5 ? 0.7 : 0) * k); // the recess's floor: bare, damp
-      c.lerp(sand, (1 - sstep(0.05, 0.45, Math.abs(y - POOL_Y + 0.05))) * k * (1 - sstep(0.3, 0.6, slope)));
-      if (y < POOL_Y - 0.1) c.lerp(bed, k).multiplyScalar(1 - 0.4 * sstep(-0.3, -1.6, y));
+      const byPool = 1 - sstep(POOL.r + 2, POOL.r + 6, Math.hypot(x - POOL.x, z - POOL.z)); // (the pool's own sand and bed: not the garden's ground below it)
+      c.lerp(sand, (1 - sstep(0.05, 0.45, Math.abs(y - POOL_Y + 0.05))) * k * byPool * (1 - sstep(0.3, 0.6, slope)));
+      if (y < POOL_Y - 0.1 && byPool > 0) c.lerp(bed, k * byPool).multiplyScalar(1 - 0.4 * byPool * sstep(-0.3, -1.6, y));
       col.set([c.r, c.g, c.b], i * 3);
       shade[i] = al < 1.3 ? 0.35 + 0.65 * sstep(FLOOR_Y + 4, HC - 4, y) : 1; // dim in the recess, under its roof
     }
@@ -514,22 +518,28 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
     const bush = (x: number, y: number, z: number, s: number) => {
       for (let i = 0; i < 3; i++) leaves.push(coloured(new THREE.IcosahedronGeometry(s * (0.6 + rng() * 0.4), 0).scale(1.2, 0.75, 1.2).translate(x + (rng() - 0.5) * s, y + s * 0.3, z + (rng() - 0.5) * s), green()));
     };
+    /** (where the lookout's ground was raised or cut since they were planted: drawn as they always were, not kept) */
+    const lookout = (x: number, z: number, put: () => void) => {
+      const nl = leaves.length, nb = bark.length;
+      put();
+      if (!meadow && onLookout(x, z, 1.5)) (leaves.length = nl), (bark.length = nb);
+    };
     for (const [x, z, s, t] of [[-15, -5, 1, 1], [-14, 2, 0.9, 0], [-11, 8, 1.2, 0], [17.5, 4, 1, 1], [10, 9, 0.8, 0], [-17, 9, 1, 1], [18.5, -3, 1, 0], [-16, -10, 1, 0]] as const) {
-      if (t) tree(x, landY(x, z), z, 5.5 + rng() * 2); else bush(x, landY(x, z), z, s);
+      lookout(x, z, () => { if (t) tree(x, landY(x, z), z, 5.5 + rng() * 2); else bush(x, landY(x, z), z, s); });
     }
     for (let k = 0; k < 160; k++) { // up the gorge's slopes, low to high, where there's footing
       const side = k % 2 ? 1 : -1, phi = side * (1.45 + rng() * 0.65), r = edgeR(phi) + 1 + rng() * 22, x = C.x + Math.sin(phi) * r, z = C.z - Math.cos(phi) * r;
       if (onPath(x, z).d < 2.5) continue;
       const y = landY(x, z), e = 0.8, steep = Math.max(...[[e, 0], [-e, 0], [0, e], [0, -e]].map(([dx, dz]) => Math.abs(landY(x + dx, z + dz) - y)));
       if (y < 0.5 || steep > 0.9) continue;
-      if (rng() < 0.4) tree(x, y, z, 3.5 + rng() * 2.5); else bush(x, y, z, 0.6 + rng() * 0.6);
+      lookout(x, z, () => { if (rng() < 0.4) tree(x, y, z, 3.5 + rng() * 2.5); else bush(x, y, z, 0.6 + rng() * 0.6); });
     }
     for (let k = 0; k < 900; k++) { // on the ledges and benches all round the walls, where a bush or a tree has footing
       const phi = (rng() < 0.5 ? -1 : 1) * (0.4 + rng() * 2.2), r = edgeR(phi) - 6 + rng() * 46, x = C.x + Math.sin(phi) * r, z = C.z - Math.cos(phi) * r;
       if (onPath(x, z).d < 3 || occupied(x, z, 1)) continue;
       const y = landY(x, z), e = 0.7, steep = Math.max(...[[e, 0], [-e, 0], [0, e], [0, -e]].map(([dx, dz]) => Math.abs(landY(x + dx, z + dz) - y)));
       if (y < 5 || y > hillTop(x, z) - 1.5 || steep > 0.45) continue;
-      if (rng() < 0.3) tree(x, y, z, 3 + rng() * 2.5); else bush(x, y, z, 0.5 + rng() * 0.7);
+      lookout(x, z, () => { if (rng() < 0.3) tree(x, y, z, 3 + rng() * 2.5); else bush(x, y, z, 0.5 + rng() * 0.7); });
     }
     for (let k = 0; k < (meadow ? 70 : 0); k++) { // the mock's hilltop
       const x = (rng() - 0.5) * 120, z = -80 + rng() * 75;
@@ -589,11 +599,14 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
     const blade = new THREE.ConeGeometry(0.07, 0.6, 3).translate(0, 0.3, 0);
     const N = 1600, inst = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), N), d = new THREE.Object3D(), c = new THREE.Color();
     const lo = new THREE.Color(0x4f8a30), hi = new THREE.Color(0x93b754);
+    /** (the land's, but on the lookout, the ground it was shaped into since) */
+    const grassY = (x: number, z: number) => (T && onLookout(x, z) ? T.height(...toWorld(x, z)) - place.y : landY(x, z));
     let k = 0;
     for (let t = 0; t < 30000 && k < N; t++) {
-      const x = meadow ? (rng() - 0.5) * 140 : -40 + rng() * 80, z = meadow ? -90 + rng() * 130 : -46 + rng() * 64, y = landY(x, z);
+      const x = meadow ? (rng() - 0.5) * 140 : -40 + rng() * 80, z = meadow ? -90 + rng() * 130 : -46 + rng() * 64, y = grassY(x, z);
       if (!meadow && landAt(x, z).cut < 0.5) continue; // (the terrain's own grass grows outside the gorge)
-      const e = 0.6, steep = Math.max(Math.abs(landY(x + e, z) - y), Math.abs(landY(x, z + e) - y));
+      if (!meadow && onLookout(x, z) && !onLookoutTop(x, z)) continue; // (not on the lookout's steps, kerb or faces)
+      const e = 0.6, steep = Math.max(Math.abs(grassY(x + e, z) - y), Math.abs(grassY(x, z + e) - y));
       if (!meadow && sn3(x * 0.12, 5.5, z * 0.12) < 0.25) continue; // in clumps, not a lawn
       if (y < POOL_Y + 0.15 || steep > 0.5 || Math.hypot(x - POOL.x, z - POOL.z) < POOL.r + 2.5 || onPath(x, z).d < 1.3 || Math.hypot((x - ALC.x) / ALC.rx, (z - ALC.z) / ALC.rz) < 1.1) continue;
       d.position.set(x, y - 0.05, z);
@@ -622,7 +635,7 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
 /** Circles (x, z, r) wherever the land steps sharply near where people walk (cliffs, the ledge's edge, the stairs' sides), and over the pool. */
 export function colliders(): [number, number, number][] {
   const out: [number, number, number][] = [], e = 0.8;
-  for (let x = PATCH.x0; x <= PATCH.x1; x += e) for (let z = PATCH.z0; z <= PATCH.z1; z += e) {
+  for (let x = GORGE.x0; x <= GORGE.x1; x += e) for (let z = GORGE.z0; z <= GORGE.z1; z += e) {
     const y0 = landY(x, z);
     for (const [dx, dz] of [[e, 0], [0, e]]) {
       const y1 = landY(x + dx, z + dz);

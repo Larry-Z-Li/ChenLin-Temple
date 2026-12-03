@@ -3,13 +3,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { lerp, mulberry32, range, smoothstep } from '../core/math';
-import { canvasTexture } from '../core/textures';
+import { canvasTexture, glowTexture } from '../core/textures';
 import { ridgePlan } from '../world/ridgeWalk';
 import { BASIN, STUPA_RIDGE, WATERFALL, caveFallsLocal } from '../config/layout';
 import { occupied } from '../world/caveFalls';
 import { isTouchDevice } from '../config/settings';
-import { nearestRiver } from '../world/stream';
-import { terrainHeight } from '../world/terrain';
+import { nearestRiver, riverHalfWidth } from '../world/stream';
+import { riverLevelAt, terrainHeight } from '../world/terrain';
 import { mat } from './materials';
 import { haloPoints, nightGlow } from '../world/nightGlow';
 import { addLampAt } from '../world/lightPool';
@@ -509,8 +509,13 @@ export function buildStupas(ctx: WorldContext) {
 // ---------------------------------------------------------------------------------------------
 // 一百零八塔: a hundred and eight chörtens round the valley, up on the mountains
 
-/** How many, and the band of the slopes they stand in (metres from the valley's middle): further out along the ridge walk's arc, above its own chörtens. */
-const RING = { count: 108, rMin: 318, rMax: 392, walkMin: 398, walkMax: 448, seed: 1080 };
+/**
+ * A hundred and eight in all, the ridge walk's own (the ones the start screen walks behind) counted among them: the
+ * rest stand in two rings round the valley, an inner one on the slopes the ridge walk leaves free and an outer one
+ * deeper in the mountains all the way round (above the ridge walk's, in the west). `inner`, `outer`: each ring's band,
+ * metres from the valley's middle; `gap`: the least between any two of them.
+ */
+const RING = { total: 108, inner: [318, 372], outer: [412, 466], gap: 32, ownGap: 28, seed: 1080 };
 
 /**
  * The plain chörten, for the ones nobody walks up to (some 450 triangles, one mesh, its colours in its corners, no
@@ -572,7 +577,7 @@ function plainStupaGeometry() {
  * and the gold glowing warm in their own colours (floodlit from its foot: brightest low on the body), so the garland
  * of them shows round the whole valley at night.
  */
-function plainStupaMaterial(flags = false) {
+function plainStupaMaterial(flags = false, glow = flags ? 1 : 0.95) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: flags ? 0.9 : 0.82, side: flags ? THREE.DoubleSide : THREE.FrontSide });
   const level = { value: 0 }, nightLight = THREE.MeshStandardMaterial.prototype.onBeforeCompile;
   nightGlow.track((n) => (level.value = n));
@@ -583,52 +588,92 @@ function plainStupaMaterial(flags = false) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vStupaY;\nuniform float uStupaLit;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.85, 0.63 ) * uStupaLit * ${flags ? '1.0' : `0.95 * step( -0.3, vStupaY )`};`);
+	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.85, 0.63 ) * uStupaLit * ${flags ? glow.toFixed(2) : `${glow.toFixed(2)} * step( -0.3, vStupaY )`};`);
   };
-  m.customProgramCacheKey = () => (flags ? 'stupaFlagsLit' : 'stupaPlainLit');
+  m.customProgramCacheKey = () => (flags ? 'stupaFlagsLit' : 'stupaPlainLit') + glow.toFixed(2);
   return m;
 }
 
 /**
- * 一百零八塔: a hundred and eight white chörtens strung round the whole valley, up on the mountains: a garland of
- * them, each on the best knoll along its own bearing (the string wandering in and out as the ridges do), facing the
- * temple. Along the ridge walk's arc (the west) they stand further out, above the walk's own, and are built in full;
- * the rest nobody comes near, and are the plain chörten.
+ * 一百零八塔: a hundred and eight white chörtens round the valley, up on the mountains, the ridge walk's own fifteen
+ * among them: the rest in two rings well apart (RING), each on the best and flattest knoll near its own bearing (the
+ * strings wandering in and out as the ridges do), facing the temple. The outer ring's west, above the ridge walk, is
+ * built in full; on a phone the rest, which nobody comes near, are the plain chörten.
  */
 export function buildMountainStupas(ctx: WorldContext) {
-  const rng = mulberry32(RING.seed), step = (Math.PI * 2) / RING.count;
+  const rng = mulberry32(RING.seed), own = ridgePlan().stupas, count = RING.total - own.length;
   const clear = (x: number, z: number) => {
     if (Math.hypot(x - WATERFALL.x, z - WATERFALL.z) < 40 || nearestRiver(x, z).d < 18) return false;
     const [lx, lz] = caveFallsLocal(x, z);
     return !(Math.hypot(lx, lz + 20) < 60 && occupied(lx, lz, 8));
   };
-  const spots: (StupaSpot & { west: boolean })[] = [];
-  let prev: number | null = null;
-  for (let i = 0; i < RING.count; i++) {
-    const az0 = -Math.PI + (i + 0.5) * step;
-    const onWalk = az0 > STUPA_RIDGE.bearingFrom - 0.08 && az0 < STUPA_RIDGE.bearingTo + 0.08, r0 = onWalk ? RING.walkMin : RING.rMin, r1 = onWalk ? RING.walkMax : RING.rMax;
-    let placed = false;
-    for (let tries = 0; tries < 12 && !placed; tries++) {
-      const az = az0 + (tries ? range(rng, -0.45, 0.45) * step : range(rng, -0.16, 0.16) * step);
-      const at = (r: number): [number, number] => [BASIN.x + Math.sin(az) * r, BASIN.z + Math.cos(az) * r];
-      let best = -Infinity, bestR = r0;
-      for (let r = r0; r <= r1; r += 3) {
-        const p = at(r);
-        if (!clear(...p)) continue;
-        const score = terrainHeight(...p) - 0.3 * r; // (the best knoll: the highest, the general rise outward discounted)
-        if (score > best) (best = score), (bestR = r);
+  /** `lo`: the lowest ground under its platform; `half`: the platform's half width; `raised`: it stands on one. */
+  type Spot = StupaSpot & { west: boolean; lo: number; half: number; raised: boolean };
+  const spots: Spot[] = [];
+  /** Room for one here: a good gap from every other, and from the ridge walk's own. */
+  const room = (x: number, z: number) => spots.every((o) => Math.hypot(o.x - x, o.z - z) >= RING.gap) && own.every((o) => Math.hypot(o.x - x, o.z - z) >= RING.ownGap);
+  /** How far the ground falls across a platform's width here, m. */
+  const relief = (x: number, z: number) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < 8; k++) { const h = terrainHeight(x + Math.cos(k * 0.785) * 5.5, z + Math.sin(k * 0.785) * 5.5); (lo = Math.min(lo, h)), (hi = Math.max(hi, h)); }
+    return hi - lo;
+  };
+  // The inner ring runs from the ridge walk's one end round the north, east and south to its other (the walk's own
+  // chörtens are that ring's west); the outer one all the way round. So many to each as its length, evenly along it,
+  // each on the best knoll of its band near its own bearing (the string wandering in and out as the ridges do).
+  const PAD = 0.14, mid = (b: number[]) => (b[0] + b[1]) / 2;
+  const innerFrom = STUPA_RIDGE.bearingTo + PAD, innerArc = Math.PI * 2 - (STUPA_RIDGE.bearingTo - STUPA_RIDGE.bearingFrom) - 2 * PAD;
+  const nInner = Math.round((count * innerArc * mid(RING.inner)) / (innerArc * mid(RING.inner) + Math.PI * 2 * mid(RING.outer)));
+  const string = (n: number, from: number, arc: number, [r0, r1]: number[], outer: boolean) => {
+    const step = arc / n, list: Spot[] = [];
+    let prev: number | null = null;
+    for (let i = 0; i < n; i++) {
+      const az0 = from + (i + 0.5) * step;
+      for (let tries = 0; tries < 40; tries++) {
+        const az = az0 + (tries ? range(rng, -0.42, 0.42) : range(rng, -0.14, 0.14)) * step;
+        const at = (r: number): [number, number] => [BASIN.x + Math.sin(az) * r, BASIN.z + Math.cos(az) * r];
+        let best = -Infinity, bestR = r0;
+        for (let r = r0; r <= r1; r += 3) {
+          const p = at(r);
+          if (!clear(...p) || !room(...p)) continue;
+          // (the best knoll: the highest, the general rise outward discounted, and the flatter the better: less concrete under it)
+          const score = terrainHeight(...p) - 0.3 * r - 1.6 * relief(...p);
+          if (score > best) (best = score), (bestR = r);
+        }
+        if (best === -Infinity) continue;
+        let r: number = Math.min(r1, Math.max(r0, prev === null || tries ? bestR : lerp(prev, bestR, 0.6) + range(rng, -5, 5)));
+        if (!clear(...at(r)) || !room(...at(r)) || relief(...at(r)) > relief(...at(bestR)) + 2.5) r = bestR; // (not off its knoll onto a cliff)
+        if (relief(...at(r)) > 6 && tries < 30) continue; // (a cliff's edge: somewhere else near)
+        const [x, z] = at(r), s = range(rng, 1.15, 1.45), b = Math.atan2(Math.sin(az), Math.cos(az));
+        const p: Spot = { x, z, y: 0, yaw: Math.atan2(BASIN.x - x, BASIN.z - z) + range(rng, -0.2, 0.2), s, west: outer && b > STUPA_RIDGE.bearingFrom - 0.08 && b < STUPA_RIDGE.bearingTo + 0.08, lo: 0, half: 0, raised: false };
+        spots.push(p), list.push(p);
+        prev = r;
+        break;
       }
-      if (best === -Infinity) continue;
-      const r: number = Math.min(r1, Math.max(r0, prev === null || tries ? bestR : lerp(prev, bestR, 0.6) + range(rng, -5, 5)));
-      const [x, z] = at(r);
-      if (!clear(x, z)) continue;
-      const s = range(rng, 1.15, 1.45);
-      let y = Infinity; // (down at the lowest ground under it: the footing takes up the slope)
-      for (let k = 0; k < 8; k++) y = Math.min(y, terrainHeight(x + Math.cos(k * 0.785) * 2.6 * s, z + Math.sin(k * 0.785) * 2.6 * s));
-      spots.push({ x, z, y: y + 1.2 * s, yaw: Math.atan2(BASIN.x - x, BASIN.z - z) + range(rng, -0.2, 0.2), s, west: onWalk });
-      prev = r;
-      placed = true;
     }
+    return list;
+  };
+  const inner = string(nInner, innerFrom, innerArc, RING.inner, false), outer = string(count - nInner, -Math.PI, Math.PI * 2, RING.outer, true);
+  /** Each to the next, along its own ring (the outer one closed). */
+  const pairs: [Spot, Spot][] = [...inner.slice(1).map((p, i): [Spot, Spot] => [inner[i], p]), ...outer.map((p, i): [Spot, Spot] => [p, outer[(i + 1) % outer.length]])];
+  // Where each stands. On a steep slope the lowest ground under it left its uphill side in the hill (a gorge's wall
+  // swallowed half of one): there it stands on a platform of concrete instead, level with the highest ground under its
+  // walls, so nothing of it is buried, the concrete going down to the lowest ground under the platform.
+  for (const p of spots) {
+    const { x, z, s } = p, cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+    let y = Infinity;
+    for (let k = 0; k < 8; k++) y = Math.min(y, terrainHeight(x + Math.cos(k * 0.785) * 2.6 * s, z + Math.sin(k * 0.785) * 2.6 * s));
+    y += 1.2 * s;
+    p.half = 3.35 * NORM * s + 1.1;
+    let hi = terrainHeight(x, z);
+    p.lo = hi;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      const at = (k: number) => terrainHeight(x + (u * cy + v * sy) * k, z + (-u * sy + v * cy) * k);
+      hi = Math.max(hi, at(3.05 * NORM * s)); // (under the body's walls)
+      p.lo = Math.min(p.lo, at(p.half));
+    }
+    p.raised = hi + 0.25 > y;
+    p.y = p.raised ? hi + 0.25 : y;
   }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const place = (mesh: THREE.InstancedMesh, list: StupaSpot[]) => {
@@ -662,8 +707,8 @@ export function buildMountainStupas(ctx: WorldContext) {
     const pos: number[] = [], col: number[] = [];
     const top = (p: StupaSpot) => new THREE.Vector3(p.x, p.y + 11.05 * NORM * p.s, p.z);
     let n = 0;
-    spots.forEach((p, i) => {
-      const a = top(p), b = top(spots[(i + 1) % spots.length]), len = a.distanceTo(b);
+    pairs.forEach(([p, next]) => {
+      const a = top(p), b = top(next), len = a.distanceTo(b);
       if (len > 90 || len < 4) return; // (across the waterfall's ravine, say: no line)
       const count = Math.max(3, Math.round(len / 1.5)), sag = len * 0.07, w = (len / count) * 0.36, h = 0.95;
       const dir = b.clone().sub(a).setY(0).normalize();
@@ -681,6 +726,149 @@ export function buildMountainStupas(ctx: WorldContext) {
     flags.name = 'mountain-stupa-flags';
     ctx.scene.add(flags);
   }
-  if (import.meta.env.DEV) console.log(`[stupas] ${spots.length} of ${RING.count} round the mountains (${west.length} of them the west's, in full)`);
+  // The platforms: a block of concrete under each chörten that stands on a slope, a little wider at its foot than its
+  // top, with a cap slab; all one mesh, lit after dark as the chörtens are.
+  const CONCRETE = new THREE.Color(0xb7b3a8), solids: THREE.BufferGeometry[] = [];
+  const tinted = (g: THREE.BufferGeometry, c: THREE.Color) => {
+    const n = g.index ? g.toNonIndexed() : g, col = new Float32Array(n.attributes.position.count * 3);
+    for (let i = 0; i < col.length; i += 3) col.set([c.r, c.g, c.b], i);
+    n.deleteAttribute('uv');
+    n.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return n;
+  };
+  for (const p of spots) {
+    if (!p.raised) continue;
+    const H = p.y - p.lo + 1.2, shade = CONCRETE.clone().multiplyScalar(0.92 + rng() * 0.12); // (its foot well into the ground)
+    solids.push(tinted(new THREE.CylinderGeometry(p.half * Math.SQRT2, (p.half + 0.09 * H) * Math.SQRT2, H, 4, 1).rotateY(Math.PI / 4 + p.yaw).translate(p.x, p.y - 0.3 - H / 2, p.z), shade));
+    solids.push(tinted(new THREE.BoxGeometry(p.half * 2 + 0.5, 0.34, p.half * 2 + 0.5).rotateY(p.yaw).translate(p.x, p.y - 0.15, p.z), shade.clone().multiplyScalar(1.08)));
+  }
+  // The walk: a way from each to the next along both rings, and from the inner ring's two ends up to the outer one, as
+  // if you could walk the hundred and eight (nobody can: it's for the eye). A footpath of pale gravel a couple of
+  // metres wide that hugs the ground: laid on the slope as it lies, down into each fold of the hill and up again, no
+  // kerb or wall to it, wandering a little, over a river on a slab. It passes beside each chörten, never into it: along
+  // the edge of its platform, on the side where the hill stands highest (so the way is about level with the platform:
+  // behind it, mostly, the hill rising from the valley). A lamp on a post every six metres or so. After dark the path
+  // glows in its lamps' light and each lamp shows as a point of light, however far off: the walk reads from the
+  // valley as strings of lights round the mountains.
+  const PAVING = new THREE.Color(0xc4b596), POST = new THREE.Color(0x4a4640), LAMP = new THREE.Color(0xffe2a6);
+  const walk: number[] = [], walkCol: number[] = [], lamps: number[] = [], W = 1.0, STEP = 1.5;
+  const quad = (a: number[], b: number[], c: number[], d: number[], col: THREE.Color) => {
+    walk.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let v = 0; v < 6; v++) walkCol.push(col.r, col.g, col.b);
+  };
+  type Row = { x: number; y: number; z: number; nx: number; nz: number };
+  /** The ground's level for the tread at (x, z), `n` its normal across: the highest under it, or over the water on a slab. */
+  const tread = (x: number, z: number, nx: number, nz: number) => {
+    let y = Math.max(terrainHeight(x, z), terrainHeight(x + nx * W, z + nz * W), terrainHeight(x - nx * W, z - nz * W)) + 0.14;
+    const q = nearestRiver(x, z), hw = riverHalfWidth(q.def, q.s);
+    if (q.d < hw + 2.5) y = Math.max(y, riverLevelAt(q.def, q.s, x, z) + 0.7);
+    return y;
+  };
+  const lamp = (x: number, y: number, z: number) => {
+    solids.push(tinted(new THREE.BoxGeometry(0.14, 1.25, 0.14).translate(x, y + 0.6, z), POST));
+    solids.push(tinted(new THREE.BoxGeometry(0.34, 0.3, 0.34).translate(x, y + 1.38, z), LAMP));
+    lamps.push(x, y + 1.4, z);
+  };
+  /** The path laid along `rows`: on the ground as it lies, its middle and both edges each at the ground's own height there. */
+  const pave = (rows: Row[]) => {
+    const on = (r: Row, o: number) => {
+      const x = r.x + r.nx * o, z = r.z + r.nz * o, q = nearestRiver(x, z), wet = q.d < riverHalfWidth(q.def, q.s) + 1.5;
+      return [x, wet ? Math.max(terrainHeight(x, z) + 0.12, riverLevelAt(q.def, q.s, x, z) + 0.5) : terrainHeight(x, z) + 0.12, z];
+    };
+    let a = [on(rows[0], W), on(rows[0], 0), on(rows[0], -W)];
+    for (let k = 1; k < rows.length; k++) {
+      const c = [on(rows[k], W), on(rows[k], 0), on(rows[k], -W)];
+      quad(a[0], c[0], c[1], a[1], PAVING), quad(a[1], c[1], c[2], a[2], PAVING);
+      a = c;
+    }
+  };
+  /** In a chörten's own frame: `u` m to its right, `v` m out in front of it (the valley's side). */
+  const front = (p: Spot, u: number, v: number): [number, number] => [p.x + Math.cos(p.yaw) * u + Math.sin(p.yaw) * v, p.z - Math.sin(p.yaw) * u + Math.cos(p.yaw) * v];
+  /** Where the walk passes each: `out` m in front of its middle (behind it, if less than nothing), from `side` m to its left to as far to its right. */
+  const passes = new Map<Spot, { out: number; side: number }>(spots.map((p) => {
+    const out = p.half + 0.3 + W, side = p.half + 1.7, n: [number, number] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+    const level = (v: number) => [-1, 0, 1].reduce((sum, k) => sum + tread(...front(p, k * side * 0.6, v), ...n), 0) / 3;
+    // (the side whose ground is nearer the level it stands at: the higher, for one on a platform)
+    return [p, { out: Math.abs(level(-out) - p.y) < Math.abs(level(out) - p.y) - 0.3 ? -out : out, side }];
+  }));
+  const pass = (p: Spot) => passes.get(p)!;
+  /** The end of its landing nearer (x, z). */
+  const corner = (p: Spot, x: number, z: number) => {
+    const { out, side } = pass(p), a = front(p, -side, out), b = front(p, side, out);
+    return Math.hypot(a[0] - x, a[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? a : b;
+  };
+  /** Off every platform: a point of the walk that has strayed onto one is put out past its nearest edge. */
+  const keepOff = (x: number, z: number): [number, number] => {
+    for (const p of spots) {
+      if (Math.abs(p.x - x) > 14 || Math.abs(p.z - z) > 14) continue;
+      const dx = x - p.x, dz = z - p.z, u = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw), v = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw), k = p.half + 0.3 + W;
+      if (Math.abs(u) >= k || Math.abs(v) >= k) continue;
+      return Math.abs(v) > Math.abs(u) ? front(p, u, Math.sign(v) * k) : front(p, Math.sign(u || 1) * k, v);
+    }
+    return [x, z];
+  };
+  // beside each: the landing along its platform's edge, a lamp at the middle of its far side
+  for (const p of spots) {
+    const { out, side } = pass(p), n = Math.ceil((2 * side) / STEP), [nx, nz] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+    const rows = Array.from({ length: n + 1 }, (_, k) => { const [x, z] = front(p, -side + (2 * side * k) / n, out); return { x, z, y: tread(x, z, nx, nz), nx, nz }; });
+    pave(rows);
+    lamp(...((): [number, number, number] => { const [x, z] = front(p, 0, out + Math.sign(out) * (W + 0.15)); return [x, terrainHeight(x, z), z]; })());
+  }
+  // and from each landing's end to the next one's
+  const nearestOuter = (p: Spot) => outer.reduce((b, o) => (Math.hypot(o.x - p.x, o.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? o : b));
+  const ways: [Spot, Spot][] = [...pairs, ...(inner.length ? [[inner[0], nearestOuter(inner[0])], [inner[inner.length - 1], nearestOuter(inner[inner.length - 1])]] as [Spot, Spot][] : [])];
+  ways.forEach(([p, b], i) => {
+    const [x0, z0] = corner(p, b.x, b.z), [x1, z1] = corner(b, p.x, p.z), len = Math.hypot(x1 - x0, z1 - z0);
+    if (len > 150 || len < 3) return; // (across the waterfall's gorge: no way)
+    const dx = (x1 - x0) / len, dz = (z1 - z0) / len, n = Math.ceil(len / STEP), bend = (rng() - 0.5) * Math.min(7, len * 0.2), phase = rng() * 6;
+    const rows: Row[] = [];
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, off = Math.sin(t * Math.PI) * (bend + 1.6 * Math.sin(t * 9 + phase)); // (bowing off the straight line, and back at each chörten)
+      const [x, z] = k && k < n ? keepOff(x0 + dx * len * t - dz * off, z0 + dz * len * t + dx * off) : [k ? x1 : x0, k ? z1 : z0];
+      rows.push({ x, z, y: tread(x, z, -dz, dx), nx: -dz, nz: dx });
+    }
+    pave(rows);
+    let since = 3;
+    for (let k = 1; k < rows.length - 1; k++) {
+      since += STEP;
+      if (since < 6) continue;
+      since = 0;
+      const r = rows[k], side = (i + (k >> 2)) % 2 ? 1 : -1, x = r.x + r.nx * side * (W + 0.15), z = r.z + r.nz * side * (W + 0.15);
+      lamp(x, Math.max(terrainHeight(x, z), r.y - 0.14), z);
+    }
+  });
+  if (solids.length) {
+    const g = mergeGeometries(solids);
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, plainStupaMaterial(false, 0.3)); // (dimmer than the chörtens they carry: those stay the shapes you see)
+    mesh.name = 'mountain-stupa-platforms';
+    mesh.receiveShadow = true;
+    ctx.scene.add(mesh);
+  }
+  if (walk.length) {
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(walk, 3)).setAttribute('color', new THREE.Float32BufferAttribute(walkCol, 3));
+    g.computeVertexNormals();
+    const paved = plainStupaMaterial(true, 0.5);
+    (paved.polygonOffset = true), (paved.polygonOffsetFactor = -2), (paved.polygonOffsetUnits = -4); // (it lies a hand above the ground: far off, never flickering into it)
+    const mesh = new THREE.Mesh(g, paved);
+    mesh.name = 'mountain-stupa-walk';
+    mesh.receiveShadow = true;
+    ctx.scene.add(mesh);
+    // the lamps: points of light that never shrink below a few pixels, so they show from the far side of the valley
+    const lg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3));
+    const lm = new THREE.PointsMaterial({ map: glowTexture(), color: 0xffd08a, size: 1.7, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    lm.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('if ( isPerspective ) gl_PointSize *= ( scale / - mvPosition.z );', 'if ( isPerspective ) gl_PointSize = clamp( gl_PointSize * ( scale / - mvPosition.z ), 3.2, 46.0 );');
+    };
+    const points = new THREE.Points(lg, lm);
+    points.name = 'mountain-stupa-lamps';
+    points.visible = false;
+    nightGlow.track((n) => {
+      lm.opacity = 0.95 * n;
+      points.visible = n > 0.02;
+    });
+    ctx.scene.add(points);
+  }
+  if (import.meta.env.DEV) console.log(`[stupas] ${spots.length + own.length} of ${RING.total}: the ridge walk's own ${own.length}, ${inner.length} in the inner ring and ${outer.length} in the outer (${west.length} of them the west's, in full; ${spots.filter((p) => p.raised).length} on concrete platforms; ${lamps.length / 3} lamps along their walk)`);
   return spots;
 }

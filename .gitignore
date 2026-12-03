@@ -22,4 +22,3 @@ client/public/assets/chants/library/
 # (so it reads in local dev) and on the CDN only
 client/public/assets/sutras/cbeta/
 
-# the hour-long meditation recording (58 MB): on the CDN only (client/src/audio/caveMeditation.ts links it by its fingerprint)

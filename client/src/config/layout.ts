@@ -303,7 +303,13 @@ export const BODHI_BELL = { ...at(-63.7, 21.9), yaw: 0 }; // (6 m off the path p
  * world/caveFalls.ts). Its own frame: x across, z toward the temple, y up from its ground (y here).
  */
 const CF_DIR = (() => { const dx = -243 - BASIN.x, dz = 12 - BASIN.z, l = Math.hypot(dx, dz); return [dx / l, dz / l]; })();
-export const CAVE_FALLS = { x: BASIN.x + CF_DIR[0] * 218, z: BASIN.z + CF_DIR[1] * 218, y: 0.55, // (above the release pond, for its stream to fall to it)
+/**
+ * How much higher the falls stand than the meadow that ran up to them did (the gorge's floor, its pool, the stairs and
+ * the recess, all together): the ground below them now falls away through the waterfall garden (瀑布花園), and the
+ * stream with it, so its water can fall into the garden's lotus pond and out of it again (world/terrain.ts fallsSag).
+ */
+export const FALLS_LIFT = 2.5;
+export const CAVE_FALLS = { x: BASIN.x + CF_DIR[0] * 218, z: BASIN.z + CF_DIR[1] * 218, y: 0.55 + FALLS_LIFT, // (0.55: above the release pond, for its stream to fall to it)
   yaw: Math.atan2(-CF_DIR[0], -CF_DIR[1]) };
 /** A point in the cave waterfall's own frame (x across, z toward the temple), in the world. */
 export function caveFallsAt(lx: number, lz: number): [number, number] {
@@ -317,6 +323,69 @@ export function caveFallsLocal(x: number, z: number): [number, number] {
 }
 /** Where the water lands (the falls' foot, for its sound and to keep clear), in the world. */
 export const WATERFALL = (() => { const [x, z] = caveFallsAt(0.4, -9.5); return { x, z, width: 9, height: 48 }; })();
+
+/**
+ * 瀑布花園: the garden on the ground that falls away below the cave waterfall, laid out in the falls' own frame (x
+ * across, right as you face the falls from the valley; z toward the valley). A lotus pond that the stream feeds (a
+ * channel led off it above, falling into the pond over rocks) and that spills back to it below; a rock mound for a
+ * statue; a garden of raked sand; stepping stones between them. Built in world/fallsGarden.ts; its ground in terrain.ts.
+ */
+export const FALLS_GARDEN = {
+  /** The lotus pond: its middle and radius (falls' frame), and its water's level (y). */
+  pond: { lx: 3, lz: 38, r: 9, level: 1.5 },
+  /** The channel led off the stream to the pond's upper rim, and the pond's spill back to the stream (falls' frame). */
+  inlet: [[5.6, 12.6], [4.8, 18], [3.4, 24], [2.6, 28.2], [2.6, 31]] as [number, number][],
+  outlet: [[8.2, 42.4], [10.6, 44.7], [13.2, 46.8], [19, 49.6], [27, 51.2], [35.4, 50.8]] as [number, number][],
+  /** How far the pond's spill falls at its rim (m): the water inside held behind a row of rocks. */
+  outletDrop: 0.7,
+  /** The mound the statue sits on (its top's middle, the top's radius, its height above the ground round it; it faces `yaw`, falls' frame, toward the pond). */
+  mound: { lx: -15.5, lz: 24.5, top: 2.5, r: 6.2, h: 1.5, yaw: Math.atan2(0.72, 0.69) },
+  /** The raked sand (枯山水): a round bed, level. */
+  sand: { lx: -18.5, lz: 44.5, r: 6 },
+  /** Where the stream's little channels are crossed on flat stones (falls' frame: x, z, and how far round the water is open to walk). */
+  fords: [[11.9, 45.8, 1.6], [3.5, 9.6, 1.2]] as [number, number, number][], // (the spill's, by the bridge; the falls stream's, just below its pool, world (−208, 5.6))
+  /** The six-sided pavilion on the stream's far bank, upstream of the bridge (its middle, its floor's radius). */
+  gazebo: { lx: 17, lz: 20.6, r: 2.4 },
+  /**
+   * 觀瀑臺: a long paved terrace on the level ground before the falls' pool (the world's (-200, 14)), its long side to the
+   * waterfall: its middle, how long and how deep, and the way it faces (`face`: as a rotation in the falls' frame, toward the fall).
+   */
+  patio: { lx: -5, lz: 17.1, len: 12.4, deep: 3.4, face: Math.atan2(0.4 + 5, -9.5 - 17.1) }, // (its back corner clear of where a flag pole stood: FLAG_POLES_TAKEN_DOWN)
+  /** The picnic table that stood where the pond is now: on the front lawn, under the cherries. */
+  table: { lx: -31, lz: 58.5, yaw: 0.35 },
+};
+/**
+ * What of the falls garden has been taken out again (2026-12-03): the lotus pond (its channels, its koi, its reeds and
+ * the boulders round its rim), the raked sand (and its bench), the stepping-stone paths, the trees, the shrubs and the
+ * flower beds; and the statue's mound (its plinth, steps, rockery and the two lanterns at its top). Kept in its plan, so
+ * any of it can come back; not built. What's left: the terrace, the pavilion, the lanterns, the boulders along the
+ * stream, the bridge and the plank walkway, on lawn.
+ */
+export const FALLS_GARDEN_OFF: Record<'pond' | 'sand' | 'paths' | 'trees' | 'shrubs' | 'beds' | 'mound', boolean> = { pond: true, sand: true, paths: true, trees: true, shrubs: true, beds: true, mound: true };
+/** On the falls garden's terrace (falls' frame), or within `m` of it and `front` m before it (the side toward the fall). */
+export function onFallsPatio(lx: number, lz: number, m = 0, front = 0) {
+  const p = FALLS_GARDEN.patio, dx = lx - p.lx, dz = lz - p.lz, c = Math.cos(p.face), s = Math.sin(p.face), v = dx * s + dz * c;
+  return Math.abs(dx * c - dz * s) < p.len / 2 + m && v > -p.deep / 2 - m && v < p.deep / 2 + m + front;
+}
+/**
+ * The lotus pond's outline: how far its rim is from its middle toward `a` (falls' frame, atan2(z, x)). Its radius where
+ * its channels come in and go out (their levels and falls are worked out for a round pool there); between, it bulges and
+ * pinches: a natural pool, wider than it's deep, not a basin.
+ */
+export function fallsPondReach(a: number) {
+  const G = FALLS_GARDEN, P = G.pond, i = G.inlet[G.inlet.length - 1], o = G.outlet[0];
+  const off = (b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const ease = (x: number) => { const t = Math.min(1, Math.max(0, (x - 0.3) / 0.55)); return t * t * (3 - 2 * t); };
+  const w = ease(off(Math.atan2(i[1] - P.lz, i[0] - P.lx))) * ease(off(Math.atan2(o[1] - P.lz, o[0] - P.lx)));
+  return P.r * (1 + w * (0.16 * Math.cos(2 * a - 0.5) + 0.08 * Math.sin(3 * a + 1.2) + 0.04 * Math.sin(5 * a + 0.4)));
+}
+/** How far a point (falls' frame) is from the pond's middle, as if its rim were round: `pond.r` on the rim, whatever the outline does there. */
+export function fallsPondDist(lx: number, lz: number) {
+  const P = FALLS_GARDEN.pond, dx = lx - P.lx, dz = lz - P.lz;
+  return (Math.hypot(dx, dz) * P.r) / fallsPondReach(Math.atan2(dz, dx));
+}
+/** The falls garden's lotus pond, in the world. */
+export const FALLS_POND = (() => { const p = FALLS_GARDEN.pond, [x, z] = caveFallsAt(p.lx, p.lz); return { x, z, r: p.r, level: p.level }; })();
 
 /** Stream from the cave waterfall's pool (its outlet, in front) down to the release pond. */
 const STREAM_FROM = caveFallsAt(-0.8, 1.5), STREAM_TO = [POND.x - POND.radius + 1.5, POND.z];
@@ -336,7 +405,14 @@ export const STREAM: [number, number][] = [
  * halls, to the dragon pool; the east river leaves that across the north meadow and runs south past the monks'
  * quarters and the orchard; the two meet below the arrival plaza and leave through the southern gorge.
  */
-export interface RiverDef { id: string; points: [number, number][]; halfWidth: number; falls?: boolean }
+export interface RiverDef {
+  id: string; points: [number, number][]; halfWidth: number; falls?: boolean;
+  /**
+   * One of the falls garden's channels: dug since the valley was planted (its trees and rocks were scattered without it:
+   * zones.ts builtSince), level with the river it's led off, and falling `drop` m over the rocks where it leaves a pool.
+   */
+  garden?: boolean; drop?: number;
+}
 const DRAGON_POOL_X = 0, DRAGON_POOL_Z = spreadPoint(0, -80)[1]; // (the dragon pool's middle; DRAGON_POOL itself is declared further down)
 export const RIVERS: RiverDef[] = [
   { id: 'falls', points: STREAM, halfWidth: 1.5, falls: true },
@@ -356,6 +432,12 @@ export const RIVERS: RiverDef[] = [
     points: [[DRAGON_POOL_X + 3.5, DRAGON_POOL_Z], [14, DRAGON_POOL_Z], [28, DRAGON_POOL_Z - 4], [48, DRAGON_POOL_Z - 2], [70, DRAGON_POOL_Z + 8], [92, DRAGON_POOL_Z + 16], [114, DRAGON_POOL_Z + 14], [136, DRAGON_POOL_Z + 22], [157, DRAGON_POOL_Z + 20], [169, DRAGON_POOL_Z + 29],
       ...([[88, -56], [83, -28], [82, 0], [82, 28], [78, 56], [64, 82], [44, 104], [22, 118], [8, 124], [0, 126]] as [number, number][]).map(([x, z]) => spreadPoint(x, z))],
   },
+  // the falls garden's lotus pond: a channel led off the falls' stream into it, and its spill back to the stream below
+  // (none while the pond is taken out: FALLS_GARDEN_OFF)
+  ...(FALLS_GARDEN_OFF.pond ? [] : [
+    { id: 'lotusIn', halfWidth: 0.95, garden: true, points: FALLS_GARDEN.inlet.map(([x, z]) => caveFallsAt(x, z)) },
+    { id: 'lotusOut', halfWidth: 1.0, garden: true, drop: FALLS_GARDEN.outletDrop, points: FALLS_GARDEN.outlet.map(([x, z]) => caveFallsAt(x, z)) },
+  ] as RiverDef[]),
 ];
 
 export interface WheelRowDef {
@@ -457,9 +539,14 @@ export const FLAG_LINES: [FlagAnchor, FlagAnchor][] = [
   // from the Bodhi tree's crown
   [{ x: BODHI_TREE.x, z: BODHI_TREE.z, h: 6.5 }, pole(BODHI_TREE.x - 7, BODHI_TREE.z + 7, 4.5)],
   [{ x: BODHI_TREE.x, z: BODHI_TREE.z, h: 6.5 }, pole(BODHI_TREE.x - 6, BODHI_TREE.z - 5.5, 4.5)],
-  // across the stream below the cave waterfall's pool
-  [pole(...caveFallsAt(-13, 17), 6), pole(...caveFallsAt(12, 17), 6)],
 ];
+
+/**
+ * The poles of a line that hung across the stream below the cave waterfall's pool, taken down (it ran into the roof
+ * over the falls garden's terrace). The valley was planted round them, so they are still kept clear as it was
+ * planted (zones.ts), and nothing grown there moves.
+ */
+export const FLAG_POLES_TAKEN_DOWN: FlagAnchor[] = [pole(...caveFallsAt(-13, 17), 6), pole(...caveFallsAt(12, 17), 6)];
 
 /** Where the walk below the cave waterfall's pool crosses its stream (a pavilion footbridge: see FOOT_BRIDGES). */
 const FALLS_CROSSING = (() => { const [x, z] = streamMap([-163, -9]); return { x, z }; })();
@@ -798,7 +885,15 @@ export const PICNIC_TABLES_PLANTED = [
   { x: 52, z: 132, yaw: 0.15 }, { x: -80, z: -76, yaw: -0.3 }, { x: 8, z: 100, yaw: Math.PI / 2 }, { x: 48, z: -136, yaw: 0.5 },
 ];
 /** Picnic tables with benches (you can sit at them): all of those but what the flower garden has grown over. */
-export const PICNIC_TABLES = PICNIC_TABLES_PLANTED.filter((t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2));
+/** Inside the falls garden's grounds (the falls' frame: the meadow below the gorge's mouth, out to where the ground is the valley's again), with a margin. */
+export function inFallsGarden(x: number, z: number, margin = 0) {
+  const [lx, lz] = caveFallsLocal(x, z);
+  return lz > 9 - margin && Math.hypot((lx + 4) / (44 + margin), (lz - 30) / (30 + margin)) < 1;
+}
+export const PICNIC_TABLES = [
+  ...PICNIC_TABLES_PLANTED.filter((t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2) && !inFallsGarden(t.x, t.z)),
+  (() => { const t = FALLS_GARDEN.table, [x, z] = caveFallsAt(t.lx, t.lz); return { x, z, yaw: t.yaw + CAVE_FALLS.yaw }; })(), // (the falls garden's: the one its pond displaced, set down again)
+];
 
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */
 export const TABLE_HUT = { x: -8.5, z: 152, yaw: Math.PI / 2, reach: 4.2 };
@@ -994,6 +1089,6 @@ export const TRAVEL_SPOTS: TravelSpot[] = [
   ...PAGODAS.map((p) => ({ key: p.id, nameKey: p.nameKey, at: { x: p.x, z: p.z }, arrive: { x: p.x, z: p.z + 9, yaw: 0 } })),
   { key: 'pond', nameKey: 'map.pond', at: POND, arrive: { x: POND_PAVILION.walkX1 + 1.5, z: POND.z, yaw: Math.PI / 2 } },
   { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD_TREES), arrive: { x: ORCHARD.minX - 2.5, z: FOOT_BRIDGES[2].z, yaw: -Math.PI / 2 } },
-  // (landing at the end of the waterfall's path, by the foot of its stairs, looking at the falls)
-  { key: 'waterfall', nameKey: 'map.waterfall', at: WATERFALL, arrive: (() => { const [x, z] = caveFallsAt(13.5, 8); return { x, z, yaw: Math.atan2(x - WATERFALL.x, z - WATERFALL.z) }; })() },
+  // (landing out on the meadow below the waterfall garden, to its right as seen from the valley, looking at the falls)
+  { key: 'waterfall', nameKey: 'map.waterfall', at: WATERFALL, arrive: (() => { const x = -185, z = -45; return { x, z, yaw: Math.atan2(x - WATERFALL.x, z - WATERFALL.z) }; })() },
 ];

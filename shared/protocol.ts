@@ -141,6 +141,8 @@ export const MAX_INCENSE_PER_HALL = 40;
 export const MAX_FRUIT_PER_HALL = 240; // every table's four platters of 60 (20 a tier)
 /** Fruit one person may offer at one hall in a temple day (midnight to midnight, the temple's time zone); flowers aren't counted. */
 export const FRUIT_PER_DAY_PER_HALL = 5;
+/** Fruit a deer eats in a temple day (in each world, from everyone together); then it's full till the next. */
+export const DEER_MEALS_PER_DAY = 3;
 /** Flowers, bowls of water and sticks of incense one person may offer at one hall in a temple day. */
 export const FLOWERS_PER_DAY_PER_HALL = 5;
 export const WATER_PER_DAY_PER_HALL = 1;
@@ -247,6 +249,8 @@ export interface Wish {
   prayers?: number;
   /** Private: hung without a name. Everyone else gets `name` empty (shown as "Anonymous"); it's prayed for all the same. */
   anon?: true;
+  /** Hidden: the wish's words are its owner's alone. Everyone else gets `text` empty (they see the title, and can pray for it all the same). */
+  hidden?: true;
 }
 
 /** slow: your cooldown · busy: many lanterns just went up · limit: you have enough up already · blocked: the word filter · taken: someone just claimed that hook · login: hanging a wish needs an account (sign in, then reconnect) · verify: the account's email isn't confirmed yet. */
@@ -273,9 +277,9 @@ export type ClientMsg =
   /** Strike a hall instrument (bell, drum, singing bowl, wooden fish). */
   | { t: 'strike'; inst: string }
   /** `side`: the hall's left (0) or right (1) wall. */
-  | { t: 'wish'; title: string; text: string; color: number; board?: WishBoard; side?: number; slot?: number; anon?: boolean }
+  | { t: 'wish'; title: string; text: string; color: number; board?: WishBoard; side?: number; slot?: number; anon?: boolean; hidden?: boolean }
   /** Change the title, wish text, or light colour of a lantern you hung. */
-  | { t: 'wishEdit'; id: string; title: string; text: string; color: number; anon?: boolean }
+  | { t: 'wishEdit'; id: string; title: string; text: string; color: number; anon?: boolean; hidden?: boolean }
   /** Take down a lantern you hung, for good (its hook is free again). */
   | { t: 'wishDelete'; id: string }
   /** Take a lantern down to bless it (and, done, hang it back: the blessing counts). */
@@ -356,6 +360,10 @@ export type ServerMsg =
       wishes: Wish[];
       /** Wish ids this connection owns (its account's; a guest's: same address hash as when they were hung) — for Edit, not the display name. */
       myWishes: string[];
+      /** What each deer here has eaten today (none listed: nothing yet), by its id. */
+      deerFed?: Record<string, number>;
+      /** The words of this connection's own hidden wishes (Wish.hidden: everyone's copy has them empty), by id. */
+      myWishTexts?: Record<string, string>;
       /** The account this socket was opened with (its cookie, read when it connected), or null for a guest. */
       account: { id: string; name: string } | null;
       /** Lanterns off their walls being blessed: wish id → who has it, and at which spot. */
@@ -412,7 +420,10 @@ export type ServerMsg =
   /** `world`: with 'limit', when the lantern that uses up the person's place on this wall hangs in another world (a
    * person's are counted across them all). */
   | { t: 'wishDenied'; reason: WishDenyReason; world?: number }
-  | { t: 'fed'; deer: string; by: string; fruit: Fruit }
+  /** `meals`: what that deer has eaten today, this one counted (DEER_MEALS_PER_DAY: it's full). */
+  | { t: 'fed'; deer: string; by: string; fruit: Fruit; meals?: number }
+  /** To you only: that deer has eaten all it will today (your fruit is still yours). */
+  | { t: 'deerFull'; deer: string }
   | { t: 'pickDenied'; fruit: string; reason: 'gone' | 'full' }
   /** A plant's flowers were picked (`by` has `flower` now). */
   | { t: 'flowerPicked'; plant: string; flower: Flower; by: string }
@@ -443,15 +454,15 @@ export type ServerMsg =
   /** To you only: the seeds you hold and the merit you've spent, after buying or planting. */
   | { t: 'purse'; purse: Purse }
   /**
-   * login: the gardens' seeds need an account · merit: not enough · held: you hold SEEDS_MAX of it already · noSeed: you
+   * login: the gardens' seeds need an account · merit: not enough · held: you hold as many of its kind (flower or tree seeds) as may be held · noSeed: you
    * hold none of it · taken: the plot isn't empty · limit: you have as many growing as one person may · unripe: not grown
    * yet · gone: nothing there (or today's fruit is all picked) · full: your hands are full · busy: try again in a moment ·
    * hour: PICKS_PER_HOUR fruit (or flowers) picked in the last hour already (`wait`: ms till you may pick another).
    */
   | { t: 'gardenDenied'; reason: 'login' | 'merit' | 'held' | 'noSeed' | 'taken' | 'limit' | 'unripe' | 'gone' | 'full' | 'busy' | 'hour'; wait?: number }
   /**
-   * To you only: others picked what you planted: this many flowers (FLOWER_PLUCK_MERIT each) and fruit (FRUIT_PICK_MERIT
-   * each). `live`: just now (one more); otherwise all that's waiting for you (said as you come in). Answer with gardenAck.
+   * To you only: others picked what you planted: your flowers this many times (FLOWER_PLUCK_MERIT a picking) and this many
+   * fruit (FRUIT_PICK_MERIT each). `live`: just now (one more); otherwise all that's waiting for you (said as you come in). Answer with gardenAck.
    */
   | { t: 'gardenNews'; flowers: number; fruit: number; live?: true }
   /** To you only: that needs an account (picking, planting, carrying anything, water, perfume): sign in on the start screen. */

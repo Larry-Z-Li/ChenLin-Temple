@@ -17,9 +17,10 @@ const LOT = 24; // things asked for at a time (most share a shader already built
  * screen, each lot finished before the next is asked for. (renderer.compile on the whole temple queued hundreds at once, and the first frame drawn then waited
  * for every one of them: on a phone's first visit, with none cached, long enough for Safari and WeChat to give the
  * graphics up as hung. A black screen at the start of the flight in, and again after every reload.)
- * `onProgress`: 0–1, as it goes.
+ * `onProgress`: 0–1, as it goes. `around`: each lot is asked for inside it (things set another way just for that moment,
+ * for the shaders of that variant, and put back before anything is drawn: so it can run with the temple on screen).
  */
-export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, skip?: ReadonlySet<THREE.Object3D>, onProgress?: (f: number) => void) {
+export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, skip?: ReadonlySet<THREE.Object3D>, onProgress?: (f: number) => void, around: (ask: () => void) => void = (ask) => ask()) {
   const gl = renderer.getContext();
   const programs = (renderer.info.programs ?? []) as unknown as Program[];
   const known = new Set(programs);
@@ -36,7 +37,7 @@ export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Sc
   let sliceAt = performance.now();
   for (let i = 0; i < things.length; i += LOT) {
     if (gl.isContextLost()) return;
-    renderer.compile(lot(things.slice(i, i + LOT)), camera, scene);
+    around(() => renderer.compile(lot(things.slice(i, i + LOT)), camera, scene));
     const fresh = programs.filter((p) => !known.has(p));
     if (fresh.length) {
       for (const p of fresh) known.add(p);

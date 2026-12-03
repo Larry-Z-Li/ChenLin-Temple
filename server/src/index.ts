@@ -14,6 +14,7 @@ import {
   ID_RE,
   PROTOCOL_VERSION,
   FRUIT_PER_DAY_PER_HALL,
+  DEER_MEALS_PER_DAY,
   FLOWERS_PER_DAY_PER_HALL,
   INCENSE_PER_DAY_PER_HALL,
   WATER_PER_DAY_PER_HALL,
@@ -66,7 +67,7 @@ import {
   type WelcomeMsg,
 } from '../../shared/protocol';
 import {
-  CROPS_BAN_PER_DAY, CROPS_WARN_PER_DAY, FLOWER_GROW_MS, FLOWER_PLOTS, PLANTS_PER_DAY, SEEDS_MAX, TREE_FRUIT, TREE_GROW_MS, TREE_PLOTS, TREE_SEEDS, isSeed, isTreeSeed, plotKind, plotStage, seedCost,
+  CROPS_BAN_PER_DAY, CROPS_WARN_PER_DAY, FLOWER_GROW_MS, FLOWER_PICKS, FLOWER_PLANTS_PER_DAY, FLOWER_PLOTS, TREE_FRUIT, TREE_PLANTS_PER_DAY, TREE_GROW_MS, TREE_PLOTS, TREE_SEEDS, isSeed, isTreeSeed, plotKind, plotStage, seedCost, seedsMax,
   type GardenPlot, type Purse, type Seed,
 } from '../../shared/garden';
 import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
@@ -496,7 +497,7 @@ const templeDay = (now = Date.now()) => dayFormat.format(now);
 let fruitDay = templeDay();
 /** `${kind}|${who}|${hall}` -> fruit / flowers / water / incense offered there today. */
 const fruitToday = new Map<string, number>();
-const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL, perfume: PERFUME_PER_DAY_PER_HALL, plant: PLANTS_PER_DAY, discard: CROPS_BAN_PER_DAY } as const; // (plant: seeds planted, counted under the 'garden' place)
+const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL, perfume: PERFUME_PER_DAY_PER_HALL, plantFlower: FLOWER_PLANTS_PER_DAY, plantTree: TREE_PLANTS_PER_DAY, discard: CROPS_BAN_PER_DAY, deer: DEER_MEALS_PER_DAY } as const; // (plantFlower, plantTree: seeds planted, counted under the 'garden' place; deer: a deer's meals, `who` the deer, the place its world, `w<n>`)
 let fruitLoaded = false;
 try {
   const saved = JSON.parse((await loadSure('fruit-today.json', 'fruit')) ?? '{}') as { day?: string; counts?: Record<string, number> } | null;
@@ -520,6 +521,18 @@ function leftToday(kind: keyof typeof PER_DAY, who: string, hall: string, now: n
     if (fruitToday.size) fruitToday.clear(), saveFruitToday();
   }
   return Math.max(0, PER_DAY[kind] - (fruitToday.get(`${kind}|${who}|${hall}`) ?? 0));
+}
+/** A deer's id, as the client names them (wildlife.ts: deer-<n>, one a range). */
+const DEER_ID_RE = /^deer-\d{1,2}$/;
+/** What each deer in world `w` has eaten today. */
+function deerFedToday(w: number, now: number) {
+  leftToday('deer', '', '', now); // (a new temple day: the counts cleared first)
+  const out: Record<string, number> = {};
+  for (const [k, n] of fruitToday) {
+    const m = /^deer\|(deer-\d{1,2})\|w(\d+)$/.exec(k);
+    if (m && Number(m[2]) === w) out[m[1]] = n;
+  }
+  return out;
 }
 function countToday(kind: keyof typeof PER_DAY, who: string, hall: string, n: number) {
   const key = `${kind}|${who}|${hall}`;
@@ -1026,7 +1039,7 @@ async function createWorld(W: number): Promise<World> {
   // ---------- The planted gardens (shared/garden.ts): plot id -> what's planted there, by whom ('a:<account id>', never
   // sent; `n` their name then), when; a tree's fruit picked (`c`) on its bearing day `d`. Kept in the store. ----------
   const GARDEN_KEY = W === 1 ? 'garden.json' : `garden.w${W}.json`;
-  interface Planted { k: Seed; o: string; n: string; at: number; d?: number; c?: number }
+  interface Planted { k: Seed; o: string; n: string; at: number; d?: number; /** Times picked: a tree's fruit taken, or a flower's pickings. */ c?: number }
   const plots = new Map<string, Planted>();
   const goodPlot = (p: string, v: unknown): v is Planted => {
     const pl = v as Planted, kind = plotKind(p);
@@ -1046,7 +1059,7 @@ async function createWorld(W: number): Promise<World> {
   const planting = new Map<string, string>();
   const plotMsg = (p: string, pl: Planted, now: number, mine = false): GardenPlot => ({
     p, k: pl.k, by: isTestName(pl.n) ? '行者' : pl.n, age: Math.max(0, now - pl.at), // (a tester's plants, those already in the ground too: 行者's, not the tester's name)
-    ...(pl.d !== undefined ? { day: pl.d, picked: pl.c ?? 0 } : {}),
+    ...(pl.d !== undefined || pl.c ? { day: pl.d ?? 0, picked: pl.c ?? 0 } : {}),
     ...(mine ? { mine: true as const } : {}),
   });
   const saveGarden = keeper(() => GARDEN_KEY, 'garden', () => JSON.stringify(Object.fromEntries(plots)), () => gardenLoaded, (stored) => {
@@ -1075,7 +1088,10 @@ async function createWorld(W: number): Promise<World> {
   type StoredWish = Wish & { owner?: string; reports?: string[] };
   const wishes = new Map<string, StoredWish>();
   /** A lantern as everyone sees it: no owner or reports, and a private one without its name. */
-  const pub = ({ owner: _o, reports: _r, ...w }: StoredWish): Wish => (w.anon ? { ...w, name: '' } : w);
+  /** A wish as everyone sees it: no owner or reports; a private one without its name, a hidden one without its words. */
+  const pub = (s: StoredWish): Wish => ({ ...own(s), ...(s.hidden ? { text: '' } : {}) });
+  /** …and as its owner sees it: its words too. */
+  const own = ({ owner: _o, reports: _r, ...w }: StoredWish): Wish => (w.anon ? { ...w, name: '' } : w);
   /** Only once the saved lanterns are in may we save: saving after a failed load would wipe them. */
   let wishesLoaded = false;
   for (let attempt = 1; attempt <= 5 && !wishesLoaded; attempt++) {
@@ -1390,6 +1406,8 @@ async function createWorld(W: number): Promise<World> {
         gw: greatWheelStates(),
         picked: {},
         myWishes: [...wishes.values()].filter((w) => w.owner === c.who).map((w) => w.id),
+        deerFed: deerFedToday(W, now),
+        myWishTexts: Object.fromEntries([...wishes.values()].filter((w) => w.owner === c.who && w.hidden).map((w) => [w.id, w.text])),
         account: c.account && { id: c.account.id, name: c.account.name },
         blessings: Object.fromEntries([...blessings].map(([id, b]) => [id, { by: b.by, spot: b.spot }])),
         water: liveWater(now),
@@ -1559,11 +1577,11 @@ async function createWorld(W: number): Promise<World> {
           slot = oldest.slot;
         }
         const color = Number.isInteger(msg.color) && msg.color >= 0 && msg.color < WISH_COLOURS ? msg.color : 0;
-        const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: c.account.name || c.info.name, at: now, owner: c.who, ...(msg.anon === true ? { anon: true as const } : {}) }; // (the account's name: not whatever the socket says; kept on a private one too, never sent)
+        const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: c.account.name || c.info.name, at: now, owner: c.who, ...(msg.anon === true ? { anon: true as const } : {}), ...(msg.hidden === true ? { hidden: true as const } : {}) }; // (the account's name: not whatever the socket says; kept on a private one too, never sent)
         wishes.set(wish.id, wish);
         saveWishes();
         broadcast({ t: 'wishAdded', wish: pub(wish) }, c.id);
-        send(c, { t: 'wishAdded', wish: pub(wish), mine: true });
+        send(c, { t: 'wishAdded', wish: own(wish), mine: true }); // (its words too, hidden or not: theirs)
         break;
       }
       case 'wishEdit': {
@@ -1580,8 +1598,11 @@ async function createWorld(W: number): Promise<World> {
         w.color = color;
         if (msg.anon === true) w.anon = true;
         else if (msg.anon === false) delete w.anon;
+        if (msg.hidden === true) w.hidden = true;
+        else if (msg.hidden === false) delete w.hidden;
         saveWishes();
-        broadcast({ t: 'wishUpdated', wish: pub(w) });
+        broadcast({ t: 'wishUpdated', wish: pub(w) }, c.id);
+        send(c, { t: 'wishUpdated', wish: own(w) }); // (to the one who changed it: with its words, hidden or not)
         break;
       }
       case 'wishDelete': {
@@ -1633,15 +1654,17 @@ async function createWorld(W: number): Promise<World> {
         break;
       }
       case 'feed': {
-        if (typeof msg.deer !== 'string' || !ID_RE.test(msg.deer)) return;
+        if (typeof msg.deer !== 'string' || !DEER_ID_RE.test(msg.deer)) return; // (the valley's deer only: each is counted for the day)
         const now = Date.now();
         if (now - c.lastFeed < 800) return;
         // The fruit they offered, or whatever else they're carrying.
         const fruit = isFruit(msg.fruit) && c.inventory[msg.fruit] ? msg.fruit : FRUITS.find((f) => c.inventory[f]);
         if (!fruit) return;
+        if (leftToday('deer', msg.deer, `w${W}`, now) <= 0) return send(c, { t: 'deerFull', deer: msg.deer }); // (eaten its fill today: from everyone here)
         c.lastFeed = now;
         c.inventory[fruit]!--;
-        broadcast({ t: 'fed', deer: msg.deer, by: c.id, fruit });
+        countToday('deer', msg.deer, `w${W}`, 1);
+        broadcast({ t: 'fed', deer: msg.deer, by: c.id, fruit, meals: DEER_MEALS_PER_DAY - leftToday('deer', msg.deer, `w${W}`, now) });
         break;
       }
       case 'pick':
@@ -1649,13 +1672,14 @@ async function createWorld(W: number): Promise<World> {
         return; // (a page from before the gardens were planted by hand: nothing grows there by itself now)
       case 'seedBuy': {
         if (!c.account) return send(c, { t: 'gardenDenied', reason: 'login' });
-        if (!isSeed(msg.seed) || !Number.isInteger(msg.n) || msg.n < 1 || msg.n > SEEDS_MAX) return;
+        if (!isSeed(msg.seed) || !Number.isInteger(msg.n) || msg.n < 1 || msg.n > seedsMax(msg.seed)) return;
         if (c.pursing) return send(c, { t: 'gardenDenied', reason: 'busy' });
         c.pursing = true;
         const seed = msg.seed, n = msg.n, cost = seedCost(seed) * n;
         let why: 'merit' | 'held' | null = null as 'merit' | 'held' | null;
         void auth.purse(c.account.id, typeof msg.merit === 'number' ? msg.merit : null, (a) => {
-          if (Object.values(a.seeds).reduce((sum, k) => sum + k, 0) + n > SEEDS_MAX) return (why = 'held'), false; // (of all kinds together)
+          const sameKind = (Object.entries(a.seeds) as [Seed, number][]).reduce((sum, [s, k]) => sum + (isTreeSeed(s) === isTreeSeed(seed) ? k : 0), 0);
+          if (sameKind + n > seedsMax(seed)) return (why = 'held'), false; // (flower seeds all together, tree seeds all together)
           if (a.merit - a.spent < cost) return (why = 'merit'), false;
           a.spent += cost;
           a.seeds[seed] = (a.seeds[seed] ?? 0) + n;
@@ -1677,9 +1701,10 @@ async function createWorld(W: number): Promise<World> {
         if (!gardenLoaded || c.pursing) return denied('busy');
         const plot = msg.plot, seed = msg.seed, owner = c.who, name = c.account.name || c.info.name, id = c.account.id;
         if (plots.has(plot) || planting.has(plot)) return denied('taken');
-        let coming = 0; // (theirs on its way into the ground: counted with today's)
-        for (const o of planting.values()) if (o === owner) coming++;
-        if (leftToday('plant', owner, 'garden', Date.now()) - coming <= 0) return denied('limit'); // (PLANTS_PER_DAY a temple day, flowers and trees together)
+        const count = kind === 't' ? 'plantTree' : 'plantFlower';
+        let coming = 0; // (theirs of this kind on its way into the ground: counted with today's)
+        for (const [p, o] of planting) if (o === owner && plotKind(p) === kind) coming++;
+        if (leftToday(count, owner, 'garden', Date.now()) - coming <= 0) return denied('limit'); // (FLOWER_PLANTS_PER_DAY, TREE_PLANTS_PER_DAY a temple day)
         c.pursing = true;
         planting.set(plot, owner);
         let had = false;
@@ -1695,7 +1720,7 @@ async function createWorld(W: number): Promise<World> {
           send(c, { t: 'purse', purse });
           if (!had) return denied('noSeed');
           const pl: Planted = { k: seed, o: owner, n: name, at: Date.now() };
-          countToday('plant', owner, 'garden', 1);
+          countToday(count, owner, 'garden', 1);
           plots.set(plot, pl);
           saveGarden();
           broadcast({ t: 'plot', p: plot, plot: plotMsg(plot, pl, pl.at) }, c.id);
@@ -1731,9 +1756,10 @@ async function createWorld(W: number): Promise<World> {
           else broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
         } else {
           if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= FLOWERS_CARRY_MAX) return denied('full');
-          plots.delete(p);
+          pl.c = (pl.c ?? 0) + 1; // (picked FLOWER_PICKS times: then it's gone, and the plot is free)
           c.flowers[pl.k] = (c.flowers[pl.k] ?? 0) + 1;
-          broadcast({ t: 'plot', p, plot: null });
+          if (pl.c >= FLOWER_PICKS) plots.delete(p), broadcast({ t: 'plot', p, plot: null });
+          else broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
         }
         saveGarden();
         broadcast({ t: 'harvested', p, seed: pl.k, by: c.id });

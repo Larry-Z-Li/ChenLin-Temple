@@ -65,6 +65,13 @@ export class ChantPanel {
     return this.open;
   }
 
+  /** Open the list at folder `id` (the meditation music, from a mat by the falls): that folder open, and in view. */
+  showFolder(id: string) {
+    this.openFolders.add(id);
+    this.show(true);
+    this.list.querySelector<HTMLElement>(`[data-folder="${id}"]`)?.scrollIntoView({ block: 'start' });
+  }
+
   show(v: boolean) {
     this.open = v;
     this.el.classList.toggle('hidden', !v);
@@ -106,7 +113,7 @@ export class ChantPanel {
       const mine = p.tracks.map((tr, i) => (tr.folder === f.id ? i : -1)).filter((i) => i >= 0);
       if (!mine.length) continue;
       const open = this.openFolders.has(f.id);
-      rows.push(h('li', {}, h('button', { class: `list-btn list-folder${on === f.id ? ' has-active' : ''}`, 'aria-expanded': String(open), onclick: () => {
+      rows.push(h('li', { 'data-folder': f.id }, h('button', { class: `list-btn list-folder${on === f.id ? ' has-active' : ''}`, 'aria-expanded': String(open), onclick: () => {
         if (!this.openFolders.delete(f.id)) this.openFolders.add(f.id);
         this.render();
       } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));

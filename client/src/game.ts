@@ -47,7 +47,7 @@ import { buildMountainStupas, buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
 import { closeThangka, thangkaShown } from './ui/thangkaView';
 import { saveResume, type Resume } from './ui/resume';
-import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, caveFallsLocal, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
+import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
 import { markCrashed, phoneTier } from './config/device';
@@ -90,9 +90,9 @@ import { viewer } from './core/viewer';
 import { assignInteriors, hallAt, interiorLayer, isGlow, updateInteriors } from './core/interiorCull';
 import { buildVegetation } from './world/vegetation';
 import { Wildlife } from './world/wildlife';
-import { buildPond, buildRiverColliders, buildStream } from './world/water';
+import { buildFallsPond, buildPond, buildRiverColliders, buildStream } from './world/water';
+import { buildFallsGarden } from './world/fallsGarden';
 import { buildFireflies } from './world/fireflies';
-import { inCaveRecess } from './world/caveFalls';
 import { buildCaveFallsWorld } from './world/caveFallsWorld';
 import { buildRocks } from './world/rocks';
 import { buildGroundShadows } from './world/groundShadows';
@@ -189,17 +189,19 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   staticBuild(() => buildLecterns(ctx)); // (help lecterns at the great wheels' stairs and the stupa court's gates)
   staticBuild(() => buildQimenDoors(ctx)); // 九字 doors → fo-qimen-kuji articles (same tunnel as 佛家奇門)
   buildPond(ctx);
+  buildFallsPond(ctx);
   buildCaveFallsWorld(ctx);
   buildStream(ctx);
   buildRiverColliders(ctx);
   buildFireflies(ctx); // (after dark, over the streams' banks and round the pond)
   const stupas = buildStupas(ctx);
-  buildMountainStupas(ctx); // (一百零八塔: a hundred and eight more round the valley, up on the mountains: plain ones, one draw)
+  buildMountainStupas(ctx); // (一百零八塔: with the ridge walk's own, a hundred and eight round the valley: the rest in two rings up on the mountains)
   buildPrayerFlags(ctx, stupas);
   const flagRing = buildFlagRing(ctx); // (the ring of lines round the temples Garuda hangs flags on)
   staticBuild(() => buildDecorations(ctx, stupas));
   staticBuild(() => buildLanterns(ctx));
   staticBuild(() => buildGardens(ctx, models));
+  staticBuild(() => buildFallsGarden(ctx)); // (瀑布花園: its rocks, stones, trees and shrubs, the statue's mound, the raked sand)
   staticBuild(() => buildFlowerGarden(ctx)); // (walls, paths, edging and lights merge; the beds' instanced flowers stay as they are)
   const waterTableBuilt = staticBuild(() => buildWaterTables(ctx)); // 取水 round the release pond (their bowls stay instanced)
   buildCourtLights(ctx); // (the stupa court's ground lights: on its paving, which the gardens lay)
@@ -275,6 +277,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       hud.renderMusic(ambient.available);
     },
     () => seat.sitNearest(caveMats, player.pos.x, player.pos.z),
+    () => chantPanel.showFolder('mingxiang'), // (the chant list, at its 冥想音樂)
   );
   caveMeditation.onStop = () => {
     if (!caveMusicWasOff) return;
@@ -294,7 +297,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const soundscape = new Soundscape(birdPoints);
 
   const bigMap = new BigMap(uiEl);
-  const openMap = () => (circle.stop(), seat.endStanding(), bigMap.toggle());
+  const openMap = () => (bigMap.isOpen ? bigMap.show(false) : (circle.stop(), seat.endStanding(), bigMap.show(true))); // (closing it leaves your circling or beads be)
   const minimap = new Minimap(uiEl, openMap);
   /** Inside a hall's walls. No flying from there (step outside first), no running, and a slower walk. */
   const insideHall = () => HALLS.some((h) => {
@@ -551,6 +554,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   };
   const wildlife = new Wildlife(ctx, net, offerings, player, () => remotes.positions()); // registers the cat before the instruments pick it up
   wildlife.onFed = () => addMerit(1, 'deer');
+  net.on('deerFull', () => hud.toast(t('prompt.deerFull'))); // (someone else's fruit got there first: it has had three today)
   const instruments = new Instruments(ctx, net, player);
   // A lantern wall (光明燈) in every hall (not the open shrines).
   const blessing = new LanternBlessing(ctx, net, player, hud);
@@ -682,16 +686,23 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     } catch { /* (no storage: no reload, or it might never stop) */ }
     hud.toast(t('settings.gpuLost'), 20000);
   });
-  // Every shader the temple needs, built now behind the loading screen, a few at a time (see warmShaders): built as each
-  // thing first came into view, a phone froze for seconds on its first visit, mid-flight or turning a corner. Both
-  // variants of each, the hall lights on and off, and the lamps' night versions, clear of the fog: no freeze at dusk.
+  // Every shader the temple needs, built a few at a time (see warmShaders): built as each thing first came into view, a
+  // phone froze for seconds on its first visit, mid-flight or turning a corner. Behind the loading screen, those for
+  // things as they are now (the start page, the flight in); the other variants of each (the hall lights on or off, the
+  // lamps' night versions clear of the fog) once the start page shows, with the temple on screen: they were a third of
+  // the loading screen's time. Still no freeze at dusk or in a hall, built long before either comes.
   patchBreadcrumb({ step: 'shaders' });
   writeBreadcrumb();
   {
     const skip = graphicsLevel() === 'low' ? new Set<THREE.Object3D>(ctx.detailMeshes) : undefined; // (not drawn on low)
-    const warm = (from: number) => () => warmShaders(renderer, scene, camera, skip, (f) => onProgress?.((from + f) / 4));
-    await lights.prewarm(warm(0), warm(1));
-    await nightGlow.prewarmBoth(() => lights.prewarm(warm(2), warm(3)));
+    await warmShaders(renderer, scene, camera, skip, onProgress);
+    const lit = lights.isOn, clear = nightGlow.clear;
+    setTimeout(async () => { // (once the loading screen's circle has closed: main.ts)
+      const t0 = performance.now();
+      for (const [on, night] of [[!lit, clear], [lit, !clear], [!lit, !clear]] as const)
+        await warmShaders(renderer, scene, camera, skip, undefined, (ask) => nightGlow.asIf(night, () => lights.asIf(on, ask)));
+      if (import.meta.env.DEV) console.info(`[shaders] the other variants built on the start page in ${Math.round(performance.now() - t0)} ms`);
+    }, 1200);
   }
   patchBreadcrumb({ step: 'ready' });
   writeBreadcrumb();
@@ -1264,11 +1275,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       }
       inLampHall = inside;
     }
-    // 洞瀑 recess: meditation music buttons (stay visible while a track is playing too)
+    // The meditation music's buttons: only while sitting on a mat in the 洞瀑 recess or on a balcony by the falls (the
+    // terrace's 觀瀑臺, the lookouts' two patios, the fire pit). Getting up ends the music too, faded out.
     {
-      const [lx, lz] = caveFallsLocal(player.pos.x, player.pos.z);
-      const inCave = phase === 'play' && !landing && inCaveRecess(lx, lz);
-      caveMusic.setVisible(inCave || caveMeditation.playing);
+      const seated = /^(cave|falls-terrace|lookout-patio|upper-patio|fire-pit)-mat-/.test(seat.seatId ?? '');
+      if (!seated && caveMeditation.playing) caveMeditation.fadeOut();
+      caveMusic.setVisible(seated && !chantPanel.isOpen); // (out of the chant list's way while it's open)
       caveMusic.sync();
     }
 

@@ -100,6 +100,11 @@ export class SeatSession {
     return !!this.seat;
   }
 
+  /** The seat sat on (its id), or null. */
+  get seatId() {
+    return this.seat?.id ?? null;
+  }
+
   /** Beads or a sutra while standing. */
   get standingFocus() {
     return this.standing;
