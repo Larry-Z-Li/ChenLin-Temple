@@ -81,6 +81,18 @@
       "hall": "dongmi",
       "title": { "en": "Vajra lotus mandala", "zh-Hant": "金剛蓮華壇城" }
     },
+    {
+      "file": "vajradhatu-mandala.webp",
+      "hall": "dongmi",
+      "where": "altar-back",
+      "title": { "en": "Vajradhātu mandala (Diamond Realm)", "zh-Hant": "金剛界曼陀羅" }
+    },
+    {
+      "file": "garbhadhatu-mandala.webp",
+      "hall": "dongmi",
+      "where": "altar-back",
+      "title": { "en": "Garbhadhātu mandala (Womb Realm)", "zh-Hant": "胎藏界曼陀羅" }
+    },
 
     {
       "file": "manjushri-snow-lion.webp",
