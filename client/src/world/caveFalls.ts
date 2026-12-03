@@ -317,7 +317,7 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
         const [wx, wz] = toWorld(x, z);
         y = T.height(wx, wz) - place.y;
         meet[i] = 1 - sstep(0, 4, patchInset(x, z));
-        y += (T.edge(wx, wz) - place.y - y) * meet[i];
+        if (meet[i] > 0) y += (T.edge(wx, wz) - place.y - y) * meet[i]; // (the mesh's own height is several of the terrain's: asked only in the band that meets it)
       }
       pos.setY(i, y);
     }
