@@ -1,31 +1,28 @@
 import { settings } from '../config/settings';
-import { assetUrl, audioUrl, ownServerUrl } from '../content/manifest';
+import { audioAltUrl, audioUrl, loadChants, type AudioEntry } from '../content/manifest';
 import { damp } from '../core/math';
 
 export type CaveTrack = 'short' | 'full';
 
-const FILES: Record<CaveTrack, string> = {
-  short: '528hz-purification.m4a',
-  full: '528hz-purification-1h.m4a',
-};
-/**
- * The hour-long recording is 58 MB: not in the repository (.gitignore), on the CDN only, as the chant library's are,
- * linked by its fingerprint (scripts/assetHashes.mjs: the first ten of its SHA-256; scripts/upload-assets.mjs sends it
- * from a computer that has the file). In local dev it's read from this computer, if it's here.
- */
-const FULL_ON_CDN = 'f1bfcf8ba2';
-const urlOf = (which: CaveTrack) => (which === 'full' ? audioUrl('ceremony', { id: 'cave-full', title: '', file: FILES.full, cdn: FULL_ON_CDN }) : assetUrl('ceremony', FILES.short));
+/** The two recordings are in the chant library (chants/index.json, its 冥想音樂 folder: on the CDN only), under these ids. */
+const IDS: Record<CaveTrack, string> = { short: '528hz-purification', full: '528hz-purification-1h' };
 
 /**
- * 洞瀑 recess meditation music (ceremony/528hz-*). Choice of short cut or full hour; ducks under chants.
- * While playing, the outdoor soundscape should hush (see Soundscape.hush).
+ * 洞瀑 recess meditation music: the chant library's 528 Hz recordings. Choice of short cut or full hour; ducks under
+ * chants. While playing, the outdoor soundscape should hush (see Soundscape.hush).
  */
 export class CaveMeditation {
+  /** The recordings' entries in the chant list (read once, at the start: a tap must start the sound at once, as phones want). */
+  private entries: Partial<Record<CaveTrack, AudioEntry>> = {};
+  private entry: AudioEntry | null = null;
+  private tried = new Set<string>();
   private el = (() => {
     const el = new Audio();
-    el.addEventListener('error', () => {
-      const own = ownServerUrl(el.src);
-      if (own && el.src !== own) (el.src = own), void el.play().catch(() => {});
+    el.addEventListener('error', () => { // (failed from the CDN: the same from our own server; or the other way about)
+      if (!this.track) return;
+      const alt = this.entry && audioAltUrl('chants', this.entry, el.src);
+      if (alt && !this.tried.has(alt)) return this.tried.add(alt), (el.src = alt), void el.play().catch(() => {});
+      this.stop();
     });
     el.addEventListener('ended', () => {
       if (!this.active && !this.track) return;
@@ -47,6 +44,13 @@ export class CaveMeditation {
   constructor() {
     this.el.preload = 'auto';
     this.el.volume = 0;
+    void this.listed();
+  }
+
+  private listed() {
+    return loadChants().then(({ items }) => {
+      for (const which of ['short', 'full'] as const) this.entries[which] = items.find((e) => e.id === IDS[which]);
+    });
   }
 
   get playing() {
@@ -56,13 +60,19 @@ export class CaveMeditation {
   play(which: CaveTrack) {
     this.active = true;
     this.track = which;
-    this.el.src = urlOf(which);
-    this.el.currentTime = 0;
-    void this.el.play().catch(() => {
-      this.active = false;
-      this.track = null;
-      this.onStop();
-    });
+    const start = () => {
+      const e = this.entries[which];
+      if (this.track !== which) return; // (stopped, or the other one chosen, while the list was read)
+      if (!e) return this.stop();
+      this.entry = e;
+      this.el.src = audioUrl('chants', e);
+      this.tried = new Set([this.el.src]);
+      this.el.currentTime = 0;
+      // (not allowed to sound yet: stopped, so the buttons say so; one that fails to load goes through 'error' above)
+      void this.el.play().catch((err) => err?.name === 'NotAllowedError' && this.track === which && this.stop());
+    };
+    if (this.entries[which]) start();
+    else void this.listed().then(start); // (the list not read yet: a moment after the game opens)
   }
 
   stop() {

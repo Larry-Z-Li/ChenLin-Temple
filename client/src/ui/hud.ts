@@ -54,6 +54,7 @@ export class Hud {
   private settingsPanel: HTMLElement;
   private gfxBtns: Record<'high' | 'medium' | 'low', HTMLButtonElement>;
   private fpsBtns: Record<'on' | 'off', HTMLElement>;
+  private coordBtns: Record<'on' | 'off', HTMLElement>;
   private capBtns: [number, HTMLElement][] = [];
   private fpsEl = h('div', { class: 'fps hidden' });
   private todBtns: Record<'temple' | 'day' | 'night', HTMLButtonElement>;
@@ -116,6 +117,14 @@ export class Hud {
         this.renderFps();
       } });
     this.fpsBtns = { on: fps(true, 'settings.show'), off: fps(false, 'settings.hide') };
+    // a local run's position readout (bottom left, over the hotbar on a phone): shown or hidden
+    const coords = (on: boolean, key: I18nKey) =>
+      h('button', { class: 'seg-btn', i18n: key, onclick: () => {
+        settings.showCoords = on;
+        saveSettings();
+        this.renderFps();
+      } });
+    this.coordBtns = { on: coords(true, 'settings.show'), off: coords(false, 'settings.hide') };
     // the frame-rate cap: 30, 60, 120, or none (till one is picked, the device's: 30 on a weak phone, else 60)
     this.capBtns = [30, 60, 120, 0].map((v) => [v, h('button', { class: 'seg-btn', ...(v ? {} : { i18n: 'settings.noLimit' }), onclick: () => {
       settings.fpsCap = v;
@@ -169,6 +178,7 @@ export class Hud {
         row('settings.graphics', h('div', { class: 'seg' }, this.gfxBtns.high, this.gfxBtns.medium, this.gfxBtns.low)),
         row('settings.timeOfDay', h('div', { class: 'seg' }, this.todBtns.temple, this.todBtns.day, this.todBtns.night)),
         row('settings.fps', h('div', { class: 'seg' }, this.fpsBtns.on, this.fpsBtns.off)),
+        ...(import.meta.env.DEV ? [row('settings.coords', h('div', { class: 'seg' }, this.coordBtns.on, this.coordBtns.off))] : []), // (a local run only)
         row('settings.fpsCap', h('div', { class: 'seg' }, ...this.capBtns.map(([, b]) => b))),
         row('settings.ambientVolume', slider('musicVolume')),
         row('settings.effectsVolume', slider('sfxVolume')),
@@ -314,6 +324,8 @@ export class Hud {
     this.fpsBtns.on.classList.toggle('active', settings.showFps);
     this.fpsBtns.off.classList.toggle('active', !settings.showFps);
     this.fpsEl.classList.toggle('hidden', !settings.showFps);
+    this.coordBtns.on.classList.toggle('active', settings.showCoords);
+    this.coordBtns.off.classList.toggle('active', !settings.showCoords);
   }
 
   /** The frame-rate line (only shown when turned on). */

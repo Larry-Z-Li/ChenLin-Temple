@@ -404,6 +404,7 @@ const en = {
   'settings.medium': 'Medium',
   'settings.low': 'Low',
   'settings.fps': 'Frame rate',
+  'settings.coords': 'Coordinates',
   'settings.fpsCap': 'Frame rate limit',
   'settings.noLimit': 'None',
   'settings.startMenu': "Start menu",

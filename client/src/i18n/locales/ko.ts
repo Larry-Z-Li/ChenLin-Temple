@@ -406,6 +406,7 @@ const ko: Record<I18nKey, string> = {
   'settings.medium': '중간',
   'settings.low': '낮음',
   'settings.fps': '프레임 속도',
+  'settings.coords': '좌표',
   'settings.fpsCap': '프레임 제한',
   'settings.noLimit': '없음',
   'settings.startMenu': "시작 화면",

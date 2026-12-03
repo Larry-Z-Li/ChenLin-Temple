@@ -1246,7 +1246,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     circle.update(dt, input);
     player.indoors = insideHall(); // (in a hall: no running, a slower walk)
     if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active && !waterTable.active && !perfume.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
-    if (devXYZ) {
+    if (devXYZ) devXYZ.root.style.display = settings.showCoords ? 'flex' : 'none'; // (Settings, on a local run: hidden)
+    if (devXYZ && settings.showCoords) {
       // yaw 0 = north (−Z); show the cardinal the avatar faces (for correcting 路標 arms).
       const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
       const face = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? '東' : '西') : fz > 0 ? '南' : '北';
@@ -1306,7 +1307,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     runUpdaters(dt, time);
     seat.update(dt);
     const duck = chants.playing || blessing.singing || caveMeditation.playing ? 0.3 : 1; // lower ambience under chants / chorus / cave music
-    ambient.duck = soundscape.duck = caveMeditation.duck = duck;
+    ambient.duck = soundscape.duck = duck;
+    caveMeditation.duck = chants.playing || blessing.singing ? 0.3 : 1; // (under a chant or the chorus: not under itself)
     soundscape.hush = caveMeditation.playing; // (no waterfall / nature under cave meditation music)
     player.avatar.setListening(chants.playing);
     player.avatar.setIncense(offerings.incense);

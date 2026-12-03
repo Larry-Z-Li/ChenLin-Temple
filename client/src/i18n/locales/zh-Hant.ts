@@ -406,6 +406,7 @@ const zhHant: Record<I18nKey, string> = {
   'settings.medium': '中',
   'settings.low': '低',
   'settings.fps': '幀率',
+  'settings.coords': '座標',
   'settings.fpsCap': '幀率上限',
   'settings.noLimit': '不限',
   'settings.startMenu': "開始選單",

@@ -6,7 +6,7 @@
 //                                              --dry to see what would be sent without sending it)
 // Credentials from the environment (in ~/.zshrc, never in the repo): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 // R2_SECRET_ACCESS_KEY; R2_BUCKET (default temple-assets). Uploads what git tracks, so local-only files stay local,
-// the big recordings named in CDN_ONLY below, and the chant library (chants/library/: not in the repository, on the CDN only; see chant-library.mjs) and the canon
+// and the chant library (chants/library/: not in the repository, on the CDN only; see chant-library.mjs) and the canon
 // (sutras/cbeta/: CBETA's texts, written by cbeta-import.py; on the CDN only, under the version sutras/index.json names).
 import { createHash, createHmac } from 'node:crypto';
 import { execSync } from 'node:child_process';
@@ -71,18 +71,6 @@ for (const e of JSON.parse(readFileSync(join(root, 'chants/index.json'), 'utf8')
   }
   const hash = assetHashes(root, [rel])[rel];
   if (hash !== e.cdn) throw new Error(`${rel}: its fingerprint is ${hash}, the list says ${e.cdn} (run: node scripts/chant-library.mjs)`);
-  hashes[rel] = hash;
-}
-// big recordings kept out of the repository (ignored by git), on the CDN only: each under the fingerprint the game
-// links it by (ceremony/528hz-purification-1h.m4a: FULL_ON_CDN in client/src/audio/caveMeditation.ts)
-const CDN_ONLY = { 'ceremony/528hz-purification-1h.m4a': 'f1bfcf8ba2' };
-for (const [rel, cdn] of Object.entries(CDN_ONLY)) {
-  if (!existsSync(join(root, rel))) {
-    if (!have.has(`${cdn}/${rel}`)) console.warn(`  ${rel}: not on this computer and not on the CDN: it won't play`);
-    continue;
-  }
-  const hash = assetHashes(root, [rel])[rel];
-  if (hash !== cdn) throw new Error(`${rel}: its fingerprint is ${hash}, the game links it as ${cdn}`);
   hashes[rel] = hash;
 }
 const todo = Object.entries(hashes).map(([rel, h]) => ({ rel, key: `${h}/${rel}` })).filter((f) => !have.has(f.key));

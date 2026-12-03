@@ -23,4 +23,3 @@ client/public/assets/chants/library/
 client/public/assets/sutras/cbeta/
 
 # the hour-long meditation recording (58 MB): on the CDN only (client/src/audio/caveMeditation.ts links it by its fingerprint)
-client/public/assets/ceremony/528hz-purification-1h.m4a

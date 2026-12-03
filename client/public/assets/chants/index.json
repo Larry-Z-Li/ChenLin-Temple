@@ -69,6 +69,13 @@
         "zh-Hant": "經・祈願・寶號",
         "zh-Hans": "经・祈愿・宝号"
       }
+    },
+    {
+      "id": "mingxiang",
+      "title": {
+        "zh-Hant": "冥想音樂",
+        "zh-Hans": "冥想音乐"
+      }
     }
   ],
   "items": [
@@ -741,6 +748,26 @@
       },
       "file": "library/baoqieyin-sutra-story.m4a",
       "cdn": "f9e1306572"
+    },
+    {
+      "id": "528hz-purification",
+      "folder": "mingxiang",
+      "title": {
+        "zh-Hant": "528Hz 淨化金光冥想音樂（13 分鐘）",
+        "zh-Hans": "528Hz 净化金光冥想音乐（13 分钟）"
+      },
+      "file": "library/528hz-purification.m4a",
+      "cdn": "d3c9134351"
+    },
+    {
+      "id": "528hz-purification-1h",
+      "folder": "mingxiang",
+      "title": {
+        "zh-Hant": "528Hz 淨化金光冥想音樂（1 小時）",
+        "zh-Hans": "528Hz 净化金光冥想音乐（1 小时）"
+      },
+      "file": "library/528hz-purification-1h.m4a",
+      "cdn": "f1bfcf8ba2"
     }
   ]
 }
