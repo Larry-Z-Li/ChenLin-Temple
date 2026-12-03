@@ -819,8 +819,8 @@ export const FLAG_LECTERNS = FLAG_TABLES.map((t) => {
   return { x: t.x + 4 * c + 1.5 * s, z: t.z - 4 * s + 1.5 * c, yaw: t.yaw }; // (the first: (−7, 148), FLAG_LECTERN)
 });
 
-/** Sign at the orchard's west wall (faces west toward the walk in): the fruit is for offering. */
-export const ORCHARD_SIGN = { x: 168, z: -8.3 };
+/** Sign at the orchard's entrance from the bridge: the fruit is for offering. */
+export const ORCHARD_SIGN = { x: 167, z: -14 };
 
 /**
  * 製香坊, the perfume hut: an open hut west of the flower garden's moon gate, facing east toward it (`yaw` as a hall's:
@@ -994,8 +994,6 @@ export const TRAVEL_SPOTS: TravelSpot[] = [
   ...PAGODAS.map((p) => ({ key: p.id, nameKey: p.nameKey, at: { x: p.x, z: p.z }, arrive: { x: p.x, z: p.z + 9, yaw: 0 } })),
   { key: 'pond', nameKey: 'map.pond', at: POND, arrive: { x: POND_PAVILION.walkX1 + 1.5, z: POND.z, yaw: Math.PI / 2 } },
   { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD_TREES), arrive: { x: ORCHARD.minX - 2.5, z: FOOT_BRIDGES[2].z, yaw: -Math.PI / 2 } },
-  // (just outside the moon gate, facing into 百草花園)
-  { key: 'flower-garden', nameKey: 'map.flowerGarden', at: centre(FLOWER_GARDEN), arrive: { x: FLOWER_GARDEN_GATES.west.x - 2.5, z: FLOWER_GARDEN_GATES.west.z, yaw: -Math.PI / 2 } },
   // (landing at the end of the waterfall's path, by the foot of its stairs, looking at the falls)
   { key: 'waterfall', nameKey: 'map.waterfall', at: WATERFALL, arrive: (() => { const [x, z] = caveFallsAt(13.5, 8); return { x, z, yaw: Math.atan2(x - WATERFALL.x, z - WATERFALL.z) }; })() },
 ];

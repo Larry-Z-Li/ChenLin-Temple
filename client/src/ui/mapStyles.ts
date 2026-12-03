@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { ALMOND_TREES, TREE_PLOT_SPOTS, ABBOT, DORM, FLOWER_GARDEN, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
+import { ALMOND_TREES, TREE_PLOT_SPOTS, ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -169,9 +169,6 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
   g.fillStyle = style === 'garden' ? 'rgba(232,140,40,0.85)' : L.path;
   for (const t of ALMOND_TREES) (circle(X(t.x), Y(t.z), 1.2 * k), g.fill());
   for (const t of TREE_PLOT_SPOTS) (circle(X(t.x), Y(t.z), 0.7 * k), g.fill());
-  // 百草花園: a soft green plot north of the orchard (distinct from the fruit trees)
-  g.fillStyle = style === 'garden' ? 'rgba(90,140,70,0.55)' : L.tree;
-  g.fillRect(X(FLOWER_GARDEN.maxX), Y(FLOWER_GARDEN.maxZ), (FLOWER_GARDEN.maxX - FLOWER_GARDEN.minX) * s, (FLOWER_GARDEN.maxZ - FLOWER_GARDEN.minZ) * s);
   g.fillStyle = L.seal;
   g.fillRect(X(MOUNTAIN_GATE.x + MOUNTAIN_GATE.width / 2), Y(MOUNTAIN_GATE.z) - k, MOUNTAIN_GATE.width * s, 2.2 * k);
   g.restore();
@@ -243,7 +240,6 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     label('map.pond', POND.x, POND.z);
     label('map.waterfall', WATERFALL.x + 24, WATERFALL.z); // (a little in from the falls: on them, the compass's West seal covered it)
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.almondZ + ORCHARD.maxZ) / 2);
-    label('map.flowerGarden', (FLOWER_GARDEN.minX + FLOWER_GARDEN.maxX) / 2, (FLOWER_GARDEN.minZ + FLOWER_GARDEN.maxZ) / 2);
   }
 
   // ---- compass: four seals
