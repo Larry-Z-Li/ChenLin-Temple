@@ -74,6 +74,7 @@ const ja: Record<I18nKey, string> = {
   'hud.map': '地図',
   'hud.help': '操作方法',
   'hud.chants': '読経',
+  'hud.fastTravel': 'ファストトラベル',
   'hud.language': '言語',
   'hud.noAmbient': '環境音がありません：/assets/ambient にファイルを追加してください',
 

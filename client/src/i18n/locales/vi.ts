@@ -74,6 +74,7 @@ const vi: Record<I18nKey, string> = {
   'hud.map': "Bản đồ",
   'hud.help': "Điều khiển",
   'hud.chants': "Tụng niệm",
+  'hud.fastTravel': "Đi nhanh",
   'hud.language': "Ngôn ngữ",
   'hud.noAmbient': "Chưa có nhạc nền: thêm tệp vào /assets/ambient",
 

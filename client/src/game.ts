@@ -311,6 +311,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     onSeatAction: (a) => seat.action(a),
     onStandAction: (a) => phase === 'play' && !circle.active && !landing && !cloud.riding && !bodhiBell.active && seat.standAction(a),
     onChants: () => chantPanel.show(!chantPanel.isOpen),
+    onFastTravel: () => (insideHall() && !bigMap.isOpen ? hud.toast(t('travel.inside')) : openMap()),
     onMap: openMap,
     onPrompt: () => (circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : !seat.seated && useInteraction()),
     onWheelOff: () => (circle.active ? circle.stop() : gw.getOff()),

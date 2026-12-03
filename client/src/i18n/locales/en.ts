@@ -72,6 +72,7 @@ const en = {
   'hud.map': 'Map',
   'hud.help': 'Controls',
   'hud.chants': 'Chants',
+  'hud.fastTravel': 'Fast travel',
   'hud.language': 'Language',
   'hud.noAmbient': 'No ambient tracks yet: add files to /assets/ambient',
 

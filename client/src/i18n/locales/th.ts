@@ -74,6 +74,7 @@ const th: Record<I18nKey, string> = {
   'hud.map': "แผนที่",
   'hud.help': "การควบคุม",
   'hud.chants': "บทสวด",
+  'hud.fastTravel': "เดินทางด่วน",
   'hud.language': "ภาษา",
   'hud.noAmbient': "ยังไม่มีเสียงบรรยากาศ: เพิ่มไฟล์ที่ /assets/ambient",
 

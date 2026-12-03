@@ -74,6 +74,7 @@ const ko: Record<I18nKey, string> = {
   'hud.map': '지도',
   'hud.help': '조작법',
   'hud.chants': '염불',
+  'hud.fastTravel': '빠른 이동',
   'hud.language': '언어',
   'hud.noAmbient': '배경 음악이 아직 없습니다. /assets/ambient에 파일을 추가하세요',
 

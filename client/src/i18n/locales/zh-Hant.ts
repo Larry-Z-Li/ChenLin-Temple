@@ -74,6 +74,7 @@ const zhHant: Record<I18nKey, string> = {
   'hud.map': '地圖',
   'hud.help': '操作說明',
   'hud.chants': '梵唄',
+  'hud.fastTravel': '快速傳送',
   'hud.language': '語言',
   'hud.noAmbient': '尚無環境音：請將檔案加入 /assets/ambient',
 
