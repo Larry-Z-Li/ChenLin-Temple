@@ -1246,8 +1246,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     circle.update(dt, input);
     player.indoors = insideHall(); // (in a hall: no running, a slower walk)
     if (!bodhiBell.active && !gw.controlling && !circle.active && !garudaFlags.active && !waterTable.active && !perfume.active) player.update(dt, input, rig.yaw, ctx.collisions, ctx.ground); // stand still while the bell rings
-    if (devXYZ) devXYZ.root.style.display = settings.showCoords ? 'flex' : 'none'; // (Settings, on a local run: hidden)
-    if (devXYZ && settings.showCoords) {
+    if (import.meta.env.DEV) player.avatar.root.visible = settings.showAvatar; // (Settings, on a local run: your own figure not drawn, nor its shadow; others still see you)
+    if (devXYZ) {
       // yaw 0 = north (−Z); show the cardinal the avatar faces (for correcting 路標 arms).
       const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
       const face = Math.abs(fx) >= Math.abs(fz) ? (fx > 0 ? '東' : '西') : fz > 0 ? '南' : '北';

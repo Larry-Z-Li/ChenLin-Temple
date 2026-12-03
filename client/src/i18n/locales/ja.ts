@@ -406,7 +406,7 @@ const ja: Record<I18nKey, string> = {
   'settings.medium': '中',
   'settings.low': '低',
   'settings.fps': 'フレームレート',
-  'settings.coords': '座標',
+  'settings.avatar': '自分の姿',
   'settings.fpsCap': 'フレームレート上限',
   'settings.noLimit': '無制限',
   'settings.startMenu': "スタート画面",

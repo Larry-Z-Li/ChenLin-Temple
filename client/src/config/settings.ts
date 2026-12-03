@@ -19,8 +19,8 @@ export interface Settings {
   autoHigh: boolean;
   /** Frame rate and draw calls under the headcount (also `?fps` in the address). */
   showFps: boolean;
-  /** A local run's position readout (bottom left: x y z and the way you face), shown or hidden. */
-  showCoords: boolean;
+  /** A local run only: your own figure drawn or not (for looking at the place, or pictures of it, without you in them). */
+  showAvatar: boolean;
   /** Most frames a second (0: as many as the screen shows), once picked (`fpsCapChosen`); till then the device's
    * default (fpsCapNow: 30 on a weak phone, else 60, as a 120 Hz screen otherwise does twice the work). */
   fpsCap: number;
@@ -51,7 +51,7 @@ const DEFAULTS: Settings = {
   autoLow: false,
   autoHigh: false,
   showFps: false,
-  showCoords: true,
+  showAvatar: true,
   fpsCap: 60,
   fpsCapChosen: false,
   timeOfDay: 'temple',

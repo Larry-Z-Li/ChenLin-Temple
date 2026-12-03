@@ -401,7 +401,7 @@ const th: Record<I18nKey, string> = {
   'settings.medium': "กลาง",
   'settings.low': "ต่ำ",
   'settings.fps': "อัตราเฟรม",
-  'settings.coords': "พิกัด",
+  'settings.avatar': "ร่างของฉัน",
   'settings.fpsCap': "จำกัดอัตราเฟรม",
   'settings.noLimit': "ไม่จำกัด",
   'settings.startMenu': "เมนูเริ่มต้น",

@@ -45,7 +45,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
 }
 
 /** Settings kept on the account: not the device's graphics choices, nor the fields the account holds itself. */
-const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'showCoords', 'fpsCap', 'fpsCapChosen', 'world']);
+const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'showAvatar', 'fpsCap', 'fpsCapChosen', 'world']);
 
 /** Take the account's name, robe, settings and merit over the local ones (a guest's merit is carried over if the account has none). */
 function adopt(acc: AccountPublic) {

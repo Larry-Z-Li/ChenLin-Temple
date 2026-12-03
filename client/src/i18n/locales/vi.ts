@@ -401,7 +401,7 @@ const vi: Record<I18nKey, string> = {
   'settings.medium': "Vừa",
   'settings.low': "Thấp",
   'settings.fps': "Tốc độ khung hình",
-  'settings.coords': "Tọa độ",
+  'settings.avatar': "Hình của tôi",
   'settings.fpsCap': "Giới hạn khung hình",
   'settings.noLimit': "Không",
   'settings.startMenu': "Màn hình bắt đầu",

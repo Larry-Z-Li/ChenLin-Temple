@@ -406,7 +406,7 @@ const zhHans: Record<I18nKey, string> = {
   'settings.medium': '中',
   'settings.low': '低',
   'settings.fps': '帧率',
-  'settings.coords': '坐标',
+  'settings.avatar': '我的身形',
   'settings.fpsCap': '帧率上限',
   'settings.noLimit': '不限',
   'settings.startMenu': "开始菜单",
