@@ -515,8 +515,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     if (behind.length) {
       const wallZ = back + T / 2 + 0.05;
       const n = behind.length;
-      // Lantern grids leave ~±5.3 m clear; keep scroll outer edges inside that. For two, centres ~±4.1 m.
-      const span = n === 2 ? Math.min(Math.max(altarW * 0.62, THANGKA_W * 2 + 3.6), 8.2) : Math.min(altarW * 0.85, 7.2);
+      // Lantern grids leave ~±5.3 m clear; for two, centres ~±4.7 m so the middle Buddha leaves both readable from the aisle.
+      const span = n === 2 ? Math.min(Math.max(altarW * 0.72, THANGKA_W * 2 + 4.4), 9.4) : Math.min(altarW * 0.85, 7.2);
       behind.forEach((entry, i) => {
         const tx = hx - span / 2 + (i + 0.5) * (span / n);
         const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
