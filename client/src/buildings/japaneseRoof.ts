@@ -76,7 +76,7 @@ export function irimoyaRoof(W: number, D: number, H: number, o: { gable?: number
  * Roof texture, tiling with the roof's UVs. 'tile': 本瓦葺 — rows of round cover tiles over flat pan tiles,
  * each course overlapping the next; 'bark': 檜皮葺 — fine layered cypress bark.
  */
-export function roofTexture(kind: 'tile' | 'bark', base: number) {
+export function roofTexture(kind: 'tile' | 'bark' | 'barrel', base: number) {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
@@ -100,6 +100,24 @@ export function roofTexture(kind: 'tile' | 'bark', base: number) {
     g.fillRect(0, 0, 64, 6);
     g.fillStyle = css(1.35);
     g.fillRect(0, 6, 64, 2);
+  } else if (kind === 'barrel') {
+    // terracotta barrel tiles (asked, after a photo): across, one whole half-round tile (shaded as a cylinder, lit from
+    // one side), a dark groove where it meets the next; down, each course's rounded end, its lip catching the light and
+    // a crescent of shadow under it on the course below (deepest under the crown, where the end stands highest)
+    const grad = g.createLinearGradient(0, 0, 64, 0);
+    for (const [at, k] of [[0, 0.34], [0.05, 0.62], [0.16, 0.95], [0.36, 1.28], [0.5, 1.22], [0.72, 0.98], [0.9, 0.7], [0.96, 0.5], [1, 0.34]]) grad.addColorStop(at, css(k));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    const edge = (x: number) => 3 + 7 * Math.sin((Math.PI * x) / 64);
+    for (let x = 0; x < 64; x++) {
+      const e = edge(x + 0.5);
+      g.fillStyle = css(0.26);
+      g.fillRect(x, 0, 1, e);
+      g.fillStyle = css(0.5);
+      g.fillRect(x, e, 1, 1.2);
+      g.fillStyle = css(1.38);
+      g.fillRect(x, e + 1.2, 1, 1.6);
+    }
   } else {
     g.fillStyle = css(1);
     g.fillRect(0, 0, 64, 64);

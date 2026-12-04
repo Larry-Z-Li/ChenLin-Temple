@@ -3,7 +3,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stoneLanternParts } from '../buildings/decorations';
 import { box, cylinder, mat } from '../buildings/materials';
-import { BRIDGE_APPROACH, CAVE_FALLS, FALLS_GARDEN, FALLS_GARDEN_OFF, FOOTPATHS, STREAM, caveFallsAt, caveFallsLocal, fallsPondDist, fallsPondReach, onFallsPatio } from '../config/layout';
+import { BRIDGE_APPROACH, CAVE_FALLS, FALLS_GARDEN, FALLS_GARDEN_OFF, FOOTPATHS, poolRugs, POOL_RUGS, STREAM, caveFallsAt, caveFallsLocal, fallsPondDist, fallsPondReach, onFallsPatio, onPoolRugs } from '../config/layout';
 import { THEME } from '../config/theme';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import type { WorldContext } from '../core/context';
@@ -18,8 +18,9 @@ import { nightGlow } from './nightGlow';
 import { nearestRiver, riverHalfWidth } from './stream';
 import { FALLS_SAND_LEVEL, riverLevelAt } from './terrain';
 import { distToPolyline } from './zones';
-import { FIRE_PIT, LOOKOUT_PATIOS } from './fallsLookout';
+import { FIRE_PIT, LOOKOUT_PATIOS, screeSpots } from './fallsLookout';
 import { CUSHION_SEAT_Y, roundCushions } from '../buildings/cushion';
+import { HALL_FLOOR, patioHall } from '../buildings/patioHall';
 
 /**
  * 瀑布花園, planted and furnished (its ground and water are terrain.ts and water.ts; its plan, config/layout.ts
@@ -218,6 +219,47 @@ function slabGeometry() {
   return g;
 }
 
+/**
+ * A woven rug, seen from above: a field (red, or indigo for the second), a border of the other colour with a gold
+ * running pattern, a medallion in the middle and quarter ones in the corners, the wool's grain, and a fringe at each end.
+ */
+function rugTexture(k: number) {
+  const W = 288, H = 192, field = k ? '#25345a' : '#8f2b23', band = k ? '#8f2b23' : '#25345a', gold = '#c9a04a', cream = '#e8dcc0', rng = mulberry32(731 + k);
+  const t = canvasTexture(W, H, (g) => {
+    g.fillStyle = cream;
+    g.fillRect(0, 0, W, H);
+    for (let y = 2; y < H; y += 4) { g.fillStyle = '#d6c8a6'; g.fillRect(0, y, 10, 1.5); g.fillRect(W - 10, y, 10, 1.5); } // (the fringe)
+    const x0 = 12, x1 = W - 12;
+    g.fillStyle = band;
+    g.fillRect(x0, 0, x1 - x0, H);
+    g.fillStyle = gold; // (the border's running pattern: little diamonds)
+    for (let x = x0 + 10; x < x1 - 6; x += 14) for (const y of [9, H - 9]) { g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 4, y); g.lineTo(x, y + 4); g.lineTo(x - 4, y); g.fill(); }
+    for (let y = 22; y < H - 18; y += 14) for (const x of [x0 + 9, x1 - 9]) { g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 4, y); g.lineTo(x, y + 4); g.lineTo(x - 4, y); g.fill(); }
+    g.strokeStyle = cream;
+    g.lineWidth = 2;
+    g.strokeRect(x0 + 18, 18, x1 - x0 - 36, H - 36);
+    g.fillStyle = field;
+    g.fillRect(x0 + 20, 20, x1 - x0 - 40, H - 40);
+    const medallion = (cx: number, cy: number, rx: number, ry: number) => {
+      for (const [f, col] of [[1, gold], [0.82, band], [0.5, cream], [0.3, band]] as const) {
+        g.fillStyle = col;
+        g.beginPath(); g.moveTo(cx, cy - ry * f); g.lineTo(cx + rx * f, cy); g.lineTo(cx, cy + ry * f); g.lineTo(cx - rx * f, cy); g.closePath(); g.fill();
+      }
+    };
+    g.save();
+    g.beginPath(); g.rect(x0 + 20, 20, x1 - x0 - 40, H - 40); g.clip();
+    medallion(W / 2, H / 2, 62, 46);
+    for (const [cx, cy] of [[x0 + 20, 20], [x1 - 20, 20], [x0 + 20, H - 20], [x1 - 20, H - 20]]) medallion(cx, cy, 34, 26);
+    g.restore();
+    for (let i = 0; i < 2600; i++) { // (the wool: a speckle of lighter and darker knots)
+      g.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.09)' : 'rgba(255,240,210,0.07)';
+      g.fillRect(rng() * W, rng() * H, 1.5, 1.5);
+    }
+  });
+  t.anisotropy = 8;
+  return t;
+}
+
 /** A six-sided roof: a hollow slope from its peak (`hr` up) out to the eaves (`R` to a corner), the corners flung up by `lift`. */
 function hexRoof(R: number, hr: number, lift: number, m = 6, k = 4) {
   const pos: number[] = [];
@@ -231,36 +273,6 @@ function hexRoof(R: number, hr: number, lift: number, m = 6, k = 4) {
         const a = P(i, q / k, j / m), b = P(i, (q + 1) / k, j / m), c = P(i, q / k, (j + 1) / m), d = P(i, (q + 1) / k, (j + 1) / m);
         pos.push(...a, ...c, ...b, ...b, ...c, ...d);
       }
-  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-/**
- * A hipped roof over a rectangle, `a` m either way along its ridge and `b` m across to the eaves: the ridge `hr` up,
- * the slopes hollow as the pavilion's, the four corners flung up by `lift`.
- */
-function hipRoof(a: number, b: number, hr: number, lift: number, m = 5) {
-  const pos: number[] = [], r = a - b, e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
-  const face = (ridge: (s: number) => P2, eave: (s: number) => P2, k: number) => {
-    const P = (s: number, t: number): P3 => {
-      const [rx, rz] = ridge(s), [ex, ez] = eave(s);
-      return [rx + (ex - rx) * t, hr * (1 - t) ** 1.7 + lift * (t * Math.abs(2 * s - 1)) ** 3, rz + (ez - rz) * t];
-    };
-    for (let j = 0; j < m; j++)
-      for (let q = 0; q < k; q++) {
-        const A = P(q / k, j / m), B = P((q + 1) / k, j / m), C = P(q / k, (j + 1) / m), D = P((q + 1) / k, (j + 1) / m);
-        for (const [u, v, w] of [[A, C, B], [B, C, D]]) {
-          const n = e1.set(v[0] - u[0], v[1] - u[1], v[2] - u[2]).cross(e2.set(w[0] - u[0], w[1] - u[1], w[2] - u[2]));
-          if (n.lengthSq() < 1e-10) continue; // (at the end slopes' peak: no triangle)
-          pos.push(...u, ...(n.y > 0 ? [...v, ...w] : [...w, ...v])); // (its face upward)
-        }
-      }
-  };
-  for (const sgn of [-1, 1]) {
-    face((s) => [-r + 2 * r * s, 0], (s) => [-a + 2 * a * s, sgn * b], 14);
-    face(() => [sgn * r, 0], (s) => [sgn * a, -b + 2 * b * s], 4);
-  }
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   return g;
@@ -377,8 +389,9 @@ export function buildFallsGarden(ctx: WorldContext) {
   const LINES = PATHS.map((p) => along(p, 1.12));
   const BENCHES: { at: P2; face: number }[] = [{ at: [S.lx - 2.6, S.lz - S.r - 1.7], face: 0 }, { at: [15.3, 35.0], face: -Math.PI / 2 }]; // (the sand's, at its back, looking over it; the pond's)
   // (the third and fourth, at the foot of the statue's steps (world (−187, 15)), taken out: kept in the list, so nothing
-  // else in the garden moves, but not built: LANTERNS_GONE)
-  const LANTERNS: P2[] = [ramp(0.6, 2.25), ramp(0.6, -2.25), ramp(8.6, 1.9), ramp(8.6, -1.9), [-6.2, 47.6], [14.9, 40.4], [-23.5, 27.5], [20.9, 22.4], [-7.4, 58.6], [9.0, 51.6], [-24.6, 39.2], [10.6, 30.4], terrace(-T.len / 2 - 0.7, T.deep / 2 + 0.3), terrace(T.len / 2 + 0.7, T.deep / 2 + 0.3)]; // (the last two: the terrace's front corners, either side of its view)
+  // else in the garden moves, but not built: LANTERNS_GONE; so too the eight out on the lawn, LAWN_LANTERNS)
+  const LAWN_LANTERNS = (i: number) => i >= 4 && i < 12;
+  const LANTERNS: P2[] =[ramp(0.6, 2.25), ramp(0.6, -2.25), ramp(8.6, 1.9), ramp(8.6, -1.9), [-6.2, 47.6], [14.9, 40.4], [-23.5, 27.5], [20.9, 22.4], [-7.4, 58.6], [9.0, 51.6], [-24.6, 39.2], [10.6, 30.4], terrace(-T.len / 2 - 0.7, T.deep / 2 + 0.3), terrace(T.len / 2 + 0.7, T.deep / 2 + 0.3)]; // (the last two: the terrace's front corners, either side of its view)
   const ISLANDS: [number, number, number][] = [[-2.2, -1.2, 1.2], [2.2, 2.0, 0.9], [1.3, -3.1, 0.65]]; // (the sand's rocks: from its middle, and their reach)
   type Kind = 'pine' | 'maple' | 'cherry' | 'green';
   const TREES: { at: P2; kind: Kind; s: number; gone?: true }[] = [ // (`gone`: taken out, but kept here so nothing else in the garden moves: the draws stay the same)
@@ -501,71 +514,54 @@ export function buildFallsGarden(ctx: WorldContext) {
     ctx.ground.addSurface(wx - R - 0.4, wx + R + 0.4, wz - R - 0.4, wz + R + 0.4, (x, z) => (Math.hypot(x - wx, z - wz) < R + 0.15 ? fy + 0.05 : null));
   }
 
-  // ---- 觀瀑臺: the terrace before the pool: a low stone platform paved in big slabs, ten mats in a row facing the fall;
-  // and its copies on the lookouts under the gorge's west wall, facing the park (fallsLookout.ts LOOKOUT_PATIOS)
-  const patio = (T: { lx: number; lz: number; len: number; deep: number; face: number }, name: string) => {
+  // ---- 觀瀑臺: the terrace before the pool, a low stone platform, and on it a small long hall (patioHall.ts: open
+  // along its long sides, its ends walled), eight cushions in a row in it facing the fall; and its copies on the
+  // lookouts under the gorge's west wall, facing the park (fallsLookout.ts LOOKOUT_PATIOS): taller, under one slope of
+  // roof rising over their fronts (`shed`), so those in them see the sky. (`hang`: a floor's height on a timber deck;
+  // no stone under it, its floor and circles a layer over what is below)
+  const patio = (T: { lx: number; lz: number; len: number; deep: number; face: number; hang?: number; shed?: boolean }, name: string) => {
     const tf = Math.sin(T.face), tc = Math.cos(T.face);
     /** A point of it: `u` m along it, `v` m toward the way it faces from its middle. */
     const terrace = (u: number, v: number): P2 => [T.lx + u * tc + v * tf, T.lz - u * tf + v * tc];
-    const onIt = (lx: number, lz: number, m: number) => { const dx = lx - T.lx, dz = lz - T.lz, v = dx * tf + dz * tc; return Math.abs(dx * tc - dz * tf) < T.len / 2 + m && Math.abs(v) < T.deep / 2 + m; };
+    const local = (lx: number, lz: number) => { const dx = lx - T.lx, dz = lz - T.lz; return { u: dx * tc - dz * tf, v: dx * tf + dz * tc }; };
+    const onIt = (lx: number, lz: number, m: number) => { const { u, v } = local(lx, lz); return Math.abs(u) < T.len / 2 + m && Math.abs(v) < T.deep / 2 + m; };
     let lo = Infinity, hi = -Infinity;
     for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 1]) { const h = gy(...terrace((u * T.len) / 2, (v * T.deep) / 2)); lo = Math.min(lo, h); hi = Math.max(hi, h); }
-    const top = hi + 0.24, g = new THREE.Group();
+    const hung = T.hang !== undefined, top = T.hang ?? hi + 0.24, g = new THREE.Group();
     g.position.set(T.lx, top, T.lz);
     g.rotation.y = T.face; // (its own +z: toward the fall; its x: along it)
     root.add(g);
-    g.add(box(T.len + 0.3, top - lo + 0.5, T.deep + 0.3, stone, 0, lo - 0.5 - top - 0.05, 0));
-    // the paving: three rows of slabs, breaking joint, in two greys
-    const slabs = [paving, mat(0xb4aea2, { roughness: 1 })], ROWS = 3, dv = T.deep / ROWS, COLS = 9, du = T.len / COLS;
-    for (let r = 0; r < ROWS; r++)
-      for (let k = -1; k <= COLS; k++) {
-        const u0 = Math.max(-T.len / 2, -T.len / 2 + (k + (r % 2 ? 0.5 : 0)) * du), u1 = Math.min(T.len / 2, -T.len / 2 + (k + 1 + (r % 2 ? 0.5 : 0)) * du);
-        if (u1 - u0 > 0.2) g.add(box(u1 - u0 - 0.04, 0.05, dv - 0.04, slabs[(k + r * 2 + 8) % 2], (u0 + u1) / 2, -0.05, -T.deep / 2 + (r + 0.5) * dv, false));
-      }
-    g.add(box(4.2, 0.13, 0.7, stone, 0, -0.24, -T.deep / 2 - 0.45, false)); // (a step up at its back, where the stones come to it)
+    if (!hung) { // its stone base, a pale slab over it, and a step down from it along each long side
+      g.add(box(T.len + 0.3, top - lo + 0.5, T.deep + 0.3, stone, 0, lo - 0.5 - top - 0.05, 0), box(T.len + 0.1, 0.05, T.deep + 0.1, mat(0xb4aea2, { roughness: 1 }), 0, -0.05, 0, false));
+      for (const s of [-1, 1]) g.add(box(T.len - 1.2, 0.13, 0.55, stone, 0, -0.24, s * (T.deep / 2 + 0.42), false)); // (a step along each long side)
+    }
+    const hall = patioHall(T.len, T.deep, gold, nightGlow.paper, T.shed);
+    g.add(hall.group);
+    ctx.cameraBlockers.push(hall.ceiling); // (the camera comes in under the eaves with you, not up through the tiles)
     // the cushions: the halls' round ones (蒲團, as the cave's), a seat each
-    const rot = T.face + YAW, fx = Math.sin(rot), fz = Math.cos(rot), N = 10, gap = (T.len - 1.6) / (N - 1), spots: [number, number, number][] = [];
-    for (let i = 0; i < N; i++) {
-      const u = (i - (N - 1) / 2) * gap, v = 0.25;
-      spots.push([u, 0, v]);
+    const rot = T.face + YAW, fx = Math.sin(rot), fz = Math.cos(rot), spots: [number, number, number][] = [];
+    hall.seats.forEach(([u, v], i) => {
+      spots.push([u, HALL_FLOOR, v]);
       const [wx, wz] = W(...terrace(u, v)), id = `${name}-mat-${i}`;
-      ctx.seats.set(id, { id, kind: 'cushion', x: wx, y: top + CUSHION_SEAT_Y, z: wz, yaw: rot + Math.PI, exit: [-fx * 0.95, -fz * 0.95], occupiedBy: null });
-    }
+      ctx.seats.set(id, { id, kind: 'cushion', x: wx, y: top + HALL_FLOOR + CUSHION_SEAT_Y, z: wz, yaw: rot + Math.PI, exit: [-fx * 0.95, -fz * 0.95], occupiedBy: null });
+    });
     g.add(roundCushions(spots));
-    const [wx, wz] = W(T.lx, T.lz), reach = Math.hypot(T.len, T.deep) / 2 + 1;
-    ctx.ground.addSurface(wx - reach, wx + reach, wz - reach, wz + reach, (x, z) => (onIt(...caveFallsLocal(x, z), 0.15) ? top : null));
-    // Roofed over: an open gallery of oiled timber as the pavilion's, six posts before the mats and six behind (each
-    // between two mats, none before a sitter), beams round their heads, a boarded ceiling and a hipped roof of the
-    // bridge's tiles, its eaves well out over the terrace's edge. The ceiling stops the camera (it comes in under the
-    // roof with you, not up through the tiles). Three paper lanterns hang behind the sitters, lit after dark.
-    {
-      const timber = mat(0x9a5630, { roughness: 0.6 }), colH = 3.15, rowV = T.deep / 2 - 0.2, over = 0.95, a = T.len / 2 + over, b = T.deep / 2 + over, head = 0.15 + colH, hr = 1.3;
-      for (const u of [-6, -3.6, -1.2, 1.2, 3.6, 6]) {
-        for (const v of [-rowV, rowV]) {
-          g.add(box(0.34, 0.14, 0.34, stone, u, 0.01, v, false), cylinder(0.11, 0.12, colH, timber, u, 0.15, v, 8));
-          ctx.collisions.addCircle(...W(...terrace(u, v)), 0.2);
-        }
-        g.add(box(0.16, 0.2, rowV * 2 + 0.5, timber, u, head - 0.2, 0, false)); // (the beam across, post to post)
-      }
-      for (const v of [-rowV, rowV]) g.add(box(T.len + 0.5, 0.2, 0.17, timber, 0, head - 0.2, v, false), box(T.len - 0.3, 0.05, 0.1, gold, 0, head - 0.32, v, false));
-      const ceiling = box(2 * a - 0.8, 0.07, 2 * b - 0.8, mat(0x6b4a2e, { roughness: 0.85 }), 0, head - 0.02, 0, false);
-      g.add(ceiling);
-      ctx.cameraBlockers.push(ceiling);
-      const roof = new THREE.Mesh(hipRoof(a, b, hr, 0.45), tile);
-      roof.position.y = head + 0.05;
-      roof.castShadow = roof.receiveShadow = true;
-      g.add(roof, box(2 * (a - b) + 0.5, 0.17, 0.24, tile, 0, head + hr - 0.02, 0, false));
-      for (const sgn of [-1, 1]) g.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), gold).translateX(sgn * (a - b + 0.25)).translateY(head + hr + 0.12));
-      for (const u of [-4.8, 0, 4.8]) {
-        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.34, 8), nightGlow.paper), cap = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.1, 8), gold);
-        lamp.position.set(u, head - 0.6, -0.9), cap.position.set(u, head - 0.38, -0.9);
-        g.add(box(0.025, 0.42, 0.025, mat(0x3a3028), u, head - 0.44, -0.9, false), lamp, cap);
-        if (u) { const [lx, lz] = W(...terrace(u * 0.7, -0.9)); addLamp({ x: lx, y: top + head - 0.6, z: lz, color: 0xffc27a, intensity: 7, range: 10, decay: 1.6 }); }
-      }
+    // to walk on: its floor and steps, the stone round them; its posts and railings' circles (hung: only at its height)
+    const [wx, wz] = W(T.lx, T.lz), reach = Math.hypot(T.len, T.deep) / 2 + 1.5;
+    ctx.ground.addSurface(wx - reach, wx + reach, wz - reach, wz + reach, (x, z) => {
+      const [lx, lz] = caveFallsLocal(x, z), { u, v } = local(lx, lz), f = hall.floorAt(u, v);
+      return f !== null ? top + f : !hung && onIt(lx, lz, 0.15) ? top : null;
+    }, false, hung);
+    const band = hung ? ([top - 1, top + 3.5] as const) : undefined;
+    for (const [u, v] of hall.posts) ctx.collisions.addCircle(...W(...terrace(u, v)), 0.17, false, false, band);
+    for (const [[ax, az], [bx, bz]] of hall.walls) {
+      const len = Math.hypot(bx - ax, bz - az);
+      for (let c = 0.1; c < len + 0.05; c += 0.4) ctx.collisions.addCircle(...W(...terrace(ax + ((bx - ax) * c) / len, az + ((bz - az) * c) / len)), 0.2, false, false, band);
     }
+    for (const [u, y, v] of hall.lanterns) { const [lx, lz] = W(...terrace(u, v)); addLamp({ x: lx, y: top + y, z: lz, color: 0xffc27a, intensity: 7, range: 10, decay: 1.6 }); }
   };
   patio(T, 'falls-terrace');
-  for (const p of LOOKOUT_PATIOS) patio({ ...p, len: T.len, deep: T.deep }, p.id);
+  for (const p of LOOKOUT_PATIOS) patio({ ...p, len: T.len, deep: T.deep, shed: true }, p.id);
 
   // ---- the fire pit on the upper terrace (fallsLookout.ts FIRE_PIT): a long hearth of cut stone on a paved floor, logs
   // burning in it on a bed of ash and embers, sparks and a little smoke going up, its light on the ground after dark;
@@ -721,7 +717,7 @@ export function buildFallsGarden(ctx: WorldContext) {
     const LANTERNS_GONE = new Set(OFF.mound ? [0, 1, 2, 3] : [2, 3]); // (0, 1: at the top of the statue's steps)
     for (const [i, [lx, lz]] of LANTERNS.entries()) {
       const y = gy(lx, lz) - 0.03, turn = rng() * TAU, [wx, wz] = W(lx, lz);
-      if (LANTERNS_GONE.has(i)) continue;
+      if (LANTERNS_GONE.has(i) || LAWN_LANTERNS(i)) continue;
       stones.add(lx, y, lz, turn, LAMP);
       panes.add(lx, y, lz, turn, LAMP);
       ctx.collisions.addCircle(wx, wz, 0.5);
@@ -741,8 +737,9 @@ export function buildFallsGarden(ctx: WorldContext) {
     const y = gy(lx, lz), small = size < 0.42, tall = o.tall ?? 1;
     const batch = small ? pebbles : rocks[rng() < 0.5 ? 0 : 1], turn = rng() * TAU, sx = size * range(rng, 0.9, 1.25), sy = size * range(rng, 0.8, 1.1) * tall, sz = size * range(rng, 0.85, 1.15);
     const colour = rockColour(o.mossy), tilt: P2 = [(rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3]; // (drawn in the order they always were)
-    if (!ghost) batch.add(lx, y - size * (o.sink ?? 0.26) * (small ? 0.4 : 1), lz, turn, sx, sy, sz, colour, tilt);
-    if (!ghost && size >= 0.8 && o.solid !== false) ctx.collisions.addCircle(...W(lx, lz), size * 0.6);
+    const down = !ghost && !onPoolRugs(lx, lz, size * 0.7); // (none on the carpets by the stream: drawn as ever, not put down)
+    if (down) batch.add(lx, y - size * (o.sink ?? 0.26) * (small ? 0.4 : 1), lz, turn, sx, sy, sz, colour, tilt);
+    if (down && size >= 0.8 && o.solid !== false) ctx.collisions.addCircle(...W(lx, lz), size * 0.6);
     placed.push([lx, lz, size * 0.85]);
   };
   /** A rock where it's allowed (off the paths and what stands), not on top of another. */
@@ -826,8 +823,20 @@ export function buildFallsGarden(ctx: WorldContext) {
   ghost = OFF.trees;
   for (const t of TREES) for (let k = 0; k < 2; k++) if (rng() < 0.55) { const a = rng() * TAU, r = range(rng, 0.9, 1.6); rockIf(t.at[0] + Math.cos(a) * r, t.at[1] + Math.sin(a) * r, range(rng, 0.3, 0.75), { mossy: 0.4 }); }
   ghost = false;
-  LANTERNS.forEach((l, i) => { ghost = OFF.mound && i < 2; if (rng() < 0.6) { const a = rng() * TAU; rockIf(l[0] + Math.cos(a) * 0.9, l[1] + Math.sin(a) * 0.9, range(rng, 0.25, 0.4), { solid: false }); } }); // (the two at the statue's steps' head gone with the mound)
+  LANTERNS.forEach((l, i) => { ghost = (OFF.mound && i < 2) || LAWN_LANTERNS(i); if (rng() < 0.6) { const a = rng() * TAU; rockIf(l[0] + Math.cos(a) * 0.9, l[1] + Math.sin(a) * 0.9, range(rng, 0.25, 0.4), { solid: false }); } }); // (the two at the statue's steps' head gone with the mound)
   ghost = false;
+  // the scree under the upper lookout's rock face: boulders fallen from it (fallsLookout.ts screeSpots), off the paths
+  // and what stands. Their own random draws, and not counted among `placed`: all the garden's own stay as they were.
+  {
+    const sr = mulberry32(6211);
+    for (const [lx, lz, size] of screeSpots()) {
+      if (footpaths.some((p) => distToPolyline(p, lx, lz) < 1.4 + size * 0.6) || lines.some((l) => distToPolyline(l, lx, lz) < 0.7 + size * 0.7)) continue;
+      if (circles.some(([x, z, r]) => Math.hypot(lx - x, lz - z) < r + size * 0.5) || placed.some(([x, z, r]) => Math.hypot(x - lx, z - lz) < (r + size) * 0.55)) continue;
+      const batch = size < 0.42 ? pebbles : rocks[sr() < 0.5 ? 0 : 1], colour = new THREE.Color().setHSL(0.09 + sr() * 0.05, 0.05 + sr() * 0.06, 0.25 + sr() * 0.11);
+      batch.add(lx, gy(lx, lz) - size * 0.3, lz, sr() * TAU, size * range(sr, 0.9, 1.3), size * range(sr, 0.6, 0.95), size * range(sr, 0.85, 1.2), colour, [(sr() - 0.5) * 0.4, (sr() - 0.5) * 0.4]);
+      if (size >= 0.8) ctx.collisions.addCircle(...W(lx, lz), size * 0.6);
+    }
+  }
   {
     const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
     const plain = rocks.map((b, i) => b.build(root, `falls-garden-rocks-${i}`, boulder(i), rockMat, { cast: true }));
@@ -967,7 +976,8 @@ export function buildFallsGarden(ctx: WorldContext) {
     const reeds = new Batch(), REED = [0x5c8a3a, 0x6b9a40, 0x4d7a36, 0x7aa548].map((c) => new THREE.Color(c));
     const reed = (lx: number, lz: number) => {
       if (lz < 10 || occupied(lx, lz, 0) || onFallsPatio(lx, lz, 0.6, 1.5) || (!OFF.paths && lines.some((l) => distToPolyline(l, lx, lz) < 0.7)) || placed.some(([x, z, r]) => Math.hypot(x - lx, z - lz) < r * 0.7)) return;
-      reeds.add(lx, gy(lx, lz) - 0.03, lz, rng() * TAU, range(rng, 0.8, 1.3), range(rng, 0.8, 1.5), range(rng, 0.8, 1.3), pick(rng, REED));
+      const turn = rng() * TAU, sx = range(rng, 0.8, 1.3), sy = range(rng, 0.8, 1.5), sz = range(rng, 0.8, 1.3), c = pick(rng, REED);
+      if (!onPoolRugs(lx, lz, 0.4)) reeds.add(lx, gy(lx, lz) - 0.03, lz, turn, sx, sy, sz, c);
     };
     if (!OFF.pond) for (let k = 0; k < 110; k++) { const a = rng() * TAU, r = fallsPondReach(a) + range(rng, -0.1, 0.9); reed(P.lx + Math.cos(a) * r, P.lz + Math.sin(a) * r); }
     for (const pts of [...(OFF.pond ? [] : [inlet.slice(0, -1), outlet.slice(1)]), stream])
@@ -977,11 +987,36 @@ export function buildFallsGarden(ctx: WorldContext) {
       }
     for (let k = 0; k < 900; k++) { // (and tall grass in tufts over the garden's ground, between the shrubs)
       const a = rng() * TAU, r = Math.sqrt(rng()), x = -3 + Math.cos(a) * r * 36, z = 36 + Math.sin(a) * r * 25;
-      if (clear(x, z, 0) && !placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr * 0.8)) reeds.add(x, gy(x, z) - 0.03, z, rng() * TAU, range(rng, 0.6, 1.0), range(rng, 0.45, 0.9), range(rng, 0.6, 1.0), pick(rng, REED));
+      if (clear(x, z, 0) && !placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr * 0.8)) {
+        const turn = rng() * TAU, sx = range(rng, 0.6, 1.0), sy = range(rng, 0.45, 0.9), sz = range(rng, 0.6, 1.0), c = pick(rng, REED);
+        if (!onPoolRugs(x, z, 0.4)) reeds.add(x, gy(x, z) - 0.03, z, turn, sx, sy, sz, c);
+      }
     }
     const blade = (lean: number, turn: number, h: number) => new THREE.ConeGeometry(0.05, h, 3, 1, true).translate(0, h / 2, 0).rotateZ(lean).rotateY(turn);
     const reedMesh = reeds.build(root, 'falls-garden-reeds', merge([blade(0, 0, 0.95), blade(0.3, 0.4, 0.8), blade(-0.28, 1.9, 0.85), blade(0.42, 3.4, 0.6), blade(-0.4, 4.6, 0.7)]), leaf, { reach: 130 });
     if (reedMesh) ctx.detailMeshes.push(reedMesh);
+  }
+
+  // ---- carpets round the waterfall's pool (config/layout.ts POOL_RUGS): woven rugs lying on the ground as it goes, a
+  // cushion on each facing the water and the fall, a seat each. (No random numbers: the garden's stay as they were.)
+  {
+    const spots: [number, number, number][] = [];
+    poolRugs().forEach((R, k) => {
+      const tf = Math.sin(R.face), tc = Math.cos(R.face), at = (u: number, v: number): P2 => [R.lx + u * tc + v * tf, R.lz - u * tf + v * tc];
+      const geo = new THREE.PlaneGeometry(POOL_RUGS.w, POOL_RUGS.d, 14, 9).rotateX(-Math.PI / 2), p = geo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) { // (each point of it on the ground under it, a finger's breadth up)
+        const u = p.getX(i), v = p.getZ(i), [lx, lz] = at(u, v);
+        p.setXYZ(i, lx, gy(lx, lz) + 0.025, lz);
+      }
+      geo.computeVertexNormals();
+      const rug = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: rugTexture(k % 2), roughness: 1 }));
+      rug.receiveShadow = true;
+      root.add(rug);
+      const [lx, lz] = at(0, 0.2), h = gy(lx, lz) + 0.03, rot = R.face + YAW, fx = Math.sin(rot), fz = Math.cos(rot), [wx, wz] = W(lx, lz), id = `river-mat-${k}`;
+      spots.push([lx, h, lz]);
+      ctx.seats.set(id, { id, kind: 'cushion', x: wx, y: h + CUSHION_SEAT_Y, z: wz, yaw: rot + Math.PI, exit: [-fx * 0.95, -fz * 0.95], occupiedBy: null });
+    });
+    root.add(roundCushions(spots));
   }
 
   ctx.scene.add(root);

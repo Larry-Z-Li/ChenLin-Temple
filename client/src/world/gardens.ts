@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { box, cylinder, mat } from '../buildings/materials';
 import { surface } from '../buildings/surfaces';
 import { plaster } from '../buildings/plaster';
-import { DRAGON_POOL, DRAGON_SPRING, GREAT_STUPA, ORCHARD_SIGN, PICNIC_TABLES, POND_PAVILION, STUPA_COURT, STUPA_RING } from '../config/layout';
+import { DRAGON_POOL, GREAT_STUPA, ORCHARD_SIGN, PICNIC_TABLES, POND_PAVILION, STUPA_COURT, STUPA_RING } from '../config/layout';
 import { buildWaymarks } from '../buildings/waymark';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lanePoint } from '../activities/circleWalk';
@@ -31,7 +31,7 @@ export function buildGardens(ctx: WorldContext, models: Record<string, string>) 
   buildWaymarks(ctx);
   buildStupaCourt(ctx, models);
   buildDragonPool(ctx);
-  buildDragonSpring(ctx);
+  // (清澈龍泉, the spring basin in the south-west, was taken away)
 }
 
 /**
@@ -205,23 +205,6 @@ function buildDragonPool(ctx: WorldContext) {
   ctx.collisions.addCircle(x, z, r + 0.4);
 }
 
-/** 清澈龍泉: a square stone spring basin with a bamboo spout under a little wooden frame. */
-function buildDragonSpring(ctx: WorldContext) {
-  const { x, z } = DRAGON_SPRING;
-  const y = ctx.ground.heightAt(x, z);
-  const stone = mat(0x9a958a, { roughness: 1, flatShading: true }), wood = mat(0x6b4a2a, { roughness: 0.8 });
-  ctx.scene.add(box(2.6, 0.6, 2.6, stone, x, y, z), box(2.1, 0.02, 2.1, mat(0x6fb3c4, { roughness: 0.05 }), x, y + 0.55, z));
-  for (const s of [-1, 1]) ctx.scene.add(box(0.14, 2.4, 0.14, wood, x + s * 1.5, y, z - 1.5));
-  ctx.scene.add(box(3.4, 0.14, 0.2, wood, x, y + 2.3, z - 1.5));
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 3.8, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.4, 1), mat(THEME.roof, { roughness: 0.75, flatShading: true }));
-  roof.position.set(x, y + 2.65, z - 1.5);
-  ctx.scene.add(roof);
-  const spout = cylinder(0.04, 0.04, 1.0, mat(0x8fa04a, { roughness: 0.6 }), 0, 0, 0, 6);
-  spout.rotation.x = Math.PI / 2 - 0.3;
-  spout.position.set(x, y + 1.0, z - 1.1);
-  ctx.scene.add(spout);
-  ctx.collisions.addBoxCentered(x, z, 2.7, 2.7);
-}
 
 /** Wooden picnic tables with a bench each side; each bench seats two. */
 function buildPicnicTables(ctx: WorldContext) {

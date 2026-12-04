@@ -479,8 +479,13 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   // ---- Thangkas: side-wall scrolls, and (where tagged) on the back wall behind the altar ----
   // Each with its painting set in the silk; before one, E shows it whole (see ui/thangkaView).
   if (!isShrine && !def.lamps) {
+    for (const e of thangkas)
+      if (e.where && e.where !== 'side' && e.where !== 'altar-back' && !warnedWhere.has(e)) {
+        warnedWhere.add(e);
+        if (import.meta.env.DEV) console.warn(`[thangka] ${e.file}: unknown placement "${e.where}" (use "side" or "altar-back"); hung on a side wall`);
+      }
     const forHall = thangkas.filter((e) => !e.hall || e.hall === def.id);
-    const pool = forHall.filter((e) => e.where !== 'altar-back');
+    const own = forHall.filter((e) => e.hall === def.id && e.where !== 'altar-back');
     const behind = forHall.filter((e) => e.where === 'altar-back');
     // (a large scroll, 2.4 × 3.6 m of painting, the paintings' own proportions, from just under the eaves: its foot
     // some 1.7 m up, over the lamp table)
@@ -492,12 +497,47 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         onInteract: () => showThangka(assetUrl('thangkas', entry.file), name),
       };
     };
+    /** The scroll as hung (the small copy where there is one: the full image is for the viewer). */
+    const scrollOf = (entry: ThangkaEntry | null) => buildThangka(entry && entry.wall ? { ...entry, file: entry.wall } : entry, THANGKA_W, THANGKA_H);
+    // Back wall, in the gap between the two 光明燈 grids (東密: 兩界曼荼羅). Facing the altar: −x is west (金剛界), +x is
+    // east (胎藏界); entries keep index order west → east. Spread evenly across the clear stretch (the grids' inner edge,
+    // see hallLanterns: centred (2 + hw) / 2 out, 6.4 m wide); any that do not fit go on the side walls.
+    const overflow: ThangkaEntry[] = [];
+    if (behind.length && def.thangkas > 0) {
+      const wallZ = back + T / 2 + 0.05;
+      const clear = (2 + hw) / 2 - 3.2 - 0.15, frameW = THANGKA_W + 0.16 * (THANGKA_W / 1.5) * 2, gap = 0.25;
+      const fit = Math.max(0, Math.floor((2 * clear + gap) / (frameW + gap)));
+      const shown = behind.slice(0, fit);
+      if (behind.length > fit) {
+        overflow.push(...behind.slice(fit));
+        if (import.meta.env.DEV) console.warn(`[thangka] ${def.id}: room for ${fit} scrolls on the back wall, ${behind.length - fit} moved to the side walls`);
+      }
+      const reach = clear - frameW / 2; // the outer centres
+      shown.forEach((entry, i) => {
+        const tx = hx + (shown.length === 1 ? 0 : -reach + (i * 2 * reach) / (shown.length - 1));
+        const scroll = scrollOf(entry);
+        scroll.position.set(tx, ty, wallZ);
+        g.add(scroll);
+        // Stand in the walkway between the altar's back and the wall (reached round the altar's ends) to view.
+        ctx.interactions.add({ id: `thangka-${def.id}-back-${i}`, x: tx, z: wallZ + 1.4, radius: 2.2, ...view(entry) });
+      });
+    }
+    // Side walls: the hall's own paintings first, then (never the same one twice) the general ones: untagged, Śākyamuni,
+    // then mandalas, none already in this hall. Only once all are used does it repeat, round the list (so a repeat is
+    // never on the facing or an adjacent scroll).
     if (def.thangkas > 0) {
+      const used = new Set([...own, ...behind].map((e) => e.file));
+      const general = [
+        ...thangkas.filter((e) => !e.hall && e.where !== 'altar-back'),
+        ...thangkas.filter((e) => e.hall && e.hall !== def.id && e.where !== 'altar-back' && /^shakyamuni/.test(e.file)),
+        ...thangkas.filter((e) => e.hall && e.hall !== def.id && e.where !== 'altar-back' && /mandala/.test(e.file)),
+      ].filter((e) => !used.has(e.file));
+      const list = [...overflow, ...own, ...general];
       let k = 0;
-      const next = () => (pool.length ? pool[k++ % pool.length] : null);
+      const next = () => (list.length ? list[k++ % list.length] : null);
       /** `wallX`: the wall's inner face; `n`: into the room (+1 the west wall, -1 the east). */
       const hangSide = (entry: ThangkaEntry | null, wallX: number, n: 1 | -1, tz: number, side: 'w' | 'e') => {
-        const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
+        const scroll = scrollOf(entry);
         scroll.position.set(wallX + n * 0.04, ty, tz);
         scroll.rotation.y = (n * Math.PI) / 2;
         g.add(scroll);
@@ -509,35 +549,14 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         hangSide(next(), hx + hw - T / 2, -1, tz, 'e');
       }
     }
-    // Back wall, centre gap between the two 光明燈 grids: behind the statues (東密: 兩界曼荼羅).
-    // Visitor facing the altar: −x is west (金剛界), +x is east (胎藏界); entries keep index order west → east.
-    // A pair is spread wide (near the side deities) so the middle Buddha does not hide both from the aisle.
-    if (behind.length) {
-      const wallZ = back + T / 2 + 0.05;
-      const n = behind.length;
-      // Lantern grids leave ~±5.3 m clear; for two, centres at ±4.9 m so the middle Buddha leaves both readable from the aisle.
-      const span = n === 2 ? 9.8 : Math.min(altarW * 0.85, 7.2);
-      behind.forEach((entry, i) => {
-        const tx = hx - span / 2 + (i + 0.5) * (span / n);
-        const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
-        scroll.position.set(tx, ty, wallZ);
-        g.add(scroll);
-        // Stand in the walkway between altar back and wall (or beside the altar) to view.
-        ctx.interactions.add({
-          id: `thangka-${def.id}-back-${i}`,
-          x: tx,
-          z: wallZ + 1.4,
-          radius: 2.2,
-          ...view(entry),
-        });
-      });
-    }
   }
   return g;
 }
 
 /** A side-wall thangka's painting (m): see the thangkas in buildHallSouth. */
 const THANGKA_W = 2.4, THANGKA_H = 3.6;
+/** Entries already warned about (an unknown `where`). */
+const warnedWhere = new WeakSet<ThangkaEntry>();
 const CUSHION_R = 0.5;
 
 /**

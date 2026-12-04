@@ -152,7 +152,7 @@ const PHOTO: Partial<Record<Kind, string>> = { stupa: 'stupa-circling.jpg' };
 const KEYS: Record<Kind, [string, I18nKey, string][]> = {
   stupa: [['Q', 'prompt.circle', ''], ['E', 'prompt.circleMash', 'mash'], ['Q', 'prompt.circleOff', 'wheel-off']],
   wheel: [['E', 'prompt.gwJoin', ''], ['E', 'prompt.gwMash', 'mash'], ['Q', 'prompt.gwOff', 'wheel-off']],
-  hall: [['E', 'prompt.sit', ''], ['E', 'prompt.hallWish', ''], ['E', 'lantern.bless', ''], ['E', 'prompt.strikeBowl', ''], ['E', 'prompt.offerFruit', '']],
+  hall: [['E', 'prompt.sitCultivate', ''], ['E', 'prompt.hallWish', ''], ['E', 'lantern.bless', ''], ['E', 'prompt.strikeBowl', ''], ['E', 'prompt.offerFruit', '']],
   lamps: [['E', 'prompt.hallWish', ''], ['E', 'lantern.bless', '']],
   flags: [['E', 'flag.prompt', '']],
   garden: [['E', 'seed.buyPrompt', ''], ['E', 'garden.plantPrompt', ''], ['E', 'lectern.garden.pick', '']],

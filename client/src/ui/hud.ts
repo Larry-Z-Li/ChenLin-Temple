@@ -43,6 +43,7 @@ export class Hud {
   private offerBtns: { el: HTMLButtonElement; n: HTMLElement }[] = [];
   private offersShown = '';
   private wheelOff: HTMLElement;
+  private standPrompt: HTMLElement;
   private circleHint: HTMLElement;
   private info: HTMLElement;
   private toasts: HTMLElement;
@@ -214,6 +215,8 @@ export class Hud {
       this.offerBtns.push({ el, n });
       return el;
     }));
+    // seated on a hall cushion: a second button beside the gold "View the deity" one (Q), to stand up (E)
+    this.standPrompt = h('button', { class: 'prompt seat-stand hidden', onclick: () => cb.onSeatAction('stand') }, h('kbd', {}, 'E'), h('span', { i18n: 'seat.stand' }));
     this.wheelOff = h('button', { class: 'prompt wheel-off hidden', onclick: () => cb.onWheelOff() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.gwOff' })); // (red: the way off, apart from the gold "mash E")
     this.circleHint = h('button', { class: 'prompt circle-hint hidden', onclick: () => cb.onCircle?.() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.circle' })); // (a small hint in the stupa court; E stays the incense's)
     this.toasts = h('div', { class: 'toasts' });
@@ -285,7 +288,7 @@ export class Hud {
       ),
     );
 
-    this.root = h('div', { class: 'hud' }, top, this.info, this.prompt, this.offerBar, this.wheelOff, this.circleHint, this.seatBar, this.beadBtns, this.bag, quick, this.toasts, this.help, this.settingsPanel);
+    this.root = h('div', { class: 'hud' }, top, this.info, this.prompt, this.standPrompt, this.offerBar, this.wheelOff, this.circleHint, this.seatBar, this.beadBtns, this.bag, quick, this.toasts, this.help, this.settingsPanel);
     parent.append(this.root, this.merit); // the drawer outside the HUD layer, so it can sit over the menus' backdrops
     this.renderMusic();
     this.renderFps();
@@ -427,15 +430,22 @@ export class Hud {
     this.renderInventory(); // (the chips' names)
   }
 
-  setPrompt(text: string | null, busy = false, mash = false, key = 'E', label = false) {
+  setPrompt(text: string | null, busy = false, mash = false, key = 'E', label = false, gold = false) {
     if (!text) return this.prompt.classList.add('hidden');
     this.prompt.classList.remove('hidden');
     this.prompt.classList.toggle('busy', busy && !label);
     this.prompt.classList.toggle('mash', mash); // (the great wheel's: gold)
+    this.prompt.classList.toggle('gold', gold); // (the deity viewer's: yellow)
     this.prompt.classList.toggle('label', label); // name-only (thangka / mural): no E key
     if (this.prompt.dataset.text === `${busy}|${label}|${key}|${text}`) return; // avoid rebuilding every frame (keeps taps reliable)
     this.prompt.dataset.text = `${busy}|${label}|${key}|${text}`;
     this.prompt.replaceChildren(...(busy || label ? [] : [h('kbd', {}, key)]), h('span', {}, text));
+  }
+
+  /** The Stand up (E) button beside the prompt: the two side by side, centred together. */
+  setStandPrompt(v: boolean) {
+    this.standPrompt.classList.toggle('hidden', !v);
+    document.body.classList.toggle('prompt-pair', v);
   }
 
   /** The three offer buttons: what you carry of each (shown before a hall's table), or null to put them away. */

@@ -13,6 +13,7 @@
  * Coordinates below are written in the plan's proportions; `at()` / `moved()` / `P()` spread them
  * SPREAD× apart around the great stupa (sizes stay the same) so the grounds have room to breathe.
  */
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { GW_AT, type GreatWheelId } from '../../../shared/greatWheel';
 import { hallWheelId, ORCHARD_COLS, ORCHARD_ROWS, WHEELS_PER_ROW, type HallId, type WheelRowId } from '../../../shared/ids';
 import { FLOWER_BED_COLS, FLOWER_BED_ROWS, TREE_COLS, TREE_ROWS } from '../../../shared/garden';
@@ -167,7 +168,9 @@ export const PLAZA = { x: 0, z: 97 + DZ, halfW: 27, halfD: 13 };
 
 /** Stone-paved ground: the plaza, the stupa court, the walk around it, and straight walks to the doors. */
 /** The outer gravel loop's east/west line; the straight walks out of the court's side gates end on it. */
-const SIDE_WALK_X = HALL_X - 15.25;
+const SIDE_WALK_X = 54; // (asked moved in from x −58.6 (HALL_X − 15.25) to −54: the loop's sides, both of them, the side gates' walks and lamps with them)
+/** Half the footpaths' width (4.5 m wide: 1.5 times the 3 m they were, itself up from 2.2; more slabs across, not bigger ones): world/paths.ts lays them, zones.ts, lanterns.ts and the benches follow it. */
+export const FOOTPATH_HALF = 2.25;
 export const PAVED: Rect[] = [
   { minX: -8, maxX: 8, minZ: 110 + DZ, maxZ: 119 + DZ }, // where you arrive, outside the gate
   { minX: -27, maxX: 27, minZ: 84 + DZ, maxZ: 110 + DZ }, // the plaza 廣場
@@ -179,8 +182,8 @@ export const PAVED: Rect[] = [
   // straight walks
   { minX: -3, maxX: 3, minZ: hall('yangsheng').z + hall('yangsheng').depth / 2 + STAIRS, maxZ: RING_N }, // ring → Yangsheng's door
   { minX: -3, maxX: 3, minZ: hall('chengjiu').z + hall('chengjiu').depth / 2 + STAIRS, maxZ: hall('yangsheng').z - hall('yangsheng').depth / 2 - STAIRS }, // Yangsheng's back door → Chengjiu
-  { minX: -SIDE_WALK_X, maxX: -RING_X, minZ: 6.5, maxZ: 11.5 }, // west gate → the outer loop (on round to Zangmi's door)
-  { minX: RING_X, maxX: SIDE_WALK_X, minZ: 6.5, maxZ: 11.5 }, // east gate → the outer loop (on round to Dongmi's door)
+  { minX: -SIDE_WALK_X + FOOTPATH_HALF, maxX: -RING_X, minZ: 6.5, maxZ: 11.5 }, // west gate → the outer loop (on round to Zangmi's door)
+  { minX: RING_X, maxX: SIDE_WALK_X - FOOTPATH_HALF, minZ: 6.5, maxZ: 11.5 }, // east gate → the outer loop (on round to Dongmi's door)
   { minX: -3, maxX: 3, minZ: RING_S, maxZ: hall('guoxue').z - hall('guoxue').depth / 2 - STAIRS }, // ring → Guoxue's back door
   { minX: -3, maxX: 3, minZ: hall('guoxue').z + hall('guoxue').depth / 2 + STAIRS, maxZ: hall('baosheng').z - hall('baosheng').depth / 2 - STAIRS }, // Guoxue → Baosheng's back door
   { minX: -3, maxX: 3, minZ: hall('baosheng').z + hall('baosheng').depth / 2 + STAIRS, maxZ: 84 + DZ }, // Baosheng → the plaza
@@ -232,7 +235,7 @@ export const FLOWER_GARDEN = {
   minX: FG_MIN_X, maxX: GARDEN_EAST, minZ: FG_MAX_Z - 24.5 - 13, maxZ: FG_MAX_Z,
   /** x of the north–south path and z of the east–west one (they cross at the pool). */
   axisX: FG_MIN_X + 14, axisZ: FG_MAX_Z - 12.25,
-  pathHalf: 1.1, poolR: 1.9, gateHalf: 0.85,
+  pathHalf: 1.4, poolR: 1.9, gateHalf: 0.85,
 };
 export const FLOWER_GARDEN_GATES = {
   west: { x: FLOWER_GARDEN.minX, z: FLOWER_GARDEN.axisZ }, // the moon gate (月洞門)
@@ -361,6 +364,19 @@ export const FALLS_GARDEN = {
  * any of it can come back; not built. What's left: the terrace, the pavilion, the lanterns, the boulders along the
  * stream, the bridge and the plank walkway, on lawn.
  */
+/**
+ * Carpets round the waterfall's pool (caveFalls.ts POOL: its middle (−0.8, −6.5), falls' frame), a cushion on each
+ * facing the water and the fall: four, `r` m out from its middle, on the level floor past its sand, at these bearings
+ * (radians, from the falls' +x toward +z): three along its open east side and one over its outlet, on the stream's
+ * west bank (its west side is the lookout's cliff, and the outlet stream runs out between). Each `w` by `d`.
+ */
+export const POOL_RUGS = { x: -0.8, z: -6.5, r: 11.2, w: 2.7, d: 1.8, at: [11, 33, 51, 112].map((deg) => (deg * Math.PI) / 180), rs: [12.4, 12.6, 11.2, 14.8] } as const; // (`rs`: each one's own distance out: the pool's rim boulders (caveFalls.ts, two rows, heaped by the outlet) lie over the first and the last at `r`)
+/** Each carpet's middle (falls' frame) and the way it faces (its +v toward the pool's middle; as FALLS_GARDEN.patio's `face`). */
+export const poolRugs = () => POOL_RUGS.at.map((a, i) => ({ lx: POOL_RUGS.x + Math.cos(a) * POOL_RUGS.rs[i], lz: POOL_RUGS.z + Math.sin(a) * POOL_RUGS.rs[i], face: Math.atan2(-Math.cos(a), -Math.sin(a)) }));
+/** On a carpet by the pool (falls' frame), give or take `m`. */
+export function onPoolRugs(lx: number, lz: number, m = 0) {
+  return poolRugs().some((r) => { const dx = lx - r.lx, dz = lz - r.lz, tf = Math.sin(r.face), tc = Math.cos(r.face); return Math.abs(dx * tc - dz * tf) < POOL_RUGS.w / 2 + m && Math.abs(dx * tf + dz * tc) < POOL_RUGS.d / 2 + m; });
+}
 export const FALLS_GARDEN_OFF: Record<'pond' | 'sand' | 'paths' | 'trees' | 'shrubs' | 'beds' | 'mound', boolean> = { pond: true, sand: true, paths: true, trees: true, shrubs: true, beds: true, mound: true };
 /** On the falls garden's terrace (falls' frame), or within `m` of it and `front` m before it (the side toward the fall). */
 export function onFallsPatio(lx: number, lz: number, m = 0, front = 0) {
@@ -502,7 +518,7 @@ export const BENCHES: BenchDef[] = [
   { x: DRAGON_POOL.x - 7.5, z: DRAGON_POOL.z - 4.6, face: E }, { x: DRAGON_POOL.x + 7.5, z: DRAGON_POOL.z - 4.6, face: W }, // dragon pool (the brook and its outflow run in and out along its middle)
   { ...at(-10, -35), face: N }, // behind Yangsheng Court, facing Chengjiu
   // along the footpaths, every 26 m or so on alternate sides, facing the path (where there's level, open ground)
-  { x: -47.9, z: -40.3, face: 3.142 }, { x: -21.9, z: -40.3, face: 3.142 }, { x: 4.1, z: -44.3, face: 0 }, { x: 30.1, z: -40.3, face: 3.142 },
+  { x: -47.9, z: -40.3, face: 3.142 }, { x: -21.9, z: -40.3, face: 3.142 }, { x: 6, z: -37.5, face: 0 }, { x: 30.1, z: -40.3, face: 3.142 },
   { x: 56.1, z: -44.3, face: 0 }, { x: -47.9, z: 94.8, face: 3.142 }, { x: -21.9, z: 94.8, face: 3.142 }, { x: 30.1, z: 94.8, face: 3.142 },
   { x: 61, z: 96, face: 0 }, { x: -60.6, z: -30.3, face: 1.571 }, { x: -45.8, z: 136, face: 2.161 }, { x: -28, z: 155.4, face: -0.981 },
   { x: 60.6, z: -30.3, face: -1.571 }, { x: 45.8, z: 136, face: -2.161 }, { x: 28, z: 155.4, face: 0.981 }, { x: -49.1, z: 57.9, face: -2.356 },
@@ -589,7 +605,9 @@ export const STONE_LANTERNS: [number, number][] = [
   ...HALLS.flatMap((h) => [...stairLanterns(h), ...(h.backDoor ? stairLanterns(h, true) : [])]),
   // round the plaza's east side, round its rows of trees (corners and halfway along the long sides)
   ...([[-24.2, 88.2 + DZ], [-10.8, 88.2 + DZ], [-24.2, 105.8 + DZ], [-10.8, 105.8 + DZ], [-24.2, 97 + DZ], [-10.8, 97 + DZ]] as [number, number][]).map(([x, z]): [number, number] => [-x, z]),
-  [-6.8, MID.z - CH - 1.5], [6.8, MID.z - CH - 1.5], [-6.8, MID.z + CH + 1.6], [6.8, MID.z + CH + 1.6], [-(CH + 1.6), MID.z - 6.8], [-(CH + 1.6), MID.z + 6.8], [CH + 1.6, MID.z - 6.8], [CH + 1.6, MID.z + 6.8], // the court's gates (set out along the wall: the help lecterns stand by the posts)
+  // the court's gates (set out along the wall: the help lecterns stand by the posts; and beyond the name steles,
+  // buildings/stupaSteles.ts, 5.9 m out from each gate's middle)
+  [-9.4, MID.z - CH - 1.5], [9.4, MID.z - CH - 1.5], [-9.4, MID.z + CH + 1.6], [9.4, MID.z + CH + 1.6], [-(CH + 1.6), MID.z - 9.4], [-(CH + 1.6), MID.z + 9.4], [CH + 1.6, MID.z - 9.4], [CH + 1.6, MID.z + 9.4],
   [-9.5, 106 + DZ], [9.5, 106 + DZ], // plaza, by the gate
   [DRAGON_POOL.x - 6.5, DRAGON_POOL.z + 6], [DRAGON_POOL.x + 6.5, DRAGON_POOL.z + 6], // dragon pool
 ];
@@ -641,8 +659,8 @@ export const POND_PAVILION = { x: POND.x + 6.6, z: POND.z, r: 2.6, walkX0: POND.
 export const PAGODAS = [
   { id: 'ruyi', nameKey: 'map.ruyi', ...at(-90, -52), stories: 7, height: 24 }, // 如意塔
   { id: 'duobao', nameKey: 'map.duobao', ...at(55, -48), stories: 0, height: 18 }, // 多寶塔 (a stupa on a high platform)
-  { id: 'wenchang', nameKey: 'map.wenchang', ...at(58, 62), stories: 7, height: 22 }, // 文昌塔
-  { id: 'linggu', nameKey: 'map.linggu', ...at(-58, 68), stories: 5, height: 15 }, // 靈骨塔
+  { id: 'wenchang', nameKey: 'map.wenchang', x: 101, z: 127, stories: 7, height: 22 }, // 文昌塔 (moved from at(58, 62), world (108.5, 108.1), when asked)
+  { id: 'linggu', nameKey: 'map.linggu', x: -116, z: 111, stories: 5, height: 15 }, // 靈骨塔 (moved from at(-58, 68), world (-108.5, 119.3), when asked)
 ];
 
 /** 住持 (abbot's quarters, north-west) and 僧舍 (monks' quarters, a U round a courtyard, east). Decorative. */
@@ -760,13 +778,22 @@ const NORTH_Z = hallDoor('guanyin')[1] + 2.8, SOUTH_Z = hallDoor('dizang')[1] + 
 const bridgeEnd = (i: number, side: -1 | 1): [number, number] => bridgeEndOf(FOOT_BRIDGES[i], side);
 const nearP = (p: { x: number; z: number }, dx: number, dz: number): [number, number] => [p.x + dx, p.z + dz];
 const pagoda = (id: string) => PAGODAS.find((p) => p.id === id)!;
+/** `d` m out from a footbridge's end along its own line: a walk comes in straight onto it from there. */
+const bridgeIn = (i: number, side: -1 | 1, d: number): [number, number] => { const e = bridgeEnd(i, side), [dx, dz] = bridgeDir(FOOT_BRIDGES[i]); return [e[0] + side * dx * d, e[1] + side * dz * d]; };
+/** South-east: the walk from the Bodhi tree straight to Wenchang pagoda (its ends 4.5 m from the trunk and 6.5 m from the pagoda's middle). */
+const treeToPagoda = (() => { const T = BODHI_TREE, W = pagoda('wenchang'), l = Math.hypot(W.x - T.x, W.z - T.z), ux = (W.x - T.x) / l, uz = (W.z - T.z) / l; return [[T.x + ux * 4.5, T.z + uz * 4.5], [W.x - ux * 6.5, W.z - uz * 6.5]] as [number, number][]; })();
 /** Where the ring walk's south-west diagonal meets the loop. */
 const SOUTH_JOIN = RING_S + (LOOP_X - RING_X);
 const CJ = hall('chengjiu').z;
 export const FOOTPATHS: [number, number][][] = [
-  // the outer loop, door to door
-  [[hallDoor('guanyin')[0], hallDoor('guanyin')[1]], [hallDoor('guanyin')[0], NORTH_Z], [-hallDoor('guanyin')[0], NORTH_Z], [hallDoor('caishen')[0], hallDoor('caishen')[1]]],
-  [[hallDoor('dizang')[0], hallDoor('dizang')[1]], [hallDoor('dizang')[0], SOUTH_Z], [-hallDoor('dizang')[0], SOUTH_Z], [hallDoor('wenshu')[0], hallDoor('wenshu')[1]]],
+  // the outer loop's north walk, straight from corner to corner past the corner halls' doors, each door's walk leaving it
+  // square (T's, asked for: it had curved round into both doors, and the ways on to the corners had run over it)
+  [[-CORNER_X, NORTH_Z], [hallDoor('guanyin')[0], NORTH_Z], [-LOOP_X, NORTH_Z], [-22, NORTH_Z], [0, NORTH_Z], [22, NORTH_Z], [LOOP_X, NORTH_Z], [hallDoor('caishen')[0], NORTH_Z], [CORNER_X, NORTH_Z]],
+  [[hallDoor('guanyin')[0], NORTH_Z], hallDoor('guanyin')], [[hallDoor('caishen')[0], NORTH_Z], hallDoor('caishen')],
+  // (the south walk straight from corner to corner, each door's walk leaving it square, the ways on to the south-west and
+  // south-east running straight on past: T's, asked for; it had curved round into both doors)
+  [[hallDoor('dizang')[0], SOUTH_Z], [-hallDoor('dizang')[0], SOUTH_Z]],
+  [[hallDoor('dizang')[0], SOUTH_Z], hallDoor('dizang')], [[hallDoor('wenshu')[0], SOUTH_Z], hallDoor('wenshu')],
   // the loop's sides, on down to the plaza's corners (points along the straight so the smooth curve through
   // them stays straight beside the halls: with only the ends it bowed ~3 m out, into their floors)
   ...both([[-LOOP_X, NORTH_Z], [-LOOP_X, -20], [-LOOP_X, 10], [-LOOP_X, 37], [-LOOP_X, SOUTH_JOIN], [-LOOP_X, SOUTH_Z - 4], [-LOOP_X, SOUTH_Z + 12.5], [-LOOP_X, SOUTH_Z + 20.5], [-27, 84 + DZ]]),
@@ -776,27 +803,37 @@ export const FOOTPATHS: [number, number][][] = [
   ...both([[-RING_X, RING_N], [-LOOP_X, NORTH_Z]]),
   ...both([[-RING_X, RING_S], [-LOOP_X, SOUTH_JOIN]]),
   // round Chengjiu: to its door, and on to the dragon pool and the cherry grove
-  ...both([[-22, NORTH_Z], [-22, (NORTH_Z + CJ + 21.5) / 2], [-22, CJ + 21.5], [-6, CJ + 17.5]]),
-  // (split where the brook and its outflow cross it: a footbridge between the halves)
-  ...both([[-22, CJ + 21.5], [-24, CJ - 18.5], [-14, DRAGON_POOL.z + 3.5]]),
+  // (the way north runs straight on past the door's turning, and the door's walk leaves it square: a T, asked for: it had
+  // curved round into the door, the way on starting from the bend; split where the brook and its outflow cross it, a
+  // footbridge between the halves)
+  ...both([[-22, NORTH_Z], [-22, (NORTH_Z + CJ + 21.5) / 2], [-22, CJ + 21.5], [-24, CJ - 18.5], [-14, DRAGON_POOL.z + 3.5]]),
+  ...both([[-22 - 0.2, CJ + 17.5], [-6, CJ + 17.5]]),
   ...both([[-14, DRAGON_POOL.z - 3.5], [-11, DRAGON_POOL.z - 4.2], [-8.5, DRAGON_POOL.z - 4.6]]),
   // north-west: the pond, the abbot, Ruyi pagoda · north-east: Duobao pagoda
-  // (along the loop past the hall's corner first: cutting across, they ran over its front porch)
-  [[-HALL_X, NORTH_Z], [-CORNER_X, NORTH_Z], [-CORNER_X, POND.z + 4.5], [POND_PAVILION.walkX1, POND.z]],
+  // (on from the north walk's ends, past the halls' corners, with a sharp turn: as one curve with it the turn was loose)
+  [[-CORNER_X, NORTH_Z], [-CORNER_X, POND.z + 4.5], [POND_PAVILION.walkX1, POND.z]],
   // (split where the brook crosses it: a footbridge between the halves)
   [[-CORNER_X, POND.z + 4.5], bridgeEnd(4, 1)],
   [bridgeEnd(4, -1), respread(-90, -70), respread(-96, -88), respread(-120, -84), nearP(pagoda('ruyi'), 7, 0)],
-  [[HALL_X, NORTH_Z], [CORNER_X, NORTH_Z], [CORNER_X, POND.z + 4.5], nearP(pagoda('duobao'), 0, 6.5)],
+  [[CORNER_X, NORTH_Z], nearP(pagoda('duobao'), 0, 6.5)], // (straight on to the pagoda: a kink 6 m after the turn had made it untidy)
   // west: the great bell and the west bridge · east: the monks' courtyard and the orchard bridge
-  [[-LOOP_X, 30], respread(-90, 30), respread(-104, 44), bridgeEnd(0, 1)],
+  // (straight along z = 30 past the side hall's door walk, then a sharp turn: as one curve it had drifted off z = 30 and left
+  // the door's walk unjoined, asked for)
+  [[-LOOP_X, 30], [-100, 30]], [[-100, 30], respread(-90, 30), respread(-104, 44), bridgeEnd(0, 1)],
   [[LOOP_X, bridgeEnd(2, -1)[1] - 1], [(LOOP_X + bridgeEnd(2, -1)[0]) / 2, bridgeEnd(2, -1)[1]], bridgeEnd(2, -1)],
-  [[LOOP_X, 30], respread(80, 30), [DORM.minX, (DORM.minZ + DORM.maxZ) / 2 + 1.5]], // (mirrors the way to the bell)
-  // south-west: the spring, Linggu pagoda, the bridge · south-east: the Bodhi tree, Wenchang pagoda, the bridge
-  [[-HALL_X, SOUTH_Z], respread(-76, 85), nearP(pagoda('linggu'), 5.5, -5)], [respread(-76, 85), respread(-90, 106), bridgeEnd(1, 1)], [[(-HALL_X + respread(-76, 85)[0]) / 2, (SOUTH_Z + respread(-76, 85)[1]) / 2], nearP(DRAGON_SPRING, 1.5, 0.5)],
-  [[HALL_X, SOUTH_Z], respread(76, 85), nearP(pagoda('wenchang'), -5.5, -1.5)], [respread(76, 85), respread(90, 100), bridgeEnd(3, -1)], [respread(76, 85), nearP(pagoda('wenchang'), -5, -11)],
+  // (the same east, square: along z = 30, north, then in at the courtyard's door; each leg its own line, so the turns are sharp)
+  [[LOOP_X, 30], [100, 30]], [[100, 30], [100, (DORM.minZ + DORM.maxZ) / 2 + 1.5]], [[100, (DORM.minZ + DORM.maxZ) / 2 + 1.5], [DORM.minX, (DORM.minZ + DORM.maxZ) / 2 + 1.5]],
+  // south-west: Linggu pagoda, the bridge (the spring and its path were taken away; the way to the bridge straight in along its
+  // line: through a bend south of it, it hooked back north onto it)
+  [[hallDoor('dizang')[0], SOUTH_Z], [hallDoor('dizang')[0] - 7, SOUTH_Z], respread(-76, 85), nearP(pagoda('linggu'), 5.5, -5)], [respread(-76, 85), bridgeIn(1, 1, 6), bridgeEnd(1, 1)],
+  // south-east, asked simpler (three ways had met at one bend): one straight walk from the hall's corner to the bridge, in
+  // along its line, crossed by one straight from the Bodhi tree to Wenchang pagoda
+  [[hallDoor('wenshu')[0], SOUTH_Z], [hallDoor('wenshu')[0] + 7, SOUTH_Z], bridgeIn(3, -1, 6), bridgeEnd(3, -1)], treeToPagoda,
   // the waterfall: off the way to Ruyi pagoda, west along the falls stream's north side (10 m and more from it) to the
   // foot of the stairs on the pool's right bank
   [[-113, -94], [-135, -86], [-158, -70], [-178, -50], [-195, -30], [-207, -14], caveFallsAt(13.5, 7), caveFallsAt(13.5, 4)],
+  // and on from it to the cliff temple's stair (asked: 'extend road'): west from world (−162.7, −65.4), in at the stair's foot along its first flight
+  [[-162.7, -65.4], caveFallsAt(48.8, 4.8), caveFallsAt(44.4, 3.6)],
 ].map((p) => snapEnds(p.map(([x, z]) => [x, z] as [number, number])));
 
 /**
@@ -809,7 +846,7 @@ export const FOOTPATHS: [number, number][][] = [
  * at a wall's face or a border's kerb (paths.ts squares a free end), or runs into a round or another walk.
  */
 export interface GardenWalk { pts: [number, number][]; half: number }
-const OG = ORCHARD_GROUNDS, FG = FLOWER_GARDEN, WALK_HALF = FLOWER_GARDEN.pathHalf - 0.1;
+const OG = ORCHARD_GROUNDS, FG = FLOWER_GARDEN, WALK_HALF = FLOWER_GARDEN.pathHalf - 0.1, OLD_WALK_HALF = 1.0; // (the walks were 2.0 m wide; now 2.6)
 const ORCHARD_BRIDGE = FOOT_BRIDGES.reduce((a, b) => (Math.hypot(b.x - OG.west, b.z - OG.walkZ) < Math.hypot(a.x - OG.west, a.z - OG.walkZ) ? b : a));
 const ORCHARD_BRIDGE_END = [bridgeEndOf(ORCHARD_BRIDGE, -1), bridgeEndOf(ORCHARD_BRIDGE, 1)].sort((a, b) => Math.hypot(a[0] - OG.west, a[1] - OG.walkZ) - Math.hypot(b[0] - OG.west, b[1] - OG.walkZ))[0];
 /** Where the walk in from the orchard's bridge forks (3.6 m on from the bridge's end), and which way along x it runs. */
@@ -847,9 +884,9 @@ export const GARDEN_PLANTED: { walks: GardenWalk[]; rounds: { x: number; z: numb
   const F: [number, number] = [GARDEN_FORK.x, GARDEN_FORK.z], eastKerb = GARDEN_EAST - OG.face - OG.eastBorder - 0.12;
   return {
     walks: [
-      { pts: [ORCHARD_BRIDGE_END, F, [W - 4.7, F[1] + 4.2], [W - 3.5, z0 - 3.7], [W - 2.2, z0 - 0.55], [W - 0.8, z0], [W + 0.4, z0], [eastKerb - 1.4, z0]], half: WALK_HALF },
-      GARDEN_WALKS[1], { pts: [[FG.axisX, FLOWER_GARDEN_PLANTED.minZ + OG.face], [FG.axisX, O.almondZ - 1.7]], half: WALK_HALF },
-      { pts: [[alleyX, z0], [alleyX, ORCHARD_FIRST.maxZ + 3.8 - OG.face - OG.border - 0.12]], half: WALK_HALF - 0.1 },
+      { pts: [ORCHARD_BRIDGE_END, F, [W - 4.7, F[1] + 4.2], [W - 3.5, z0 - 3.7], [W - 2.2, z0 - 0.55], [W - 0.8, z0], [W + 0.4, z0], [eastKerb - 1.4, z0]], half: OLD_WALK_HALF },
+      { ...GARDEN_WALKS[1], half: OLD_WALK_HALF }, { pts: [[FG.axisX, FLOWER_GARDEN_PLANTED.minZ + OG.face], [FG.axisX, O.almondZ - 1.7]], half: OLD_WALK_HALF },
+      { pts: [[alleyX, z0], [alleyX, ORCHARD_FIRST.maxZ + 3.8 - OG.face - OG.border - 0.12]], half: OLD_WALK_HALF - 0.1 },
     ],
     rounds: [
       ...[0, 1, 2].map((i) => ({ x: (x(i) + x(i + 1)) / 2, z: z0, r: 1.6 })),
@@ -880,7 +917,7 @@ export const PICNIC_TABLES_PLANTED = [
   { x: -72, z: 172, yaw: 0.35 }, { x: 136, z: -20, yaw: 0 }, { x: 92, z: 160, yaw: -0.3 }, { x: 120, z: -168, yaw: 0.7 },
   { x: -84, z: -132, yaw: 0.3 }, { x: 112, z: 44, yaw: -0.5 }, { x: -48, z: 0, yaw: Math.PI / 2 }, { x: 196, z: -40, yaw: 0.8 },
   { x: -104, z: 48, yaw: 0 }, { x: -132, z: -76, yaw: -0.25 }, { x: 0, z: -144, yaw: 0.45 }, { x: -176, z: 12, yaw: 1.1 },
-  { x: 28, z: -84, yaw: -0.7 }, { x: -104, z: 108, yaw: 0.2 }, { x: -28, z: 132, yaw: -0.4 }, { x: -8, z: -36, yaw: Math.PI / 2 },
+  { x: 28, z: -84, yaw: -0.7 }, { x: -104, z: 108, yaw: 0.2 }, { x: -28, z: 132, yaw: -0.4 }, { x: -8, z: -33.5, yaw: Math.PI / 2 },
   { x: 128, z: -72, yaw: 0.6 }, { x: -8, z: 52, yaw: 0 }, { x: 116, z: 96, yaw: -0.9 }, { x: -92, z: -184, yaw: 0.35 },
   { x: 52, z: 132, yaw: 0.15 }, { x: -80, z: -76, yaw: -0.3 }, { x: 8, z: 100, yaw: Math.PI / 2 }, { x: 48, z: -136, yaw: 0.5 },
 ];
@@ -1019,23 +1056,48 @@ export const WAYMARKS: WaymarkDef[] = [
   },
 ];
 
-// Benches along the footpaths (2.2 m wide: world/paths.ts FOOTPATH_HALF): any within 6 m of one (not on a paved plaza) is
-// set beside it, parallel, 2.3 m from its middle, on its OUTER side (away from the temple's middle) and facing across it,
+// Benches along the footpaths (3 m wide: FOOTPATH_HALF): any within 6 m of one (not on a paved plaza) is
+// set beside it, parallel, FOOTPATH_HALF + 1.2 m from its middle, on its OUTER side (away from the temple's middle) and facing across it,
 // toward the temple. Never in a hall's forecourt or among its wheels and lectern, by a stone lantern, a great wheel, a
 // pagoda, a bridge, a signpost (路標) or on paving, nor within 3 m of another bench: if its spot is taken it slides along the path (up to
 // 12 m either way), the inner side only as a last resort. Further off (the pond, the Bodhi tree) they keep their own view.
+// The paths as they're laid: the smooth curves through their points (world/paths.ts), not the straight lines between
+// them; along the loop's long sides those bow up to ~5 m off the straight, and benches set by the straight lines stood
+// across the path with their backs to it, or on it.
 {
-  const SET = 2.3, NEAR = 6;
-  type Near = { d: number; px: number; pz: number; tx: number; tz: number };
-  const nearest = (x: number, z: number): Near => {
-    let best: Near = { d: Infinity, px: x, pz: z, tx: 1, tz: 0 };
-    for (const p of FOOTPATHS)
-      for (let k = 1; k < p.length; k++) {
-        const [ax, az] = p[k - 1], [bx, bz] = p[k], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
-        if (d < best.d) best = { d, px, pz, tx: dx / L, tz: dz / L };
+  const SET = FOOTPATH_HALF + 1.2, NEAR = 6;
+  type Near = { d: number; li: number; s: number; px: number; pz: number; tx: number; tz: number };
+  const lines = FOOTPATHS.map((p) => {
+    const c = new CatmullRomCurve3(p.map(([x, z]) => new Vector3(x, 0, z))), n = Math.max(1, Math.ceil(c.getLength() / 0.5));
+    return { pts: c.getSpacedPoints(n), ds: c.getLength() / n };
+  });
+  const pieces = lines.flatMap((L, li) => {
+    const out: { li: number; i0: number; minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
+    for (let i0 = 0; i0 + 1 < L.pts.length; i0 += 16) {
+      const run = L.pts.slice(i0, i0 + 17);
+      out.push({ li, i0, minX: Math.min(...run.map((v) => v.x)), maxX: Math.max(...run.map((v) => v.x)), minZ: Math.min(...run.map((v) => v.z)), maxZ: Math.max(...run.map((v) => v.z)) });
+    }
+    return out;
+  });
+  /** The nearest point on the paths (`only`: on that one). */
+  const nearest = (x: number, z: number, only = -1): Near => {
+    let best: Near = { d: Infinity, li: -1, s: 0, px: x, pz: z, tx: 1, tz: 0 };
+    for (const q of pieces) {
+      if ((only >= 0 && q.li !== only) || x < q.minX - best.d || x > q.maxX + best.d || z < q.minZ - best.d || z > q.maxZ + best.d) continue;
+      const L = lines[q.li];
+      for (let k = q.i0 + 1; k < Math.min(L.pts.length, q.i0 + 17); k++) {
+        const a = L.pts[k - 1], b = L.pts[k], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (l * l))), px = a.x + dx * t, pz = a.z + dz * t, d = Math.hypot(x - px, z - pz);
+        if (d < best.d) best = { d, li: q.li, s: (k - 1 + t) * L.ds, px, pz, tx: dx / l, tz: dz / l };
       }
+    }
     return best;
+  };
+  /** The point s metres along path li, and its direction there. */
+  const along = (li: number, s: number) => {
+    const L = lines[li], f = Math.max(0, Math.min(L.pts.length - 1.001, s / L.ds)), k = Math.floor(f), t = f - k, a = L.pts[k], b = L.pts[k + 1];
+    const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+    return { px: a.x + dx * t, pz: a.z + dz * t, tx: dx / l, tz: dz / l, end: s / L.ds < 0 || s / L.ds > L.pts.length - 1 };
   };
   const onPaving = (x: number, z: number, m: number) => PAVED.some((r) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m);
   const taken = (x: number, z: number) =>
@@ -1051,18 +1113,23 @@ export const WAYMARKS: WaymarkDef[] = [
   for (const b of BENCHES) {
     const n = nearest(b.x, b.z);
     if (n.d >= NEAR || onPaving(b.x, b.z, 0)) { placed.push(b); continue; }
-    // the path's outer side: away from the temple's middle
-    let ox = -n.tz, oz = n.tx;
-    if (ox * (n.px - MID.x) + oz * (n.pz - MID.z) < 0) (ox = -ox), (oz = -oz);
+    // (the nearest path first; if nowhere along it is free, the next nearest within reach: a short spur to a door gives
+    // little room, the walk it leaves more)
+    const near = lines.map((_, li) => nearest(b.x, b.z, li)).filter((m) => m.d < NEAR).sort((p, q) => p.d - q.d);
     let spot: { x: number; z: number; nx: number; nz: number } | null = null;
-    for (const side of [1, -1]) {
+    for (const m of near) for (const side of [1, -1]) {
+      if (spot) break;
       for (const s of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
-        const x = n.px + n.tx * s + ox * side * SET, z = n.pz + n.tz * s + oz * side * SET;
+        const f = along(m.li, m.s + s);
+        if (f.end) continue;
+        // the path's outer side there: away from the temple's middle
+        let ox = -f.tz, oz = f.tx;
+        if (ox * (f.px - MID.x) + oz * (f.pz - MID.z) < 0) (ox = -ox), (oz = -oz);
+        const x = f.px + ox * side * SET, z = f.pz + oz * side * SET;
         if (taken(x, z) || nearest(x, z).d < SET - 0.1 || placed.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
         spot = { x, z, nx: ox * side, nz: oz * side };
         break;
       }
-      if (spot) break;
     }
     if (spot) {
       b.x = spot.x;

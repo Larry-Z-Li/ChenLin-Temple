@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, cylinder, mat } from '../buildings/materials';
 import {
-  BENCHES, BODHI_TREE, BRIDGE_APPROACH, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT,
+  BENCHES, BODHI_TREE, BRIDGE_APPROACH, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT, WAYMARKS,
 } from '../config/layout';
+import { stupaStelePlaces } from '../buildings/stupaSteles';
+import { FOOTPATH_HALF, footpathCorners, footpathDist } from './paths';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32 } from '../core/math';
@@ -185,9 +187,13 @@ export function buildLanterns(ctx: WorldContext) {
 
 // ---------------------------------------------------------------------------------------------
 
-/** Spots for the path lanterns, kept clear of benches, stone lanterns, poles, stairs and the cloud. */
+/**
+ * Spots for the path lanterns, kept clear of benches, stone lanterns, poles, stairs and the cloud, and off the paths'
+ * stones: where paths meet or cross, one in each of the four corners (first, so the rest give way to them); along
+ * them, out on the grass beside.
+ */
 function pathLightSpots() {
-  const spots: [number, number][] = [];
+  const spots: [number, number][] = [...footpathCorners()];
   for (const r of PATH_LIGHT_RUNS) {
     const [x0, z0] = r.from, [x1, z1] = r.to;
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.round(len / r.step);
@@ -207,8 +213,8 @@ function pathLightSpots() {
     for (let d = 4, k = 0; d < len - 3; d += 9, k++) {
       curve.getPointAt(d / len, p);
       curve.getTangentAt(d / len, tg);
-      const side = k % 2 ? 1 : -1;
-      spots.push([p.x - tg.z * 1.5 * side, p.z + tg.x * 1.5 * side]);
+      const side = k % 2 ? 1 : -1, off = FOOTPATH_HALF + 0.95; // (on the grass beside the stones)
+      spots.push([p.x - tg.z * off * side, p.z + tg.x * off * side]);
     }
   }
   // Both edges of the paved walks (not the plaza or the court itself), every 9 m.
@@ -233,7 +239,7 @@ function pathLightSpots() {
     const dx = STUPA_COURT.x - pg.x, dz = STUPA_COURT.z - pg.z, l = Math.hypot(dx, dz) || 1, r = pg.stories ? 8.5 : 10;
     for (const s of [-1, 1]) spots.push([pg.x + (dx / l) * r - (dz / l) * 2.6 * s, pg.z + (dz / l) * r + (dx / l) * 2.6 * s]);
   }
-  const poles = FLAG_LINES.flat().filter((p) => p.pole);
+  const poles = FLAG_LINES.flat().filter((p) => p.pole), steles = stupaStelePlaces().map((p) => [p.x, p.z]);
   const kept: [number, number][] = [];
   return spots.filter(([x, z]) => {
     if (kept.some(([kx, kz]) => Math.hypot(x - kx, z - kz) < 3.5)) return false;
@@ -242,6 +248,9 @@ function pathLightSpots() {
     if (nearestRiver(x, z).d < 2.2 || Math.hypot(x - POND.x, z - POND.z) < POND.radius + 1) return false;
     if (STONE_LANTERNS.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 1.8)) return false;
     if (BENCHES.some((b) => Math.hypot(x - b.x, z - b.z) < 1.9)) return false;
+    if (footpathDist(x, z) < FOOTPATH_HALF + 0.75) return false; // (not out on a path's stones: where another meets it)
+    if (WAYMARKS.some((w) => Math.hypot(x - w.x, z - w.z) < 1.4)) return false;
+    if (steles.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 2.8)) return false;
     if (poles.some((p) => Math.hypot(x - p.x, z - p.z) < 1.2)) return false;
     for (const h of HALLS) {
       const [ex, ez] = hallHalf(h);

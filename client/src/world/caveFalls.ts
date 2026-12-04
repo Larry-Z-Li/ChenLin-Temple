@@ -3,6 +3,7 @@ import { mergeGeometries as mergeAll } from 'three/examples/jsm/utils/BufferGeom
 import { glowTexture } from '../core/textures';
 import { mulberry32 } from '../core/math';
 import { onLookout, onLookoutTop } from './fallsLookout';
+import { onCliffTemple } from './cliffTemple';
 import { groundDetail } from './groundDetail';
 
 const mergeGeometries = (g: THREE.BufferGeometry[]) => (g.length ? mergeAll(g) : new THREE.BufferGeometry());
@@ -79,7 +80,21 @@ function hillTop(x: number, z: number) {
   const f = sstep(-20 + 8 * sn3(x * 0.03, 1.1, 0.4) + spur, 9 + 8 * sn3(x * 0.022, 2.2, 0.7) + spur, z);
   const ph = 0.5 + 0.5 * sn3(x * 0.035, 6.6, 1.2), terr = (g: number) => { const k = Math.floor(g); return k + sstep(0.25, 0.85, g - k); };
   const stepped = (terr(f * 5 + ph) - terr(ph)) / (terr(5 + ph) - terr(ph));
-  h *= (1 - sstep(95, 175, Math.abs(x))) * (1 - (f + (stepped - f) * 0.65 * away));
+  const keep = (1 - sstep(95, 175, Math.abs(x))) * h;
+  h = keep * (1 - (f + (stepped - f) * 0.65 * away));
+  // Left of the fall (as you face it from the valley), the benches broken up: level and evenly spaced for a hundred
+  // metres they read as courses of masonry, green stripes ruled across the cliffs. Here their edges wander up and down
+  // the face and they come and go, crisp in places, worn back to a slope in others. Not where the lookouts' backs are
+  // cut into the wall below 24 m (fallsLookout.ts), whose lines follow the wall as it stood.
+  const left = away * sstep(-10, -24, x);
+  if (left > 0) {
+    const wob = 0.42 * sn3(x * 0.045, 2.7, z * 0.045) + 0.17 * sn3(x * 0.13, 5.1, z * 0.13);
+    const st = (terr(f * 5 + ph + wob) - terr(ph + wob)) / (terr(5 + ph + wob) - terr(ph + wob));
+    const amt = 0.65 * (0.3 + 0.7 * clamp01(0.55 + 0.95 * sn3(x * 0.018, 9.9, z * 0.018)));
+    const h1 = keep * (1 - (f + (st - f) * amt));
+    const nearLookouts = sstep(-80, -72, x) * (1 - sstep(-10, -4, x)) * sstep(-18, -13, z) * (1 - sstep(18, 24, z));
+    h += (h1 - h) * left * (1 - nearLookouts * (1 - sstep(24, 28, h)));
+  }
   const hw = streamHW(z), gully = (1 - sstep(hw + 1.2, hw + 5.5, Math.abs(x - streamX(z)))) * sstep(SPRING_Z - 4, SPRING_Z + 3, z);
   return h + (Math.min(h, streamY(z) - 0.8) - h) * gully;
 }
@@ -167,8 +182,10 @@ export const footprint = (x: number, z: number) => (1 - sstep(170, 190, Math.abs
 /** The finer patch of ground drawn over the gorge (the coarse terrain is sunk out of sight under its middle). */
 const GORGE = { x0: -40, x1: 40, z0: -46, z1: 18 };
 /** (the drawn patch reaches on over the garden below the falls: its pond, channels and mound want finer ground than the terrain's squares) */
-const PATCH = { x0: -80, x1: 42, z0: -46, z1: 62 }; // (and west, over the upper lookout and on along the hill: fallsLookout.ts)
+const PATCH = { x0: -80, x1: 90, z0: -46, z1: 62 }; // (and west, over the upper lookout and on along the hill: fallsLookout.ts)
 const patchInset = (x: number, z: number) => Math.min(x - PATCH.x0, PATCH.x1 - x, z - PATCH.z0, PATCH.z1 - z);
+/** How far the drawn ground here (falls' frame) is the patch's own land (1) rather than the terrain mesh's (0: off the patch, and fading to it across the patch's edge band, as the ground below is drawn). */
+export const patchOwn = (x: number, z: number) => sstep(0, 4, patchInset(x, z));
 /** How far under the patch the coarse terrain should sink here (0 near the patch's edge, where they meet). */
 export function patchSink(x: number, z: number, h: number, heightAt: (x: number, z: number) => number) {
   const w = sstep(4, 9, patchInset(x, z));
@@ -522,7 +539,7 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
     const lookout = (x: number, z: number, put: () => void) => {
       const nl = leaves.length, nb = bark.length;
       put();
-      if (!meadow && onLookout(x, z, 1.5)) (leaves.length = nl), (bark.length = nb);
+      if (!meadow && (onLookout(x, z, 1.5) || onCliffTemple(x, z, 1.5))) (leaves.length = nl), (bark.length = nb);
     };
     for (const [x, z, s, t] of [[-15, -5, 1, 1], [-14, 2, 0.9, 0], [-11, 8, 1.2, 0], [17.5, 4, 1, 1], [10, 9, 0.8, 0], [-17, 9, 1, 1], [18.5, -3, 1, 0], [-16, -10, 1, 0]] as const) {
       lookout(x, z, () => { if (t) tree(x, landY(x, z), z, 5.5 + rng() * 2); else bush(x, landY(x, z), z, s); });
@@ -600,12 +617,12 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
     const N = 1600, inst = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), N), d = new THREE.Object3D(), c = new THREE.Color();
     const lo = new THREE.Color(0x4f8a30), hi = new THREE.Color(0x93b754);
     /** (the land's, but on the lookout, the ground it was shaped into since) */
-    const grassY = (x: number, z: number) => (T && onLookout(x, z) ? T.height(...toWorld(x, z)) - place.y : landY(x, z));
+    const grassY = (x: number, z: number) => (T && (onLookout(x, z) || onCliffTemple(x, z)) ? T.height(...toWorld(x, z)) - place.y : landY(x, z));
     let k = 0;
     for (let t = 0; t < 30000 && k < N; t++) {
       const x = meadow ? (rng() - 0.5) * 140 : -40 + rng() * 80, z = meadow ? -90 + rng() * 130 : -46 + rng() * 64, y = grassY(x, z);
       if (!meadow && landAt(x, z).cut < 0.5) continue; // (the terrain's own grass grows outside the gorge)
-      if (!meadow && onLookout(x, z) && !onLookoutTop(x, z)) continue; // (not on the lookout's steps, kerb or faces)
+      if (!meadow && ((onLookout(x, z) && !onLookoutTop(x, z)) || onCliffTemple(x, z))) continue; // (not on the lookout's steps, kerb or faces, nor on the east wall's temple, its stair or their rock)
       const e = 0.6, steep = Math.max(Math.abs(grassY(x + e, z) - y), Math.abs(grassY(x, z + e) - y));
       if (!meadow && sn3(x * 0.12, 5.5, z * 0.12) < 0.25) continue; // in clumps, not a lawn
       if (y < POOL_Y + 0.15 || steep > 0.5 || Math.hypot(x - POOL.x, z - POOL.z) < POOL.r + 2.5 || onPath(x, z).d < 1.3 || Math.hypot((x - ALC.x) / ALC.rx, (z - ALC.z) / ALC.rz) < 1.1) continue;

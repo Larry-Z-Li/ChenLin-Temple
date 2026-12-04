@@ -1,11 +1,22 @@
 import * as THREE from 'three';
-import { bridgeEndOf, bridgeDir, DRAGON_POOL, FOOTPATHS, GARDEN_ROUNDS, GARDEN_WALK_STOPS, GARDEN_WALKS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, HALLS, hallHalf, PAGODAS, PAVED, POND, POND_PAVILION, type Rect } from '../config/layout';
+import { caveFallsLocal, FOOTPATH_HALF, bridgeEndOf, bridgeDir, DRAGON_POOL, FOOTPATHS, GARDEN_ROUNDS, GARDEN_WALK_STOPS, GARDEN_WALKS, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, HALLS, hallHalf, PAGODAS, PAVED, POND, POND_PAVILION, type Rect, WAYMARKS } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { mulberry32, type Rng } from '../core/math';
 import { canvasTexture } from '../core/textures';
 import { nearestRiver, riverHalfWidth } from './stream';
 import { allBridges, bridgeSpurs } from './bridgePlan';
-import { coarseHeightAt } from './terrain';
+import { coarseHeightAt, terrainHeight } from './terrain';
+import { patchOwn } from './caveFalls';
+
+/**
+ * The ground as drawn: the terrain mesh's own triangles, but over the waterfall's finer patch of ground (the mesh sunk out
+ * of sight under it, from the falls out across the meadow to world x ≈ −163) the land itself, as the patch draws it (the
+ * waterfall's path had been laid on the sunk mesh there, out of sight under the grass).
+ */
+function drawnHeight(x: number, z: number) {
+  const c = coarseHeightAt(x, z), [lx, lz] = caveFallsLocal(x, z), k = patchOwn(lx, lz);
+  return k > 0 ? c + (terrainHeight(x, z) - c) * k : c;
+}
 
 /**
  * 石板路 and 踏石: the footpaths (FOOTPATHS) laid in flagstones, and stepping stones out from them to the prayer wheels.
@@ -25,7 +36,7 @@ import { coarseHeightAt } from './terrain';
  * FOOTPATH_HALF is half the footpaths' width; zones.ts keeps trees, flowers and grass tufts off them and the garden
  * walks (and off the stepping stones) through their centre lines and nearSteppingStone.
  */
-export const FOOTPATH_HALF = 1.1;
+export { FOOTPATH_HALF };
 const H = FOOTPATH_HALF, STEP = 0.4;
 type P2 = [number, number];
 
@@ -41,6 +52,11 @@ interface Line {
   into: (P2 | null)[];
   /** At each end: nothing else there (not on another path), so the slabs are squared off across it. */
   free: boolean[];
+  /**
+   * At each end: how far its stones run on past it (m). Where two legs meet end to end at about a right angle (a sharp
+   * turn, or a walk leaving square), each runs on by its half width, so the corner's outside is paved square.
+   */
+  ext: number[];
 }
 
 /** The ends of the footbridges and the pond walkway, and which way the structure lies from there. */
@@ -63,7 +79,7 @@ function lines(): Line[] {
   const defs = [...[...FOOTPATHS, ...bridgeSpurs().flag].map((pts) => ({ pts, half: H })), ...GARDEN_WALKS]; // (the garden's last: the rest laid as ever)
   LINES = defs.filter((d) => d.pts.length >= 2).map(({ pts: p, half }) => {
     const curve = new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z))); // (as the path lights and the old ribbons)
-    const len = curve.getLength(), n = Math.max(2, Math.ceil(len / STEP) + 1), L: Line = { x: [], z: [], tx: [], tz: [], len, ds: len / (n - 1), h: half, tight: [], into: [null, null], free: [true, true] };
+    const len = curve.getLength(), n = Math.max(2, Math.ceil(len / STEP) + 1), L: Line = { x: [], z: [], tx: [], tz: [], len, ds: len / (n - 1), h: half, tight: [], into: [null, null], free: [true, true], ext: [0, 0] };
     for (let i = 0; i < n; i++) {
       curve.getPointAt(i / (n - 1), v);
       curve.getTangentAt(i / (n - 1), t);
@@ -91,6 +107,16 @@ function lines(): Line[] {
     const o = nearest(L.x[i], L.z[i], li);
     L.free[k] = o.d > o.h && !inRound(L.x[i], L.z[i], 0); // (not on another path, nor in a round)
   });
+  for (const [li, L] of LINES.entries()) [0, L.x.length - 1].forEach((i, k) => {
+    const ix = k ? -L.tx[i] : L.tx[i], iz = k ? -L.tz[i] : L.tz[i]; // (into it from this end)
+    LINES!.forEach((M, lj) => {
+      if (lj === li) return;
+      [0, M.x.length - 1].forEach((j, q) => {
+        if (Math.hypot(M.x[j] - L.x[i], M.z[j] - L.z[i]) > 0.5) return;
+        if (Math.abs(ix * (q ? -M.tx[j] : M.tx[j]) + iz * (q ? -M.tz[j] : M.tz[j])) < 0.5) L.ext[k] = Math.max(L.ext[k], M.h); // (60°–120° apart)
+      });
+    });
+  });
   return LINES;
 }
 
@@ -113,9 +139,84 @@ function onSegment(L: Line, i: number, x: number, z: number): Near {
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t;
   return { d: Math.hypot(x - px, z - pz), li: LINES!.indexOf(L), s: (i + t) * L.ds, x: px, z: pz, tx: L.tx[i], tz: L.tz[i], h: L.h };
 }
+/**
+ * Whether (x, z) lies on the stones of the path `o` was measured to (within its half width less `m`). Not past its end: a
+ * path's stones stop square there (or run on by its `ext`), so a way leaving from its end, or running on past it, lays its
+ * own there (taken for round, that half disc was left bare: the holes in the road).
+ */
+function covers(o: Near, x: number, z: number, m: number) {
+  if (o.d >= o.h - m) return false;
+  const L = LINES![o.li];
+  for (const k of [0, 1]) {
+    if (k ? o.s < L.len - 0.02 : o.s > 0.02) continue;
+    const i = k ? L.x.length - 1 : 0, ox = k ? L.tx[i] : -L.tx[i], oz = k ? L.tz[i] : -L.tz[i]; // (out of it at this end)
+    const dx = x - L.x[i], dz = z - L.z[i];
+    return dx * ox + dz * oz < L.ext[k] - 0.05 && Math.abs(dz * ox - dx * oz) < o.h - m;
+  }
+  return true;
+}
+/** A point and direction on a path, s metres along it; past its ends, on along its ends' directions. */
+function frameX(L: Line, s: number) {
+  const f = frame(L, s), over = s < 0 ? s : s > L.len ? s - L.len : 0;
+  return over ? { ...f, x: f.x + f.tx * over, z: f.z + f.tz * over } : f;
+}
 /** Distance from (x, z) to the nearest path's centre line (Infinity beyond 4.5 m). For zones.ts. */
 export function footpathDist(x: number, z: number) {
   return nearest(x, z).d;
+}
+
+/**
+ * The corners where the footpaths meet or cross (three ways or more): a spot in each corner between the ways out,
+ * clear of every path's stones, for world/lanterns.ts to stand a lamp on. Where a way runs straight on past a path
+ * that meets it, the straight side gets two, so a crossing and a meeting both have four. Not the gardens' walks
+ * (they light their own).
+ */
+export function footpathCorners(): P2[] {
+  const ls = lines(), n = FOOTPATHS.length + bridgeSpurs().flag.length; // (the gardens' walks come after these)
+  // where they meet: a path's end on another, or two crossing
+  const hubs: { x: number; z: number; k: number }[] = [];
+  for (let li = 0; li < n; li++) {
+    const L = ls[li];
+    for (let i = 0; i < L.x.length; i++) {
+      const o = nearest(L.x[i], L.z[i], li, n);
+      if (o.d >= (i === 0 || i === L.x.length - 1 ? o.h : STEP * 0.6)) continue;
+      const hub = hubs.find((c) => Math.hypot(c.x - o.x, c.z - o.z) < 3);
+      if (hub) (hub.x = (hub.x * hub.k + o.x) / (hub.k + 1)), (hub.z = (hub.z * hub.k + o.z) / (hub.k + 1)), hub.k++;
+      else hubs.push({ x: o.x, z: o.z, k: 1 });
+    }
+  }
+  const out: P2[] = [], clear = H + 0.85, TAU = Math.PI * 2;
+  for (const c of hubs) {
+    // the ways out: along each path through it, 3 m on either way (where it goes on that far)
+    const arms: number[] = [];
+    for (let li = 0; li < n; li++) {
+      const L = ls[li];
+      let bi = -1, bd = Infinity;
+      for (let i = 0; i < L.x.length; i++) { const d = Math.hypot(L.x[i] - c.x, L.z[i] - c.z); if (d < bd) (bd = d), (bi = i); }
+      if (bd > L.h + 0.8) continue;
+      for (const dir of [-1, 1]) {
+        const j = Math.max(0, Math.min(L.x.length - 1, bi + dir * Math.round(3 / L.ds)));
+        if (Math.hypot(L.x[j] - c.x, L.z[j] - c.z) < 1.5) continue;
+        const a = Math.atan2(L.z[j] - c.z, L.x[j] - c.x);
+        if (!arms.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.5)) arms.push(a);
+      }
+    }
+    if (arms.length < 3) continue;
+    arms.sort((a, b) => a - b);
+    arms.forEach((a, i) => {
+      const gap = ((i + 1 < arms.length ? arms[i + 1] : arms[0] + TAU) - a + TAU) % TAU, m = Math.max(1, Math.round(gap / (Math.PI / 2)));
+      for (let j = 0; j < m; j++) {
+        const t = a + (gap * (j + 0.5)) / m, half = Math.max(0.45, Math.min(Math.PI / 2, gap / m / 2));
+        for (let d = clear / Math.sin(half), tries = 0; tries < 10; d += 0.3, tries++) {
+          const x = c.x + Math.cos(t) * d, z = c.z + Math.sin(t) * d;
+          if (nearest(x, z).d < clear || WAYMARKS.some((w) => Math.hypot(x - w.x, z - w.z) < 1.6)) continue; // (further out past a signpost in its corner)
+          out.push([x, z]);
+          break;
+        }
+      }
+    });
+  }
+  return out;
 }
 /** A point and direction on a path, s metres along it. */
 function frame(L: Line, s: number) {
@@ -246,14 +347,18 @@ function flagstones(rng: Rng): P2[][] {
   };
   const crowded = (x: number, z: number, r: number) => around(x, z).some((o) => Math.hypot(o.x - x, o.z - z) < r);
 
-  // seeds in rows across each path, alternately three and two
+  // seeds in rows across each path, alternately three and two on 2.2 m of width; a wider footpath more of them, the slabs
+  // staying their size (4.5 m: six and five) · the gardens' walks as ever
+  const across = (L: Line) => (L.h === H ? Math.max(3, Math.round((3 * H) / 1.1)) : 3);
   ls.forEach((L, li) => {
-    for (let row = 0, s = 0.25; s < L.len - 0.1; row++, s += 0.56 + rng() * 0.14) {
-      const n = row % 2 ? 2 : 3;
+    const most = across(L);
+    const [e0, e1] = L.ext; // (on past a square corner)
+    for (let row = 0, s = 0.25 - e0; s < L.len - 0.1 + e1; row++, s += 0.56 + rng() * 0.14) {
+      const n = row % 2 ? most - 1 : most;
       for (let k = 0; k < n; k++) {
-        const ss = Math.min(L.len - 0.05, Math.max(0.05, s + (rng() - 0.5) * 0.2)), u = -L.h + (2 * L.h * (k + 0.5)) / n + (rng() - 0.5) * (0.5 / n);
-        const f = frame(L, ss), x = f.x - f.tz * u, z = f.z + f.tx * u, o = nearest(x, z, -1, li);
-        if (blocked(x, z, 0.05) || o.d < o.h - 0.08 || crowded(x, z, 0.36) || inRound(x, z, -0.08) || inDisc(x, z, 0.05)) continue; // (paving, halls, an earlier path or a round laid there)
+        const ss = Math.min(L.len - 0.05 + e1, Math.max(0.05 - e0, s + (rng() - 0.5) * 0.2)), u = -L.h + (2 * L.h * (k + 0.5)) / n + (rng() - 0.5) * (0.5 / n);
+        const f = frameX(L, ss), x = f.x - f.tz * u, z = f.z + f.tx * u, o = nearest(x, z, -1, li);
+        if (blocked(x, z, 0.05) || (o.li >= 0 && covers(o, x, z, 0.08)) || crowded(x, z, 0.36) || inRound(x, z, -0.08) || inDisc(x, z, 0.05)) continue; // (paving, halls, an earlier path or a round laid there)
         put({ x, z, li, s: ss, ghost: inWater(x, z, 0.8) }); // (in the water: none, but it bounds its neighbours)
       }
     }
@@ -272,6 +377,18 @@ function flagstones(rng: Rng): P2[][] {
         const o = nearest(x, z);
         if (o.d < o.h + 0.12 || crowded(x, z, 0.3) || inRound(x, z, 0.12) || inDisc(x, z, 0)) continue;
         put({ x, z, li, s: i * L.ds, ghost: true });
+      }
+    }
+    for (const k of [0, 1]) { // (round a square corner's run-on: along its sides and across its end)
+      const e = L.ext[k];
+      if (!e) continue;
+      const pts: [number, number][] = [];
+      for (let d = 0.5; d < e + 0.01; d += 0.5) pts.push([d, -(L.h + 0.3)], [d, L.h + 0.3]);
+      for (let u = -(L.h + 0.3); u < L.h + 0.31; u += 0.5) pts.push([e + 0.3, u]);
+      for (const [d, u] of pts) {
+        const f = frameX(L, k ? L.len + d : -d), x = f.x - f.tz * u, z = f.z + f.tx * u, o = nearest(x, z);
+        if (o.d < o.h + 0.12 || crowded(x, z, 0.3) || inRound(x, z, 0.12) || inDisc(x, z, 0)) continue;
+        put({ x, z, li, s: k ? L.len : 0, ghost: true });
       }
     }
   });
@@ -435,7 +552,7 @@ export function nearSteppingStone(x: number, z: number, r: number) {
 }
 
 // ---------------------------------------------------------------- building them
-const STONE_LO = new THREE.Color(0x9a958c), STONE_HI = new THREE.Color(0xb9b2a5);
+const STONE_LO = new THREE.Color(0x75716a), STONE_HI = new THREE.Color(0x8d887e);
 const stoneColour = (r: Rng, min = 0) => STONE_LO.clone().lerp(STONE_HI, min + (1 - min) * r()).offsetHSL((r() - 0.5) * 0.02, (r() - 0.5) * 0.04, (r() - 0.5) * 0.03);
 const CELL = 160; // (the static merge's squares)
 
@@ -464,7 +581,7 @@ export function buildPaths(ctx: WorldContext) {
   let slabTris = 0;
   for (let poly of slabs) {
     if (signedArea(poly) > 0) poly = poly.slice().reverse(); // (so the fan faces up)
-    const [cx, cz] = centroid(poly), y0 = coarseHeightAt(cx, cz), gx = (coarseHeightAt(cx + 0.3, cz) - y0) / 0.3 + (rng() - 0.5) * 0.04, gz = (coarseHeightAt(cx, cz + 0.3) - y0) / 0.3 + (rng() - 0.5) * 0.04;
+    const [cx, cz] = centroid(poly), y0 = drawnHeight(cx, cz), gx = (drawnHeight(cx + 0.3, cz) - y0) / 0.3 + (rng() - 0.5) * 0.04, gz = (drawnHeight(cx, cz + 0.3) - y0) / 0.3 + (rng() - 0.5) * 0.04;
     const up = y0 + 0.035 + rng() * 0.02, col = stoneColour(rng), b = batch(cx, cz);
     const P = poly.map(([x, z]) => [x, up + gx * (x - cx) + gz * (z - cz), z]);
     n.crossVectors(e1.set(P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]), e2.set(P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2])).normalize();
@@ -480,7 +597,7 @@ export function buildPaths(ctx: WorldContext) {
       for (let j = 0; j < (ri ? SEG : 1); j++) {
         const a = (j / SEG) * Math.PI * 2, rr = f * (1 + wob.reduce((s, [k, amp, ph]) => s + amp * Math.cos(k * a + ph), 0));
         const ls = Math.cos(a) * st.rs * rr, lu = Math.sin(a) * st.ru * rr, x = st.x + st.dx * ls - st.dz * lu, z = st.z + st.dz * ls + st.dx * lu;
-        pos.push(x, coarseHeightAt(x, z) + st.h + dy, z);
+        pos.push(x, drawnHeight(x, z) + st.h + dy, z);
       }
     });
     for (let j = 0; j < SEG; j++) idx.push(0, 1 + ((j + 1) % SEG), 1 + j);

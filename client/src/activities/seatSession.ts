@@ -5,6 +5,7 @@ import type { NetClient } from '../net/netClient';
 import type { CameraRig } from '../player/cameraRig';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Focus, Hud, SeatAction } from '../ui/hud';
+import type { DeityViewer } from './deityViewer';
 import { BEAD_COUNT, type Mala } from './beads';
 import type { SutraReader } from './sutraReader';
 
@@ -69,6 +70,8 @@ export class SeatSession {
   private pending: string | null = null;
   private prost: { rep: number; step: number; t: number } | null = null;
   private bowLeft = 0;
+  /** A hall cushion's view of the altar's deities (E): set by game.ts. */
+  deityView: DeityViewer | null = null;
   /** One full prostration (大禮拜) done (功德). */
   onProstration: () => void = () => {};
 
@@ -76,7 +79,7 @@ export class SeatSession {
     for (const s of d.ctx.seats.values()) {
       d.ctx.interactions.add({
         id: s.id, x: s.x, z: s.z, radius: s.kind === 'bench' ? 1.0 : 0.9,
-        prompt: () => (s.occupiedBy ? { text: t('prompt.seatTaken'), busy: true } : { text: t(s.kind === 'bench' ? 'prompt.bench' : 'prompt.sit') }),
+        prompt: () => (s.occupiedBy ? { text: t('prompt.seatTaken'), busy: true } : (this.deityView?.canView(s) ? { text: t('prompt.sitCultivate'), gold: true } : { text: t(s.kind === 'bench' ? 'prompt.bench' : 'prompt.sit') })),
         onInteract: () => this.request(s),
       });
     }
@@ -175,10 +178,21 @@ export class SeatSession {
     this.seat = s;
     player.anchor(s.x, s.y, s.z, s.yaw, 'seated', kind.anim.none);
     ctx.interactions.enabled = false;
-    hud.setPrompt(null);
+    this.deityView?.setSeat(s);
+    const view = !!this.deityView?.canView(s);
+    hud.setPrompt(view ? t('deity.view.prompt') : null, false, false, 'Q', false, true); // two buttons: Q looks at the deities (gold), E stands you up
+    hud.setStandPrompt(view);
     hud.showSeatBar(s.kind);
     rig.lookAlong(s.yaw, kind.camPitch, kind.camDist);
     this.setFocus('none');
+  }
+
+  /** E (or the prompt) on a hall cushion: pan in to the altar's deities. */
+  viewDeity() {
+    const v = this.deityView;
+    if (!this.seat || !v || !v.canView(this.seat) || v.active) return false;
+    this.setFocus('none');
+    return v.open(this.seat);
   }
 
   stand() {
@@ -189,6 +203,7 @@ export class SeatSession {
 
   private leave() {
     const { player, hud, ctx, rig, net } = this.d;
+    this.deityView?.abort();
     this.setFocus('none');
     if (this.seat) {
       player.pos.x += this.seat.exit[0];
@@ -199,6 +214,7 @@ export class SeatSession {
     player.release();
     ctx.interactions.enabled = true;
     hud.showSeatBar(null);
+    hud.setStandPrompt(false);
     rig.lookAlong(rig.yaw, 0.3, 6);
   }
 
@@ -269,6 +285,10 @@ export class SeatSession {
       return false;
     }
     if (!this.seat) return false;
+    // E stands you up, from the cushion or from the view of the deities (not mid-cultivation: Q or Esc leaves that first); Q looks at the deities
+    if (e.code === 'KeyE' && this.deityView?.active && !this.deityView.cultivating) return !e.repeat && this.stand(), true;
+    if (this.deityView?.active) return this.deityView.handleKey(e) || true; // (the view takes every other key: Q, Esc, ← →, A D)
+    if (e.code === 'KeyQ' && !e.repeat && this.viewDeity()) return true;
     if (this.reading && this.d.sutra.handleKey(e)) return true;
     switch (e.code) {
       case 'KeyB': if (!e.repeat) this.bow(); return true;

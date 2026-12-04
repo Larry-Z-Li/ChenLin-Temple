@@ -54,6 +54,8 @@ export interface ListFolder {
 export interface ThangkaEntry {
   /** Image relative to /assets/thangkas/ (portrait, ~2:3, ≤ 2048px tall). */
   file: string;
+  /** A smaller copy (≤ 1024 px) the wall scroll loads, to spare graphics memory; `file` is for the full-size viewer. */
+  wall?: string;
   title?: LocalText;
   /** Restrict to one hall id (see config/layout.ts); omit to use anywhere. */
   hall?: string;

@@ -53,8 +53,9 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
   g.name = `statue-${id}`;
 
   const plinth = new THREE.Group();
-  plinth.add(box(1.7, 0.35, 1.5, mat(THEME.altar, { roughness: 0.6 })));
-  plinth.add(box(1.5, 0.08, 1.3, mat(THEME.altarTrim, { metalness: 0.7, roughness: 0.35 }), 0, 0.35));
+  // (2.5 m wide, 1.8 deep, asked wider than its 1.7 × 1.5: in a hall each deity has 4.4 m of altar, its water bowls 1.15 m before the middle)
+  plinth.add(box(2.5, 0.35, 1.8, mat(THEME.altar, { roughness: 0.6 })));
+  plinth.add(box(2.3, 0.08, 1.6, mat(THEME.altarTrim, { metalness: 0.7, roughness: 0.35 }), 0, 0.35));
   g.add(plinth);
 
   if (modelFile) {
@@ -79,6 +80,10 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       if (toHallLayer(model)) rig.light(model);
       if (!first) return;
       first = false;
+      // where its brow is (the head's middle, and a hair above it; its front), for the cultivation's light: heads sit at
+      // a different height on each deity, so it is read off the model as the aura's motes are, never taken as a fraction of its height
+      const hd = headOf(g, model, id);
+      g.userData.brow = { y: hd.top - 0.09 * hd.H + 0.02 * hd.H, z: hd.front - 0.015 * hd.H };
       addAura(g, model, id);
       if (haloFile) addHalo(g, model, haloFile, HALO_NUDGE[id], HALO_BODY[id], rig);
       if (footFile) addAtFeet(g, model, footFile, FOOT_AT[id], rig);
@@ -226,7 +231,7 @@ function headOf(g: THREE.Group, model: THREE.Object3D, id?: DeityId) {
   if (at !== undefined) top = box.min.y + (at + 0.09) * H; // (so `top − 0.09 H`, the head's middle, falls where it is)
   let back = Infinity, front = -Infinity;
   for (const q of pts) if (Math.abs(q.x - cx) < 0.08 * H && q.y > top - 0.16 * H) (back = Math.min(back, q.z)), (front = Math.max(front, q.z));
-  return { H, cx, top, back, z: (back + front) / 2, bottom: box.min.y, rear: box.min.z };
+  return { H, cx, top, back, front, z: (back + front) / 2, bottom: box.min.y, rear: box.min.z };
 }
 
 /**
@@ -364,7 +369,7 @@ function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge:
 
 /** Where a feet decoration goes instead: this far from the statue's middle (m: x across, z out toward you, in the
  * statue's frame), on what its plinth stands on (the altar), facing out as made. Relative, so it moves with the hall. */
-const FOOT_AT: Partial<Record<DeityId, { x: number; z: number }>> = { marici: { x: -1.2, z: 0.6 } }; // (her boar: to the left of her plinth as you face her; set at (−5.6, 117.9) before her hall grew)
+const FOOT_AT: Partial<Record<DeityId, { x: number; z: number }>> = { marici: { x: 1.9, z: 0.18 } }; // (her boar: to the right of her plinth as you face her, at world (−2.5, 116) where it was asked for, clear of the plinth since it grew to 2.5 m; it was at −1.2, 0.6)
 /**
  * Something at a deity's feet, as a decoration (models/index.json "<id>.foot": Marīcī's boar), a quarter of the
  * statue's height long: lying across the front of the plinth before the statue's base (turned side-on if it was made

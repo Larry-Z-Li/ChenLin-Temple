@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { BASIN, CAVE_FALLS, DRAGON_POOL, FALLS_GARDEN, FALLS_GARDEN_OFF, FALLS_LIFT, FALLS_POND, POND, TERRAIN_SIZE, caveFallsAt, caveFallsLocal, fallsPondDist } from '../config/layout';
+import { BASIN, FOOTPATH_HALF, FOOTPATHS, HALLS, PAVED, hallHalf, CAVE_FALLS, DRAGON_POOL, FALLS_GARDEN, FALLS_GARDEN_OFF, FALLS_LIFT, FALLS_POND, POND, TERRAIN_SIZE, caveFallsAt, caveFallsLocal, fallsPondDist } from '../config/layout';
 import { fbm, lerp, noise2, smoothstep } from '../core/math';
 import { shapeRidge } from './ridgeWalk';
 import { groundDetail } from './groundDetail';
-import { lookoutGround } from './fallsLookout';
+import { lookoutGround, onLookout, onLookoutTop } from './fallsLookout';
+import { cliffTempleGround, onCliffTemple, onCliffTempleTop } from './cliffTemple';
 import { footprint as caveFallsFootprint, landAt as caveFallsLand, patchSink, POOL_LEVEL as FALLS_POOL_LEVEL } from './caveFalls';
 import { RIVERS, type RiverDef } from '../config/layout';
 import { asPlanted, nearestOn, nearestOnStream, nearestRiver, nearStream, riverFrame, riverHalfWidth, riverLength } from './stream';
@@ -270,9 +271,42 @@ export function riverBankTint(x: number, y: number, z: number, c: THREE.Color) {
 /** The ground's colour at a point: meadow greens → forest → rock on steep or high ground; mud in hollows. */
 const meadow = new THREE.Color(0x6a9a42), meadowDry = new THREE.Color(0x87a64c), forest = new THREE.Color(0x3f6b33);
 const rock = new THREE.Color(0x7d7a70), mud = new THREE.Color(0x5b5038);
+const wornGrass = new THREE.Color(0xa7a560), lushGrass = new THREE.Color(0x4f8a45);
+let WEAR_SEGS: Float32Array | null = null;
+/** 0 … 1: how trodden the grass is at a point: along the footpaths' edges, round the paved courts and at the halls' feet. */
+function wearAt(x: number, z: number) {
+  if (!WEAR_SEGS) {
+    const s: number[] = [];
+    for (const p of FOOTPATHS) for (let i = 0; i + 1 < p.length; i++) s.push(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]);
+    WEAR_SEGS = new Float32Array(s);
+  }
+  let d = 99;
+  const S = WEAR_SEGS;
+  for (let i = 0; i < S.length; i += 4) {
+    const ax = S[i], az = S[i + 1], dx = S[i + 2] - ax, dz = S[i + 3] - az;
+    if (x < Math.min(ax, ax + dx) - 5 || x > Math.max(ax, ax + dx) + 5 || z < Math.min(az, az + dz) - 5 || z > Math.max(az, az + dz) + 5) continue;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t) - FOOTPATH_HALF); // (from the path's edge)
+  }
+  let w = 1 - smoothstep(0.2, 3.6, d);
+  for (const r of PAVED) w = Math.max(w, 0.9 * (1 - smoothstep(0.3, 3.2, Math.hypot(Math.max(r.minX - x, 0, x - r.maxX), Math.max(r.minZ - z, 0, z - r.maxZ)))));
+  for (const h of HALLS) {
+    const [ex, ez] = hallHalf(h);
+    w = Math.max(w, 0.8 * (1 - smoothstep(1, 5.5, Math.hypot(Math.max(Math.abs(x - h.x) - ex, 0), Math.max(Math.abs(z - h.z) - ez, 0)))));
+  }
+  return w * (0.55 + 0.45 * noise2(x * 0.7, z * 0.7)); // (ragged, not a ruled band)
+}
+
 export function groundColour(x: number, y: number, z: number, slope: number, c: THREE.Color) {
   const n = noise2(x * 0.04, z * 0.04);
   c.copy(meadow).lerp(meadowDry, n * 0.6);
+  // (the park: lusher by the water and in the swales, trodden pale along the paths; the hills' own colour is kept)
+  const low = 1 - smoothstep(3, 12, y), flat = 1 - smoothstep(0.1, 0.3, slope);
+  if (low * flat > 0) {
+    const pd = Math.hypot(x - POND.x, z - POND.z) - POND.radius;
+    c.lerp(lushGrass, low * flat * 0.55 * (1 - smoothstep(2, 20, pd)));
+    c.lerp(wornGrass, low * flat * 0.7 * wearAt(x, z));
+  }
   c.lerp(forest, smoothstep(4, 40, y));
   c.lerp(rock, smoothstep(0.25, 0.55, slope) * 0.85 + smoothstep(90, 160, y) * 0.5);
   // (mud only under the pools' water; dry ground round them stays grass)
@@ -372,6 +406,7 @@ export function rawTerrainHeight(x: number, z: number) {
     h = lerp(h, lerp(Math.max(h, y), y, L.cut), fw);
     if (!asPlanted.on && cz > 6) h = lerp(h, gardenGround(cx, cz, h), fw);
     if (!asPlanted.on) h = lookoutGround(cx, cz, h); // (觀瀑台, under the west wall: fallsLookout.ts)
+    if (!asPlanted.on) h = cliffTempleGround(cx, cz, h); // (崖寺, a platform and stair on the east wall: cliffTemple.ts)
   }
 
   // Lotus pond depression
@@ -412,6 +447,11 @@ export function buildTerrain(scene: THREE.Scene) {
     const x = pos[i * 3], z = pos[i * 3 + 2], y = terrainHeight(x, z), e = lat[i * 2] % K || lat[i * 2 + 1] % K ? 1 : 2;
     const gx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e), gz = (terrainHeight(x, z + e) - terrainHeight(x, z - e)) / (2 * e);
     riverBankTint(x, y, z, groundColour(x, y, z, 1 - 1 / Math.sqrt(1 + gx * gx + gz * gz), c));
+    // (the rock the lookouts and the cliff temple are cut from: their faces, ledges and stairs' cuttings rock all over,
+    // only their level tops grass. Sampled here and there on a sheer face, its ledges and cuttings came out meadow
+    // green, smeared down the rock between them)
+    const [fx, fz] = caveFallsLocal(x, z);
+    if (fx > -90 && fx < 90 && fz > -40 && fz < 30 && ((onLookout(fx, fz) && !onLookoutTop(fx, fz)) || (onCliffTemple(fx, fz) && !onCliffTempleTop(fx, fz)))) c.lerp(rock, 0.85);
     colors.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));

@@ -6,7 +6,7 @@ export interface Interactable {
   z: number;
   radius: number;
   /** Prompt text, or null when unavailable right now. `busy` = show greyed-out text; `label` = name only (no E). */
-  prompt: () => { text: string; busy?: boolean; mash?: boolean; label?: boolean } | null;
+  prompt: () => { text: string; busy?: boolean; mash?: boolean; label?: boolean; gold?: boolean } | null; // (`gold`: shown yellow)
   onInteract: () => void;
   /** Its own key (shown on the prompt), when it isn't E. */
   key?: string;

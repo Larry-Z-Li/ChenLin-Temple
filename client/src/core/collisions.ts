@@ -2,8 +2,10 @@
 
 // (`sky`: up on the model gallery's platform, far above the valley; there, only these count, and down here, only the rest)
 // (`plant`: a tree's trunk: solid, but not a structure; see `away`)
-interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean; plant?: boolean; stamp?: number }
-interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean; plant?: boolean; stamp?: number }
+// (`y0`…`y1`: a layer's, up on a deck or a stair over other ground (Ground.addSurface's `layer`): it stands only at those
+// heights; and someone up on a layer meets only those, not the ground's below)
+interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean; plant?: boolean; stamp?: number; y0?: number; y1?: number }
+interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean; plant?: boolean; stamp?: number; y0?: number; y1?: number }
 const SKY_Y = 200;
 type Collider = Box | Circle;
 
@@ -37,8 +39,8 @@ export class CollisionWorld {
     this.addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2, sky);
   }
 
-  addCircle(x: number, z: number, r: number, sky = false, plant = false) {
-    this.insert({ kind: 'circle', x, z, r, sky, plant }, x - r, x + r, z - r, z + r);
+  addCircle(x: number, z: number, r: number, sky = false, plant = false, band?: readonly [number, number]) {
+    this.insert({ kind: 'circle', x, z, r, sky, plant, y0: band?.[0], y1: band?.[1] }, x - r, x + r, z - r, z + r);
   }
 
   /**
@@ -51,7 +53,7 @@ export class CollisionWorld {
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
         for (const c of this.grid.get(this.key(gx + dx, gz + dz)) ?? []) {
-          if (c.stamp === q || c.sky || c.plant) continue;
+          if (c.stamp === q || c.sky || c.plant || c.y0 !== undefined) continue; // (a layer's: up in the air)
           c.stamp = q;
           let px: number, pz: number, reach: number;
           if (c.kind === 'circle') [px, pz, reach] = [c.x, c.z, c.r + radius];
@@ -70,8 +72,8 @@ export class CollisionWorld {
     return l > 1e-6 ? [ax / l, az / l] : [1, 0];
   }
 
-  /** Push a circle of `radius` at (x,z) out of all colliders. Mutates and returns `p`. */
-  resolve(p: { x: number; z: number; y?: number }, radius: number) {
+  /** Push a circle of `radius` at (x,z) out of all colliders (`onLayer`: up on a layer, Ground.onLayer). Mutates and returns `p`. */
+  resolve(p: { x: number; z: number; y?: number }, radius: number, onLayer = false) {
     const sky = Math.abs(p.y ?? 0) > SKY_Y; // (the model gallery: far above, or below, the valley)
     for (let iter = 0; iter < 3; iter++) {
       const list = this.grid.get(this.key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
@@ -86,6 +88,7 @@ export class CollisionWorld {
             if (c.stamp === q) continue;
             c.stamp = q;
             if (!!c.sky !== sky) continue;
+            if (c.y0 !== undefined ? p.y === undefined || p.y < c.y0 || p.y > c.y1! : onLayer) continue;
             if (c.kind === 'circle') {
               const ddx = p.x - c.x, ddz = p.z - c.z;
               const d = Math.hypot(ddx, ddz), min = c.r + radius;

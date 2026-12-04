@@ -124,7 +124,7 @@ export class LocalPlayer {
 
     const p = _p;
     p.x = this.pos.x + this.vel.x * dt; p.z = this.pos.z + this.vel.y * dt; p.y = this.pos.y; // (its height: up on the gallery only its own walls count)
-    collisions.resolve(p, RADIUS);
+    collisions.resolve(p, RADIUS, ground.onLayer); // (up on a deck or a stair over other ground: only what stands up there)
     // Soft boundary around the valley
     const dx = p.x - BASIN.x, dz = p.z - BASIN.z, r = Math.hypot(dx, dz);
     if (r > PLAY_RADIUS && !inCut(...caveFallsLocal(p.x, p.z))) { // (the cave waterfall's floor reaches a little further)
@@ -133,7 +133,7 @@ export class LocalPlayer {
     }
     this.pos.x = p.x;
     this.pos.z = p.z;
-    this.pos.y = damp(this.pos.y, ground.heightAt(p.x, p.z), 14, dt);
+    this.pos.y = damp(this.pos.y, ground.heightAt(p.x, p.z, this.pos.y), 14, dt); // (from our height: a deck overhead isn't our floor)
 
     if (this.speed > 0.3) this.yaw = dampAngle(this.yaw, Math.atan2(-this.vel.x, -this.vel.y), 10, dt);
     this.gestureLeft -= dt;

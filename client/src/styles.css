@@ -668,3 +668,84 @@ body.touch .choice-panel { bottom: 300px; }
 .toast.warn { background: rgba(150, 22, 22, 0.92); border-color: #ff7b6b; color: #fff; font-weight: 600; }
 
 .perfume-needs { font-size: 13px; text-align: center; color: var(--gold); }
+
+/* Seated on a hall cushion, E: the altar's deities, close up (activities/deityViewer.ts) */
+.deity-viewer { position: fixed; inset: 0; pointer-events: none; z-index: 12; }
+.deity-viewer.hidden { display: none; }
+.deity-viewer > * { pointer-events: auto; }
+.dv-close { position: absolute; top: 14px; right: 14px; width: 42px; height: 42px; font-size: 18px; }
+body.cultivating .dv-close, body.cultivating .dv-card, body.cultivating .dv-desc { display: none !important; }
+.dv-card { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 22px 10px; border-radius: 18px; background: var(--panel); border: 1px solid var(--panel-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); text-align: center; pointer-events: none; }
+.dv-name { font: 600 22px var(--display); letter-spacing: 0.06em; }
+.dv-dots { display: flex; gap: 8px; }
+.dv-dots.hidden { display: none; }
+.dv-dots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); }
+.dv-dots span.on { background: #fff; }
+body.deity-view .seatbar, body.deity-view .prompt, body.deity-view .info, body.deity-view .bead-btns, body.deity-view .cave-music, body.deity-view .quick-actions, body.deity-view .minimap, body.deity-view .minimap-btn, body.deity-view .joystick { display: none !important; }
+body.touch .dv-card { bottom: max(22px, env(safe-area-inset-bottom)); padding: 10px 16px 8px; }
+body.touch .dv-name { font-size: 20px; }
+
+/* Deity viewer: description + cultivation */
+.dv-card { pointer-events: none; }
+.dv-actions { display: flex; gap: 10px; pointer-events: auto; }
+.dv-btn { padding: 9px 18px; border-radius: 999px; border: 1px solid var(--panel-border); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
+.dv-btn.dv-main { background: rgba(255, 255, 255, 0.9); color: var(--accent-ink); }
+.dv-btn:active { transform: scale(0.96); }
+.dv-btn:disabled { opacity: 0.45; cursor: default; }
+.dv-desc { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(600px, calc(100vw - 24px)); max-height: min(80vh, 680px); display: flex; flex-direction: column; padding: 22px 8px 14px 24px; border-radius: 22px; background: linear-gradient(180deg, rgba(34, 30, 28, 0.9), rgba(16, 16, 22, 0.9)); border: 1px solid rgba(255, 236, 190, 0.34); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(255, 255, 255, 0.03), inset 0 0 0 5px rgba(255, 236, 190, 0.12); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); z-index: 2; }
+.dv-desc.hidden { display: none; }
+.dv-desc-head { text-align: center; padding: 0 44px 4px 0; }
+.dv-desc-title { font: 600 26px/1.25 var(--display); letter-spacing: 0.1em; color: #fff4d6; text-shadow: 0 1px 10px rgba(255, 220, 140, 0.25); }
+.dv-desc-sub { font: 15px/1.4 var(--display); letter-spacing: 0.32em; color: rgba(255, 244, 214, 0.62); margin-top: 2px; min-height: 1.4em; }
+.dv-desc-sub:empty { min-height: 0; }
+.dv-orn { display: flex; align-items: center; gap: 12px; margin: 10px 0 12px; color: rgba(255, 220, 140, 0.8); font-size: 13px; }
+.dv-orn::before, .dv-orn::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 220, 140, 0.55)); }
+.dv-orn::after { transform: scaleX(-1); }
+.dv-desc-body { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; font: 16px/1.85 var(--serif); color: rgba(255, 255, 255, 0.92); padding: 0 16px 6px 0; scrollbar-width: thin; scrollbar-color: rgba(255, 220, 140, 0.4) transparent; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%); }
+.dv-desc-body::-webkit-scrollbar { width: 6px; }
+.dv-desc-body::-webkit-scrollbar-thumb { background: rgba(255, 220, 140, 0.4); border-radius: 3px; }
+.dv-desc-body p { margin: 0 0 1.05em; text-align: justify; hyphens: auto; }
+.dv-desc-body p:first-child::first-letter { font-size: 1.5em; color: #ffe7a8; }
+.dv-desc-close { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255, 236, 190, 0.5); background: rgba(255, 255, 255, 0.12); color: #fff4d6; font: 17px/1 var(--sans); cursor: pointer; }
+.dv-desc-close:hover { background: rgba(255, 255, 255, 0.28); }
+.dv-loading { color: var(--muted); text-align: center; }
+body.touch .dv-desc { padding: 18px 4px 12px 18px; }
+body.touch .dv-desc-title { font-size: 23px; }
+body.touch .dv-desc-body { font-size: 15.5px; line-height: 1.8; }
+/* the cultivation: the surroundings dark, clear round the deity and you, a few stars in the dark (core/ at every graphics level, no shader) */
+.dv-exit { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 11px 26px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.14); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: #fff; font: 600 16px var(--sans); letter-spacing: 0.05em; cursor: pointer; }
+.dv-exit.hidden { display: none; }
+body.cultivating #ui > *:not(.deity-viewer):not(.chant-panel) { display: none !important; } /* (the chants list stays: the deity's mantra is chosen there) */
+.dv-cultbar { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 10px; }
+.dv-cultbar.hidden { display: none; }
+.dv-cultbar .dv-exit { position: static; transform: none; white-space: nowrap; }
+@media (max-width: 560px) { /* three to a row on a phone: how to cultivate, chants, exit */
+  .dv-cultbar { gap: 6px; }
+  .dv-cultbar .dv-exit { padding: 10px 12px; font-size: 13px; letter-spacing: 0.02em; }
+}
+/* how to cultivate: a card at the top once the void has come in (the figure and the light stay in view below it) */
+.dv-guide { position: absolute; left: 50%; top: max(64px, calc(env(safe-area-inset-top) + 16px)); transform: translateX(-50%); width: min(440px, calc(100vw - 32px)); box-sizing: border-box; padding: 18px 22px 16px; border-radius: 16px; background: rgba(16, 12, 44, 0.66); border: 1px solid rgba(255, 220, 140, 0.45); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: #fff; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35); }
+.dv-guide.hidden { display: none; }
+.dv-guide-title { font: 600 19px/1.3 var(--display, serif); letter-spacing: 0.06em; color: #ffe7a8; text-align: center; }
+.dv-guide-steps { margin: 12px 0 14px; padding-left: 1.4em; font: 16px/1.65 var(--serif, serif); color: rgba(255, 255, 255, 0.94); }
+.dv-guide-steps li { margin: 4px 0; }
+.dv-guide-steps li::marker { color: #ffd98a; }
+.dv-guide-ok { display: block; margin: 0 auto; min-width: 120px; }
+body.touch .dv-guide { padding: 14px 16px 12px; }
+body.touch .dv-guide-steps { font-size: 15px; line-height: 1.55; }
+
+/* the deity viewer's yellow prompt (View the deity) */
+.prompt.gold { background: linear-gradient(180deg, #f8da7e, #dba73f); color: #3a2604; border-color: rgba(255, 238, 190, 0.95); font-weight: 600; box-shadow: 0 2px 14px rgba(217, 164, 65, 0.55); }
+.prompt.gold kbd { background: #3a2604; color: #ffe7a6; border-color: #3a2604; }
+/* seated on a hall cushion: View the deity (Q) and Stand up (E) side by side, centred as a pair */
+.prompt.seat-stand { transform: translateX(6px); }
+body.prompt-pair .prompt:not(.seat-stand):not(.wheel-off):not(.circle-hint) { transform: translateX(calc(-100% - 6px)); }
+body.touch.prompt-pair .prompt { max-width: calc(50vw - 22px); }
+/* < > beside the name in the viewer's card */
+.dv-namerow { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.dv-cnav { pointer-events: auto; flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--panel-border); background: rgba(255, 255, 255, 0.12); color: var(--ink); font: 600 24px/1 var(--sans); padding: 0 0 3px; cursor: pointer; }
+.dv-cnav:active:not(:disabled) { transform: scale(0.92); }
+.dv-cnav:disabled { opacity: 0.3; cursor: default; }
+.dv-back { display: inline-flex; align-items: center; justify-content: center; gap: 8px; pointer-events: auto; padding: 7px 18px; font-size: 14px; }
+.dv-back kbd { font-size: 11px; }
+body.touch .dv-back kbd { display: none; }

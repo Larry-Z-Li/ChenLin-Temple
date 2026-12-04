@@ -17,6 +17,7 @@ import { HallLanterns } from './activities/hallLanterns';
 import { LanternBlessing } from './activities/lanternBlessing';
 import { Offerings } from './activities/offerings';
 import { buildWaterTables, WaterTable } from './activities/waterTable';
+import { DeityViewer } from './activities/deityViewer';
 import { SeatSession } from './activities/seatSession';
 import { SutraReader } from './activities/sutraReader';
 import { Ambient } from './audio/ambient';
@@ -71,11 +72,13 @@ import { Hud } from './ui/hud';
 import { BigMap, Minimap } from './ui/minimap';
 import { mountJoystick } from './ui/touch';
 import { buildGardens, buildRidgePath } from './world/gardens';
+import { buildStupaSteles } from './buildings/stupaSteles';
 import { buildFlowerGarden } from './world/flowerGarden';
 import { Intro } from './world/intro';
 import { buildKoi } from './world/koi';
 import { buildLanterns } from './world/lanterns';
 import { buildLeaves } from './world/leaves';
+import { buildBirds } from './world/birds';
 import { buildPrayerFlags } from './world/prayerFlags';
 import { buildSky, lighting, setDebugHours, setTempleTimeZone } from './world/sky';
 import { useColourGrade } from './core/colourGrade';
@@ -196,6 +199,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   buildFireflies(ctx); // (after dark, over the streams' banks and round the pond)
   const stupas = buildStupas(ctx);
   buildMountainStupas(ctx); // (一百零八塔: with the ridge walk's own, a hundred and eight round the valley: the rest in two rings up on the mountains)
+  buildStupaSteles(ctx); // (the stupa's name on a stele at each of its court's gates: a model, when it has downloaded)
   buildPrayerFlags(ctx, stupas);
   const flagRing = buildFlagRing(ctx); // (the ring of lines round the temples Garuda hangs flags on)
   staticBuild(() => buildDecorations(ctx, stupas));
@@ -316,7 +320,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     onChants: () => chantPanel.show(!chantPanel.isOpen),
     onFastTravel: () => (insideHall() && !bigMap.isOpen ? hud.toast(t('travel.inside')) : openMap()),
     onMap: openMap,
-    onPrompt: () => (circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : !seat.seated && useInteraction()),
+    onPrompt: () => (circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : seat.seated ? seat.deityView?.active ? seat.deityView.close() : seat.viewDeity() : useInteraction()),
     onWheelOff: () => (circle.active ? circle.stop() : gw.getOff()),
     onCircle: () => startCircle(),
     onOffer: (kind) => offerings.offer(kind),
@@ -479,6 +483,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   });
 
   const seat: SeatSession = new SeatSession({ ctx, net, player, rig, hud, mala, sutra });
+  seat.deityView = new DeityViewer(scene, uiEl, renderer.domElement, (s) => rig.lookAlong(s.yaw, 0.18, 3.4), player.avatar); // (E on a hall cushion: look at the altar's deities)
+  seat.deityView.onChants = () => chantPanel.show(!chantPanel.isOpen); // (the cultivation's bottom bar: choose the deity's mantra)
   // 大禮拜 earns 功德 only toward the holy: facing (within 30°) a buddha's or bodhisattva's statue in the hall you're in,
   // or out of doors within a little way of one, of the great stupa or of a pagoda; and (within 45°) facing forward
   // anywhere in a hall with an altar, or facing a hall from before its entrance, or the Mountain Gate from before it
@@ -666,6 +672,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // work their matrices out again every frame. (Just measured above, so they're current; everything else still updates itself.)
   scene.matrixAutoUpdate = false;
   for (const c of scene.children) if (c.name === 'merged') c.matrixAutoUpdate = false;
+  buildBirds(ctx, camera, () => !!seat.deityView?.voidScene || player.indoors); // (small birds by day, on the roofs at dusk: after the merge, so their perches are found on the roofs as built)
   // The phone ran out of memory for the graphics (the canvas goes black and stays so): counted as a crash (a tier
   // lower: less to hold) and the page reloaded, back to where you stood. A second time within minutes: say so instead.
   // (listening from before the shaders are built: lost while they were, nobody heard it, and the temple opened black)
@@ -1147,13 +1154,22 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // frame of a visit used to send the whole temple at once, and phones gave the graphics up (see GradualReveal).
   const reveal = new GradualReveal(import.meta.env.DEV && location.search.includes('noreveal') ? Infinity : isTouchDevice ? 6e6 : 32e6); // (?noreveal, local runs only: all at once as before, to compare)
   revealNote = () => reveal.note();
-  if (import.meta.env.DEV) Object.assign(window, { __reveal: reveal, __renderer: renderer, __scene: scene, __camera: camera, __player: player, __rig: rig, __shade: shade }); // (for looking at it in a local run)
+  if (import.meta.env.DEV) Object.assign(window, { __reveal: reveal, __renderer: renderer, __scene: scene, __camera: camera, __player: player, __rig: rig, __shade: shade, __seat: seat, __ctx: ctx }); // (for looking at it in a local run)
   const draw = () => {
     reveal.before(scene, camera);
     // (lamps bleed light into the dark: core/ambientShade.ts. After dark, and in a hall at any hour: its lamps, candles
     // and lit butter lamps glow there by day too; outdoors by day, the sky and white walls would only haze)
     shade.glow = import.meta.env.DEV && location.search.includes('noglow') ? 0 : Math.max(lighting.night, player.indoors ? 0.7 : 0);
-    shade.render(scene, camera); // (to the screen: through the corners' and contacts' shade where that's on, see applyGraphics)
+    const dv = seat.deityView, vs = dv?.voidScene; // (the cultivation's void: drawn over the world as it dissolves, and alone once it has gone, which also spares a phone the whole temple)
+    if (vs && dv) {
+      if (dv.worldHidden) (renderer.setRenderTarget(null), renderer.clear());
+      else shade.render(scene, camera);
+      const ac = renderer.autoClear;
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(vs, camera);
+      renderer.autoClear = ac;
+    } else shade.render(scene, camera); // (to the screen: through the corners' and contacts' shade where that's on, see applyGraphics)
     reveal.after();
   };
   const frame = (now: number) => {
@@ -1278,7 +1294,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     // The meditation music's buttons: only while sitting on a mat in the 洞瀑 recess or on a balcony by the falls (the
     // terrace's 觀瀑臺, the lookouts' two patios, the fire pit). Getting up ends the music too, faded out.
     {
-      const seated = /^(cave|falls-terrace|lookout-patio|upper-patio|fire-pit)-mat-/.test(seat.seatId ?? '');
+      const seated = /^(cave|falls-terrace|lookout-patio|upper-patio|cliff-patio|hung-patio|fire-pit|river)-mat-/.test(seat.seatId ?? '');
       if (!seated && caveMeditation.playing) caveMeditation.fadeOut();
       caveMusic.setVisible(seated && !chantPanel.isOpen); // (out of the chant list's way while it's open)
       caveMusic.sync();
@@ -1305,7 +1321,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     else if (!seat.seated && !cloud.riding && !offerings.busy && !blessing.active) {
       const it = ctx.interactions.update(player.pos.x, player.pos.z);
       const p = it?.prompt();
-      hud.setPrompt(p?.text ?? null, p?.busy, p?.mash, it?.key, p?.label);
+      hud.setPrompt(p?.text ?? null, p?.busy, p?.mash, it?.key, p?.label, p?.gold);
       if (p?.mash) hud.setMash(Math.min(1, (wheels.wheels.get(it!.id)?.speed ?? 0) / WHEEL_MAX)); // (a prayer wheel's: glowing with its speed)
     }
 
@@ -1338,6 +1354,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     rig.update(dt, player.pos, seat.seated ? 1.0 : 1.55, ctx.cameraBlockers, ctx.ground);
     bodhiBell.applyCamera(camera);
     garudaFlags.applyCamera(camera, dt); // (Garuda's cinematic, when one is running)
+    seat.deityView?.applyCamera(camera, dt);
     perfume.applyCamera(camera, dt); // (at a mortar: closed in on it)
     waterTable.applyCamera(camera, dt); // (drawing water at the pond, likewise)
     sky.update(dt);

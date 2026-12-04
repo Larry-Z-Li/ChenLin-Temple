@@ -9,12 +9,22 @@ export class Ground {
   private pads: Pad[] = [];
   private ramps: Ramp[] = [];
   private rampsX: { minZ: number; maxZ: number; x0: number; x1: number; h0: number; h1: number }[] = [];
-  private surfaces: { minX: number; maxX: number; minZ: number; maxZ: number; f: (x: number, z: number) => number | null; override?: boolean }[] = [];
+  private surfaces: { minX: number; maxX: number; minZ: number; maxZ: number; f: (x: number, z: number) => number | null; override?: boolean; layer?: boolean }[] = [];
+  /**
+   * Whether the last height asked for someone (heightAt with `fromY`) was a layer's: up on a deck or a stair over other
+   * ground, more than half a metre over what lies below it. (The collisions then count only what stands at that height.)
+   */
+  onLayer = false;
 
   /** Any walkable shape within a box: `f` gives the height there, or null where it has none. */
-  /** A floor given by `f` (null: none here). `override`: it replaces the ground (e.g. below it) rather than rising above it. */
-  addSurface(minX: number, maxX: number, minZ: number, maxZ: number, f: (x: number, z: number) => number | null, override = false) {
-    this.surfaces.push({ minX, maxX, minZ, maxZ, f, override });
+  /**
+   * A floor given by `f` (null: none here). `override`: it replaces the ground (e.g. below it) rather than rising above it.
+   * `layer`: a floor over other ground people walk on (a deck hung out from a cliff over a stair, a stair across the air):
+   * it counts only for someone on it or coming up onto it (heightAt's `fromY` no more than 1.2 m under it); for
+   * everyone else, and for everything asking without a height (placing things, the camera), it isn't there.
+   */
+  addSurface(minX: number, maxX: number, minZ: number, maxZ: number, f: (x: number, z: number) => number | null, override = false, layer = false) {
+    this.surfaces.push({ minX, maxX, minZ, maxZ, f, override, layer });
   }
 
   addPad(minX: number, maxX: number, minZ: number, maxZ: number, h: number) {
@@ -56,7 +66,7 @@ export class Ground {
     return l > 1e-6 ? [ax / l, az / l] : [1, 0];
   }
 
-  heightAt(x: number, z: number) {
+  heightAt(x: number, z: number, fromY?: number) {
     for (const s of this.surfaces) if (s.override && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) { const v = s.f(x, z); if (v !== null) return v; }
     let h = terrainHeight(x, z);
     for (const p of this.pads) if (x >= p.minX && x <= p.maxX && z >= p.minZ && z <= p.maxZ) h = Math.max(h, p.h);
@@ -71,11 +81,15 @@ export class Ground {
       const lo = Math.min(r.x0, r.x1), hi = Math.max(r.x0, r.x1);
       if (z >= r.minZ && z <= r.maxZ && x >= lo && x <= hi) h = Math.max(h, r.h0 + ((r.h1 - r.h0) * (x - r.x0)) / (r.x1 - r.x0));
     }
+    let deck = -Infinity;
     for (const s of this.surfaces) {
       if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
       const v = s.f(x, z);
-      if (v !== null && !s.override) h = Math.max(h, v);
+      if (v === null || s.override) continue;
+      if (!s.layer) h = Math.max(h, v);
+      else if (fromY !== undefined && fromY > v - 1.2) deck = Math.max(deck, v);
     }
-    return h;
+    if (fromY !== undefined) this.onLayer = deck > h + 0.5;
+    return Math.max(h, deck);
   }
 }

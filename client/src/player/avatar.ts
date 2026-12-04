@@ -226,6 +226,11 @@ export class Avatar {
   private robeMat: THREE.MeshStandardMaterial;
   private underMat: THREE.MeshStandardMaterial;
 
+  /** The robe's colour, as it is now (to dress a second figure the same). */
+  get robeColor() {
+    return `#${this.robeMat.color.getHexString()}`;
+  }
+
   /** Change the robe colour (the entry screen's robe picker). */
   setColor(color: string) {
     this.robeMat.color.set(color);

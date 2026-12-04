@@ -51,15 +51,20 @@ export function addLampAt(obj: THREE.Object3D, l: Omit<Lamp, 'x' | 'y' | 'z'>, o
 
 const SIZE = 2048;
 const HALF = STUPA_RIDGE.rMax + 30; // the valley and the ridge walk
-/** Ground heights under the lamps are stored in a second map (R = (y + H_LO) / H_SPAN) so light stays near the ground anywhere. */
-const H_LO = 50, H_SPAN = 300;
+/** Ground heights under the lamps are stored in a second map (metres, half floats; −H_LO where no lamp reaches) so light stays near the ground anywhere. */
+const H_LO = 50;
 const box = new THREE.Vector4(BASIN.x - HALF, BASIN.z - HALF, HALF * 2, HALF * 2);
 const NIGHT = {
   nightLightMap: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) as THREE.Texture },
   nightBox: { value: box },
   nightHeightMap: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) as THREE.Texture },
   nightLevel: { value: 0 },
+  // Stacked lamps (flights of stairs one over another): lit in 3D, by a small volume instead of the top-down map.
+  nightVolume: { value: new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1) as THREE.Texture },
+  nightVolMin: { value: new THREE.Vector3() },
+  nightVolInv: { value: new THREE.Vector3() }, // (zero: an empty box, nothing inside it)
 };
+NIGHT.nightVolume.value.needsUpdate = true;
 NIGHT.nightLightMap.value.needsUpdate = true;
 nightGlow.track((n) => (NIGHT.nightLevel.value = smoothstep(0.15, 0.6, n)));
 
@@ -163,6 +168,9 @@ uniform sampler2D nightLightMap;
 uniform vec4 nightBox;
 uniform sampler2D nightHeightMap;
 uniform float nightLevel;
+uniform sampler3D nightVolume;
+uniform vec3 nightVolMin;
+uniform vec3 nightVolInv;
 ${floodConsts()}`,
     )
     .replace(
@@ -174,16 +182,117 @@ ${floodConsts()}`,
 	bool nightInHall = false;
 	vec3 hallGlow = vec3( 0.0 );
 	${hallLoop()}
-	if ( ! nightInHall && nightLevel > 0.001 && nightUv.x > 0.0 && nightUv.y > 0.0 && nightUv.x < 1.0 && nightUv.y < 1.0 ) {
-		float nightBase = texture2D( nightHeightMap, nightUv ).r * 300.0 - 50.0;
-		float nightH = 1.0 - smoothstep( 3.0, 9.0, vNightWorld.y - nightBase ); // lamplight stays near the ground under it
-		totalEmissiveRadiance += diffuseColor.rgb * texture2D( nightLightMap, nightUv ).rgb * ( nightLevel * nightH * 1.3 );
+	if ( ! nightInHall && nightLevel > 0.001 ) {
+		// rock walls and other steep faces take about half the light a floor does
+		vec3 nightWN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+		float nightSteep = mix( 0.55, 1.0, clamp( nightWN.y, 0.0, 1.0 ) );
+		if ( nightUv.x > 0.0 && nightUv.y > 0.0 && nightUv.x < 1.0 && nightUv.y < 1.0 ) {
+			vec2 nightHt = texture2D( nightHeightMap, nightUv ).rg;
+			// lamplight stays near the ground under it (from the lowest lamp's to the highest's there): not up a cliff over
+			// them, nor down one under them
+			float nightBase = nightHt.r, nightSp = nightHt.g;
+			float nightH = ( 1.0 - smoothstep( 3.0 + nightSp, 9.0 + nightSp, vNightWorld.y - nightBase ) ) * ( 1.0 - smoothstep( 6.0 + nightSp, 16.0 + nightSp, nightBase - vNightWorld.y ) );
+			totalEmissiveRadiance += diffuseColor.rgb * texture2D( nightLightMap, nightUv ).rgb * ( nightLevel * nightH * 1.3 * nightSteep );
+		}
+		// the stacked lamps' light, in 3D: read a little off the surface along its normal, so a face turned from a lamp reads further from it
+		vec3 nightVu = ( vNightWorld + nightWN * 0.5 - nightVolMin ) * nightVolInv;
+		if ( nightVu.x > 0.0 && nightVu.y > 0.0 && nightVu.z > 0.0 && nightVu.x < 1.0 && nightVu.y < 1.0 && nightVu.z < 1.0 ) {
+			totalEmissiveRadiance += diffuseColor.rgb * texture( nightVolume, nightVu ).rgb * ( nightLevel * 1.3 * nightSteep );
+		}
 	}
 	totalEmissiveRadiance += diffuseColor.rgb * hallGlow * mix( 0.7, 1.0, nightLevel );
 	${floodLoop()}`,
     );
 }
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = nightLight;
+
+const baseOf = (l: Lamp) => l.y - (l.ground ? 1 : 4.5);
+/** Lamps whose light the top-down map can't place: a short-reach lamp with another over or under it (flights of a stair up a cliff). */
+function stackedLamps() {
+  const out = lamps.filter((l) => !l.indoor), set = new Set<Lamp>();
+  for (const a of out) {
+    if (a.range > 8) continue;
+    for (const b of out) {
+      if (b === a || b.range > 10) continue;
+      if (Math.hypot(a.x - b.x, a.z - b.z) < 0.8 * (a.range + b.range) && Math.abs(baseOf(a) - baseOf(b)) > 3.5) { set.add(a); break; }
+    }
+  }
+  return set;
+}
+const VOL_MAX = 600000;
+/** Splat the stacked lamps into a 3D volume (RGBA8, about 1 m cells; coarser if the box is big). */
+function buildNightVolume(set: Set<Lamp>) {
+  if (!set.size) return;
+  const reach = (l: Lamp) => l.range * 0.85;
+  const boxOf = (ls: Lamp[]) => {
+    const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = lo.clone().negate();
+    for (const l of ls) {
+      const R = reach(l);
+      lo.min(new THREE.Vector3(l.x - R, l.y - R, l.z - R));
+      hi.max(new THREE.Vector3(l.x + R, l.y + R, l.z + R));
+    }
+    return { lo, hi, size: hi.clone().sub(lo) };
+  };
+  const cellOf = (size: THREE.Vector3) => {
+    let cell = 1;
+    while (Math.ceil(size.x / cell) * Math.ceil(size.y / cell) * Math.ceil(size.z / cell) > VOL_MAX) cell *= 1.05;
+    return cell;
+  };
+  let ls = [...set];
+  // lamps in a far-off corner of the world would stretch the box (a coarse cell for all): keep the biggest group (lamps within 60 m of one another)
+  if (cellOf(boxOf(ls).size) > 1.25) {
+    const group = new Map<Lamp, number>();
+    let best: Lamp[] = [];
+    for (const l of ls) {
+      if (group.has(l)) continue;
+      const g = [l], q = [l];
+      group.set(l, group.size);
+      while (q.length) {
+        const p = q.pop()!;
+        for (const m of ls) if (!group.has(m) && Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z) < 60) { group.set(m, 0); g.push(m); q.push(m); }
+      }
+      if (g.length > best.length) best = g;
+    }
+    for (const l of ls) if (!best.includes(l)) set.delete(l); // (back to the 2D map)
+    ls = best;
+  }
+  const { lo, hi, size } = boxOf(ls);
+  const cell = cellOf(size);
+  const nx = Math.ceil(size.x / cell), ny = Math.ceil(size.y / cell), nz = Math.ceil(size.z / cell);
+  size.set(nx * cell, ny * cell, nz * cell);
+  const acc = new Float32Array(nx * ny * nz * 3), c = new THREE.Color();
+  for (const l of ls) {
+    const R = reach(l), a = l.ground ? 0.65 : 0.4;
+    c.setHex(l.color);
+    const i0 = Math.max(0, Math.floor((l.x - R - lo.x) / cell)), i1 = Math.min(nx - 1, Math.ceil((l.x + R - lo.x) / cell));
+    const j0 = Math.max(0, Math.floor((l.y - R - lo.y) / cell)), j1 = Math.min(ny - 1, Math.ceil((l.y + R - lo.y) / cell));
+    const k0 = Math.max(0, Math.floor((l.z - R - lo.z) / cell)), k1 = Math.min(nz - 1, Math.ceil((l.z + R - lo.z) / cell));
+    for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const d = Math.hypot(lo.x + (i + 0.5) * cell - l.x, lo.y + (j + 0.5) * cell - l.y, lo.z + (k + 0.5) * cell - l.z) / R;
+      if (d >= 1) continue;
+      const w = a * (d < 0.3 ? 1 - (0.45 * d) / 0.3 : 0.55 * (1 - (d - 0.3) / 0.7)), o = ((k * ny + j) * nx + i) * 3;
+      acc[o] += c.r * w; acc[o + 1] += c.g * w; acc[o + 2] += c.b * w;
+    }
+  }
+  const data = new Uint8Array(nx * ny * nz * 4);
+  for (let t = 0; t < nx * ny * nz; t++) for (let q = 0; q < 3; q++) data[t * 4 + q] = Math.round(Math.min(1, acc[t * 3 + q]) * 255);
+  const tex = new THREE.Data3DTexture(data, nx, ny, nz);
+  tex.format = THREE.RGBAFormat;
+  tex.type = THREE.UnsignedByteType;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+  tex.unpackAlignment = 1;
+  tex.needsUpdate = true;
+  NIGHT.nightVolume.value = tex;
+  NIGHT.nightVolMin.value.copy(lo);
+  NIGHT.nightVolInv.value.set(1 / size.x, 1 / size.y, 1 / size.z);
+  if (import.meta.env.DEV) {
+    const r = (v: THREE.Vector3) => v.toArray().map((n) => Math.round(n)).join(',');
+    console.log(`[night volume] ${ls.length} of ${lamps.filter((l) => !l.indoor).length} outdoor lamps stacked; box ${r(lo)} .. ${r(hi)}; cell ${cell.toFixed(2)} m; ${nx}x${ny}x${nz} = ${((nx * ny * nz * 4) / 1e6).toFixed(2)} MB`);
+  }
+}
 
 /** Paint every outdoor lamp into the night light map. Call once all lamps are registered. */
 export function buildNightLights() {
@@ -192,15 +301,21 @@ export function buildNightLights() {
   const g = canvas.getContext('2d')!;
   g.fillStyle = '#000';
   g.fillRect(0, 0, SIZE, SIZE);
-  const hc = document.createElement('canvas');
-  hc.width = hc.height = SIZE / 4;
-  const hg = hc.getContext('2d')!;
+  // The ground's height under the lamps: at each texel the lamps' heights there, each weighed by how much of its light
+  // falls there (so it runs smoothly from one lamp's to the next). Where lamps stand one over another (terraces and
+  // stairs up a cliff), each lights its own level and the faces near it: the last lamp's height used to win, in hard
+  // circles, and the light was cut off a terrace above a lamp below it (or lit a whole cliff face) in hard rings.
+  // (and how far apart their heights are there: the lit band reaches from the lowest's to the highest's, so with lamps
+  // on a terrace and on another over it, both are lit alike, and the cliff between)
+  const HN = SIZE / 4, wsum = new Float32Array(HN * HN), hsum = new Float32Array(HN * HN), h2sum = new Float32Array(HN * HN);
   const px = SIZE / box.z;
   const X = (x: number) => (x - box.x) * px, Y = (z: number) => (z - box.y) * px;
   g.globalCompositeOperation = 'lighter';
   const c = new THREE.Color();
+  const stacked = stackedLamps();
+  buildNightVolume(stacked);
   for (const l of lamps) {
-    if (l.indoor) continue;
+    if (l.indoor || stacked.has(l)) continue;
     const r = l.range * (l.ground ? 1 : 1.15) * px, a = l.ground ? 0.65 : 0.4;
     c.setHex(l.color);
     const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
@@ -210,12 +325,24 @@ export function buildNightLights() {
     grad.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = grad;
     g.fillRect(X(l.x) - r, Y(l.z) - r, r * 2, r * 2);
-    // the ground height there (lamps stand on the ground, or hang a few metres above it)
-    const base = Math.round(THREE.MathUtils.clamp((l.y - (l.ground ? 1 : 4.5) + H_LO) / H_SPAN, 0, 1) * 255);
-    hg.fillStyle = `rgb(${base},0,0)`;
-    hg.beginPath();
-    hg.arc(X(l.x) / 4, Y(l.z) / 4, r / 4 + 1, 0, Math.PI * 2);
-    hg.fill();
+    // the ground height there (lamps stand on the ground, or hang a few metres above it), weighed as its light falls off
+    const base = l.y - (l.ground ? 1 : 4.5), hx = X(l.x) / 4, hy = Y(l.z) / 4, hr = r / 4 + 0.5;
+    for (let j = Math.max(0, Math.floor(hy - hr)); j <= Math.min(HN - 1, Math.ceil(hy + hr)); j++) {
+      for (let i = Math.max(0, Math.floor(hx - hr)); i <= Math.min(HN - 1, Math.ceil(hx + hr)); i++) {
+        const d = Math.hypot(i + 0.5 - hx, j + 0.5 - hy) / hr;
+        if (d >= 1) continue;
+        const w = a * (d < 0.3 ? 1 - (0.45 * d) / 0.3 : 0.55 * (1 - (d - 0.3) / 0.7)) + 1e-4;
+        wsum[j * HN + i] += w;
+        hsum[j * HN + i] += w * base;
+        h2sum[j * HN + i] += w * base * base;
+      }
+    }
+  }
+  const hdata = new Uint16Array(HN * HN * 2);
+  for (let k = 0; k < HN * HN; k++) {
+    const mean = wsum[k] > 0 ? hsum[k] / wsum[k] : -H_LO, spread = wsum[k] > 0 ? Math.sqrt(Math.max(0, h2sum[k] / wsum[k] - mean * mean)) : 0;
+    hdata[k * 2] = THREE.DataUtils.toHalfFloat(mean);
+    hdata[k * 2 + 1] = THREE.DataUtils.toHalfFloat(Math.min(30, spread * 1.3)); // (a little over one deviation: out to the lamps at the ends)
   }
   // Light doesn't come through hall walls: the interiors have their own lamps.
   g.globalCompositeOperation = 'source-over';
@@ -232,11 +359,11 @@ export function buildNightLights() {
   tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   NIGHT.nightLightMap.value = tex;
-  const htex = new THREE.CanvasTexture(hc);
-  htex.flipY = false;
+  const htex = new THREE.DataTexture(hdata, HN, HN, THREE.RGFormat, THREE.HalfFloatType); // (rows along +z, as the light map's; r: the height, g: the spread)
   htex.colorSpace = THREE.NoColorSpace;
-  htex.magFilter = htex.minFilter = THREE.NearestFilter;
+  htex.magFilter = htex.minFilter = THREE.LinearFilter; // (smooth between texels: a height in metres)
   htex.generateMipmaps = false;
+  htex.needsUpdate = true;
   NIGHT.nightHeightMap.value = htex;
 }
 

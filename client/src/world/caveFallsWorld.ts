@@ -3,6 +3,7 @@ import { CAVE_FALLS, caveFallsAt } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { buildCaveFalls, CAVE_RECESS, colliders } from './caveFalls';
 import { buildFallsLookout } from './fallsLookout';
+import { buildCliffTemple, onCliffTemple } from './cliffTemple';
 import { CUSHION_SEAT_Y, roundCushions } from '../buildings/cushion';
 import { lighting } from './sky';
 import { riverWaterMaterial } from './water';
@@ -15,7 +16,9 @@ import { coarseHeightAt, groundColour, riverBankTint, terrainHeight } from './te
  */
 export function buildCaveFallsWorld(ctx: WorldContext) {
   const { x, y, z, yaw } = CAVE_FALLS;
-  buildFallsLookout(ctx, colliders()); // (the gorge's circles, but where the lookout reshaped its ground; and the lookout's stones)
+  // (the gorge's circles, but where the lookout reshaped its ground, and not on the east wall where the temple stands (it sets its own); and the lookout's stones)
+  buildFallsLookout(ctx, colliders().filter(([lx, lz]) => !onCliffTemple(lx, lz, 1)));
+  buildCliffTemple(ctx);
 
   buildCaveMats(ctx);
 

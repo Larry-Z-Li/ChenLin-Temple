@@ -1,8 +1,9 @@
-import { hallHalf, FALLS_GARDEN, FALLS_GARDEN_OFF, fallsPondDist, inFallsGarden, onFallsPatio, FLAG_LECTERNS, FLAG_POLES_TAKEN_DOWN, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BENCHES_PLANTED, FLOWER_GARDEN_PLANTED, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, PICNIC_TABLES_PLANTED, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT } from '../config/layout';
+import { hallHalf, FALLS_GARDEN, FALLS_GARDEN_OFF, fallsPondDist, inFallsGarden, onFallsPatio, FLAG_LECTERNS, FLAG_POLES_TAKEN_DOWN, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BENCHES_PLANTED, FLOWER_GARDEN_PLANTED, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, PICNIC_TABLES_PLANTED, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT, onPoolRugs } from '../config/layout';
 import { FOOTPATH_HALF, nearSteppingStone } from './paths';
 import { allBridges, bridgeSpurs, inBridge } from './bridgePlan';
 import { occupied } from './caveFalls';
 import { onLookout, onLookoutTop } from './fallsLookout';
+import { onCliffTemple } from './cliffTemple';
 import { smoothstep } from '../core/math';
 import { onRidgeTerrace } from './ridgeWalk';
 import { asPlanted as plantedRivers, nearestOnStream, nearestRiver, nearStream } from './stream';
@@ -53,9 +54,11 @@ export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   // the falls garden: its trees, shrubs, rocks and flowers are its own, planted by hand (fallsGarden.ts); the meadow's
   // grass (`orchard` false: the grass's question) still grows on its lawns, off its water, sand and stones
   if (orchard ? inFallsGarden(x, z, Math.min(margin, 3)) : fallsGardenTaken(x, z, margin)) return true;
+  if (onPoolRugs(...caveFallsLocal(x, z), Math.min(margin, 0.6))) return true; // (the carpets round the waterfall's pool: no grass through them)
   // the lookouts under the gorge's west wall, their stairs and the upper terrace (fallsLookout.ts): raised and cut since;
   // the grass keeps to their tops
-  { const [lx, lz] = caveFallsLocal(x, z); if (lx > -75 && lx < -4 && lz > -18 && lz < 26 && (orchard ? onLookout(lx, lz, Math.min(margin, 3)) : onLookout(lx, lz, 0.5) && !onLookoutTop(lx, lz))) return true; }
+  { const [lx, lz] = caveFallsLocal(x, z); if (lx > -88 && lx < -4 && lz > -18 && lz < 34 && (orchard ? onLookout(lx, lz, Math.min(margin, 3)) : onLookout(lx, lz, 0.5) && !onLookoutTop(lx, lz))) return true; }
+  { const [lx, lz] = caveFallsLocal(x, z); if (lx > 20 && lx < 90 && lz > -30 && lz < 24 && onCliffTemple(lx, lz, Math.min(margin, 3))) return true; } // (the cliff temple on the gorge's east wall, its stair and its rock: cliffTemple.ts)
   const g = ORCHARD_GROUNDS;
   return orchard && inRect(x, z, { minX: g.west, maxX: g.east, minZ: g.north, maxZ: g.south }, Math.min(margin, 2)); // (the orchard, wall to wall, and a little outside)
 }

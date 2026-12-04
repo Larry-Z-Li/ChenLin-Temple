@@ -265,6 +265,13 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
 function labelLines(text: string) {
   const gate = /^(.[門门]|成就|[寶宝]光明)(.{3,})$/.exec(text);
   if (gate) return [gate[1], gate[2]];
+  // a long name all in characters (the great stupa's, 尊勝和平滿願寶塔): halved (on one line it covered the halls beside it)
+  if (text.length >= 7 && /^[㐀-鿿豈-﫿가-힯]+$/.test(text)) return [text.slice(0, Math.ceil(text.length / 2)), text.slice(Math.ceil(text.length / 2))];
+  if (text.length > 24) { // (a long one in words: at the space nearest its middle, so neither line runs long)
+    let at = -1;
+    for (let i = text.indexOf(' '); i > 0; i = text.indexOf(' ', i + 1)) if (at < 0 || Math.abs(i - text.length / 2) < Math.abs(at - text.length / 2)) at = i;
+    if (at > 0) return [text.slice(0, at), text.slice(at + 1)];
+  }
   const sp = text.lastIndexOf(' ');
   return sp > 0 && text.length > 10 ? [text.slice(0, sp), text.slice(sp + 1)] : [text];
 }

@@ -7,6 +7,12 @@ import { clamp, damp, dampAngle } from '../core/math';
 const MIN_PITCH = -1.25;
 
 const _dir = new THREE.Vector3(), _pos = new THREE.Vector3(), _over = new THREE.Vector3(), _look = new THREE.Vector3(), _aim = new THREE.Vector3();
+/**
+ * Round the camera, where its clearance of the ground is looked for: a hand's breadth out (the view's near edge is
+ * nearer still). It was 0.7 m: on a narrow stair beside a wall the ring kept touching the rock and letting it go, and
+ * the camera was lifted a metre or more each time and dropped again: it bobbed up and down all the way up.
+ */
+const RING = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos((k * Math.PI) / 4) * 0.3, Math.sin((k * Math.PI) / 4) * 0.3] as const);
 
 export class CameraRig {
   yaw = 0; // 0 = camera south of the player, looking north
@@ -14,6 +20,8 @@ export class CameraRig {
   private dist = 6;
   private targetDist = 6;
   private curDist = 6;
+  /** How far the camera is lifted over the ground under it (eased: up quickly, down slowly). */
+  private lift = 0;
   private focus = new THREE.Vector3();
   private ray = (() => {
     const r = new THREE.Raycaster();
@@ -163,10 +171,29 @@ export class CameraRig {
       allowed = Math.max(0.4, Math.min(allowed, f - 0.4));
       break;
     }
+    // Over a slope's rise (never up a cliff), clear of the ground all round it, not only under it: on a steep face the
+    // rock rose within a hand's breadth beside the camera (and the drawn ground, its grid 0.6 m, stands above the true
+    // ground at a sheer face's foot), and the view's near edge cut into it: a black slab of sky where the rock should
+    // be, coming and going as you turned. Where it can't rise clear, it comes in nearer you: found here, before the
+    // easing out, so it settles. (Pulled in after it, it eased out again the next frame, touched the rock, was pulled
+    // in and lifted, and so on: on the cliff patio, its back wall behind you, the view flicked between two every frame.)
+    const clearance = (x: number, z: number) => {
+      let h = ground.heightAt(x, z);
+      for (const [dx, dz] of RING) h = Math.max(h, ground.heightAt(x + dx, z + dz));
+      return h + 0.35;
+    };
+    const over = (s: number) => clearance(this.focus.x + dir.x * s, this.focus.z + dir.z * s) > this.focus.y + dir.y * s + 1.6;
+    if (over(allowed)) {
+      let f = allowed;
+      while (f > 0.45 && over(f)) f -= 0.2;
+      allowed = Math.max(0.4, f);
+    }
     this.curDist = allowed < this.curDist ? allowed : damp(this.curDist, allowed, 5, dt);
 
     const pos = _pos.copy(this.focus).addScaledVector(dir, this.curDist);
-    pos.y = Math.max(pos.y, Math.min(ground.heightAt(pos.x, pos.z) + 0.3, pos.y + 1.6)); // (over a slope's rise, never up a cliff)
+    const lift = clamp(clearance(pos.x, pos.z) - pos.y, 0, 1.6); // (up over the ground's rise: quickly, so it doesn't sink in; back down slowly, so a bump passed doesn't drop it)
+    this.lift = lift > this.lift ? damp(this.lift, lift, 16, dt) : damp(this.lift, lift, 2.5, dt);
+    pos.y += this.lift;
     // Tilting up past the horizon: glide in to just above the head and look up the same way (at the sky,
     // not the back of your own head); tilting back down returns to the usual view from behind.
     const up = clamp((-0.1 - this.pitch) / 0.75, 0, 1), k = up * up * (3 - 2 * up);
