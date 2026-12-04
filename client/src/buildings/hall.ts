@@ -515,7 +515,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       }
       // Pair: ±2.5 m (東密 / 成就苑); else outer centres at the clear stretch's edge.
       const reach = shown.length === 2 ? 2.5 : clear - frameW / 2;
-      const backTy = ty + 0.8; // 0.8 m higher than the side-wall scrolls (clear of the umbrellas / statue heads)
+      // Taller halls (成就苑 / 寶光明 7.5 m): +1 m; ordinary 6.2 m halls (東密…): +0.2 m.
+      const backTy = ty + (H >= 7 ? 1 : 0.2);
       shown.forEach((entry, i) => {
         const tx = hx + (shown.length === 1 ? 0 : -reach + (i * 2 * reach) / (shown.length - 1));
         const scroll = scrollOf(entry);
