@@ -629,14 +629,24 @@
       }
     },
     {
-      "file": "shakyamuni-lion-throne.webp",
-      "hall": "wenshu",
+      "file": "ksitigarbha-lion-throne.webp",
+      "hall": "dizang",
       "title": {
-        "en": "Śākyamuni on lion throne",
-        "zh-Hant": "釋迦牟尼（獅座）"
+        "en": "Kṣitigarbha on lion throne",
+        "zh-Hant": "地藏王菩薩（獅座）"
       },
-      "slot": 5
+      "slot": 3
     },
+    {
+      "file": "ksitigarbha-peony.webp",
+      "hall": "dizang",
+      "title": {
+        "en": "Kṣitigarbha amid peonies",
+        "zh-Hant": "地藏王菩薩（牡丹）"
+      },
+      "slot": 6
+    },
+
     {
       "file": "avalokiteshvara-dark-floral.webp",
       "hall": "guanyin",
