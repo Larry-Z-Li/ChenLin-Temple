@@ -2,372 +2,647 @@
   "items": [
     {
       "file": "avalokiteshvara-four-armed.webp",
-      "wall": "wall/avalokiteshvara-four-armed.webp",
       "hall": "guanyin",
-      "title": { "en": "Avalokiteśvara (four-armed)", "zh-Hant": "四臂觀音" }
+      "title": {
+        "en": "Avalokiteśvara (four-armed)",
+        "zh-Hant": "四臂觀音"
+      },
+      "slot": 3
     },
     {
       "file": "avalokiteshvara-eleven-faced.webp",
       "hall": "guanyin",
-      "title": { "en": "Avalokiteśvara (eleven-faced)", "zh-Hant": "十一面觀音" }
+      "title": {
+        "en": "Avalokiteśvara (eleven-faced)",
+        "zh-Hant": "十一面觀音"
+      },
+      "slot": 6
     },
     {
       "file": "avalokiteshvara-padmapani.webp",
       "hall": "guanyin",
-      "title": { "en": "Avalokiteśvara Padmapāṇi", "zh-Hant": "蓮華手觀音" }
+      "title": {
+        "en": "Avalokiteśvara Padmapāṇi",
+        "zh-Hant": "蓮華手觀音"
+      },
+      "slot": 4
     },
     {
       "file": "avalokiteshvara-mandala.webp",
-      "wall": "wall/avalokiteshvara-mandala.webp",
       "hall": "guanyin",
-      "title": { "en": "Avalokiteśvara mandala", "zh-Hant": "觀音曼荼羅" }
+      "title": {
+        "en": "Avalokiteśvara mandala",
+        "zh-Hant": "觀音曼荼羅"
+      },
+      "slot": 7
     },
     {
       "file": "avalokiteshvara-retinue.webp",
-      "wall": "wall/avalokiteshvara-retinue.webp",
       "hall": "guanyin",
-      "title": { "en": "Avalokiteśvara with retinue", "zh-Hant": "觀音與眷屬" }
+      "title": {
+        "en": "Avalokiteśvara with retinue",
+        "zh-Hant": "觀音與眷屬"
+      },
+      "slot": 5
     },
     {
       "file": "avalokiteshvara-thousand-armed.webp",
-      "wall": "wall/avalokiteshvara-thousand-armed.webp",
       "hall": "guanyin",
-      "title": { "en": "Thousand-armed Avalokiteśvara", "zh-Hant": "千手千眼觀音" }
+      "title": {
+        "en": "Thousand-armed Avalokiteśvara",
+        "zh-Hant": "千手千眼觀音"
+      },
+      "slot": 8
     },
     {
       "file": "avalokiteshvara-four-armed-red.webp",
-      "wall": "wall/avalokiteshvara-four-armed-red.webp",
       "hall": "guanyin",
-      "title": { "en": "Four-armed Avalokiteśvara (red ground)", "zh-Hant": "四臂觀音（紅底）" }
+      "title": {
+        "en": "Four-armed Avalokiteśvara (red ground)",
+        "zh-Hant": "四臂觀音（紅底）"
+      }
     },
     {
       "file": "avalokiteshvara-four-armed-blue.webp",
-      "wall": "wall/avalokiteshvara-four-armed-blue.webp",
       "hall": "guanyin",
-      "title": { "en": "Four-armed Avalokiteśvara (navy ground)", "zh-Hant": "四臂觀音（藍底）" }
+      "title": {
+        "en": "Four-armed Avalokiteśvara (navy grund)",
+        "zh-Hant": "四臂觀音（藍底）"
+      }
     },
     {
       "file": "avalokiteshvara-sand-mandala.webp",
-      "wall": "wall/avalokiteshvara-sand-mandala.webp",
       "hall": "guanyin",
-      "title": { "en": "Four-armed Avalokiteśvara mandala", "zh-Hant": "四臂觀音壇城" }
+      "title": {
+        "en": "Four-armed Avalokiteśvara mandala",
+        "zh-Hant": "四臂觀音壇城"
+      }
     },
-
     {
       "file": "akshobhya-mandala.webp",
-      "wall": "wall/akshobhya-mandala.webp",
       "hall": "dongmi",
-      "title": { "en": "Akṣobhya mandala", "zh-Hant": "阿閦佛曼荼羅" }
+      "title": {
+        "en": "Akṣobhya mandala",
+        "zh-Hant": "阿閦佛曼荼羅"
+      },
+      "slot": 3
     },
     {
       "file": "bhaisajyaguru.webp",
-      "wall": "wall/bhaisajyaguru.webp",
       "hall": "dongmi",
-      "title": { "en": "Bhaiṣajyaguru (Medicine Buddha)", "zh-Hant": "藥師佛" }
+      "title": {
+        "en": "Bhaiṣajyaguru (Medicine Buddha)",
+        "zh-Hant": "藥師佛"
+      },
+      "slot": 6
     },
     {
       "file": "bhaisajyaguru-blue-ground.webp",
-      "wall": "wall/bhaisajyaguru-blue-ground.webp",
       "hall": "dongmi",
-      "title": { "en": "Medicine Buddha (navy ground)", "zh-Hant": "藥師佛（藍底）" }
+      "title": {
+        "en": "Medicine Buddha (navy ground)",
+        "zh-Hant": "藥師佛（藍底）"
+      },
+      "slot": 4
     },
     {
       "file": "bhaisajyaguru-dragon.webp",
-      "wall": "wall/bhaisajyaguru-dragon.webp",
       "hall": "dongmi",
-      "title": { "en": "Medicine Buddha (dragon halo)", "zh-Hant": "藥師佛（龍紋背光）" }
+      "title": {
+        "en": "Medicine Buddha (dragon halo)",
+        "zh-Hant": "藥師佛（龍紋背光）"
+      },
+      "slot": 7
     },
     {
       "file": "bhaisajyaguru-attendants.webp",
-      "wall": "wall/bhaisajyaguru-attendants.webp",
       "hall": "dongmi",
-      "title": { "en": "Medicine Buddha with Sun and Moon Bodhisattvas", "zh-Hant": "藥師佛與日光月光菩薩" }
+      "title": {
+        "en": "Medicine Buddha with Sun and Moon Bodhisattvas",
+        "zh-Hant": "藥師佛與日光月光菩薩"
+      },
+      "slot": 5
     },
     {
       "file": "bhaisajyaguru-eight.webp",
-      "wall": "wall/bhaisajyaguru-eight.webp",
       "hall": "dongmi",
-      "title": { "en": "Eight Medicine Buddhas", "zh-Hant": "藥師八佛" }
+      "title": {
+        "en": "Eight Medicine Buddhas",
+        "zh-Hant": "藥師八佛"
+      },
+      "slot": 8
     },
     {
       "file": "vajra-mandala.webp",
-      "wall": "wall/vajra-mandala.webp",
       "hall": "dongmi",
-      "title": { "en": "Vajra lotus mandala", "zh-Hant": "金剛蓮華壇城" }
+      "title": {
+        "en": "Vajra lotus mandala",
+        "zh-Hant": "金剛蓮華壇城"
+      }
     },
     {
       "file": "vajradhatu-mandala.webp",
-      "wall": "wall/vajradhatu-mandala.webp",
       "hall": "dongmi",
-      "where": "altar-back",
-      "title": { "en": "Vajradhātu mandala (Diamond Realm)", "zh-Hant": "金剛界曼陀羅" }
+      "title": {
+        "en": "Vajradhātu mandala (Diamond Realm)",
+        "zh-Hant": "金剛界曼陀羅"
+      },
+      "slot": 1
     },
     {
       "file": "garbhadhatu-mandala.webp",
-      "wall": "wall/garbhadhatu-mandala.webp",
       "hall": "dongmi",
-      "where": "altar-back",
-      "title": { "en": "Garbhadhātu mandala (Womb Realm)", "zh-Hant": "胎藏界曼陀羅" }
+      "title": {
+        "en": "Garbhadhātu mandala (Womb Realm)",
+        "zh-Hant": "胎藏界曼陀羅"
+      },
+      "slot": 2
     },
-
     {
       "file": "manjushri-snow-lion.webp",
-      "wall": "wall/manjushri-snow-lion.webp",
       "hall": "guoxue",
-      "title": { "en": "Mañjuśrī on snow lion", "zh-Hant": "文殊騎獅" }
+      "title": {
+        "en": "Mañjuśrī on snow lion",
+        "zh-Hant": "文殊騎獅"
+      },
+      "slot": 3
     },
     {
       "file": "yamantaka.webp",
-      "wall": "wall/yamantaka.webp",
       "hall": "guoxue",
-      "title": { "en": "Yamāntaka", "zh-Hant": "大威德金剛" }
+      "title": {
+        "en": "Yamāntaka",
+        "zh-Hant": "大威德金剛"
+      },
+      "slot": 6
     },
     {
       "file": "manjushri-blue.webp",
-      "wall": "wall/manjushri-blue.webp",
       "hall": "guoxue",
-      "title": { "en": "Mañjuśrī (navy ground)", "zh-Hant": "文殊菩薩（藍底）" }
+      "title": {
+        "en": "Mañjuśrī (navy ground)",
+        "zh-Hant": "文殊菩薩（藍底）"
+      },
+      "slot": 4
     },
     {
       "file": "manjushri-red-retinue.webp",
-      "wall": "wall/manjushri-red-retinue.webp",
       "hall": "guoxue",
-      "title": { "en": "Mañjuśrī with Avalokiteśvara and Vajrapāṇi", "zh-Hant": "文殊菩薩三怙主（紅底）" }
+      "title": {
+        "en": "Mañjuśrī with Avalokiteśvara and Vajrapāṇi",
+        "zh-Hant": "文殊菩薩三怙主（紅底）"
+      },
+      "slot": 7
     },
     {
       "file": "manjushri-retinue.webp",
-      "wall": "wall/manjushri-retinue.webp",
       "hall": "guoxue",
-      "title": { "en": "Mañjuśrī with retinue", "zh-Hant": "文殊菩薩眷屬圖" }
+      "title": {
+        "en": "Mañjuśrī with retinue",
+        "zh-Hant": "文殊菩薩眷屬圖"
+      },
+      "slot": 5
     },
     {
       "file": "manjushri-lion-retinue.webp",
-      "wall": "wall/manjushri-lion-retinue.webp",
       "hall": "guoxue",
-      "title": { "en": "Mañjuśrī on lion with retinue", "zh-Hant": "文殊菩薩騎獅（眷屬）" }
+      "title": {
+        "en": "Mañjuśrī on lion with retinue",
+        "zh-Hant": "文殊菩薩騎獅（眷屬）"
+      },
+      "slot": 8
     },
-
     {
       "file": "vaishravana.webp",
-      "wall": "wall/vaishravana.webp",
       "hall": "caishen",
-      "title": { "en": "Vaiśravaṇa", "zh-Hant": "多聞天王" }
+      "title": {
+        "en": "Vaiśravaṇa",
+        "zh-Hant": "多聞天王"
+      },
+      "slot": 3
     },
     {
       "file": "mahakala.webp",
-      "wall": "wall/mahakala.webp",
       "hall": "caishen",
-      "title": { "en": "Mahākāla", "zh-Hant": "大黑天" }
+      "title": {
+        "en": "Mahākāla",
+        "zh-Hant": "大黑天"
+      },
+      "slot": 6
     },
     {
       "file": "jambhala-snow-lion.webp",
-      "wall": "wall/jambhala-snow-lion.webp",
       "hall": "caishen",
-      "title": { "en": "Yellow Jambhala on snow lion", "zh-Hant": "黃財神（騎雪獅）" }
+      "title": {
+        "en": "Yellow Jambhala on snow lion",
+        "zh-Hant": "黃財神（騎雪獅）"
+      },
+      "slot": 4
     },
     {
       "file": "yellow-jambhala-red.webp",
-      "wall": "wall/yellow-jambhala-red.webp",
       "hall": "caishen",
-      "title": { "en": "Yellow Jambhala (red ground)", "zh-Hant": "黃財神（紅底）" }
+      "title": {
+        "en": "Yellow Jambhala (red ground)",
+        "zh-Hant": "黃財神（紅底）"
+      },
+      "slot": 7
     },
     {
       "file": "yellow-jambhala-blue.webp",
-      "wall": "wall/yellow-jambhala-blue.webp",
       "hall": "caishen",
-      "title": { "en": "Yellow Jambhala (navy ground)", "zh-Hant": "黃財神（藍底）" }
+      "title": {
+        "en": "Yellow Jambhala (navy ground)",
+        "zh-Hant": "黃財神（藍底）"
+      },
+      "slot": 5
     },
     {
       "file": "yellow-jambhala-landscape.webp",
-      "wall": "wall/yellow-jambhala-landscape.webp",
       "hall": "caishen",
-      "title": { "en": "Yellow Jambhala (landscape)", "zh-Hant": "黃財神（山水）" }
+      "title": {
+        "en": "Yellow Jambhala (landscape)",
+        "zh-Hant": "黃財神（山水）"
+      },
+      "slot": 8
     },
-
     {
       "file": "amitabha.webp",
-      "wall": "wall/amitabha.webp",
       "hall": "zangmi",
-      "title": { "en": "Amitābha", "zh-Hant": "阿彌陀佛" }
+      "title": {
+        "en": "Amitābha",
+        "zh-Hant": "阿彌陀佛"
+      },
+      "slot": 3
     },
     {
       "file": "amitabha-assembly.webp",
-      "wall": "wall/amitabha-assembly.webp",
       "hall": "zangmi",
-      "title": { "en": "Amitābha with assembly", "zh-Hant": "阿彌陀佛與聖眾" }
+      "title": {
+        "en": "Amitābha with assembly",
+        "zh-Hant": "阿彌陀佛與聖眾"
+      },
+      "slot": 6
     },
     {
       "file": "padmasambhava-refuge-tree.webp",
-      "wall": "wall/padmasambhava-refuge-tree.webp",
       "hall": "zangmi",
-      "title": { "en": "Padmasambhava refuge tree", "zh-Hant": "蓮花生大士皈依境" }
+      "title": {
+        "en": "Padmasambhava refuge tree",
+        "zh-Hant": "蓮花生大士皈依境"
+      },
+      "slot": 4
     },
     {
       "file": "padmasambhava-blue.webp",
-      "wall": "wall/padmasambhava-blue.webp",
       "hall": "zangmi",
-      "title": { "en": "Padmasambhava (navy ground)", "zh-Hant": "蓮花生大士（藍底）" }
+      "title": {
+        "en": "Padmasambhava (navy ground)",
+        "zh-Hant": "蓮花生大士（藍底）"
+      },
+      "slot": 7
     },
     {
       "file": "padmasambhava-retinue.webp",
-      "wall": "wall/padmasambhava-retinue.webp",
       "hall": "zangmi",
-      "title": { "en": "Padmasambhava with consorts and manifestations", "zh-Hant": "蓮花生大士與佛母" }
+      "title": {
+        "en": "Padmasambhava with consorts and manifestations",
+        "zh-Hant": "蓮花生大士與佛母"
+      },
+      "slot": 5
     },
     {
       "file": "chakrasamvara.webp",
-      "wall": "wall/chakrasamvara.webp",
       "hall": "zangmi",
-      "title": { "en": "Cakrasaṃvara", "zh-Hant": "勝樂金剛" }
+      "title": {
+        "en": "Cakrasaṃvara",
+        "zh-Hant": "勝樂金剛"
+      },
+      "slot": 8
     },
     {
       "file": "gesar.webp",
-      "wall": "wall/gesar.webp",
       "hall": "zangmi",
-      "title": { "en": "King Gesar of Ling", "zh-Hant": "格薩爾王" }
+      "title": {
+        "en": "King Gesar of Ling",
+        "zh-Hant": "格薩爾王"
+      }
     },
-
     {
       "file": "green-tara-red.webp",
-      "wall": "wall/green-tara-red.webp",
       "hall": "chengjiu",
-      "title": { "en": "Green Tārā (red ground)", "zh-Hant": "綠度母（紅底）" }
+      "title": {
+        "en": "Green Tārā (red ground)",
+        "zh-Hant": "綠度母（紅底）"
+      },
+      "slot": 5
     },
     {
       "file": "green-tara-blue.webp",
-      "wall": "wall/green-tara-blue.webp",
       "hall": "chengjiu",
-      "title": { "en": "Green Tārā (navy ground)", "zh-Hant": "綠度母（藍底）" }
+      "title": {
+        "en": "Green Tārā (navy ground)",
+        "zh-Hant": "綠度母（藍底）"
+      },
+      "slot": 3
     },
     {
       "file": "green-tara-twenty-one.webp",
-      "wall": "wall/green-tara-twenty-one.webp",
       "hall": "chengjiu",
-      "where": "altar-back",
-      "title": { "en": "Green Tārā with Twenty-one Tārās", "zh-Hant": "綠度母與二十一尊度母" }
+      "title": {
+        "en": "Green Tārā with Twenty-one Tārās",
+        "zh-Hant": "綠度母與二十一尊度母"
+      },
+      "slot": 1
     },
     {
       "file": "thirty-five-buddhas.webp",
-      "wall": "wall/thirty-five-buddhas.webp",
       "hall": "chengjiu",
-      "where": "altar-back",
-      "title": { "en": "Thirty-five Confession Buddhas", "zh-Hant": "三十五佛" }
+      "title": {
+        "en": "Thirty-five Confession Buddhas",
+        "zh-Hant": "三十五佛"
+      },
+      "slot": 2
     },
     {
       "file": "green-tara-twenty-one-palace.webp",
-      "wall": "wall/green-tara-twenty-one-palace.webp",
       "hall": "chengjiu",
-      "title": { "en": "Green Tārā with Twenty-one Tārās (palace)", "zh-Hant": "綠度母與二十一尊度母（宮殿）" }
+      "title": {
+        "en": "Green Tārā with Twenty-one Tārās (palace)",
+        "zh-Hant": "綠度母與二十一尊度母（宮殿）"
+      },
+      "slot": 4
     },
     {
       "file": "white-tara-blue.webp",
-      "wall": "wall/white-tara-blue.webp",
       "hall": "chengjiu",
-      "title": { "en": "White Tārā (navy ground)", "zh-Hant": "白度母（藍底）" }
+      "title": {
+        "en": "White Tārā (navy ground)",
+        "zh-Hant": "白度母（藍底）"
+      },
+      "slot": 7
     },
     {
       "file": "white-tara-landscape.webp",
-      "wall": "wall/white-tara-landscape.webp",
       "hall": "chengjiu",
-      "title": { "en": "White Tārā (landscape)", "zh-Hant": "白度母（山水）" }
-    },
-    {
-      "file": "white-tara-longevity.webp",
-      "wall": "wall/white-tara-longevity.webp",
-      "hall": "chengjiu",
-      "title": { "en": "White Tārā with Amitāyus and Uṣṇīṣavijayā", "zh-Hant": "白度母長壽三尊" }
+      "title": {
+        "en": "White Tārā (landscape)",
+        "zh-Hant": "白度母（山水）"
+      },
+      "slot": 6
     },
     {
       "file": "white-tara-longevity-red.webp",
-      "wall": "wall/white-tara-longevity-red.webp",
       "hall": "chengjiu",
-      "title": { "en": "White Tārā longevity triad (red ground)", "zh-Hant": "白度母長壽三尊（紅底）" }
+      "title": {
+        "en": "White Tārā longevity triad (red ground)",
+        "zh-Hant": "白度母長壽三尊（紅底）"
+      }
     },
     {
       "file": "amitayus.webp",
-      "wall": "wall/amitayus.webp",
       "hall": "chengjiu",
-      "title": { "en": "Amitāyus with White Tārā and Uṣṇīṣavijayā", "zh-Hant": "無量壽佛（長壽三尊）" }
+      "title": {
+        "en": "Amitāyus with White Tārā and Uṣṇīṣavijayā",
+        "zh-Hant": "無量壽佛（長壽三尊）"
+      }
     },
-
     {
       "file": "marici.webp",
-      "wall": "wall/marici.webp",
       "hall": "baosheng",
-      "side": "w",
-      "title": { "en": "Mārīcī, Goddess of Light", "zh-Hant": "摩利支天" }
+      "title": {
+        "en": "Mārīcī, Goddess of Light",
+        "zh-Hant": "摩利支天"
+      },
+      "slot": 3
     },
     {
       "file": "marici-sow-face.webp",
-      "wall": "wall/marici-sow-face.webp",
       "hall": "baosheng",
-      "side": "w",
-      "title": { "en": "Mārīcī (sow face)", "zh-Hant": "摩利支天（豬面）" }
+      "title": {
+        "en": "Mārīcī (sow face)",
+        "zh-Hant": "摩利支天（豬面）"
+      },
+      "slot": 4
     },
     {
       "file": "cundi-eighteen-armed.webp",
-      "wall": "wall/cundi-eighteen-armed.webp",
       "hall": "yangsheng",
-      "title": { "en": "Cundī (eighteen-armed)", "zh-Hant": "準提菩薩（十八臂）" }
+      "title": {
+        "en": "Cundī (eighteen-armed)",
+        "zh-Hant": "準提菩薩（十八臂）"
+      },
+      "slot": 3
     },
     {
       "file": "cundi-naga-lotus.webp",
-      "wall": "wall/cundi-naga-lotus.webp",
       "hall": "yangsheng",
-      "title": { "en": "Cundī on naga lotus", "zh-Hant": "準提菩薩（龍扶蓮座）" }
+      "title": {
+        "en": "Cundī on naga lotus",
+        "zh-Hant": "準提菩薩（龍扶蓮座）"
+      },
+      "slot": 6
     },
     {
       "file": "marici-boar.webp",
-      "wall": "wall/marici-boar.webp",
       "hall": "baosheng",
-      "side": "w",
-      "title": { "en": "Mārīcī on boar", "zh-Hant": "摩利支天（騎豬）" }
+      "title": {
+        "en": "Mārīcī on boar",
+        "zh-Hant": "摩利支天（騎豬）"
+      },
+      "slot": 5
     },
     {
       "file": "marici-gold-ground.webp",
-      "wall": "wall/marici-gold-ground.webp",
       "hall": "baosheng",
-      "side": "e",
-      "title": { "en": "Mārīcī (gold ground)", "zh-Hant": "摩利支天（金地）" }
+      "title": {
+        "en": "Mārīcī (gold ground)",
+        "zh-Hant": "摩利支天（金地）"
+      },
+      "slot": 6
     },
     {
       "file": "marici-chariot.webp",
-      "wall": "wall/marici-chariot.webp",
       "hall": "baosheng",
-      "side": "e",
-      "title": { "en": "Mārīcī on pig chariot", "zh-Hant": "摩利支天（豬車）" }
+      "title": {
+        "en": "Mārīcī on pig chariot",
+        "zh-Hant": "摩利支天（豬車）"
+      },
+      "slot": 7
     },
     {
       "file": "marici-chariot-embers.webp",
-      "wall": "wall/marici-chariot-embers.webp",
       "hall": "baosheng",
-      "side": "e",
-      "title": { "en": "Mārīcī on pig chariot (ember sky)", "zh-Hant": "摩利支天（豬車·赭空）" }
+      "title": {
+        "en": "Mārīcī on pig chariot (ember sky)",
+        "zh-Hant": "摩利支天（豬車·赭空）"
+      },
+      "slot": 8
     },
-
     {
       "file": "shakyamuni-disciples.webp",
-      "wall": "wall/shakyamuni-disciples.webp",
       "hall": "wenshu",
-      "title": { "en": "Śākyamuni Buddha with two disciples", "zh-Hant": "釋迦牟尼佛與二弟子" }
+      "title": {
+        "en": "Śākyamuni Buddha with two disciples",
+        "zh-Hant": "釋迦牟尼佛與二弟子"
+      },
+      "slot": 3
     },
     {
       "file": "shakyamuni-red.webp",
-      "wall": "wall/shakyamuni-red.webp",
       "hall": "wenshu",
-      "title": { "en": "Śākyamuni Buddha (red ground)", "zh-Hant": "釋迦牟尼佛（紅底）" }
+      "title": {
+        "en": "Śākyamuni Buddha (red ground)",
+        "zh-Hant": "釋迦牟尼佛（紅底）"
+      },
+      "slot": 6
     },
     {
       "file": "shakyamuni-blue.webp",
-      "wall": "wall/shakyamuni-blue.webp",
       "hall": "wenshu",
-      "title": { "en": "Śākyamuni Buddha (navy ground)", "zh-Hant": "釋迦牟尼佛（藍底）" }
+      "title": {
+        "en": "Śākyamuni Buddha (navy ground)",
+        "zh-Hant": "釋迦牟尼佛（藍底）"
+      },
+      "slot": 4
     },
     {
       "file": "samantabhadra.webp",
-      "wall": "wall/samantabhadra.webp",
       "hall": "wenshu",
-      "title": { "en": "Samantabhadra on white elephant", "zh-Hant": "普賢菩薩" }
+      "title": {
+        "en": "Samantabhadra on white elephant",
+        "zh-Hant": "普賢菩薩"
+      },
+      "slot": 7
+    },
+    {
+      "file": "padmasambhava-refuge-field.webp",
+      "hall": "zangmi",
+      "title": {
+        "en": "Padmasambhava refuge field",
+        "zh-Hant": "蓮花生大士皈依境（廣聚）"
+      }
+    },
+    {
+      "file": "avalokiteshvara-peony.webp",
+      "hall": "guanyin",
+      "title": {
+        "en": "Avalokiteśvara amid peonies",
+        "zh-Hant": "四臂觀音（牡丹）"
+      }
+    },
+    {
+      "file": "manjushri-six-armed.webp",
+      "hall": "guoxue",
+      "title": {
+        "en": "Manjuśrī (six-armed)",
+        "zh-Hant": "文殊菩薩（六臂）"
+      }
+    },
+    {
+      "file": "yellow-jambhala-citron.webp",
+      "hall": "caishen",
+      "title": {
+        "en": "Yellow Jambhala (citron)",
+        "zh-Hant": "黃財神（持柑）"
+      }
+    },
+    {
+      "file": "red-tara.webp",
+      "hall": "chengjiu",
+      "title": {
+        "en": "Red Tārā",
+        "zh-Hant": "紅度母"
+      }
+    },
+    {
+      "file": "mahakala-six-armed.webp",
+      "hall": "caishen",
+      "title": {
+        "en": "Mahākāla (six-armed)",
+        "zh-Hant": "六臂大黑天"
+      }
+    },
+    {
+      "file": "white-tara-assembly.webp",
+      "hall": "chengjiu",
+      "title": {
+        "en": "White Tārā with assembly",
+        "zh-Hant": "白度母與聖眾"
+      }
+    },
+    {
+      "file": "white-tara-longevity-trinity.webp",
+      "hall": "chengjiu",
+      "title": {
+        "en": "White Tārā longevity trinity",
+        "zh-Hant": "白度母長壽三尊"
+      }
+    },
+    {
+      "file": "gesar-assembly.webp",
+      "hall": "zangmi",
+      "title": {
+        "en": "King Gesar with assembly",
+        "zh-Hant": "格薩爾王與眷屬"
+      }
+    },
+    {
+      "file": "wrathful-protector-retinue.webp",
+      "hall": "caishen",
+      "title": {
+        "en": "Wrathful protector with retinue",
+        "zh-Hant": "忿怒護法與眷屬"
+      }
+    },
+    {
+      "file": "chakrasamvara-dakinis.webp",
+      "hall": "zangmi",
+      "title": {
+        "en": "Cakrasaṃvara with ḍākinīs",
+        "zh-Hant": "勝樂金剛與空行母"
+      }
+    },
+    {
+      "file": "vajrayogini.webp",
+      "hall": "zangmi",
+      "title": {
+        "en": "Vajrayoginī",
+        "zh-Hant": "金剛瑜伽母"
+      }
+    },
+    {
+      "file": "chakrasamvara-lineage.webp",
+      "hall": "zangmi",
+      "title": {
+        "en": "Cakrasaṃvara with lineage",
+        "zh-Hant": "勝樂金剛（傳承）"
+      }
+    },
+    {
+      "file": "amitayus-peony.webp",
+      "hall": "chengjiu",
+      "title": {
+        "en": "Amitāyus amid peonies",
+        "zh-Hant": "無量壽佛（牡丹）"
+      }
+    },
+    {
+      "file": "shakyamuni-lion-throne.webp",
+      "hall": "wenshu",
+      "title": {
+        "en": "Śākyamuni on lion throne",
+        "zh-Hant": "釋迦牟尼（獅座）"
+      },
+      "slot": 5
+    },
+    {
+      "file": "avalokiteshvara-dark-floral.webp",
+      "hall": "guanyin",
+      "title": {
+        "en": "Avalokiteśvara (dark floral)",
+        "zh-Hant": "四臂觀音（深藍花卉）"
+      }
     }
   ]
 }

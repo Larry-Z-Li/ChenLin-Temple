@@ -1,27 +1,29 @@
 /**
- * Dev page (npm run dev → http://localhost:5173/thangka-mocks.html?hall=chengjiu):
- * one real hall interior via buildHall (no layout copy). Default 成就苑; ?hall=dongmi etc.
- * (Replaces the old side-wall-only thangka mock.)
+ * Dev page (npm run dev → http://localhost:5173/hall-mocks.html?hall=chengjiu):
+ * one real hall interior via buildHall. Default 成就苑; ?hall=… & optional ?lang=…
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildHall } from '../buildings/hall';
-import { HALLS, PLATFORM_H } from '../config/layout';
+import { HALLS } from '../config/layout';
 import { loadModelMap, loadThangkas } from '../content/manifest';
 import type { WorldContext } from '../core/context';
 import { CollisionWorld } from '../core/collisions';
 import { Ground } from '../core/ground';
 import { InteractionSystem } from '../core/interaction';
 import { initModelLoading } from '../core/modelLoader';
-import { t, type I18nKey } from '../i18n';
+import { DEFAULT_LOCALE, getLocale, LOCALES, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
 
-const hallId = new URLSearchParams(location.search).get('hall') || 'chengjiu';
+const params = new URLSearchParams(location.search);
+const hallId = params.get('hall') || 'chengjiu';
+const langParam = params.get('lang');
+await setLocale(langParam && LOCALES[langParam] ? langParam : DEFAULT_LOCALE);
+
 const base = HALLS.find((h) => h.id === hallId);
 if (!base) throw new Error(`unknown hall "${hallId}"`);
 /** Same hall at the origin so the mock camera stays simple. */
 const def = { ...base, x: 0, z: 0 };
-const hallName = t(def.nameKey as I18nKey);
 
 const canvas = document.querySelector('canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -62,9 +64,47 @@ const ctx: WorldContext = {
 const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
 buildHall(ctx, def, models, thangkas);
 
-(document.getElementById('caption') as HTMLElement).textContent =
-  `${hallName} · ${def.id} — arrows / WASD walk (no avatar)`;
-document.title = `殿內 · ${hallName}`;
+const altarBtn = document.getElementById('altar') as HTMLButtonElement;
+const doorBtn = document.getElementById('door') as HTMLButtonElement;
+const nightBtn = document.getElementById('night') as HTMLButtonElement;
+const langSel = document.getElementById('lang') as HTMLSelectElement;
+const hallsEl = document.getElementById('halls') as HTMLElement;
+
+langSel.replaceChildren(
+  ...Object.entries(LOCALES).map(([code, { label }]) => {
+    const o = document.createElement('option');
+    o.value = code;
+    o.textContent = label;
+    return o;
+  }),
+);
+
+const hrefFor = (id: string) => {
+  const q = new URLSearchParams({ hall: id, lang: getLocale() });
+  return `?${q}`;
+};
+
+const paintChrome = () => {
+  const zh = getLocale().startsWith('zh');
+  document.title = `${t(def.nameKey as I18nKey)} · ${def.id}`;
+  altarBtn.textContent = zh ? '佛前' : 'Altar';
+  doorBtn.textContent = zh ? '門口' : 'Door';
+  nightBtn.textContent = night ? (zh ? '日' : 'Day') : (zh ? '夜' : 'Night');
+  langSel.value = getLocale();
+  hallsEl.replaceChildren(
+    ...HALLS.filter((h) => h.kind === 'hall').map((h) => {
+      const a = document.createElement('a');
+      a.href = hrefFor(h.id);
+      a.textContent = t(h.nameKey as I18nKey);
+      if (h.id === def.id) a.className = 'current';
+      return a;
+    }),
+  );
+};
+
+let night = false;
+paintChrome();
+onLocaleChange(paintChrome);
 
 const hd = def.depth / 2;
 /** First-person feet on the floor; yaw from the look direction (orbit still aims the view). */
@@ -80,19 +120,25 @@ const lookAltar = () => placeEye(0, hd * 0.2, 0, -hd + 2);
 const lookDoor = () => placeEye(0, hd - 1.5, 0, 0);
 lookAltar();
 
-(document.getElementById('altar') as HTMLButtonElement).onclick = lookAltar;
-(document.getElementById('door') as HTMLButtonElement).onclick = lookDoor;
-
-let night = false;
-const toggle = document.getElementById('night') as HTMLButtonElement;
-toggle.onclick = () => {
+altarBtn.onclick = lookAltar;
+doorBtn.onclick = lookDoor;
+nightBtn.onclick = () => {
   night = !night;
-  toggle.textContent = night ? '日 · day' : '夜 · night';
+  paintChrome();
   scene.background = night ? nightBg.clone() : dayBg.clone();
   hemi.intensity = night ? 0.12 : 1.0;
   sun.intensity = night ? 0.1 : 1.4;
   fill.intensity = night ? 40 : 0;
   scene.environmentIntensity = night ? 0.08 : 0.55;
+};
+
+langSel.onchange = async () => {
+  const next = langSel.value;
+  if (!LOCALES[next] || next === getLocale()) return;
+  const url = new URL(location.href);
+  url.searchParams.set('lang', next);
+  history.replaceState(null, '', url);
+  await setLocale(next);
 };
 
 /** Arrow keys / WASD: walk the hall at eye height (no figure). ←→ turn, ↑↓ / WS forward-back, AD strafe. */
