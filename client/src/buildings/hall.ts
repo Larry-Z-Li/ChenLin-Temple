@@ -499,24 +499,27 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     };
     /** The scroll as hung (the small copy where there is one: the full image is for the viewer). */
     const scrollOf = (entry: ThangkaEntry | null) => buildThangka(entry && entry.wall ? { ...entry, file: entry.wall } : entry, THANGKA_W, THANGKA_H);
-    // Back wall, in the gap between the two 光明燈 grids (東密: 兩界曼荼羅). Facing the altar: −x is west (金剛界), +x is
-    // east (胎藏界); entries keep index order west → east. Spread evenly across the clear stretch (the grids' inner edge,
-    // see hallLanterns: centred (2 + hw) / 2 out, 6.4 m wide); any that do not fit go on the side walls.
+    // Back wall, in the gap between the two 光明燈 grids (東密: 兩界曼荼羅; 成就苑: 二十一尊度母 / 三十五佛). Facing the altar:
+    // −x is west, +x is east; entries keep index order west → east. A pair is centres at ±2.5 m (gaps between the
+    // three deities); otherwise spread across the clear stretch (grids' inner edge, see hallLanterns). Any that do
+    // not fit go on the side walls.
     const overflow: ThangkaEntry[] = [];
     if (behind.length && def.thangkas > 0) {
       const wallZ = back + T / 2 + 0.05;
       const clear = (2 + hw) / 2 - 3.2 - 0.15, frameW = THANGKA_W + 0.16 * (THANGKA_W / 1.5) * 2, gap = 0.25;
-      const fit = Math.max(0, Math.floor((2 * clear + gap) / (frameW + gap)));
+      const fit = Math.max(behind.length === 2 ? 2 : 0, Math.floor((2 * clear + gap) / (frameW + gap)));
       const shown = behind.slice(0, fit);
       if (behind.length > fit) {
         overflow.push(...behind.slice(fit));
         if (import.meta.env.DEV) console.warn(`[thangka] ${def.id}: room for ${fit} scrolls on the back wall, ${behind.length - fit} moved to the side walls`);
       }
-      const reach = clear - frameW / 2; // the outer centres
+      // Pair: ±2.5 m (東密 / 成就苑); else outer centres at the clear stretch's edge.
+      const reach = shown.length === 2 ? 2.5 : clear - frameW / 2;
+      const backTy = ty + 0.8; // 0.8 m higher than the side-wall scrolls (clear of the umbrellas / statue heads)
       shown.forEach((entry, i) => {
         const tx = hx + (shown.length === 1 ? 0 : -reach + (i * 2 * reach) / (shown.length - 1));
         const scroll = scrollOf(entry);
-        scroll.position.set(tx, ty, wallZ);
+        scroll.position.set(tx, backTy, wallZ);
         g.add(scroll);
         // Stand in the walkway between the altar's back and the wall (reached round the altar's ends) to view.
         ctx.interactions.add({ id: `thangka-${def.id}-back-${i}`, x: tx, z: wallZ + 1.4, radius: 2.2, ...view(entry) });

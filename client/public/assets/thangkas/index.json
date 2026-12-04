@@ -209,6 +209,16 @@
       "title": { "en": "Padmasambhava (navy ground)", "zh-Hant": "蓮花生大士（藍底）" }
     },
     {
+      "file": "padmasambhava-refuge-tree.webp",
+      "hall": "zangmi",
+      "title": { "en": "Padmasambhava refuge tree", "zh-Hant": "蓮花生大士皈依境" }
+    },
+    {
+      "file": "amitabha-assembly.webp",
+      "hall": "zangmi",
+      "title": { "en": "Amitābha with assembly", "zh-Hant": "阿彌陀佛與聖眾" }
+    },
+    {
       "file": "gesar.webp",
       "wall": "wall/gesar.webp",
       "hall": "zangmi",
@@ -226,6 +236,23 @@
       "wall": "wall/green-tara-blue.webp",
       "hall": "chengjiu",
       "title": { "en": "Green Tārā (navy ground)", "zh-Hant": "綠度母（藍底）" }
+    },
+    {
+      "file": "green-tara-twenty-one.webp",
+      "hall": "chengjiu",
+      "where": "altar-back",
+      "title": { "en": "Green Tārā with Twenty-one Tārās", "zh-Hant": "綠度母與二十一尊度母" }
+    },
+    {
+      "file": "thirty-five-buddhas.webp",
+      "hall": "chengjiu",
+      "where": "altar-back",
+      "title": { "en": "Thirty-five Confession Buddhas", "zh-Hant": "三十五佛" }
+    },
+    {
+      "file": "green-tara-twenty-one-palace.webp",
+      "hall": "chengjiu",
+      "title": { "en": "Green Tārā with Twenty-one Tārās (palace)", "zh-Hant": "綠度母與二十一尊度母（宮殿）" }
     },
     {
       "file": "white-tara-blue.webp",
