@@ -526,9 +526,9 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         ctx.interactions.add({ id: `thangka-${def.id}-back-${i}`, x: tx, z: wallZ + 1.4, radius: 2.2, ...view(entry) });
       });
     }
-    // Side walls: the hall's own paintings first, then (never the same one twice) the general ones: untagged, Śākyamuni,
-    // then mandalas, none already in this hall. Only once all are used does it repeat, round the list (so a repeat is
-    // never on the facing or an adjacent scroll).
+    // Side walls: hall's own set first. If entries name a side (`w`/`e`, as you face the altar), each wall uses only
+    // that side (寶光明: Marici on the left/west, 不動明王 on the right/east — never Marici on the right). Untagged own
+    // entries may hang on either wall. Empty hall → untagged / Śākyamuni / mandalas. Empty side → blank silk.
     if (def.thangkas > 0) {
       const used = new Set([...own, ...behind].map((e) => e.file));
       const general = [
@@ -536,9 +536,35 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         ...thangkas.filter((e) => e.hall && e.hall !== def.id && e.where !== 'altar-back' && /^shakyamuni/.test(e.file)),
         ...thangkas.filter((e) => e.hall && e.hall !== def.id && e.where !== 'altar-back' && /mandala/.test(e.file)),
       ].filter((e) => !used.has(e.file));
-      const list = [...overflow, ...own, ...general];
-      let k = 0;
-      const next = () => (list.length ? list[k++ % list.length] : null);
+      const sided = own.some((e) => e.side === 'w' || e.side === 'e');
+      const either = own.filter((e) => !e.side);
+      const pool = (side: 'w' | 'e') => {
+        if (sided) return [...own.filter((e) => e.side === side), ...either];
+        if (own.length || overflow.length) return [...overflow, ...own];
+        return general;
+      };
+      // One list for both walls when untagged (shared cursor); per-side lists when tagged.
+      const shared = sided ? null : pool('w');
+      const west = sided ? pool('w') : shared!;
+      const east = sided ? pool('e') : shared!;
+      // Every hall: hang each eligible painting once before any repeat (西密 7→6 unique;
+      // 準提 2 for 6 must repeat; 寶光明 still respects w/e pools).
+      const hung = new Set<string>();
+      const cursor = new Map<ThangkaEntry[], number>();
+      const next = (list: ThangkaEntry[]) => {
+        if (!list.length) return null;
+        const start = cursor.get(list) ?? 0;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[(start + i) % list.length];
+          if (hung.has(e.file)) continue;
+          hung.add(e.file);
+          cursor.set(list, (start + i + 1) % list.length);
+          return e;
+        }
+        const e = list[start % list.length];
+        cursor.set(list, (start + 1) % list.length);
+        return e;
+      };
       /** `wallX`: the wall's inner face; `n`: into the room (+1 the west wall, -1 the east). */
       const hangSide = (entry: ThangkaEntry | null, wallX: number, n: 1 | -1, tz: number, side: 'w' | 'e') => {
         const scroll = scrollOf(entry);
@@ -549,8 +575,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         ctx.interactions.add({ id: `thangka-${def.id}-${side}-${tz.toFixed(2)}`, x: wallX + n * 1.6, z: tz, radius: 2.4, ...view(entry) });
       };
       for (const tz of thangkaZs) {
-        hangSide(next(), hx - hw + T / 2, 1, tz, 'w');
-        hangSide(next(), hx + hw - T / 2, -1, tz, 'e');
+        hangSide(next(west), hx - hw + T / 2, 1, tz, 'w');
+        hangSide(next(east), hx + hw - T / 2, -1, tz, 'e');
       }
     }
   }

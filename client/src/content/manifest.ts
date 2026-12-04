@@ -64,6 +64,11 @@ export interface ThangkaEntry {
    * (`altar-back`: e.g. 東密's two-realm mandalas). Altar-back scrolls are not also cycled on the sides.
    */
   where?: 'side' | 'altar-back';
+  /**
+   * Side wall when facing the altar: `w` = west = left (e.g. 寶光明's Marici), `e` = east = right
+   * (e.g. 不動明王). Omit to use on either side.
+   */
+  side?: 'w' | 'e';
 }
 
 const cache = new Map<string, Promise<unknown>>();

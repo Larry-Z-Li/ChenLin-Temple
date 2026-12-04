@@ -191,16 +191,16 @@
       "title": { "en": "Amitābha", "zh-Hant": "阿彌陀佛" }
     },
     {
-      "file": "chakrasamvara.webp",
-      "wall": "wall/chakrasamvara.webp",
+      "file": "amitabha-assembly.webp",
+      "wall": "wall/amitabha-assembly.webp",
       "hall": "zangmi",
-      "title": { "en": "Cakrasaṃvara", "zh-Hant": "勝樂金剛" }
+      "title": { "en": "Amitābha with assembly", "zh-Hant": "阿彌陀佛與聖眾" }
     },
     {
-      "file": "padmasambhava-retinue.webp",
-      "wall": "wall/padmasambhava-retinue.webp",
+      "file": "padmasambhava-refuge-tree.webp",
+      "wall": "wall/padmasambhava-refuge-tree.webp",
       "hall": "zangmi",
-      "title": { "en": "Padmasambhava with consorts and manifestations", "zh-Hant": "蓮花生大士與佛母" }
+      "title": { "en": "Padmasambhava refuge tree", "zh-Hant": "蓮花生大士皈依境" }
     },
     {
       "file": "padmasambhava-blue.webp",
@@ -209,14 +209,16 @@
       "title": { "en": "Padmasambhava (navy ground)", "zh-Hant": "蓮花生大士（藍底）" }
     },
     {
-      "file": "padmasambhava-refuge-tree.webp",
+      "file": "padmasambhava-retinue.webp",
+      "wall": "wall/padmasambhava-retinue.webp",
       "hall": "zangmi",
-      "title": { "en": "Padmasambhava refuge tree", "zh-Hant": "蓮花生大士皈依境" }
+      "title": { "en": "Padmasambhava with consorts and manifestations", "zh-Hant": "蓮花生大士與佛母" }
     },
     {
-      "file": "amitabha-assembly.webp",
+      "file": "chakrasamvara.webp",
+      "wall": "wall/chakrasamvara.webp",
       "hall": "zangmi",
-      "title": { "en": "Amitābha with assembly", "zh-Hant": "阿彌陀佛與聖眾" }
+      "title": { "en": "Cakrasaṃvara", "zh-Hant": "勝樂金剛" }
     },
     {
       "file": "gesar.webp",
@@ -239,18 +241,21 @@
     },
     {
       "file": "green-tara-twenty-one.webp",
+      "wall": "wall/green-tara-twenty-one.webp",
       "hall": "chengjiu",
       "where": "altar-back",
       "title": { "en": "Green Tārā with Twenty-one Tārās", "zh-Hant": "綠度母與二十一尊度母" }
     },
     {
       "file": "thirty-five-buddhas.webp",
+      "wall": "wall/thirty-five-buddhas.webp",
       "hall": "chengjiu",
       "where": "altar-back",
       "title": { "en": "Thirty-five Confession Buddhas", "zh-Hant": "三十五佛" }
     },
     {
       "file": "green-tara-twenty-one-palace.webp",
+      "wall": "wall/green-tara-twenty-one-palace.webp",
       "hall": "chengjiu",
       "title": { "en": "Green Tārā with Twenty-one Tārās (palace)", "zh-Hant": "綠度母與二十一尊度母（宮殿）" }
     },
@@ -289,7 +294,55 @@
       "file": "marici.webp",
       "wall": "wall/marici.webp",
       "hall": "baosheng",
+      "side": "w",
       "title": { "en": "Mārīcī, Goddess of Light", "zh-Hant": "摩利支天" }
+    },
+    {
+      "file": "marici-sow-face.webp",
+      "wall": "wall/marici-sow-face.webp",
+      "hall": "baosheng",
+      "side": "w",
+      "title": { "en": "Mārīcī (sow face)", "zh-Hant": "摩利支天（豬面）" }
+    },
+    {
+      "file": "cundi-eighteen-armed.webp",
+      "wall": "wall/cundi-eighteen-armed.webp",
+      "hall": "yangsheng",
+      "title": { "en": "Cundī (eighteen-armed)", "zh-Hant": "準提菩薩（十八臂）" }
+    },
+    {
+      "file": "cundi-naga-lotus.webp",
+      "wall": "wall/cundi-naga-lotus.webp",
+      "hall": "yangsheng",
+      "title": { "en": "Cundī on naga lotus", "zh-Hant": "準提菩薩（龍扶蓮座）" }
+    },
+    {
+      "file": "marici-boar.webp",
+      "wall": "wall/marici-boar.webp",
+      "hall": "baosheng",
+      "side": "w",
+      "title": { "en": "Mārīcī on boar", "zh-Hant": "摩利支天（騎豬）" }
+    },
+    {
+      "file": "marici-gold-ground.webp",
+      "wall": "wall/marici-gold-ground.webp",
+      "hall": "baosheng",
+      "side": "e",
+      "title": { "en": "Mārīcī (gold ground)", "zh-Hant": "摩利支天（金地）" }
+    },
+    {
+      "file": "marici-chariot.webp",
+      "wall": "wall/marici-chariot.webp",
+      "hall": "baosheng",
+      "side": "e",
+      "title": { "en": "Mārīcī on pig chariot", "zh-Hant": "摩利支天（豬車）" }
+    },
+    {
+      "file": "marici-chariot-embers.webp",
+      "wall": "wall/marici-chariot-embers.webp",
+      "hall": "baosheng",
+      "side": "e",
+      "title": { "en": "Mārīcī on pig chariot (ember sky)", "zh-Hant": "摩利支天（豬車·赭空）" }
     },
 
     {
