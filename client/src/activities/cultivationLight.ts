@@ -22,7 +22,7 @@ const BEAM_FRAG = /* glsl */ `
     float flow = 0.55 + 0.45 * sin(vUv.y * uLen * 2.4 - uTime * 7.0);
     float flow2 = 0.5 + 0.5 * sin(vUv.y * uLen * 6.1 - uTime * 12.0 + 1.7);
     float ends = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.93, vUv.y);
-    float a = (core * (0.8 + 0.2 * flow) + halo * (0.3 + 0.12 * flow2)) * (0.65 + 0.35 * uPulse) * ends * uFade; // (its ripple kept low, asked: it had flickered)
+    float a = (core * (0.7 + 0.18 * flow) + halo * (0.2 + 0.08 * flow2)) * (0.65 + 0.35 * uPulse) * ends * uFade; // (its ripple kept low, asked: it had flickered)
     gl_FragColor = vec4(vec3(1.0, 0.985, 0.95) * a, a);
   }`;
 const MOTE_VERT = /* glsl */ `
@@ -141,8 +141,8 @@ export class CultivationLight {
     const pulse = 0.5 + 0.1 * Math.sin(this.time * 1.6) + 0.02 * Math.sin(this.time * 4.1); // (a slow, shallow breath: 0.38–0.62, asked steadier; it had swung 0–1)
     u.uPulse.value = pulse;
     u.uFade.value = fade;
-    this.outGlow.material.opacity = fade * (0.55 + 0.45 * pulse);
-    this.inGlow.material.opacity = fade * (0.5 + 0.5 * pulse);
+    this.outGlow.material.opacity = fade * (0.3 + 0.2 * pulse); // (about half what it was: asked, too bright in the void)
+    this.inGlow.material.opacity = fade * (0.27 + 0.2 * pulse);
     this.outGlow.scale.setScalar(0.9 + 0.5 * pulse);
     this.inGlow.scale.setScalar(0.8 + 0.6 * pulse);
     // down inside you: it sets off once the beam is full on, takes a couple of seconds to reach the navel, and rests there
@@ -157,7 +157,7 @@ export class CultivationLight {
     d.uLen.value = d.uA.value.distanceTo(d.uB.value);
     d.uFade.value = k > 0.01 ? fade : 0;
     this.bellyGlow.position.copy(d.uB.value); // (its head as it runs down, then the navel's glow)
-    this.bellyGlow.material.opacity = k > 0.01 ? fade * (0.35 + 0.35 * k) * (0.7 + 0.3 * pulse) : 0;
+    this.bellyGlow.material.opacity = k > 0.01 ? fade * (0.22 + 0.22 * k) * (0.7 + 0.3 * pulse) : 0;
     this.bellyGlow.scale.setScalar(0.45 + 0.35 * k + 0.2 * pulse);
   }
 
