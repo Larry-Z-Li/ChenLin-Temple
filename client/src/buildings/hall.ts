@@ -511,10 +511,12 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
     // Back wall, centre gap between the two 光明燈 grids: behind the statues (東密: 兩界曼荼羅).
     // Visitor facing the altar: −x is west (金剛界), +x is east (胎藏界); entries keep index order west → east.
+    // A pair is spread wide (near the side deities) so the middle Buddha does not hide both from the aisle.
     if (behind.length) {
       const wallZ = back + T / 2 + 0.05;
       const n = behind.length;
-      const span = Math.min(altarW * 0.85, 7.2);
+      // Lantern grids leave ~±5.3 m clear; keep scroll outer edges inside that. For two, centres ~±4.1 m.
+      const span = n === 2 ? Math.min(Math.max(altarW * 0.62, THANGKA_W * 2 + 3.6), 8.2) : Math.min(altarW * 0.85, 7.2);
       behind.forEach((entry, i) => {
         const tx = hx - span / 2 + (i + 0.5) * (span / n);
         const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
