@@ -476,36 +476,62 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
-  // ---- Thangkas on the side walls: hanging scrolls, each with its painting set in the silk; before one, E shows it
-  // whole (see ui/thangkaView) ----
-  if (!isShrine && def.thangkas > 0) {
-    const pool = thangkas.filter((e) => !e.hall || e.hall === def.id);
-    let k = 0;
-    const next = () => (pool.length ? pool[k++ % pool.length] : null);
+  // ---- Thangkas: side-wall scrolls, and (where tagged) on the back wall behind the altar ----
+  // Each with its painting set in the silk; before one, E shows it whole (see ui/thangkaView).
+  if (!isShrine && !def.lamps) {
+    const forHall = thangkas.filter((e) => !e.hall || e.hall === def.id);
+    const pool = forHall.filter((e) => e.where !== 'altar-back');
+    const behind = forHall.filter((e) => e.where === 'altar-back');
     // (a large scroll, 2.4 × 3.6 m of painting, the paintings' own proportions, from just under the eaves: its foot
     // some 1.7 m up, over the lamp table)
     const ty = F + Math.min(H - 0.5, 5.8);
-    /** `wallX`: the wall's inner face; `n`: into the room (+1 the west wall, -1 the east). */
-    const hang = (entry: ThangkaEntry | null, wallX: number, n: 1 | -1, tz: number, side: 'w' | 'e') => {
-      const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
-      scroll.position.set(wallX + n * 0.04, ty, tz);
-      scroll.rotation.y = (n * Math.PI) / 2;
-      g.add(scroll);
-      if (!entry) return;
-      ctx.interactions.add({
-        id: `thangka-${def.id}-${side}-${tz.toFixed(2)}`,
-        x: wallX + n * 1.6,
-        z: tz,
-        radius: 2.4,
-        prompt: () => ({ text: t('prompt.viewThangka', { name: localized(entry.title) || t('prompt.thangka') }) }),
-        onInteract: () => showThangka(assetUrl('thangkas', entry.file), localized(entry.title) || t('prompt.thangka')),
-      });
+    const view = (entry: ThangkaEntry) => {
+      const name = localized(entry.title) || t('prompt.thangka');
+      return {
+        prompt: () => ({ text: t('prompt.viewThangka', { name }) }),
+        onInteract: () => showThangka(assetUrl('thangkas', entry.file), name),
+      };
     };
-    for (const tz of thangkaZs) {
-      hang(next(), hx - hw + T / 2, 1, tz, 'w');
-      hang(next(), hx + hw - T / 2, -1, tz, 'e');
+    if (def.thangkas > 0) {
+      let k = 0;
+      const next = () => (pool.length ? pool[k++ % pool.length] : null);
+      /** `wallX`: the wall's inner face; `n`: into the room (+1 the west wall, -1 the east). */
+      const hangSide = (entry: ThangkaEntry | null, wallX: number, n: 1 | -1, tz: number, side: 'w' | 'e') => {
+        const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
+        scroll.position.set(wallX + n * 0.04, ty, tz);
+        scroll.rotation.y = (n * Math.PI) / 2;
+        g.add(scroll);
+        if (!entry) return;
+        ctx.interactions.add({ id: `thangka-${def.id}-${side}-${tz.toFixed(2)}`, x: wallX + n * 1.6, z: tz, radius: 2.4, ...view(entry) });
+      };
+      for (const tz of thangkaZs) {
+        hangSide(next(), hx - hw + T / 2, 1, tz, 'w');
+        hangSide(next(), hx + hw - T / 2, -1, tz, 'e');
+      }
     }
-    // (the back wall is the lantern wall now: no thangkas there)
+    // Back wall, centre gap between the two 光明燈 grids: behind the statues (東密: 兩界曼荼羅).
+    // Visitor facing the altar: −x is west (金剛界), +x is east (胎藏界); entries keep index order west → east.
+    // A pair is spread wide (near the side deities) so the middle Buddha does not hide both from the aisle.
+    if (behind.length) {
+      const wallZ = back + T / 2 + 0.05;
+      const n = behind.length;
+      // Lantern grids leave ~±5.3 m clear; for two, centres at ±4.9 m so the middle Buddha leaves both readable from the aisle.
+      const span = n === 2 ? 9.8 : Math.min(altarW * 0.85, 7.2);
+      behind.forEach((entry, i) => {
+        const tx = hx - span / 2 + (i + 0.5) * (span / n);
+        const scroll = buildThangka(entry, THANGKA_W, THANGKA_H);
+        scroll.position.set(tx, ty, wallZ);
+        g.add(scroll);
+        // Stand in the walkway between altar back and wall (or beside the altar) to view.
+        ctx.interactions.add({
+          id: `thangka-${def.id}-back-${i}`,
+          x: tx,
+          z: wallZ + 1.4,
+          radius: 2.2,
+          ...view(entry),
+        });
+      });
+    }
   }
   return g;
 }

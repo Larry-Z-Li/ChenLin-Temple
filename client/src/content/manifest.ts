@@ -57,6 +57,11 @@ export interface ThangkaEntry {
   title?: LocalText;
   /** Restrict to one hall id (see config/layout.ts); omit to use anywhere. */
   hall?: string;
+  /**
+   * Where it hangs: side walls (default), or the back wall behind the altar statues
+   * (`altar-back`: e.g. 東密's two-realm mandalas). Altar-back scrolls are not also cycled on the sides.
+   */
+  where?: 'side' | 'altar-back';
 }
 
 const cache = new Map<string, Promise<unknown>>();
