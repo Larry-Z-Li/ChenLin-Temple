@@ -243,11 +243,11 @@
       "slot": 6
     },
     {
-      "file": "manjushri-blue.webp",
+      "file": "manjushri-torana.webp",
       "hall": "guoxue",
       "title": {
-        "en": "Mañjuśrī (navy ground)",
-        "zh-Hant": "文殊菩薩（藍底）"
+        "en": "Mañjuśrī on torana throne",
+        "zh-Hant": "文殊菩薩（寶座）"
       },
       "slot": 4
     },
@@ -865,7 +865,7 @@
         "en": "Kṣitigarbha on lion throne",
         "zh-Hant": "地藏王菩薩（獅座）"
       },
-      "slot": 2
+      "slot": 4
     },
     {
       "file": "ksitigarbha-gold-standing.webp",
@@ -874,7 +874,7 @@
         "en": "Kṣitigarbha (gold on black)",
         "zh-Hant": "地藏王菩薩（金線）"
       },
-      "slot": 4
+      "slot": 2
     },
     {
       "file": "vajrasattva.webp",
@@ -1505,10 +1505,10 @@
       }
     },
     {
-      "file": "manjushri-torana.webp",
+      "file": "manjushri-blue.webp",
       "title": {
-        "en": "Mañjuśrī on torana throne",
-        "zh-Hant": "文殊菩薩（寶座）"
+        "en": "Mañjuśrī (navy ground)",
+        "zh-Hant": "文殊菩薩（藍底）"
       }
     },
     {
