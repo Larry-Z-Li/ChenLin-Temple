@@ -1447,6 +1447,76 @@
         "en": "Yellow Jambhala with Ratnasambhava",
         "zh-Hant": "黃財神（寶生佛）"
       }
+    },
+    {
+      "file": "padmasambhava-peony-gold.webp",
+      "title": {
+        "en": "Padmasambhava amid peonies (gold on black)",
+        "zh-Hant": "蓮花生大士（牡丹·金線）"
+      }
+    },
+    {
+      "file": "white-tara-lion-throne-alt.webp",
+      "title": {
+        "en": "White Tārā on lion throne",
+        "zh-Hant": "白度母（獅座）"
+      }
+    },
+    {
+      "file": "yellow-jambhala-assembly.webp",
+      "title": {
+        "en": "Yellow Jambhala with assembly",
+        "zh-Hant": "黃財神與聖眾"
+      }
+    },
+    {
+      "file": "yellow-jambhala-citron-landscape.webp",
+      "title": {
+        "en": "Yellow Jambhala (citron, landscape)",
+        "zh-Hant": "黃財神（持柑·山水）"
+      }
+    },
+    {
+      "file": "yellow-jambhala-four-kings.webp",
+      "title": {
+        "en": "Yellow Jambhala with Four Heavenly Kings",
+        "zh-Hant": "黃財神與四大天王"
+      }
+    },
+    {
+      "file": "yellow-jambhala-peony.webp",
+      "title": {
+        "en": "Yellow Jambhala amid peonies",
+        "zh-Hant": "黃財神（牡丹）"
+      }
+    },
+    {
+      "file": "manjushri-orange-peony.webp",
+      "title": {
+        "en": "Mañjuśrī amid peonies (ochre)",
+        "zh-Hant": "文殊菩薩（牡丹·赭地）"
+      }
+    },
+    {
+      "file": "manjushri-floral-circle.webp",
+      "title": {
+        "en": "Mañjuśrī in floral circle",
+        "zh-Hant": "文殊菩薩（花環）"
+      }
+    },
+    {
+      "file": "manjushri-torana.webp",
+      "title": {
+        "en": "Mañjuśrī on torana throne",
+        "zh-Hant": "文殊菩薩（寶座）"
+      }
+    },
+    {
+      "file": "manjushri-torana-gold.webp",
+      "title": {
+        "en": "Mañjuśrī on torana throne (gold on black)",
+        "zh-Hant": "文殊菩薩（寶座·金線）"
+      }
     }
   ]
 }
