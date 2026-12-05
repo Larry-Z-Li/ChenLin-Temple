@@ -524,8 +524,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
     // Slots 1–2: back wall between the 光明燈 grids (pair at ±3 m). With a back door, hang on the
     // residual panels clear of the 4 m opening (hx±2). Taller halls +1 m; ordinary +0.2 m.
-    // One-deity halls: skip. Two-deity: 1 left / 2 right at ±5.5 m (clear of the statues).
-    const backSlots = n >= 2 ? ([1, 2].map((s) => bySlot.get(s)).filter(Boolean) as ThangkaEntry[]) : [];
+    // Two-deity: 1 left / 2 right at ±5.5 m (clear of the statues). One-deity: same panels as multi.
+    const backSlots = ([1, 2].map((s) => bySlot.get(s)).filter(Boolean) as ThangkaEntry[]);
     if (backSlots.length) {
       const wallZ = back + T / 2 + 0.05;
       const both = bySlot.has(1) && bySlot.has(2);
