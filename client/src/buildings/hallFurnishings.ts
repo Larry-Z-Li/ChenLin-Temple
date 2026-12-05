@@ -22,6 +22,8 @@ export interface HallFrame {
   back: number;
   /** Inner face of the front wall. */
   frontInner: number;
+  /** Altar centre line (may differ from hx when a side deity is inset). */
+  altarX: number;
   altarZ: number;
   altarW: number;
   tableZ: number;
@@ -90,9 +92,16 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
     banners.push(b);
     ctx.detailMeshes.push(b);
   };
+  // Hard against the side walls (clear of the scroll face by a hand’s width).
+  const wallX = f.hw - 0.55;
   for (const s of [-1, 1]) {
-    hang(hx + s * (f.altarW / 2 + 0.6), f.altarZ);
-    for (let i = 0; i + 1 < f.thangkaZs.length; i++) hang(hx + s * (f.hw - 1.5), (f.thangkaZs[i] + f.thangkaZs[i + 1]) / 2);
+    hang(f.altarX + s * Math.min(f.hw - 0.55, f.altarW / 2 + 2.2), f.altarZ);
+    if (f.thangkaZs.length) {
+      const z0 = f.thangkaZs[0]!;
+      const z1 = f.thangkaZs[f.thangkaZs.length - 1]!;
+      hang(hx + s * wallX, Math.max(f.back + 2.2, z0 - 1.6));
+      if (f.thangkaZs.length > 1) hang(hx + s * wallX, Math.min(f.frontInner - 1.2, z1 + 1.6));
+    }
   }
 
   // ---- Palace lanterns (宮燈) hanging over the cushions ----

@@ -52,18 +52,22 @@ export interface ListFolder {
 }
 
 export interface ThangkaEntry {
-  /** Image relative to /assets/thangkas/ (portrait, ~2:3, ≤ 2048px tall). */
+  /** Image relative to /assets/thangkas/ (portrait, ~2:3, ≤ 2048px tall). Full-size for the E viewer. */
   file: string;
-  /** A smaller copy (≤ 1024 px) the wall scroll loads, to spare graphics memory; `file` is for the full-size viewer. */
-  wall?: string;
   title?: LocalText;
   /** Restrict to one hall id (see config/layout.ts); omit to use anywhere. */
   hall?: string;
   /**
-   * Where it hangs: side walls (default), or the back wall behind the altar statues
-   * (`altar-back`: e.g. 東密's two-realm mandalas). Altar-back scrolls are not also cycled on the sides.
+   * Exact hang position facing the altar (independent of the hall's world facing):
+   * ```
+   * 1 2   back wall behind the statues (1 left / 2 right; skip on one-deity halls)
+   * 3 6   side walls, nearest the altar
+   * 4 7   side walls, middle
+   * 5 8   side walls, nearest the door
+   * ```
+   * Left column 3–5, right column 6–8. Omit to keep the painting in the catalog but not hang it.
    */
-  where?: 'side' | 'altar-back';
+  slot?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 }
 
 const cache = new Map<string, Promise<unknown>>();
