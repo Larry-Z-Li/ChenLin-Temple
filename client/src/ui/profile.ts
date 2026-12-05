@@ -12,7 +12,7 @@ import { h } from './dom';
 /** The halls as the temple map shows them: south at the top, east on the left. null: the great stupa, a landmark. */
 const MAP: (string | null)[][] = [
   [' ', 'baosheng', ' '],
-  ['wenshu', 'guoxue', 'dizang'],
+  ['xukongzang', 'wenshu', 'dizang'],
   ['dongmi', null, 'zangmi'],
   ['caishen', 'yangsheng', 'guanyin'],
   [' ', 'chengjiu', ' '],
