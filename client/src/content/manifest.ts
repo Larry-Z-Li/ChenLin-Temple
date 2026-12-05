@@ -60,7 +60,7 @@ export interface ThangkaEntry {
   /**
    * Exact hang position facing the altar (independent of the hall's world facing):
    * ```
-   * 1 2   back wall behind the statues
+   * 1 2   back wall behind the statues (1 left / 2 right; skip on one-deity halls)
    * 3 6   side walls, nearest the altar
    * 4 7   side walls, middle
    * 5 8   side walls, nearest the door

@@ -22,6 +22,8 @@ export interface HallFrame {
   back: number;
   /** Inner face of the front wall. */
   frontInner: number;
+  /** Altar centre line (may differ from hx when a side deity is inset). */
+  altarX: number;
   altarZ: number;
   altarW: number;
   tableZ: number;
@@ -91,7 +93,7 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
     ctx.detailMeshes.push(b);
   };
   for (const s of [-1, 1]) {
-    hang(hx + s * (f.altarW / 2 + 0.6), f.altarZ);
+    hang(f.altarX + s * (f.altarW / 2 + 0.6), f.altarZ);
     for (let i = 0; i + 1 < f.thangkaZs.length; i++) hang(hx + s * (f.hw - 1.5), (f.thangkaZs[i] + f.thangkaZs[i + 1]) / 2);
   }
 

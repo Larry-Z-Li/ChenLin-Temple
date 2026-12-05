@@ -393,7 +393,24 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
   // ---- Altar + statue slots (none in a lamp hall: only its terraces of chalices, built by HallLanterns) ----
   const n = def.deities.length;
-  const altarW = isShrine ? 3 : Math.max(5, n * 4.4);
+  // Side deities farther out so they clear back-wall slots 1–2. Back-door halls may widen the altar;
+  // closed-back halls keep altarW and only pull the flanks toward the ends.
+  const endPad = 1.7;
+  const mariciInset = !isShrine && def.backDoor && def.deities.includes('marici') ? 0.5 : 0;
+  let altarW = isShrine ? 3 : Math.max(5, n * 4.4);
+  let sideSpread: number | null = null;
+  if (!isShrine && def.backDoor && n >= 3) {
+    const { reach: scrollReach, frameW } = backThangkaReach(hw, true, true);
+    sideSpread = scrollReach + frameW / 2 + 0.4;
+    // Width from outer deities ± endPad (Marīcī's inset shortens the left, so the altar shifts with her).
+    altarW = Math.max(altarW, 2 * sideSpread - mariciInset + 2 * endPad);
+  } else if (!isShrine && n === 2) {
+    sideSpread = 2;
+    altarW = Math.max(altarW, 12);
+  } else if (!isShrine && n >= 3) {
+    sideSpread = altarW / 2 - endPad; // table unchanged
+  }
+  const altarX = hx + mariciInset / 2;
   const altarD = isShrine ? 2 : 2.6;
   const altarH = isShrine ? 0.9 : 1.1;
   // A wide altar (two or three deities) would stand in front of the lantern grids on the back wall (see
@@ -403,9 +420,9 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   const altarZ = back + T / 2 + walkway + altarD / 2 + (isShrine ? 0.6 : 0);
   if (!def.lamps) {
     const altar = lacquerAltar(altarW, altarH, altarD);
-    altar.position.set(hx, F, altarZ);
+    altar.position.set(altarX, F, altarZ);
     g.add(altar);
-    ctx.collisions.addBoxCentered(hx, altarZ, altarW + 0.2, altarD + 0.2);
+    ctx.collisions.addBoxCentered(altarX, altarZ, altarW + 0.2, altarD + 0.2);
   }
 
   // Offering water bowls: seven in a row before each statue.
@@ -414,14 +431,19 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   const bm = new THREE.Matrix4();
 
   def.deities.forEach((id, i) => {
-    const sx = hx - altarW / 2 + (i + 0.5) * (altarW / n);
+    let sx =
+      sideSpread != null
+        ? hx + (i - (n - 1) / 2) * ((2 * sideSpread) / (n - 1))
+        : altarX - altarW / 2 + (i + 0.5) * (altarW / n);
+    // Marīcī reads wider than Acala; seat her a step closer so both flanks match.
+    if (sideSpread != null && id === 'marici') sx += mariciInset;
     g.add(buildStatueSlot(id, sx, F + altarH + 0.1, altarZ - 0.2, models[id], 1.2, models[`${id}.halo`], models[`${id}.foot`])); // (a fifth larger than their listed height, on the altars)
     for (let k = 0; k < 7; k++) {
       const bx = sx + (k - 3) * 0.27, by = F + altarH + 0.1, bz = altarZ + 0.95;
       bowlMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by, bz));
       waterMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by + 0.06, bz));
     }
-    // Hanging canopy (華蓋) above the statue.
+    // Hanging canopy (華蓋) centred over the statue's head.
     if (!isShrine) {
       const c = buildCanopy();
       c.position.set(sx, F + H - 0.9, altarZ - 0.2);
@@ -442,7 +464,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
   // ---- Offering table ----
   const tableZ = def.lamps ? back + 3 : altarZ + altarD / 2 + (isShrine ? 0.9 : 1.4);
-  const tableLen = TABLE_LENGTH;
+  const tableLen = Math.max(TABLE_LENGTH, altarW - 4); // track a widened back-door altar
   if (!def.lamps) g.add(buildOfferingTable(ctx, def.id, hx, F, tableZ, tableLen));
 
   // ---- Interior light ----
@@ -472,7 +494,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   if (def.seats > 0) {
     const block = buildCushions(ctx, g, def, hx, F, tableZ + (wideAltar || def.width > 24 ? 2.6 : 3.6), front - T / 2); // one-deity gate halls: a metre more before the altar
     if (!isShrine) {
-      furnishHall(ctx, g, { def, hx, hz, hw, F, H, front, back, frontInner: front - T / 2, altarZ, altarW, tableZ, tableLen, thangkaZs }, block);
+      furnishHall(ctx, g, { def, hx, hz, hw, F, H, front, back, frontInner: front - T / 2, altarX, altarZ, altarW, tableZ, tableLen, thangkaZs }, block);
     }
   }
 
@@ -500,18 +522,20 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     const scrollOf = (entry: ThangkaEntry | null) =>
       buildThangka(entry ? { ...entry, file: `wall/${entry.file}` } : null, THANGKA_W, THANGKA_H);
 
-    // Slots 1–2: back wall between the 光明燈 grids (pair at ±2.5 m). Taller halls +1 m; ordinary +0.2 m.
-    const backSlots = [1, 2].map((s) => bySlot.get(s)).filter(Boolean) as ThangkaEntry[];
+    // Slots 1–2: back wall between the 光明燈 grids (pair at ±3 m). With a back door, hang on the
+    // residual panels clear of the 4 m opening (hx±2). Taller halls +1 m; ordinary +0.2 m.
+    // One-deity halls: skip. Two-deity: 1 left / 2 right at ±5.5 m (clear of the statues).
+    const backSlots = n >= 2 ? ([1, 2].map((s) => bySlot.get(s)).filter(Boolean) as ThangkaEntry[]) : [];
     if (backSlots.length) {
       const wallZ = back + T / 2 + 0.05;
-      const clear = (2 + hw) / 2 - 3.2 - 0.15, frameW = THANGKA_W + 0.16 * (THANGKA_W / 1.5) * 2;
-      const reach = backSlots.length === 2 && bySlot.has(1) && bySlot.has(2) ? 2.5 : clear - frameW / 2;
-      const backTy = ty + (H >= 7 ? 1 : 0.2);
       const both = bySlot.has(1) && bySlot.has(2);
+      const { reach: baseReach } = backThangkaReach(hw, !!def.backDoor, both);
+      const reach = n === 2 ? 5.5 : baseReach;
+      const backTy = ty + (H >= 7 ? 1 : 0.2);
       for (const slot of [1, 2] as const) {
         const entry = bySlot.get(slot);
         if (!entry) continue;
-        const tx = both ? hx + (slot === 1 ? -reach : reach) : hx;
+        const tx = both || n === 2 || def.backDoor ? hx + (slot === 1 ? -reach : reach) : hx;
         const scroll = scrollOf(entry);
         scroll.position.set(tx, backTy, wallZ);
         g.add(scroll);
@@ -546,6 +570,19 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
 /** A side-wall thangka's painting (m): see the thangkas in buildHallSouth. */
 const THANGKA_W = 2.4, THANGKA_H = 3.6;
+
+/** Back-wall scroll half-spacing from hall centre. Pair at ±3 m; with a back door, clear of the 4 m opening. */
+function backThangkaReach(hw: number, backDoor: boolean, both: boolean): { reach: number; frameW: number } {
+  const clear = (2 + hw) / 2 - 3.2 - 0.15;
+  const frameW = THANGKA_W + 0.16 * (THANGKA_W / 1.5) * 2;
+  const doorHalf = backDoor ? 2 : 0; // matches wallX(hx±2) / lintel(4)
+  const minClear = doorHalf + frameW / 2 + 0.25;
+  const pair = 3; // was 2.5: a bit farther so side statues clear the scrolls
+  const reach = both
+    ? (backDoor ? Math.min(clear - frameW / 2, Math.max(pair, minClear)) : pair)
+    : Math.max(minClear, clear - frameW / 2);
+  return { reach, frameW };
+}
 const CUSHION_R = 0.5;
 
 /**

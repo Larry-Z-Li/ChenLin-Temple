@@ -15,12 +15,29 @@
       "title": {
         "en": "Avalokiteśvara (eleven-faced)",
         "zh-Hant": "十一面觀音"
+      }
+    },
+    {
+      "file": "cintamanicakra.webp",
+      "hall": "guanyin",
+      "title": {
+        "en": "Cintāmaṇicakra Avalokiteśvara",
+        "zh-Hant": "如意輪觀音"
       },
       "slot": 6
     },
     {
-      "file": "avalokiteshvara-padmapani.webp",
+      "file": "cintamanicakra-2.webp",
       "hall": "guanyin",
+      "title": {
+        "en": "Cintāmaṇicakra Avalokiteśvara (gold on black)",
+        "zh-Hant": "如意輪觀音（金線）"
+      },
+      "slot": 2
+    },
+    {
+      "file": "avalokiteshvara-padmapani.webp",
+      "hall": "chengjiu",
       "title": {
         "en": "Avalokiteśvara Padmapāṇi",
         "zh-Hant": "蓮華手觀音"
@@ -34,6 +51,33 @@
         "en": "Avalokiteśvara mandala",
         "zh-Hant": "觀音曼荼羅"
       },
+      "slot": 5
+    },
+    {
+      "file": "avalokiteshvara-thousand-armed-red.webp",
+      "hall": "guanyin",
+      "title": {
+        "en": "Thousand-armed Avalokiteśvara (red ground)",
+        "zh-Hant": "千手觀音（紅底）"
+      },
+      "slot": 4
+    },
+    {
+      "file": "gesar-circle.webp",
+      "hall": "chengjiu",
+      "title": {
+        "en": "King Gesar (golden circle)",
+        "zh-Hant": "格薩爾王（金輪）"
+      },
+      "slot": 8
+    },
+    {
+      "file": "kalachakra-mandala-1.webp",
+      "hall": "chengjiu",
+      "title": {
+        "en": "Kālacakra mandala",
+        "zh-Hant": "時輪金剛壇城"
+      },
       "slot": 7
     },
     {
@@ -42,8 +86,7 @@
       "title": {
         "en": "Avalokiteśvara with retinue",
         "zh-Hant": "觀音與眷屬"
-      },
-      "slot": 5
+      }
     },
     {
       "file": "avalokiteshvara-thousand-armed.webp",
@@ -52,7 +95,7 @@
         "en": "Thousand-armed Avalokiteśvara",
         "zh-Hant": "千手千眼觀音"
       },
-      "slot": 8
+      "slot": 1
     },
     {
       "file": "avalokiteshvara-four-armed-red.webp",
@@ -111,8 +154,7 @@
       "title": {
         "en": "Medicine Buddha (dragon halo)",
         "zh-Hant": "藥師佛（龍紋背光）"
-      },
-      "slot": 7
+      }
     },
     {
       "file": "bhaisajyaguru-attendants.webp",
@@ -219,7 +261,7 @@
         "en": "Vaiśravaṇa",
         "zh-Hant": "多聞天王"
       },
-      "slot": 3
+      "slot": 1
     },
     {
       "file": "mahakala.webp",
@@ -228,7 +270,7 @@
         "en": "Mahākāla",
         "zh-Hant": "大黑天"
       },
-      "slot": 6
+      "slot": 2
     },
     {
       "file": "jambhala-snow-lion.webp",
@@ -237,7 +279,7 @@
         "en": "Yellow Jambhala on snow lion",
         "zh-Hant": "黃財神（騎雪獅）"
       },
-      "slot": 4
+      "slot": 5
     },
     {
       "file": "yellow-jambhala-red.webp",
@@ -254,6 +296,23 @@
       "title": {
         "en": "Yellow Jambhala (navy ground)",
         "zh-Hant": "黃財神（藍底）"
+      }
+    },
+    {
+      "file": "acala.webp",
+      "hall": "baosheng",
+      "title": {
+        "en": "Acala",
+        "zh-Hant": "不動明王"
+      },
+      "slot": 6
+    },
+    {
+      "file": "avalokiteshvara-thousand-armed-peony.webp",
+      "hall": "chengjiu",
+      "title": {
+        "en": "Thousand-armed Avalokiteśvara (peony)",
+        "zh-Hant": "千手觀音（牡丹）"
       },
       "slot": 5
     },
@@ -334,8 +393,7 @@
       "title": {
         "en": "Green Tārā (red ground)",
         "zh-Hant": "綠度母（紅底）"
-      },
-      "slot": 5
+      }
     },
     {
       "file": "green-tara-blue.webp",
@@ -370,17 +428,15 @@
       "title": {
         "en": "Green Tārā with Twenty-one Tārās (palace)",
         "zh-Hant": "綠度母與二十一尊度母（宮殿）"
-      },
-      "slot": 4
+      }
     },
     {
-      "file": "white-tara-blue.webp",
+      "file": "white-tara.webp",
       "hall": "chengjiu",
       "title": {
-        "en": "White Tārā (navy ground)",
-        "zh-Hant": "白度母（藍底）"
-      },
-      "slot": 7
+        "en": "White Tārā with five deities",
+        "zh-Hant": "白度母與五尊"
+      }
     },
     {
       "file": "white-tara-landscape.webp",
@@ -397,16 +453,25 @@
       "title": {
         "en": "White Tārā longevity triad (red ground)",
         "zh-Hant": "白度母長壽三尊（紅底）"
-      },
-      "slot": 8
+      }
     },
     {
       "file": "amitayus.webp",
-      "hall": "chengjiu",
+      "hall": "yangsheng",
       "title": {
         "en": "Amitāyus with White Tārā and Uṣṇīṣavijayā",
         "zh-Hant": "無量壽佛（長壽三尊）"
-      }
+      },
+      "slot": 5
+    },
+    {
+      "file": "five-wisdom-buddhas.webp",
+      "hall": "baosheng",
+      "title": {
+        "en": "Five Wisdom Buddhas (Karma Gadri)",
+        "zh-Hant": "五方佛（噶瑪嘎孜）"
+      },
+      "slot": 2
     },
     {
       "file": "marici.webp",
@@ -418,13 +483,39 @@
       "slot": 3
     },
     {
+      "file": "kalachakra-mandala.webp",
+      "hall": "baosheng",
+      "title": {
+        "en": "Kālacakra mandala",
+        "zh-Hant": "時輪金剛壇城"
+      },
+      "slot": 4
+    },
+    {
+      "file": "kalachakra-mandala-2.webp",
+      "hall": "baosheng",
+      "title": {
+        "en": "Kālacakra mandala (corner emblems)",
+        "zh-Hant": "時輪金剛壇城（角飾）"
+      },
+      "slot": 8
+    },
+    {
+      "file": "avalokiteshvara-thousand-armed-attendants.webp",
+      "hall": "baosheng",
+      "title": {
+        "en": "Thousand-armed Avalokiteśvara with attendants",
+        "zh-Hant": "千手觀音與眷屬"
+      },
+      "slot": 5
+    },
+    {
       "file": "marici-sow-face.webp",
       "hall": "baosheng",
       "title": {
         "en": "Mārīcī (sow face)",
         "zh-Hant": "摩利支天（豬面）"
-      },
-      "slot": 4
+      }
     },
     {
       "file": "cundi-eighteen-armed.webp",
@@ -433,7 +524,34 @@
         "en": "Cundī (eighteen-armed)",
         "zh-Hant": "準提菩薩（十八臂）"
       },
+      "slot": 1
+    },
+    {
+      "file": "ragaraja-gold.webp",
+      "hall": "yangsheng",
+      "title": {
+        "en": "Rāgarāja (gold on black)",
+        "zh-Hant": "愛染明王（金線）"
+      },
       "slot": 3
+    },
+    {
+      "file": "buddha-palace-mandala.webp",
+      "hall": "yangsheng",
+      "title": {
+        "en": "Buddha palace mandala",
+        "zh-Hant": "佛國壇城"
+      },
+      "slot": 4
+    },
+    {
+      "file": "kalachakra-mandala-4.webp",
+      "hall": "yangsheng",
+      "title": {
+        "en": "Kālacakra mandala",
+        "zh-Hant": "時輪金剛壇城"
+      },
+      "slot": 8
     },
     {
       "file": "cundi-naga-lotus.webp",
@@ -441,6 +559,24 @@
       "title": {
         "en": "Cundī on naga lotus",
         "zh-Hant": "準提菩薩（龍扶蓮座）"
+      },
+      "slot": 7
+    },
+    {
+      "file": "kurukulla.webp",
+      "hall": "yangsheng",
+      "title": {
+        "en": "Kurukullā",
+        "zh-Hant": "咕嚕咕咧佛母"
+      },
+      "slot": 2
+    },
+    {
+      "file": "kurukulla-newari.webp",
+      "hall": "yangsheng",
+      "title": {
+        "en": "Kurukullā (Newari)",
+        "zh-Hant": "咕嚕咕咧佛母（尼瓦爾）"
       },
       "slot": 6
     },
@@ -450,8 +586,7 @@
       "title": {
         "en": "Mārīcī on boar",
         "zh-Hant": "摩利支天（騎豬）"
-      },
-      "slot": 5
+      }
     },
     {
       "file": "marici-gold-ground.webp",
@@ -459,8 +594,7 @@
       "title": {
         "en": "Mārīcī (gold ground)",
         "zh-Hant": "摩利支天（金地）"
-      },
-      "slot": 6
+      }
     },
     {
       "file": "marici-chariot.webp",
@@ -468,8 +602,7 @@
       "title": {
         "en": "Mārīcī on pig chariot",
         "zh-Hant": "摩利支天（豬車）"
-      },
-      "slot": 7
+      }
     },
     {
       "file": "marici-chariot-embers.webp",
@@ -478,7 +611,7 @@
         "en": "Mārīcī on pig chariot (ember sky)",
         "zh-Hant": "摩利支天（豬車·赭空）"
       },
-      "slot": 8
+      "slot": 1
     },
     {
       "file": "shakyamuni-disciples.webp",
@@ -629,6 +762,15 @@
       }
     },
     {
+      "file": "vairocana.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Vairocana",
+        "zh-Hant": "大日如來"
+      },
+      "slot": 7
+    },
+    {
       "file": "ksitigarbha-lion-throne.webp",
       "hall": "dizang",
       "title": {
@@ -636,6 +778,42 @@
         "zh-Hant": "地藏王菩薩（獅座）"
       },
       "slot": 3
+    },
+    {
+      "file": "ksitigarbha-gold-standing.webp",
+      "hall": "dizang",
+      "title": {
+        "en": "Kṣitigarbha (gold on black)",
+        "zh-Hant": "地藏王菩薩（金線）"
+      },
+      "slot": 4
+    },
+    {
+      "file": "ksitigarbha-red-ground.webp",
+      "hall": "dizang",
+      "title": {
+        "en": "Kṣitigarbha (red ground)",
+        "zh-Hant": "地藏王菩薩（紅底）"
+      },
+      "slot": 5
+    },
+    {
+      "file": "ksitigarbha-gold-attendants.webp",
+      "hall": "dizang",
+      "title": {
+        "en": "Kṣitigarbha with attendants (gold on black)",
+        "zh-Hant": "地藏王菩薩與眷屬（金線）"
+      },
+      "slot": 7
+    },
+    {
+      "file": "kalachakra-mandala-3.webp",
+      "hall": "dizang",
+      "title": {
+        "en": "Kālacakra mandala",
+        "zh-Hant": "時輪金剛壇城"
+      },
+      "slot": 8
     },
     {
       "file": "ksitigarbha-peony.webp",
