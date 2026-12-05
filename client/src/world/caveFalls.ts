@@ -182,7 +182,7 @@ export const footprint = (x: number, z: number) => (1 - sstep(170, 190, Math.abs
 /** The finer patch of ground drawn over the gorge (the coarse terrain is sunk out of sight under its middle). */
 const GORGE = { x0: -40, x1: 40, z0: -46, z1: 18 };
 /** (the drawn patch reaches on over the garden below the falls: its pond, channels and mound want finer ground than the terrain's squares) */
-const PATCH = { x0: -80, x1: 90, z0: -46, z1: 62 }; // (and west, over the upper lookout and on along the hill: fallsLookout.ts)
+const PATCH = { x0: -80, x1: 124, z0: -46, z1: 62 }; // (and west, over the upper lookout and on along the hill: fallsLookout.ts; and east to 124, over the cliff temple's terrace cut into the rock behind its tower (to 112 since its temple was turned), 9 m clear of the edge where the coarse ground is sunk: cliffTemple.ts)
 const patchInset = (x: number, z: number) => Math.min(x - PATCH.x0, PATCH.x1 - x, z - PATCH.z0, PATCH.z1 - z);
 /** How far the drawn ground here (falls' frame) is the patch's own land (1) rather than the terrain mesh's (0: off the patch, and fading to it across the patch's edge band, as the ground below is drawn). */
 export const patchOwn = (x: number, z: number) => sstep(0, 4, patchInset(x, z));

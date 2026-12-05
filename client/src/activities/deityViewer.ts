@@ -10,7 +10,7 @@ import { h } from '../ui/dom';
 import { VoidWorld } from './voidWorld';
 
 /** The orbit's limits: round the front of the statue only, never behind the altar, down to the floor or up to the roof. */
-const AZ_MAX = 1.05, EL_MIN = 0.02, EL_MAX = 0.3, R_MIN = 2.6, R_MAX = 5.2;
+const EL_MIN = 0.02, EL_MAX = 0.3, R_MIN = 2.6, R_MAX = 5.2;
 /** The long descriptions (25 deities × 3 paragraphs), a file a language, fetched the first time a panel opens. */
 type Texts = Record<string, string[]>;
 const TEXTS: Record<string, () => Promise<Texts>> = {
@@ -76,6 +76,14 @@ export class DeityViewer {
   private cultBar: HTMLElement;
   /** Opens or shuts the chants list (game.ts sets it). */
   onChants: (() => void) | null = null;
+  /** The prayer beads, from the cultivation's bottom bar (game.ts: the seat's own, so the count carries on); `toggle` says whether they're out now. */
+  beads: { toggle: () => boolean; step: (d: 1 | -1) => void; label: () => string } | null = null;
+  private beadsOn = false;
+  private beadBar: HTMLElement;
+  private beadText: HTMLElement;
+  private beadLabel = '';
+  /** Viewing (not cultivating): the statue turned on its altar by a sideways drag, all the way round (asked: 360; the camera can't go round behind it, the hall's wall and the next statues are there). */
+  private spin = 0; private tSpin = 0; private spun: { o: THREE.Object3D; y0: number } | null = null;
   private mainBtn: HTMLButtonElement;
   private descOpen = false;
   /** The cultivation: 'in' the opening (dark, the figure, the pan, the light), 'run' looping, 'back' the same undone. */
@@ -115,7 +123,15 @@ export class DeityViewer {
       h('div', { class: 'dv-desc-head' }, this.descTitle, this.descSub, h('div', { class: 'dv-orn' }, h('span', {}, '❖'))),
       this.descBody);
     this.exitBtn = h('button', { class: 'dv-exit', i18n: 'deity.view.exitCult', onclick: () => this.exitCult() });
-    this.cultBar = h('div', { class: 'dv-cultbar hidden' }, h('button', { class: 'dv-exit dv-how', i18n: 'deity.cult.howTitle', onclick: () => this.showGuide(!this.guideOpen) }), h('button', { class: 'dv-exit dv-chants', i18n: 'hud.chants', onclick: () => this.onChants?.() }), this.exitBtn);
+    this.cultBar = h('div', { class: 'dv-cultbar hidden' },
+      h('button', { class: 'dv-exit dv-how', i18n: 'deity.cult.howTitle', onclick: () => this.showGuide(!this.guideOpen) }),
+      h('button', { class: 'dv-exit', i18n: 'deity.cult.descBtn', onclick: () => this.showDesc(!this.descOpen) }),
+      h('button', { class: 'dv-exit', i18n: 'seat.beads', onclick: () => this.toggleBeads() }),
+      h('button', { class: 'dv-exit dv-chants', i18n: 'hud.chants', onclick: () => this.onChants?.() }), this.exitBtn);
+    this.beadText = h('div', { class: 'dv-beadcount' });
+    this.beadBar = h('div', { class: 'dv-beadbar hidden' },
+      h('button', { class: 'icon-btn big', i18nTitle: 'beads.prev', onclick: () => this.beads?.step(-1) }, '◀'), this.beadText,
+      h('button', { class: 'icon-btn big', i18nTitle: 'beads.next', onclick: () => this.beads?.step(1) }, '▶'));
     this.guide = h('div', { class: 'dv-guide hidden' },
       h('div', { class: 'dv-guide-title', i18n: 'deity.cult.howTitle' }),
       h('ol', { class: 'dv-guide-steps' }, h('li', { i18n: 'deity.cult.step1' }), h('li', { i18n: 'deity.cult.step2' }), h('li', { i18n: 'deity.cult.step3' })),
@@ -128,10 +144,10 @@ export class DeityViewer {
       h('button', { class: 'icon-btn dv-close', i18nTitle: 'deity.view.close', onclick: () => this.close() }, '✕'),
       h('div', { class: 'dv-card' }, h('div', { class: 'dv-namerow' }, this.cardPrev, this.nameEl, this.cardNext), this.dots,
         h('div', { class: 'dv-actions' },
-          h('button', { class: 'dv-btn', i18n: 'deity.view.desc', onclick: () => this.showDesc(true) }),
-          (this.mainBtn = h('button', { class: 'dv-btn dv-main', i18n: 'deity.view.cultivate', onclick: () => this.enterCult() }) as HTMLButtonElement)),
-        h('button', { class: 'dv-btn dv-back', onclick: () => this.back() }, h('span', { i18n: 'deity.view.close' }), h('kbd', {}, 'Esc'))),
-      this.descPanel, this.guide, this.cultBar);
+          h('button', { class: 'dv-btn', onclick: () => this.showDesc(true) }, h('span', { i18n: 'deity.view.desc' }), h('kbd', {}, 'R')),
+          (this.mainBtn = h('button', { class: 'dv-btn dv-main', onclick: () => this.enterCult() }, h('span', { i18n: 'deity.view.cultivate' }), h('kbd', {}, 'Q')) as HTMLButtonElement)),
+        h('button', { class: 'dv-btn dv-back', onclick: () => this.back() }, h('span', { i18n: 'deity.view.close' }), h('kbd', {}, 'E'))),
+      this.descPanel, this.guide, this.cultBar, this.beadBar);
     uiEl.append(this.root);
     onLocaleChange(() => ((this.shown = ''), this.render()));
 
@@ -160,7 +176,7 @@ export class DeityViewer {
         this.tcEl = clamp(this.tcEl + dy * 0.004, -0.35, 0.9);
         return;
       }
-      this.tAz = clamp(this.tAz - dx * 0.006, -AZ_MAX, AZ_MAX);
+      this.tSpin += dx * 0.008; // (the statue turns under your drag, all the way round)
       this.tEl = clamp(this.tEl + dy * 0.004, EL_MIN, EL_MAX);
     });
     const end = (e: PointerEvent) => (this.pointers.delete(e.pointerId), (this.pinch = 0));
@@ -174,7 +190,7 @@ export class DeityViewer {
     }, { passive: true });
   }
 
-  /** What Esc does: the description panel if it's open, else the viewer. */
+  /** What E or Esc does in the menu: the description panel if it's open, else the viewer. */
   private back() {
     if (this.cult !== 'off') return;
     if (this.descOpen) this.showDesc(false);
@@ -223,6 +239,7 @@ export class DeityViewer {
   close() {
     if (!this.active || this.cult !== 'off') return;
     this.showDesc(false);
+    this.spinHome(); // (it turns back to the front as the camera leaves)
     this.active = false;
     this.pointers.clear();
     this.root.classList.add('hidden');
@@ -234,6 +251,8 @@ export class DeityViewer {
   abort() {
     this.endCult();
     this.showDesc(false);
+    this.spin = this.tSpin = 0;
+    this.unspin();
     if (!this.active) return;
     this.active = false;
     this.k = 0;
@@ -248,6 +267,8 @@ export class DeityViewer {
     this.index = i;
     this.tAz = this.tEl = 0;
     this.tEl = 0.1;
+    this.spin = this.tSpin = 0;
+    this.unspin(); // (the last one back to the front: the next turns from its own)
     this.focusStatue();
     this.render();
     if (this.descOpen) this.showDesc(true);
@@ -292,11 +313,18 @@ export class DeityViewer {
   /** Keys while seated; true if used. */
   handleKey(e: KeyboardEvent) {
     if (!this.active) return false;
-    // (Q opens the view from the cushion and Q or Esc goes back a step; E stands you up: seatSession, before this)
-    if (this.cult !== 'off' && this.guideOpen && (e.code === 'Enter' || e.code === 'Space')) return !e.repeat && this.showGuide(false), true;
-    if (this.cult !== 'off') return (e.code === 'KeyQ' || e.code === 'Escape') && !e.repeat && this.exitCult(), true;
-    if (this.descOpen && (e.code === 'KeyQ' || e.code === 'Escape')) return !e.repeat && this.showDesc(false), true;
-    if (e.code === 'KeyQ' || e.code === 'Escape') return !e.repeat && this.close(), true;
+    // (Q opens the view from the cushion: seatSession, before this)
+    if (this.cult !== 'off') { // cultivating: Q or Esc closes the description if it's open, else leaves; ← → the beads
+      if (this.guideOpen && (e.code === 'Enter' || e.code === 'Space')) return !e.repeat && this.showGuide(false), true;
+      if (this.descOpen && (e.code === 'KeyQ' || e.code === 'Escape')) return !e.repeat && this.showDesc(false), true;
+      if (this.beadsOn && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return this.beads?.step(e.code === 'ArrowRight' ? 1 : -1), true;
+      return (e.code === 'KeyQ' || e.code === 'Escape') && !e.repeat && this.exitCult(), true;
+    }
+    // The menu (its buttons show these keys): R the description, Q into cultivation, E (or Esc) back a step: the
+    // description shut if it's open, else back to the cushion (and E again stands you up)
+    if (e.code === 'KeyR') return !e.repeat && this.showDesc(!this.descOpen), true;
+    if (e.code === 'KeyQ') return !e.repeat && this.enterCult(), true;
+    if (e.code === 'KeyE' || e.code === 'Escape') return !e.repeat && this.back(), true;
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') return !e.repeat && this.step(-1), true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') return !e.repeat && this.step(1), true;
     return false;
@@ -306,6 +334,9 @@ export class DeityViewer {
   applyCamera(camera: THREE.PerspectiveCamera, dt: number) {
     this.tickCult(dt);
     if (this.active && this.cult === 'off') this.mainBtn.disabled = !this.statue?.userData.brow; // (until the model has arrived and its brow is measured: statue.ts)
+    this.spin = damp(this.spin, this.tSpin, 8, dt);
+    if (this.spun || Math.abs(this.spin) > 1e-4) this.turnStatue();
+    if (this.beadsOn && this.beads) { const l = this.beads.label(); if (l !== this.beadLabel) this.beadText.textContent = this.beadLabel = l; }
     const goal = this.active ? 1 : 0;
     if (this.k === goal && !this.active) return;
     this.k = clamp(this.k + (goal ? dt : -dt) / 1.1, 0, 1);
@@ -360,12 +391,49 @@ export class DeityViewer {
     camera.lookAt(_to);
   }
 
+  // ---- the statue turned on its altar ----
+
+  private turnStatue() {
+    const o = this.statue;
+    if (this.spun && this.spun.o !== o) this.unspin();
+    if (!o) return;
+    this.spun ??= { o, y0: o.rotation.y };
+    o.rotation.y = this.spun.y0 + this.spin;
+    o.updateMatrix();
+    o.updateMatrixWorld(true);
+    if (!this.tSpin && Math.abs(this.spin) < 1e-3) (this.spin = 0), this.unspin();
+  }
+  /** The statue back as it stands on the altar, at once. */
+  private unspin() {
+    if (!this.spun) return;
+    const { o, y0 } = this.spun;
+    o.rotation.y = y0;
+    o.updateMatrix();
+    o.updateMatrixWorld(true);
+    this.spun = null;
+  }
+  /** Turn it back to the front, the shorter way round (on leaving). */
+  private spinHome() {
+    this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
+    this.tSpin = 0;
+  }
+
+  // ---- the beads (cultivating) ----
+
+  private toggleBeads(on = !this.beadsOn) {
+    if (on === this.beadsOn || !this.beads) return;
+    this.beadsOn = this.beads.toggle();
+    this.beadBar.classList.toggle('hidden', !this.beadsOn);
+    this.beadLabel = '';
+  }
+
   // ---- the description panel ----
 
   private async showDesc(on: boolean) {
     this.descOpen = on && this.active;
     this.descPanel.classList.toggle('hidden', !this.descOpen);
     if (!this.descOpen) return;
+    this.showGuide(false); // (one card at a time)
     const id = this.ids[this.index], lang = getLocale();
     this.descTitle.textContent = t(DEITIES[id].nameKey as never);
     this.descSub.textContent = '';
@@ -384,6 +452,8 @@ export class DeityViewer {
   private enterCult() {
     if (!this.active || this.cult !== 'off' || !this.statue?.userData.brow) return;
     this.showDesc(false);
+    this.spin = this.tSpin = 0;
+    this.unspin(); // (the statue to the front before its brow is found and it's copied into the void)
     this.buildCult();
     this.cult = 'in';
     this.cp = 0;
@@ -400,6 +470,8 @@ export class DeityViewer {
     this.tAz = 0; this.tEl = 0.1; // (the way out ends on the front view, centred on the deity)
     this.cultBar.classList.add('hidden');
     this.showGuide(false);
+    this.showDesc(false);
+    this.toggleBeads(false); // (put away on the way out)
   }
 
   /** Put everything back at once (the seat went, or the world was reset). */
@@ -418,10 +490,16 @@ export class DeityViewer {
     document.body.classList.remove('cultivating');
     this.cultBar.classList.add('hidden');
     this.showGuide(false);
+    this.toggleBeads(false);
+    this.beadsOn = false;
+    this.beadBar.classList.add('hidden');
   }
 
   private get guideOpen() { return !this.guide.classList.contains('hidden'); }
-  private showGuide(v: boolean) { this.guide.classList.toggle('hidden', !v); }
+  private showGuide(v: boolean) {
+    this.guide.classList.toggle('hidden', !v);
+    if (v && this.descOpen) this.showDesc(false); // (one card at a time)
+  }
 
   /**
    * Everything of the cultivation is a function of `cp`, the seconds into it: the surroundings go dark (0 → 1.5), a figure

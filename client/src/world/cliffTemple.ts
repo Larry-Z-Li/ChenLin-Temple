@@ -8,7 +8,9 @@ import { addLamp } from './lightPool';
 import { nightGlow } from './nightGlow';
 import { nameBoard } from '../buildings/signs';
 import { getLocale, inscription, t } from '../i18n';
-import { dzongKit } from './cliffTempleDzong';
+import { dzongKit, NORTH_PATH, NORTH_TEMPLE, ntIn, ntOut } from './cliffTempleDzong';
+import { firstTexture } from '../core/loadQueue';
+import { assetUrl } from '../content/manifest';
 
 /**
  * 崖寺, a Bhutanese cliff temple on the gorge's east (right-hand) wall, in the falls' own frame (x across, z toward
@@ -17,7 +19,7 @@ import { dzongKit } from './cliffTempleDzong';
  *  - the platform: a level terrace (y 31) brought out of the wall, its front and sides rock faces falling away to the
  *    gorge floor (the terrain's own: terrain.ts calls cliffTempleGround), paved, with a timber railing round its edge;
  *  - three buildings on it, white walls under a red-brown band (kemar) with gold medallions: the main temple (two
- *    storeys, two tiers of golden roof), the tower (tall, a golden roof) and the lower hall (a maroon hip roof);
+ *    storeys, two tiers of red roof), the tower (tall, three tiers of gold roof) and the wing (a red hip roof);
  *    a tall flag pole in the courtyard, butter lamps at the doors;
  *  - the zigzag stair: four flights of stone steps from the gorge floor, turning on landings, walled on its open side
  *    (as the lookouts' cliff stair: fallsLookout.ts), cut into the rock on the other;
@@ -27,6 +29,72 @@ import { dzongKit } from './cliffTempleDzong';
  */
 /** The platform's top (falls' frame): its sides, its back (inside the wall; the rock stands behind it) and its level. */
 export const PLATFORM = { x0: 50, x1: 78, zb: -29, zf: -12.5, y: 31 } as const;
+/**
+ * Behind the tower (asked for at world -243.8, 37.8, -65.8: a door out of the tower's back, a path on, and a temple of
+ * 20 by 10 m at its end, long north–south, since turned 30 degrees: cliffTempleDzong.ts): a terrace cut level into the
+ * rock at the wing's floor height (`y`), its walls sheer, and the bay between the tower's back and the cliff (`bay`)
+ * filled up to it. The terrace (COURT) runs from the bay's side (`x0`, from `z0` to `z1`) round the turned temple and
+ * its path; on its east the rock rim, a few metres on the gorge. Floored in flagstones.
+ */
+export const TERRACE = { x0: 80.5, z0: -28, z1: -13.6, y: 37, bay: { x0: 76.8, x1: 80.5, z0: -29.4, z1: -12.3 } } as const;
+/**
+ * The terrace's outline (falls' frame, x, z; convex, counter-clockwise going round in x then z): what holds the bay's
+ * side, the path and the temple's plinth with room round it (1.8 m on its west, 2 at its door end, 1.6 at its north
+ * end, 0.9 on the east, where the rim falls away).
+ */
+const COURT: [number, number][] = (() => {
+  const N = NORTH_TEMPLE, T = TERRACE, w = NORTH_PATH.half + 1, ps: [number, number][] = [[T.x0, T.z0], [T.x0, T.z1]];
+  for (const [x, z] of [[N.x0 - 2, N.z0 - 1.8], [N.x1 + 1.6, N.z0 - 1.8], [N.x1 + 1.6, N.z1 + 0.9], [N.x0 - 2, N.z1 + 0.9]]) ps.push(ntOut(x, z));
+  for (const [x, z] of NORTH_PATH.pts) for (const o of [-w, w]) if (x > T.x0 + 0.5) ps.push([x, z + o]);
+  // the hull (monotone chain), then cut to the bay's side
+  ps.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], hi: [number, number][] = [];
+  for (const p of ps) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...ps].reverse()) { while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  return clipHalf([...lo.slice(0, -1), ...hi.slice(0, -1)], 1, 0, -T.x0);
+})();
+/** A convex polygon (x, z) cut to where a x + b z + c >= 0. */
+function clipHalf(poly: [number, number][], a: number, b: number, c: number): [number, number][] {
+  const out: [number, number][] = [], f = (p: [number, number]) => a * p[0] + b * p[1] + c;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], fp = f(p), fq = f(q);
+    if (fp >= 0) out.push(p);
+    if ((fp >= 0) !== (fq >= 0)) { const t = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  }
+  return out;
+}
+/** COURT's edges as half-planes (a x + b z + c >= 0 inside, a, b of unit length). */
+const COURT_SIDES = COURT.map((p, i) => {
+  const q = COURT[(i + 1) % COURT.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz), a = -dz / l, b = dx / l;
+  return { a, b, c: -(a * p[0] + b * p[1]), p, q };
+});
+/** The terrace and its bay, a box round them (falls' frame). */
+const COURT_BOX = { x0: TERRACE.bay.x0, x1: Math.max(...COURT.map((p) => p[0])), z0: Math.min(TERRACE.bay.z0, ...COURT.map((p) => p[1])), z1: Math.max(TERRACE.bay.z1, ...COURT.map((p) => p[1])) };
+/** How far (lx, lz) is outside the terrace and its bay (0 on them). */
+const terraceOut = (lx: number, lz: number) => {
+  const B = TERRACE.bay, bay = Math.hypot(Math.max(B.x0 - lx, 0, lx - B.x1), Math.max(B.z0 - lz, 0, lz - B.z1));
+  if (bay === 0 || COURT_SIDES.every((e) => e.a * lx + e.b * lz + e.c >= 0)) return 0;
+  let d = bay;
+  for (const { p, q } of COURT_SIDES) {
+    const dx = q[0] - p[0], dz = q[1] - p[1], t = clamp(((lx - p[0]) * dx + (lz - p[1]) * dz) / (dx * dx + dz * dz), 0, 1);
+    d = Math.min(d, Math.hypot(lx - p[0] - dx * t, lz - p[1] - dz * t));
+  }
+  return d;
+};
+/** On the turned temple's plinth, its step, or its path (and the landing at the tower's door): the ground's height there, or null. */
+function northTempleTop(lx: number, lz: number): number | null {
+  const N = NORTH_TEMPLE, [x, z] = ntIn(lx, lz), W = NORTH_PATH, L = W.landing;
+  if (x > N.x0 && x < N.x1 && z > N.z0 && z < N.z1) return N.top;
+  if (Math.abs(z - N.path.cz) < N.path.half && x > N.step.x0 && x <= N.x0) return N.step.top;
+  if (lx > L.x0 && lx < L.x1 && lz > L.z0 && lz < L.z1) return L.top;
+  let d = Infinity;
+  for (let i = 1; i < W.pts.length; i++) {
+    const p = W.pts[i - 1], q = W.pts[i], dx = q[0] - p[0], dz = q[1] - p[1], t = clamp(((lx - p[0]) * dx + (lz - p[1]) * dz) / (dx * dx + dz * dz), 0, 1);
+    d = Math.min(d, Math.hypot(lx - p[0] - dx * t, lz - p[1] - dz * t));
+  }
+  return d < W.half ? W.top : null;
+}
 /** The walkway: a ledge out from the platform's front along the house's side wall, from the yard to the side door (57.1, -13.3). */
 const LEDGE = { x0: 50, x1: 58.5, z0: -12.5, z1: -10, y: 31.17 };
 /** The stair's way up, point by point (falls' frame x, z; world y): flights that rise between two points, landings that don't. */
@@ -46,8 +114,16 @@ const LIFT = 0.1;
 /** Which of the stair's pieces (SEGS) are stone steps on a shallow ledge of the cliff, and which hang in timber on its face. */
 const STONE_SEGS = [6, 7, 8];
 const HUNG_SEGS = new Set([0, 1, 2, 3, 4, 5]);
-/** The third landing, where the stair turns back (falls' frame): a wide pad, not a strip (asked for: the pivot was too cramped): 3.3 m by 6.4 m, its east edge on the flights' ends. */
-const PAD_SEG = 5, PAD = { x0: 30.7, x1: 34, z0: -16.9, z1: -10.5 };
+/**
+ * The landings where the stair turns back (falls' frame): wide pads, not strips (asked for: the pivot was too cramped, at the
+ * third landing and then the first), about 3.4 m by 6.5 m, their east edge on the flights' ends; `mouth`: the short piece of
+ * parapet on that edge between the two flights' mouths (z from, to).
+ */
+const PADS = [
+  { seg: 1, x0: 29.6, x1: 33, z0: -4.6, z1: 1.9, mouth: [-2, -0.75] },
+  { seg: 5, x0: 30.7, x1: 34, z0: -16.9, z1: -10.5, mouth: [-14.1, -13.1] },
+] as const;
+const padOf = (i: number) => PADS.find((p) => p.seg === i);
 /** How far the rock is opened west of the platform's edge (m) at `lz`: a ragged bay by the stair's arrival (asked for at world -239, 31, -37). */
 const openW = (lz: number) => 2.2 * smoothstep(-25, -23, lz) * (1 - smoothstep(-16.5, -14.8, lz)) * (0.75 + 0.25 * nz(lz * 0.6, 7));
 const SEGS = WAY.slice(0, -1).map(([ax, az, ay], i) => {
@@ -98,9 +174,9 @@ export function cliffTempleGround(lx: number, lz: number, h: number) {
     const w = wayAt(lx, lz, i), under = w.y - (i ? 0.5 : 0.12); // (flight 1 keeps its natural ground: only what stands over its treads goes)
     if (w.edge < 2 && y > under) y = lerp(under, y, smoothstep(0.7, 2, w.edge));
   }
-  // the turning landing's pad: the rock cleared under it and a little round it
-  if (lx > PAD.x0 - 3 && lx < PAD.x1 + 3 && lz > PAD.z0 - 3 && lz < PAD.z1 + 3) {
-    const e = Math.hypot(Math.max(PAD.x0 - lx, 0, lx - PAD.x1), Math.max(PAD.z0 - lz, 0, lz - PAD.z1)), under = SEGS[PAD_SEG].ay - 0.5;
+  // the turning landings' pads: the rock cleared under them and a little round them
+  for (const PAD of PADS) if (lx > PAD.x0 - 3 && lx < PAD.x1 + 3 && lz > PAD.z0 - 3 && lz < PAD.z1 + 3) {
+    const e = Math.hypot(Math.max(PAD.x0 - lx, 0, lx - PAD.x1), Math.max(PAD.z0 - lz, 0, lz - PAD.z1)), under = SEGS[PAD.seg].ay - 0.5;
     if (e < 2 && y > under) y = lerp(under, y, smoothstep(0.7, 2, e));
   }
   // MASSING MOCK: rock built up under the two new wings (flat top, steep noisy flanks), never over the platform's front strip
@@ -109,6 +185,11 @@ export function cliffTempleGround(lx: number, lz: number, h: number) {
     const dx = Math.max(r.x0 - lx, 0, lx - r.x1), dz = Math.max(0, lz - r.z1), e = Math.hypot(dx, dz);
     const run = 7 + 3 * (0.5 + 0.5 * nz(lx * 0.2, lz * 0.2)), bay = 1.2 * nz(lx * 0.35 + 4, lz * 0.35 + 9) * smoothstep(0, 3, e);
     y = Math.max(y, e <= 0 ? Math.max(h, r.top) : lerp(h, Math.max(h, r.top), fall(e - bay, run)));
+  }
+  // the terrace behind the tower: level, cut down into the rock (built up in the bay), its walls sheer
+  if (lx > COURT_BOX.x0 - 1 && lx < COURT_BOX.x1 + 1 && lz > COURT_BOX.z0 - 1 && lz < COURT_BOX.z1 + 1) {
+    const e = terraceOut(lx, lz);
+    if (e < 0.8) y = lerp(TERRACE.y, y, smoothstep(0, 0.8, e));
   }
   return y;
 }
@@ -120,17 +201,18 @@ export function onCliffTemple(lx: number, lz: number, margin = 0) {
   const P = PLATFORM;
   if (lx > P.x0 - 9 - margin && lx < P.x1 + 9 + margin && lz > P.zb - margin && lz < P.zf + 13 + margin) return true;
   if (lx > 50 - margin && lx < 97 + margin && lz > P.zb - margin && lz < 14 + margin) return true; // (the new wings' rock)
+  if (terraceOut(lx, lz) < 3 + margin) return true; // (the terrace behind the tower, and its walls)
   if (lx < WAY_BOX.x0 - margin || lx > WAY_BOX.x1 + margin || lz < WAY_BOX.z0 - margin || lz > WAY_BOX.z1 + margin) return false;
   return nearWay(lx, lz).edge < 5 + margin;
 }
 /** On the platform's top, or the stair's treads (not its flank): whatever stands there stands on built ground. */
 export function onCliffTempleTop(lx: number, lz: number) {
   const P = PLATFORM;
-  return (lx > P.x0 && lx < P.x1 && lz > P.zb && lz < P.zf) || (lx > WAY_BOX.x0 && lx < WAY_BOX.x1 && lz > WAY_BOX.z0 && lz < WAY_BOX.z1 && nearWay(lx, lz).edge < 0.4 && !STONE_SEGS.includes(nearWay(lx, lz).i));
+  return (lx > P.x0 && lx < P.x1 && lz > P.zb && lz < P.zf) || terraceOut(lx, lz) <= 0 || (lx > WAY_BOX.x0 && lx < WAY_BOX.x1 && lz > WAY_BOX.z0 && lz < WAY_BOX.z1 && nearWay(lx, lz).edge < 0.4 && !STONE_SEGS.includes(nearWay(lx, lz).i));
 }
 
 // ---- colours: whitewash, the red-brown band, gold, timber, stone
-const C_RED = 0xa8402c, C_BLUE = 0x2a5a9a, C_GREEN = 0x2f7a4a;
+const C_RED = 0xa8402c; // (the windows' painted frames: all red (there was blue and green too), as asked)
 const WHITE = 0xece6d8, MAROON = 0x7a2c20, GOLD = 0xd6a21e, TIMBER = 0x7d3d26, STONE = 0x9a9285, DARK = 0x1d1815, RED = 0xa8402c;
 
 /**
@@ -144,9 +226,13 @@ const OVERHANG = false;
 const CONSTRUCTION_BARRIER = true;
 export function buildCliffTemple(ctx: WorldContext) {
   const P = PLATFORM, rng = mulberry32(5521), parts: THREE.BufferGeometry[] = [], col = new THREE.Color();
-  const gy = (lx: number, lz: number) => ctx.ground.heightAt(...caveFallsAt(lx, lz));
-  const circle = (lx: number, lz: number, r: number) => ctx.collisions.addCircle(...caveFallsAt(lx, lz), r);
+  // (the kit's frame: while set, what's built is moved by it first: the north temple, built as drawn, then turned)
+  const frame = { m: null as THREE.Matrix4 | null }, fv = new THREE.Vector3();
+  const inFrame = (lx: number, lz: number): [number, number] => (frame.m ? (fv.set(lx, 0, lz).applyMatrix4(frame.m), [fv.x, fv.z]) : [lx, lz]);
+  const gy = (lx: number, lz: number) => ctx.ground.heightAt(...caveFallsAt(...inFrame(lx, lz)));
+  const circle = (lx: number, lz: number, r: number) => ctx.collisions.addCircle(...caveFallsAt(...inFrame(lx, lz)), r);
   const put = (g: THREE.BufferGeometry, base: number, shade = 1) => {
+    if (frame.m) g.applyMatrix4(frame.m);
     const n = g.attributes.position.count, c = new Float32Array(n * 3);
     col.set(base).multiplyScalar(shade * (0.93 + rng() * 0.1));
     for (let i = 0; i < n; i++) c.set([col.r, col.g, col.b], i * 3);
@@ -173,7 +259,7 @@ export function buildCliffTemple(ctx: WorldContext) {
       put(alongX ? g.rotateX(Math.PI / 2).translate(a, y, fixed) : g.rotateZ(Math.PI / 2).translate(fixed, y, a), GOLD);
     }
   };
-  const dz = dzongKit({ ctx, put, box, frus, circle, gy });
+  const dz = dzongKit({ ctx, put, box, frus, circle, gy, frame });
   const y0 = P.y;
 
   // ---- the platform: its floor of flagstones, a kerb of stone round its edge
@@ -194,6 +280,79 @@ export function buildCliffTemple(ctx: WorldContext) {
     });
   }
 
+  // ---- the terrace behind the tower (TERRACE, COURT): flagstones like the platform's, square to the tower, cut to its
+  // outline; underfoot, they, the path, the step and the plinth of the temple at its end (cliffTempleDzong.ts); circles
+  // round its edge, at the foot of its rock walls and along the rim on its east
+  {
+    const T = TERRACE, B = T.bay, N = NORTH_TEMPLE, y = N.floor, S = 2.3, sh = 0.025;
+    const underPlinth = (x: number, z: number) => { const [u, v] = ntIn(x, z); return u > N.x0 + 0.1 && u < N.x1 - 0.1 && v > N.z0 + 0.1 && v < N.z1 - 0.1; };
+    /** A flat stone, its outline convex. */
+    const flat = (poly: [number, number][], shade: number) => {
+      let a = 0;
+      for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; }
+      if (poly.length < 3 || Math.abs(a) < 0.02) return;
+      const ring = a > 0 ? [...poly].reverse() : poly, pos: number[] = []; // (wound so that its face looks up)
+      for (let i = 1; i < ring.length - 1; i++) for (const p of [ring[0], ring[i], ring[i + 1]]) pos.push(p[0], y, p[1]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      put(g, 0xa9a194, shade);
+    };
+    const iz0 = Math.floor((COURT_BOX.z0 - B.z0) / S), iz1 = Math.ceil((COURT_BOX.z1 - B.z0) / S);
+    for (let ix = 0; B.x0 + ix * S < COURT_BOX.x1; ix++) for (let iz = iz0; iz < iz1; iz++) {
+      const xa = B.x0 + ix * S, xb = xa + S, za = B.z0 + iz * S, zb = za + S, shade = ((ix + iz) & 1) ? 0.9 : 1.04;
+      // (in the bay: trimmed to it; on the terrace: cut to its outline, and none all under the plinth)
+      const x0c = Math.max(xa, B.x0), x1c = Math.min(xb, B.x1), z0c = Math.max(za, B.z0), z1c = Math.min(zb, B.z1);
+      if (x1c - x0c > 0.1 && z1c - z0c > 0.1) put(new THREE.PlaneGeometry(x1c - x0c - 0.05, z1c - z0c - 0.05).rotateX(-Math.PI / 2).translate((x0c + x1c) / 2, y, (z0c + z1c) / 2), 0xa9a194, shade);
+      if (xb <= T.x0) continue;
+      const sq: [number, number][] = [[xa + sh, za + sh], [xb - sh, za + sh], [xb - sh, zb - sh], [xa + sh, zb - sh]];
+      if (sq.every(([x, z]) => underPlinth(x, z))) continue;
+      let poly = sq;
+      for (const e of COURT_SIDES) if (poly.length) poly = clipHalf(poly, e.a, e.b, e.c);
+      flat(poly, shade);
+    }
+    const cs = [[COURT_BOX.x0, COURT_BOX.z0], [COURT_BOX.x1, COURT_BOX.z0], [COURT_BOX.x0, COURT_BOX.z1], [COURT_BOX.x1, COURT_BOX.z1]].map(([x, z]) => caveFallsAt(x, z));
+    ctx.ground.addSurface(Math.min(...cs.map((p) => p[0])), Math.max(...cs.map((p) => p[0])), Math.min(...cs.map((p) => p[1])), Math.max(...cs.map((p) => p[1])), (x, z) => {
+      const [lx, lz] = caveFallsLocal(x, z);
+      if (terraceOut(lx, lz) > 0) return null;
+      return northTempleTop(lx, lz) ?? y;
+    });
+    // its edge: the bay's ends beside the tower (a drop to the platform's side strips, and the ground falling to the
+    // cliff's front), the step in its width where the bay meets the terrace, and the terrace's own outline, 0.35 in
+    const k = 0.35, edge = (ax: number, az: number, bx: number, bz: number) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.6)); for (let q = 0; q <= n; q++) circle(lerp(ax, bx, q / n), lerp(az, bz, q / n), 0.42); };
+    const tx = 77.3, bx1 = B.x1 - k;
+    edge(tx, B.z0 + k, bx1, B.z0 + k);
+    edge(bx1, B.z0 + k, bx1, T.z0 + k);
+    edge(bx1, T.z1 - k, bx1, B.z1 - k);
+    edge(bx1, B.z1 - k, tx, B.z1 - k);
+    edge(tx, B.z1 - k, tx, -13.5); // (beside the tower's corners, out to its walls' foot)
+    edge(tx, -28.1, tx, B.z0 + k);
+    const n = COURT_SIDES.length, corner = (i: number): [number, number] => { // (where the edges either side of corner i meet, each moved k in)
+      const e1 = COURT_SIDES[(i + n - 1) % n], e2 = COURT_SIDES[i], det = e1.a * e2.b - e2.a * e1.b, r1 = k - e1.c, r2 = k - e2.c;
+      return Math.abs(det) < 1e-6 ? [e2.p[0] + e2.a * k, e2.p[1] + e2.b * k] : [(r1 * e2.b - r2 * e1.b) / det, (e1.a * r2 - e2.a * r1) / det];
+    };
+    COURT_SIDES.forEach((e, i) => {
+      if (Math.abs(e.p[0] - T.x0) < 0.01 && Math.abs(e.q[0] - T.x0) < 0.01) return; // (the side open to the bay)
+      const a = corner(i), b = corner((i + 1) % n);
+      edge(a[0], a[1], b[0], b[1]);
+      // a low stone parapet where the ground beyond falls away (on the east, where the rim is low: by the tower, and at
+      // the temple's north-east corner), its coping a shade lighter
+      const len = Math.hypot(e.q[0] - e.p[0], e.q[1] - e.p[1]), m = Math.max(1, Math.round(len / 0.6)), yaw = -Math.atan2(e.q[1] - e.p[1], e.q[0] - e.p[0]), seg = len / m;
+      const mid = (j: number) => { const f = (j + 0.5) / m; return [lerp(e.p[0], e.q[0], f), lerp(e.p[1], e.q[1], f)] as const; };
+      // (wanted where the rock beyond stands lower than a person: the gaps of a few stones between filled, and none in
+      // runs of under four, so it reads as one wall, not stubs where the rim's height wobbles about the floor's)
+      const want = Array.from({ length: m }, (_, j) => { const [px, pz] = mid(j); return gy(px - e.a * 1.2, pz - e.b * 1.2) < y + 1.2; });
+      for (let j = 0; j < m; j++) if (!want[j]) { let r = j; while (r < m && !want[r]) r++; if (j > 0 && r < m && r - j <= 3) for (let q = j; q < r; q++) want[q] = true; j = r; }
+      for (let j = 0; j < m; j++) if (want[j]) { let r = j; while (r < m && want[r]) r++; if (r - j < 4) for (let q = j; q < r; q++) want[q] = false; j = r; }
+      for (let j = 0; j < m; j++) {
+        if (!want[j]) continue;
+        const [px, pz] = mid(j), cx = px + e.a * 0.17, cz = pz + e.b * 0.17;
+        put(new THREE.BoxGeometry(seg + 0.01, 0.75, 0.34).rotateY(yaw).translate(cx, y + 0.375 - 0.1, cz), STONE, 0.92);
+        put(new THREE.BoxGeometry(seg + 0.01, 0.07, 0.42).rotateY(yaw).translate(cx, y + 0.65 + 0.035, cz), STONE, 1.08);
+      }
+    });
+  }
+
   // ---- the railing round the platform's open edges, with circles to keep people on: front, east side, west side (to the stair's way in)
   {
     const rail = (ax: number, az: number, bx: number, bz: number) => {
@@ -211,7 +370,7 @@ export function buildCliffTemple(ctx: WorldContext) {
 
   // ---- the house: one big building across the whole platform, its door open on the south side (falls' -x, where the
   // stair comes in) with a small yard before it. Outside: two storeys, whitewash under a maroon band with gold medallions,
-  // timber window bays, two tiers of gold roof and a finial. Inside (the ground storey only): a hall with painted
+  // timber window bays, two tiers of red roof and a gold finial. Inside (the ground storey only): a hall with painted
   // pillars, an altar and a gilt Buddha on the north wall, butter lamps, rows of cushions. Built facing +z about its own
   // middle, then turned to face -x.
   {
@@ -241,10 +400,10 @@ export function buildCliffTemple(ctx: WorldContext) {
     for (const s of [SD0, SD1]) box(W / 2 - 0.02, W / 2 + 0.1, ys, ys + DH + 0.15, s - 0.15, s + 0.15, RED); // (the side door's frame)
     box(W / 2 - 0.02, W / 2 + 0.1, ys + DH, ys + DH + 0.2, SD0 - 0.3, SD1 + 0.3, RED);
     box(W / 2 - 0.02, W / 2 + 0.22, ys + DH + 0.2, ys + DH + 0.38, SD0 - 0.45, SD1 + 0.45, GOLD);
-    [-3.6, -5.4, 3.6, 5.4].forEach((o, i) => dz.smallWin({ ax: 'z', s: 1, at: zf }, o, ys + 1.9, [C_RED, C_BLUE, C_GREEN][i % 3]));
+    [-3.6, -5.4, 3.6, 5.4].forEach((o) => dz.smallWin({ ax: 'z', s: 1, at: zf }, o, ys + 1.9, C_RED));
     // the upper storey and the roofs
     const w2 = W - 1.6, d2 = D - 1.2;
-    [-5.2, -2.6, 0, 2.6, 5.2].forEach((o, i) => dz.rabsel({ ax: 'z', s: 1, at: d2 / 2 }, o, y1 + 0.5, 1.6, 1.2, [C_RED, C_BLUE, C_GREEN][i % 3], false));
+    [-5.2, -2.6, 0, 2.6, 5.2].forEach((o) => dz.rabsel({ ax: 'z', s: 1, at: d2 / 2 }, o, y1 + 0.5, 1.6, 1.2, C_RED, false));
     const y2 = y1 + 1.9 + 1.0; // (the upper storey: white wall, the band, medallions on its three faces)
     box(-w2 / 2, w2 / 2, y1, y1 + 1.9, -d2 / 2, d2 / 2, WHITE);
     box(-w2 / 2 - 0.08, w2 / 2 + 0.08, y1 + 1.9, y2, -d2 / 2 - 0.08, d2 / 2 + 0.08, MAROON);
@@ -252,10 +411,11 @@ export function buildCliffTemple(ctx: WorldContext) {
     medallions(-d2 / 2 + 0.6, d2 / 2 - 0.6, y1 + 2.4, -w2 / 2 - 0.11, false);
     medallions(-d2 / 2 + 0.6, d2 / 2 - 0.6, y1 + 2.4, w2 / 2 + 0.11, false);
     dz.cornice(0, 0, w2 + 0.16, d2 + 0.16, y2);
-    frus(0, 0, y2, 1.6, w2 + 1.6, d2 + 1.6, 9, 10, GOLD);
+    const ROOF_RED = 0xa8352a; // (its two roofs red, asked for: they were gold; the wing's too, the tower's gold)
+    frus(0, 0, y2, 1.6, w2 + 1.6, d2 + 1.6, 9, 10, ROOF_RED);
     box(-4.2, 4.2, y2 + 1.6, y2 + 2.3, -4.6, 4.6, WHITE);
     box(-4.3, 4.3, y2 + 2.15, y2 + 2.4, -4.7, 4.7, MAROON);
-    frus(0, 0, y2 + 2.4, 1.2, 9, 10, 1.4, 2, GOLD);
+    frus(0, 0, y2 + 2.4, 1.2, 9, 10, 1.4, 2, ROOF_RED);
     post(0, y2 + 3.8, y2 + 5, 0, 0.1, GOLD);
     put(new THREE.SphereGeometry(0.3, 7, 5).translate(0, y2 + 4.35, 0), GOLD);
     for (const s of [SD - 1.8, SD + 1.8]) {
@@ -403,30 +563,65 @@ export function buildCliffTemple(ctx: WorldContext) {
   dz.build();
   dz.finish();
 
-  // ---- the flag pole in the courtyard: a tall slim pole, a long white banner, gold at the tip
+  // ---- the flag pole in the courtyard: a tall slim pole, a string of prayer flags from it to the house's roof, gold at the tip
   {
     const px = 51.4, pz = -15;
     post(px, y0, y0 + 13, pz, 0.1, 0xe7e0d0, 6);
     put(new THREE.SphereGeometry(0.2, 6, 4).translate(px, y0 + 13.15, pz), GOLD);
-    // five rainbow flags (blue, white, red, green, yellow) one above another on the pole, each fixed by its vertical edge to it and
-    // streaming out sideways to the west (out over the gorge, clear of the roofs and the walk), rippling: a still wave shape
-    // (in the merged mesh: every graphics level, every device, no per-frame cost). Each cloth is a run of thin slabs along the
-    // wave, so no two faces share a plane, and the cloths are 0.06 m apart.
-    const RAINBOW = [0x2a5fb8, 0xf2efe6, 0xc8372d, 0x3f9a4a, 0xe8c030], FL = 2.1, FH = 0.78, SEG = 12;
-    RAINBOW.forEach((cc, f) => {
-      const top = y0 + 12.5 - f * (FH + 0.06), ph = f * 1.3;
-      let prevX = px - 0.1, prevZ = pz;
-      for (let q = 1; q <= SEG; q++) {
-        const u = q / SEG, x = px - 0.1 - u * FL, zz = pz + Math.sin(u * 7.5 + ph) * 0.1 * (0.15 + u) * 1.6, dx = x - prevX, dz = zz - prevZ, len = Math.hypot(dx, dz);
-        put(new THREE.BoxGeometry(len + 0.03, FH * (1 - 0.05 * u), 0.018).rotateY(-Math.atan2(dz, dx)).translate((x + prevX) / 2, top - FH / 2 + 0.0 * u, (zz + prevZ) / 2), cc, 1);
-        prevX = x; prevZ = zz;
+    // ten prayer flags, the strings' own (the wind-horse print, blue, white, red, green, yellow, twice over), on a cord run
+    // all but level from high on the pole to the victory banner on the house's roof behind it (its back corner), each
+    // hung from it and fluttering as the strings' do (30 times a second, ten flags: every device and level). Asked for:
+    // the simple flags we have, about ten, horizontal, waving (they were five long strips streaming from the pole, still).
+    {
+      const COLS = [0x2a6fd6, 0xf4f1e8, 0xc8302c, 0x2f9e4f, 0xf2c230].map((c) => new THREE.Color(c)), N = 10, SC = 1.8;
+      const a = new THREE.Vector3(px + 0.1, y0 + 11.3, pz), b = new THREE.Vector3(53.95, 40.25 + 1.45, -27.1); // (the banner's gold ring)
+      const sag = 0.35, at = (t: number) => new THREE.Vector3().lerpVectors(a, b, t).setY(a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t));
+      const cord: number[] = [], M = 24;
+      for (let j = 0; j < M; j++) cord.push(...at(j / M).toArray(), ...at((j + 1) / M).toArray());
+      const line = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cord, 3)), new THREE.LineBasicMaterial({ color: 0xd8d0c0 }));
+      const base: { p: THREE.Vector3; q: THREE.Quaternion; phase: number }[] = [], up = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), mm = new THREE.Matrix4();
+      for (let j = 1; j <= N; j++) {
+        const t = j / (N + 1);
+        X.subVectors(b, a).add(new THREE.Vector3(0, -sag * 4 * (1 - 2 * t), 0)).normalize(); // (along the cord)
+        Z.crossVectors(X, up).normalize();
+        Y.crossVectors(Z, X);
+        base.push({ p: at(t), q: new THREE.Quaternion().setFromRotationMatrix(mm.makeBasis(X, Y, Z)), phase: j * 2.1 });
       }
-    });
+      const print = firstTexture(assetUrl('flags', 'lungta.jpg'));
+      print.colorSpace = THREE.SRGBColorSpace;
+      print.anisotropy = 4;
+      const flags = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.3, 0.5).translate(0, -0.27, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, map: print, roughness: 0.9, side: THREE.DoubleSide }), N);
+      flags.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      base.forEach((_, i) => flags.setColorAt(i, COLS[i % COLS.length]));
+      flags.frustumCulled = false;
+      const grp = new THREE.Group();
+      grp.add(line, flags);
+      grp.position.set(CAVE_FALLS.x, 0, CAVE_FALLS.z);
+      grp.rotation.y = CAVE_FALLS.yaw;
+      grp.name = 'cliff-temple-pole-flags';
+      grp.userData.dynamic = true;
+      ctx.scene.add(grp);
+      const swing = new THREE.Quaternion(), q = new THREE.Quaternion(), sv = new THREE.Vector3().setScalar(SC), xAxis = new THREE.Vector3(1, 0, 0);
+      const flutter = (time: number) => {
+        base.forEach((f, i) => { // (lean downwind, a gusty flutter)
+          swing.setFromAxisAngle(xAxis, 0.3 + 0.32 * Math.sin(time * 2.3 + f.phase) + 0.12 * Math.sin(time * 5.7 + f.phase * 1.7));
+          flags.setMatrixAt(i, mm.compose(f.p, q.copy(f.q).multiply(swing), sv));
+        });
+        flags.instanceMatrix.needsUpdate = true;
+      };
+      flutter(0);
+      let last = -1;
+      ctx.updaters.push((_dt, time) => {
+        if (time - last < 1 / 30) return;
+        last = time;
+        flutter(time);
+      });
+    }
     circle(px, pz, 0.35);
   }
 
   // ---- the stair: stone flights on shallow ledges of the cliff (STONE_SEGS), the rest hung on its face (HUNG_SEGS), in stone too:
-  // on corbels let into the rock and braces back to it, parapeted, anchored at every turn; lanterns on iron wall brackets or on posts
+  // each flight on one beam, each landing on a beam let into the rock (or a pier) and small cross beams; parapeted; lanterns on iron wall brackets or on posts
   {
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const IRON = 0x2b2622;
@@ -447,10 +642,40 @@ export function buildCliffTemple(ctx: WorldContext) {
     /** How far out sideways (from its middle) the rock first stands as high as `y`, on side `s`: Infinity if not within 6 m. */
     const rockOut = (g: Seg, k: number, s: number, y: number) => { for (let t = HALF + 0.2; t < 6; t += 0.2) if (gy(...at(g, k, s * t)) >= y) return t; return Infinity; };
     const nodes: { x: number; y: number; z: number; wall: boolean; lx: number; ly: number; lz: number }[] = [];
+    /**
+     * How a hung landing is carried (asked for: the landings keep their small beams, a flight has one beam): its main beam under
+     * it from end to end (`bw` wide), each end run on into the rock where the rock is near (within 6 m), else held up on a
+     * stone pier from the ground under it (or, over too deep a drop for a pier, a strut back to the rock); and small cross
+     * beams under its slab every 0.9 m, their ends showing past its edges. From a to b along its middle, `w` wide, its floor at `y`.
+     */
+    const carry = (ax: number, az: number, bx: number, bz: number, w: number, bw: number, y: number) => {
+      const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, yaw = -Math.atan2(uz, ux);
+      const P = (k: number, d = 0): [number, number] => [ax + ux * k - uz * d, az + uz * k + ux * d];
+      const yb = y - 0.68, top = yb + 0.31, bot = yb - 0.31;
+      const into = (from: number, dir: number) => { for (let t = 0.2; t <= 6; t += 0.2) if (gy(...P(from + dir * t)) >= top) return t + 0.35; return null; };
+      const e0 = into(0, -1), e1 = into(len, 1), [x0, z0] = P(-(e0 ?? 0.3)), [x1, z1] = P(len + (e1 ?? 0.3));
+      beam(V(x0, yb, z0), V(x1, yb, z1), bw, 0.62, STONE, 0.8);
+      for (const [k, free] of [[0.45, e0 === null], [len - 0.45, e1 === null]] as const) {
+        if (!free) continue;
+        const [px, pz] = P(k), ground = gy(px, pz), drop = bot - ground;
+        if (drop < 0.3) continue;
+        if (drop <= 14) { // a square stone pier, its foot sunk a little into the ground
+          put(new THREE.BoxGeometry(0.8, drop + 0.5, 0.8).rotateY(yaw).translate(px, ground - 0.5 + (drop + 0.5) / 2, pz), STONE, 0.85);
+          put(new THREE.BoxGeometry(1.05, 0.22, 1.05).rotateY(yaw).translate(px, bot - 0.11, pz), STONE, 0.95); // (its cap under the beam)
+          ring(px, pz, 0.55);
+        } else for (const sd of [1, -1]) { // too deep: a stone strut down to the rock beside it
+          let hit: [number, number] | null = null;
+          for (let t = 1; t <= 9 && !hit; t += 0.5) { const q = P(k, sd * t); if (gy(...q) >= bot - 3.5) hit = q; }
+          if (hit) { beam(V(px, bot + 0.1, pz), V(hit[0], gy(...hit) - 0.3, hit[1]), 0.42, 0.42, STONE, 0.82); break; }
+        }
+      }
+      const nb = Math.max(2, Math.round(len / 0.9));
+      for (let q = 0; q < nb; q++) { const k = ((q + 0.5) * len) / nb, [qa, za] = P(k, -(w / 2 + 0.3)), [qb, zb] = P(k, w / 2 + 0.3); beam(V(qa, y - 0.56, za), V(qb, y - 0.56, zb), 0.26, 0.3, STONE, 0.86); }
+    };
 
     SEGS.forEach((g, i) => {
       const lift = i >= SEGS.length - 2 ? 0 : LIFT; // (the last legs lie under the platform's flagstones: not lifted into them)
-      const n = nSteps(g), mx = (g.ax + g.bx) / 2, mz = (g.az + g.bz) / 2;
+      const n = nSteps(g), mx = (g.ax + g.bx) / 2, mz = (g.az + g.bz) / 2, PAD = padOf(i);
       if (!HUNG_SEGS.has(i)) {
         if (n) {
           const r = g.rise / n, tr = g.len / n;
@@ -478,12 +703,12 @@ export function buildCliffTemple(ctx: WorldContext) {
       } else {
         // ---- a hung flight or landing, in stone (asked for: the hung parts stone like the rest): stone steps on a sloped slab,
         // carried by one stone beam under it (below), stone parapets
-        if (i === PAD_SEG) {
-          // the turning landing: a wide pad (PAD), one stone beam under it across its width into the rock at both ends, a parapet round
-          // its west, north and south sides and the short east piece between the two flights' mouths
+        if (PAD) {
+          // a turning landing: a wide pad, carried on its beam and small beams (carry), a parapet round its west, north and south
+          // sides and the short east piece between the two flights' mouths
           const cxp = (PAD.x0 + PAD.x1) / 2, y = g.ay;
           box(PAD.x0, PAD.x1, y - 0.43, y - 0.03, PAD.z0, PAD.z1, STONE, 1.05);
-          beam(V(cxp, y - 0.7, PAD.z0 - 0.6), V(cxp, y - 0.7, PAD.z1 + 0.6), 1.5, 0.62, STONE, 0.8);
+          carry(cxp, PAD.z0, cxp, PAD.z1, PAD.x1 - PAD.x0, 1.5, y);
           const wall = (xa: number, xb: number, za: number, zb2: number) => {
             box(xa, xb, y - 0.1, y + 0.98, za, zb2, STONE, 0.92);
             const n2 = Math.max(1, Math.ceil(Math.hypot(xb - xa, zb2 - za) / 0.45));
@@ -492,7 +717,7 @@ export function buildCliffTemple(ctx: WorldContext) {
           wall(PAD.x0 - 0.24, PAD.x0, PAD.z0 - 0.24, PAD.z1 + 0.24);
           wall(PAD.x0, PAD.x1, PAD.z1, PAD.z1 + 0.24);
           wall(PAD.x0, PAD.x1, PAD.z0 - 0.24, PAD.z0);
-          wall(PAD.x1 - 0.24, PAD.x1, -14.1, -13.1);
+          wall(PAD.x1 - 0.24, PAD.x1, PAD.mouth[0], PAD.mouth[1]);
           const cs = [[PAD.x0 - 1, PAD.z0 - 1], [PAD.x1 + 1, PAD.z0 - 1], [PAD.x0 - 1, PAD.z1 + 1], [PAD.x1 + 1, PAD.z1 + 1]].map(([x, z]) => caveFallsAt(x, z));
           ctx.ground.addSurface(Math.min(...cs.map((c) => c[0])), Math.max(...cs.map((c) => c[0])), Math.min(...cs.map((c) => c[1])), Math.max(...cs.map((c) => c[1])), (x, z) => {
             const [lx, lz] = caveFallsLocal(x, z);
@@ -511,11 +736,7 @@ export function buildCliffTemple(ctx: WorldContext) {
           // length, its ends let into the rock (run on 0.4 m past each end, into the cliff or the neighbouring piece)
           const [x0, z0] = at(g, -0.4, 0), [x1, z1] = at(g, g.len + 0.4, 0), dy = (0.4 / g.len) * g.rise;
           beam(V(x0, g.ay - 0.5 - dy, z0), V(x1, g.by - 0.5 + dy, z1), HALF * 2 - 0.2, 0.62, STONE, 0.8);
-        } else if (i !== PAD_SEG) {
-          // a landing: the same single beam under its length (every hung piece is carried by one: asked for, the small supports gone)
-          const [x0, z0] = at(g, -0.4, 0), [x1, z1] = at(g, g.len + 0.4, 0);
-          beam(V(x0, g.ay - 0.65, z0), V(x1, g.ay - 0.65, z1), HALF * 2 - 0.2, 0.62, STONE, 0.8);
-        }
+        } else carry(g.ax, g.az, g.bx, g.bz, HALF * 2, HALF * 2 - 0.2, g.ay); // a landing: its beam into the rock or on a pier, its small beams
         // the parapet on both sides: a low stone wall along the steps' line, circles at its own height only
         for (const side of [-1, 1]) {
           const nx = -g.uz * side, nz2 = g.ux * side, st = Math.max(1, Math.round(g.len / 1.4));
@@ -539,6 +760,16 @@ export function buildCliffTemple(ctx: WorldContext) {
       }
       if (i >= SEGS.length - 2) return; // (the last legs are on the platform's floor)
       // ---- lamp stations: every 3.5 m (a hung landing: at its two anchors)
+      if (PAD) { // a pad: a post on each outer corner of its parapet (out of the way), the one by the flight coming up first
+        const za = Math.abs(g.az - PAD.z0) < Math.abs(g.az - PAD.z1) ? PAD.z0 : PAD.z1, zb = za === PAD.z0 ? PAD.z1 : PAD.z0, yl = g.ay + 2.2, cx = (PAD.x0 + PAD.x1) / 2, cz = (PAD.z0 + PAD.z1) / 2;
+        for (const zc of [za, zb]) {
+          const px = PAD.x0 - 0.12, pz = zc + Math.sign(zc - cz) * 0.12, d = Math.hypot(cx - px, cz - pz), qx = px + ((cx - px) / d) * 0.5, qz = pz + ((cz - pz) / d) * 0.5;
+          post(px, g.ay - 0.1, yl + 0.4, pz, 0.07, TIMBER);
+          beam(V(px, yl + 0.35, pz), V(qx, yl + 0.35, qz), 0.05, 0.05, IRON);
+          nodes.push({ x: px, y: yl + 0.35, z: pz, wall: false, lx: qx, ly: yl + 0.05, lz: qz });
+        }
+        return;
+      }
       const ks: number[] = [];
       if (HUNG_SEGS.has(i) && !n) ks.push(0.45, g.len - 0.45);
       else { const c = Math.max(1, Math.round(g.len / 3.5)); for (let j = 0; j < c; j++) ks.push(((j + 0.5) * g.len) / c); }
@@ -559,7 +790,7 @@ export function buildCliffTemple(ctx: WorldContext) {
       }
     });
 
-    // ---- the lanterns: one on each iron arm; between neighbouring posts a rope with three, one lamp to a span
+    // ---- the lanterns: between neighbouring anchors (posts and wall arms) a rope with three, one lamp to a span; one on an anchor no rope reaches
     const globes: THREE.BufferGeometry[] = [];
     const lantern = (x: number, y: number, z: number, lamp: boolean) => {
       globes.push(new THREE.BoxGeometry(0.34, 0.4, 0.34).translate(x, y, z)); // (the red paper box: nightGlow's, brighter after dark)
@@ -570,7 +801,7 @@ export function buildCliffTemple(ctx: WorldContext) {
     const used = new Set<number>();
     for (let a = 0; a + 1 < nodes.length; a++) {
       const A = nodes[a], B = nodes[a + 1];
-      if (A.wall || B.wall || Math.hypot(A.x - B.x, A.z - B.z) > 7.5 || Math.abs(A.y - B.y) > 4) continue;
+      if (Math.hypot(A.x - B.x, A.z - B.z) > 7.5 || Math.abs(A.y - B.y) > 4) continue; // (wall anchors and posts alike: asked for, every anchor strung, no run broken)
       used.add(a), used.add(a + 1);
       let last = V(A.x, A.y, A.z);
       for (let m = 1; m <= 8; m++) { // (the rope, sagging)

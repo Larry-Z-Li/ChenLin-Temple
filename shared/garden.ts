@@ -29,18 +29,18 @@ export function plotKind(id: unknown): 'f' | 't' | null {
 export const FLOWER_SEED_COST = 10, TREE_SEED_COST = 100;
 export const seedCost = (s: Seed) => (isTreeSeed(s) ? TREE_SEED_COST : FLOWER_SEED_COST);
 /** Seeds held at once: flower seeds (herbs too) all together, and tree seeds (the almond too) all together. */
-export const FLOWER_SEEDS_MAX = 5, TREE_SEEDS_MAX = 2;
+export const FLOWER_SEEDS_MAX = 3, TREE_SEEDS_MAX = 1;
 export const seedsMax = (s: Seed) => (isTreeSeed(s) ? TREE_SEEDS_MAX : FLOWER_SEEDS_MAX);
 /** Seeds one person may plant in a temple day, flowers and trees each (in all the worlds): so the gardens are everyone's. */
-export const FLOWER_PLANTS_PER_DAY = 5, TREE_PLANTS_PER_DAY = 2;
+export const FLOWER_PLANTS_PER_DAY = 3, TREE_PLANTS_PER_DAY = 1;
 export const plantsPerDay = (s: Seed) => (isTreeSeed(s) ? TREE_PLANTS_PER_DAY : FLOWER_PLANTS_PER_DAY);
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
-/** A flower seed is in bloom after an hour; it is picked FLOWER_PICKS times before it's gone, or dies three days after it bloomed (the plot free again). */
-export const FLOWER_GROW_MS = HOUR, FLOWER_LIFE_MS = FLOWER_GROW_MS + 3 * DAY, FLOWER_PICKS = 5;
-/** A tree seed is grown after three hours, with TREE_FRUIT fruit on it (none grow back); it dies when the last is picked, or three days after it grew. */
+/** A flower seed is in bloom after an hour; it is picked FLOWER_PICKS times before it's gone, or dies seven days after it bloomed (the plot free again). */
+export const FLOWER_GROW_MS = HOUR, FLOWER_LIFE_MS = FLOWER_GROW_MS + 7 * DAY, FLOWER_PICKS = 5;
+/** A tree seed is grown after three hours, with TREE_FRUIT fruit on it (none grow back); it dies when the last is picked, or seven days after it grew. */
 export const TREE_GROW_MS = 3 * HOUR, TREE_FRUIT = 10;
-export const TREE_LIFE_MS = TREE_GROW_MS + 3 * DAY;
+export const TREE_LIFE_MS = TREE_GROW_MS + 7 * DAY;
 /** Crops (fruit, flowers, almonds) one account may throw away in a temple day before it's warned, and before it's banned. */
 export const CROPS_WARN_PER_DAY = 5, CROPS_BAN_PER_DAY = 10;
 /** Merit to the one who planted it, each time someone else picks their flower (FLOWER_PICKS times a flower), or a fruit off their tree. */

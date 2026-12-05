@@ -1,0 +1,111 @@
+/**
+ * 最新更新: the start page's log of what's new, a day at a time, newest first. Only what a visitor would notice and care
+ * about (new places, new things to do, big fixes), a line each, in every language (English when one is missing).
+ * Add a day at the top when a push brings something worth telling.
+ */
+export interface ChangeDay { date: string; items: Record<string, string[]> & { en: string[] } }
+
+export const CHANGELOG: ChangeDay[] = [
+  {
+    date: '2026-12-05',
+    items: {
+      en: ['A new button at the top right (the circular arrow) takes you back to the start screen.', 'The Bhutanese temple on the waterfall’s cliff grows: red roofs, prayer flags, a timber stair, a small hall with seats in the cliff, and a second temple behind the tower, reached by a path from its back door (seen from outside for now).', 'Seeds: each person may now hold up to 3 flower seeds and 1 tree seed, and plant as many a day.', 'The start screen runs more smoothly on computers.'],
+      'zh-Hant': ['右上角新增按鈕（圓形箭頭），可回到開始畫面。', '瀑布崖壁上的不丹式寺院擴建：紅色屋頂、經幡、木梯、崖間可坐的小堂，以及塔樓後方的另一座寺院，由塔樓後門的小徑通往（目前只能從外觀看）。', '種子：每人最多可持有 3 顆花種、1 顆樹種，每天也最多種下這麼多。', '開始畫面在電腦上更流暢。'],
+      'zh-Hans': ['右上角新增按钮（圆形箭头），可回到开始画面。', '瀑布崖壁上的不丹式寺院扩建：红色屋顶、经幡、木梯、崖间可坐的小堂，以及塔楼后方的另一座寺院，由塔楼后门的小径通往（目前只能从外观看）。', '种子：每人最多可持有 3 颗花种、1 颗树种，每天也最多种下这么多。', '开始画面在电脑上更流畅。'],
+      ja: ['右上の新しいボタン（円い矢印）で開始画面に戻れます。', '滝の崖のブータン様式の寺院が広がりました：赤い屋根、祈祷旗、木の階段、崖の中の座れる小堂、そして塔の裏手にもう一つの寺院。塔の裏口から小道が続きます（今は外から眺めるだけ）。', '種：一人が持てるのは花の種3つ・木の種1つまで、1日に植えられるのも同じ数までになりました。', 'パソコンで開始画面がより滑らかに動くようになりました。'],
+      ko: ['오른쪽 위의 새 버튼(둥근 화살표)으로 시작 화면으로 돌아갈 수 있습니다.', '폭포 절벽의 부탄 양식 사원이 넓어졌습니다: 붉은 지붕, 기도 깃발, 나무 계단, 절벽 속 앉을 수 있는 작은 전각, 그리고 탑 뒤편의 또 하나의 사원(탑 뒷문에서 길이 이어지며, 지금은 밖에서만 볼 수 있습니다).', '씨앗: 한 사람이 꽃씨 3개, 나무 씨앗 1개까지 가질 수 있고, 하루에 심을 수 있는 수도 같습니다.', '컴퓨터에서 시작 화면이 더 부드럽게 움직입니다.'],
+      vi: ['Nút mới ở góc trên bên phải (mũi tên tròn) đưa bạn về màn hình bắt đầu.', 'Ngôi chùa kiểu Bhutan trên vách thác được mở rộng: mái đỏ, cờ cầu nguyện, cầu thang gỗ, một điện nhỏ có chỗ ngồi trong vách đá, và một ngôi chùa thứ hai sau tháp, có lối đi từ cửa sau của tháp (hiện chỉ ngắm từ bên ngoài).', 'Hạt giống: mỗi người giữ được tối đa 3 hạt hoa và 1 hạt cây, và mỗi ngày trồng được tối đa bấy nhiêu.', 'Màn hình bắt đầu chạy mượt hơn trên máy tính.'],
+      th: ['ปุ่มใหม่มุมขวาบน (ลูกศรวงกลม) พากลับไปหน้าจอเริ่มต้น', 'วัดแบบภูฏานบนหน้าผาน้ำตกขยายใหญ่ขึ้น: หลังคาสีแดง ธงมนต์ บันไดไม้ ศาลาเล็กในหน้าผาที่นั่งได้ และวัดอีกหลังหลังหอคอย มีทางเดินจากประตูหลังของหอคอย (ตอนนี้ชมได้จากภายนอกเท่านั้น)', 'เมล็ดพันธุ์: แต่ละคนถือได้สูงสุดเมล็ดดอกไม้ 3 เมล็ดและเมล็ดต้นไม้ 1 เมล็ด และปลูกได้วันละเท่านั้น', 'หน้าจอเริ่มต้นลื่นขึ้นบนคอมพิวเตอร์'],
+    },
+  },
+  {
+    date: '2026-12-04',
+    items: {
+      en: ['Drag sideways while viewing a deity to turn its statue all the way round.', 'In cultivation, the bottom bar now has the deity’s description and your prayer beads.', 'Flowers and trees in the gardens now last 7 days instead of 3.', 'Ringing the great bell on the west meadow, or striking a bowl bell in a hall, now earns 1 merit (once every 5 seconds).', 'What you carry (fruit, flowers, water, almonds, perfume) now stays with your account when you leave, and comes back on any device.'],
+      'zh-Hant': ['瞻仰聖像時左右拖動，聖像可整整轉一圈。', '修持時，下方選單新增聖像介紹與念珠。', '花園的花和果園的樹，現在可存留七天（原為三天）。', '敲響西邊草地上的梵鐘，或敲殿內的磬，現在可得 1 功德（每 5 秒一次）。', '身上帶的果、花、水、杏仁與香水，離開後仍留在你的帳號裡，換裝置登入也還在。'],
+      'zh-Hans': ['瞻仰圣像时左右拖动，圣像可整整转一圈。', '修持时，下方菜单新增圣像介绍与念珠。', '花园的花和果园的树，现在可存留七天（原为三天）。', '敲响西边草地上的梵钟，或敲殿内的磬，现在可得 1 功德（每 5 秒一次）。', '身上带的果、花、水、杏仁与香水，离开后仍留在你的账号里，换设备登录也还在。'],
+      ja: ['尊像を拝観中に左右へドラッグすると、像をぐるりと一回転させられます。', '修行中、下のメニューに尊像の解説と数珠が加わりました。', '花園の花と果樹園の木が、3日から7日もつようになりました。', '西の草地の梵鐘を撞くか、お堂の磬を打つと、功徳が1入るようになりました（5秒に1回）。', '持っている実・花・水・アーモンド・香水は、離れてもアカウントに残り、どの端末でも戻ってきます。'],
+      ko: ['존상을 볼 때 좌우로 끌면 상을 한 바퀴 돌려 볼 수 있습니다.', '수행 중 아래 메뉴에 존상 설명과 염주가 추가되었습니다.', '꽃밭의 꽃과 과수원의 나무가 이제 3일이 아닌 7일 동안 남아 있습니다.', '서쪽 풀밭의 범종을 치거나 법당의 발우종을 치면 이제 공덕 1을 얻습니다(5초에 한 번).', '들고 있는 열매, 꽃, 물, 아몬드, 향수가 이제 떠나도 계정에 남아 어느 기기에서든 다시 돌아옵니다.'],
+      vi: ['Khi chiêm ngưỡng tôn tượng, kéo sang ngang để xoay tượng trọn một vòng.', 'Khi tu tập, thanh menu bên dưới có thêm phần giới thiệu tôn tượng và tràng hạt.', 'Hoa và cây trong vườn nay tồn tại 7 ngày thay vì 3 ngày.', 'Thỉnh đại hồng chung trên đồng cỏ phía tây, hoặc đánh chuông bát trong điện, nay được 1 công đức (mỗi 5 giây một lần).', 'Những gì bạn mang theo (quả, hoa, nước, hạnh nhân, nước hoa) nay vẫn giữ trong tài khoản khi bạn rời đi, và trở lại trên mọi thiết bị.'],
+      th: ['ขณะชมพระ ลากไปทางซ้ายขวาเพื่อหมุนองค์พระได้รอบตัว', 'ระหว่างบำเพ็ญ เมนูด้านล่างมีคำอธิบายของพระและลูกประคำเพิ่มเข้ามา', 'ดอกไม้และต้นไม้ในสวนตอนนี้อยู่ได้ 7 วัน จากเดิม 3 วัน', 'ตีระฆังใหญ่ที่ทุ่งหญ้าทางตะวันตก หรือตีขันระฆังในวิหาร ตอนนี้ได้บุญ 1 (ทุก 5 วินาที)', 'สิ่งที่คุณถืออยู่ (ผลไม้ ดอกไม้ น้ำ อัลมอนด์ น้ำหอม) ตอนนี้ยังอยู่กับบัญชีของคุณเมื่อออกไป และกลับมาบนทุกอุปกรณ์'],
+    },
+  },
+  {
+    date: '2026-12-03',
+    items: {
+      en: [
+        'Cultivation: kneel on a hall cushion, choose a deity, and enter a starry void where light flows from its forehead into yours.',
+        'Thangkas matched to each hall’s deities, and the Diamond and Womb Realm mandalas behind 東密殿’s altar.',
+        'A Bhutanese-style temple rising on the waterfall’s cliff (still being built), and lookouts up the gorge with halls to sit in.',
+        'Small birds fly about and rest on the roofs.',
+        'Faster loading into the temple.',
+      ],
+      'zh-Hant': ['修持：跪坐殿中蒲團，選擇一尊聖像，進入星空虛空，觀想光從聖像額間流入你的額間。', '各殿唐卡與本尊相應；東密殿佛壇後懸掛金剛界、胎藏界曼荼羅。', '瀑布崖壁上興建不丹式寺院（施工中），峽谷上有觀景台與可坐的小堂。', '小鳥四處飛翔，停歇在屋頂上。', '進入寺院更快。'],
+      'zh-Hans': ['修持：跪坐殿中蒲团，选择一尊圣像，进入星空虚空，观想光从圣像额间流入你的额间。', '各殿唐卡与本尊相应；东密殿佛坛后悬挂金刚界、胎藏界曼荼罗。', '瀑布崖壁上兴建不丹式寺院（施工中），峡谷上有观景台与可坐的小堂。', '小鸟四处飞翔，停歇在屋顶上。', '进入寺院更快。'],
+      ja: ['修行：堂の座布団に正座して尊像を選ぶと、星空の虚空へ。尊像の額から光があなたの額へ流れ込みます。', '各堂の本尊に合わせたタンカ、東密殿の須弥壇の後ろに金剛界・胎蔵界曼荼羅。', '滝の崖にブータン様式の寺院を建設中。峡谷には座れるお堂のある展望台。', '小鳥が飛び回り、屋根で羽を休めます。', '寺院に入るまでが速くなりました。'],
+      ko: ['수행: 법당 방석에 꿇어앉아 존상을 고르면 별빛 가득한 허공으로 들어가, 존상의 이마에서 당신의 이마로 빛이 흘러듭니다.', '각 법당의 본존에 맞춘 탕카, 동밀전 불단 뒤에 금강계·태장계 만다라.', '폭포 절벽에 부탄 양식 사원을 짓는 중이며, 협곡 위에 앉을 수 있는 전각이 있는 전망대가 생겼습니다.', '작은 새들이 날아다니고 지붕 위에서 쉽니다.', '사원에 들어가는 속도가 빨라졌습니다.'],
+      vi: ['Tu tập: quỳ trên bồ đoàn trong điện, chọn một vị tôn và bước vào hư không đầy sao, nơi ánh sáng từ trán tôn tượng chảy vào trán bạn.', 'Tranh thangka hợp với chư tôn của từng điện; mạn-đà-la Kim Cang Giới và Thai Tạng Giới sau bàn thờ Đông Mật điện.', 'Một ngôi chùa kiểu Bhutan đang được xây trên vách thác, cùng các đài ngắm cảnh trong hẻm núi có điện nhỏ để ngồi.', 'Chim nhỏ bay lượn và đậu trên mái nhà.', 'Vào chùa nhanh hơn.'],
+      th: ['การบำเพ็ญ: คุกเข่าบนเบาะในวิหาร เลือกพระองค์หนึ่ง แล้วเข้าสู่ความว่างที่เต็มไปด้วยดวงดาว แสงไหลจากหน้าผากของพระสู่หน้าผากของคุณ', 'ทังกาที่ตรงกับพระประธานของแต่ละวิหาร และมณฑลวัชรธาตุกับครรภธาตุหลังแท่นบูชาของวิหารตงมี่', 'วัดแบบภูฏานกำลังสร้างบนหน้าผาน้ำตก และจุดชมวิวในหุบเขาที่มีศาลาให้นั่ง', 'นกตัวเล็กบินไปมาและเกาะพักบนหลังคา', 'เข้าวัดได้เร็วขึ้น'],
+    },
+  },
+  {
+    date: '2026-12-02',
+    items: {
+      en: ['Plant the gardens: buy seeds with merit at the seed hut; flowers bloom in an hour and trees bear fruit.', 'Make perfume from an almond and a flower.', '528 Hz meditation music in the chant list, and in the cave.', 'Phones no longer run out of memory flying in.'],
+      'zh-Hant': ['種花園：在種子小屋以功德購買種子；花一小時開放，樹會結果。', '以一顆杏仁和一朵花製作香水。', '梵唄清單與山洞中加入 528 Hz 冥想音樂。', '手機飛入時不再耗盡記憶體。'],
+      'zh-Hans': ['种花园：在种子小屋以功德购买种子；花一小时开放，树会结果。', '以一颗杏仁和一朵花制作香水。', '梵呗清单与山洞中加入 528 Hz 冥想音乐。', '手机飞入时不再耗尽内存。'],
+      ja: ['庭に種を植えよう：種小屋で功徳と引き換えに種を買えます。花は1時間で咲き、木は実をつけます。', 'アーモンド1つと花1輪で香水を作れます。', '読経リストと洞窟に528 Hzの瞑想音楽。', 'スマートフォンで飛来中にメモリ不足にならなくなりました。'],
+      ko: ['정원 가꾸기: 씨앗 오두막에서 공덕으로 씨앗을 사세요. 꽃은 한 시간 만에 피고 나무는 열매를 맺습니다.', '아몬드 하나와 꽃 한 송이로 향수를 만듭니다.', '염불 목록과 동굴에 528 Hz 명상 음악.', '휴대폰에서 날아 들어올 때 메모리가 부족해지지 않습니다.'],
+      vi: ['Trồng vườn: mua hạt giống bằng công đức ở chòi hạt giống; hoa nở sau một giờ, cây ra quả.', 'Làm nước hoa từ một hạt hạnh nhân và một bông hoa.', 'Nhạc thiền 528 Hz trong danh sách tụng niệm và trong hang động.', 'Điện thoại không còn hết bộ nhớ khi bay vào.'],
+      th: ['ปลูกสวน: ซื้อเมล็ดด้วยบุญที่กระท่อมเมล็ดพันธุ์ ดอกไม้บานในหนึ่งชั่วโมง ต้นไม้ออกผล', 'ทำน้ำหอมจากอัลมอนด์หนึ่งเม็ดกับดอกไม้หนึ่งดอก', 'ดนตรีสมาธิ 528 Hz ในรายการบทสวดและในถ้ำ', 'โทรศัพท์ไม่หน่วยความจำเต็มอีกต่อไปขณะบินเข้า'],
+    },
+  },
+  {
+    date: '2026-12-01',
+    items: {
+      en: ['Sixty-five chants in folders, and the Buddhist canon on the sutra shelf.', 'Thangkas in the halls: six to a hall, press E to see one whole.', 'No more black screen while flying in.'],
+      'zh-Hant': ['六十五首梵唄分類成資料夾，經架上可閱讀大藏經。', '殿內懸掛唐卡，每殿六幅，按 E 觀看全幅。', '飛入時不再黑屏。'],
+      'zh-Hans': ['六十五首梵呗分类成文件夹，经架上可阅读大藏经。', '殿内悬挂唐卡，每殿六幅，按 E 观看全幅。', '飞入时不再黑屏。'],
+      ja: ['65曲の読経をフォルダに整理、経棚で大蔵経を読めます。', '各堂にタンカを6幅。Eで全体を見られます。', '飛来中に画面が真っ暗にならなくなりました。'],
+      ko: ['65곡의 염불을 폴더로 정리하고, 경전 서가에서 대장경을 읽을 수 있습니다.', '법당마다 탕카 여섯 폭, E를 눌러 전체를 봅니다.', '날아 들어올 때 화면이 검게 변하지 않습니다.'],
+      vi: ['Sáu mươi lăm bài tụng xếp theo thư mục, và Đại tạng kinh trên kệ kinh.', 'Tranh thangka trong các điện: sáu bức mỗi điện, nhấn E để xem trọn bức.', 'Không còn màn hình đen khi bay vào.'],
+      th: ['บทสวดหกสิบห้าบทจัดเป็นโฟลเดอร์ และพระไตรปิฎกบนชั้นพระสูตร', 'ทังกาในวิหาร วิหารละหกผืน กด E เพื่อดูเต็มผืน', 'ไม่มีจอดำขณะบินเข้าอีกต่อไป'],
+    },
+  },
+  {
+    date: '2026-11-30',
+    items: {
+      en: ['Five servers of 50, each with its own lamps, offerings, gardens and flags; pick one on the start page.', 'Wider halls: four rows of twelve cushions, with room for a full prostration.', 'Three deities in most halls, and Garuda’s prayer-flag ceremony.', 'Report bugs and suggestions from Settings.'],
+      'zh-Hant': ['五個伺服器，各容納 50 人，各有自己的燈、供品、花園與經幡；在開始頁選擇。', '大殿加寬：四排、每排十二個蒲團，足以行大禮拜。', '多數殿內供奉三尊聖像；新增大鵬金翅鳥經幡儀式。', '可在設定中回報錯誤與建議。'],
+      'zh-Hans': ['五个服务器，各容纳 50 人，各有自己的灯、供品、花园与经幡；在开始页选择。', '大殿加宽：四排、每排十二个蒲团，足以行大礼拜。', '多数殿内供奉三尊圣像；新增大鹏金翅鸟经幡仪式。', '可在设置中反馈错误与建议。'],
+      ja: ['50人ずつ5つのサーバー。灯明・供物・庭・経旗はサーバーごと。開始ページで選べます。', 'お堂を広く：座布団12枚を4列、五体投地ができる間隔で。', 'ほとんどのお堂に三尊、ガルーダの経旗の儀式。', '設定から不具合や提案を送れます。'],
+      ko: ['50명씩 다섯 서버, 서버마다 등·공양물·정원·경번이 따로 있으며 시작 화면에서 고릅니다.', '법당을 넓혀 방석 열두 개씩 네 줄, 오체투지를 할 공간이 있습니다.', '대부분의 법당에 세 분의 존상, 가루다 경번 의식.', '설정에서 버그와 제안을 보낼 수 있습니다.'],
+      vi: ['Năm máy chủ, mỗi máy 50 người, mỗi máy có đèn, phẩm vật, vườn và cờ riêng; chọn ở trang bắt đầu.', 'Điện rộng hơn: bốn hàng, mỗi hàng mười hai bồ đoàn, đủ chỗ đại lễ bái.', 'Phần lớn các điện thờ ba vị tôn, và nghi lễ cờ kinh Garuda.', 'Gửi lỗi và góp ý trong Cài đặt.'],
+      th: ['ห้าเซิร์ฟเวอร์ เซิร์ฟเวอร์ละ 50 คน แต่ละแห่งมีประทีป เครื่องบูชา สวน และธงของตนเอง เลือกได้ที่หน้าเริ่มต้น', 'วิหารกว้างขึ้น: เบาะสี่แถว แถวละสิบสอง มีที่พอสำหรับกราบอัษฎางค์', 'วิหารส่วนใหญ่มีพระสามองค์ และพิธีธงมนตร์ครุฑ', 'แจ้งข้อผิดพลาดและข้อเสนอแนะได้ในการตั้งค่า'],
+    },
+  },
+  {
+    date: '2026-11-29',
+    items: {
+      en: ['Signposts at the path forks, lit at night.', 'Prostrations earn merit when you face a hall, a statue or the Mountain Gate.', 'The Chenlin six-syllable mantra is the default chant.'],
+      'zh-Hant': ['岔路口設有路標，夜間點燈。', '面向殿堂、聖像或山門行大禮拜可得功德。', '辰霖六字大明咒成為預設梵唄。'],
+      'zh-Hans': ['岔路口设有路标，夜间点灯。', '面向殿堂、圣像或山门行大礼拜可得功德。', '辰霖六字大明咒成为默认梵呗。'],
+      ja: ['分かれ道に道標、夜は灯りがともります。', 'お堂・尊像・山門に向かって五体投地をすると功徳が得られます。', '辰霖の六字大明呪が既定の読経に。'],
+      ko: ['갈림길에 이정표, 밤에는 불이 켜집니다.', '법당·존상·산문을 향해 오체투지하면 공덕을 얻습니다.', '진림 육자대명주가 기본 염불이 되었습니다.'],
+      vi: ['Biển chỉ đường ở các ngã rẽ, thắp sáng ban đêm.', 'Đại lễ bái hướng về điện, tôn tượng hoặc Sơn môn sẽ được công đức.', 'Lục tự Đại minh chú Thần Lâm là bài tụng mặc định.'],
+      th: ['ป้ายบอกทางที่ทางแยก มีไฟตอนกลางคืน', 'กราบอัษฎางค์หันไปทางวิหาร พระ หรือประตูภูเขา จะได้บุญ', 'มนตร์หกพยางค์ของเฉินหลินเป็นบทสวดเริ่มต้น'],
+    },
+  },
+  {
+    date: '2026-11-28',
+    items: {
+      en: ['Accounts and sign-in, the garden and orchard, and water offerings.', 'Help lecterns, boarding the great prayer wheels, and three more languages.'],
+      'zh-Hant': ['帳號與登入、花園與果園、供水。', '說明經台、登上大轉經輪，並新增三種語言。'],
+      'zh-Hans': ['账号与登录、花园与果园、供水。', '说明经台、登上大转经轮，并新增三种语言。'],
+      ja: ['アカウントとログイン、庭と果樹園、お水の供養。', '案内の経机、大マニ車に乗れるように、言語を3つ追加。'],
+      ko: ['계정과 로그인, 정원과 과수원, 정수 공양.', '안내 경상, 큰 마니차 타기, 언어 세 가지 추가.'],
+      vi: ['Tài khoản và đăng nhập, vườn hoa và vườn cây ăn quả, cúng nước.', 'Bục hướng dẫn, lên đại luân xa kinh, và thêm ba ngôn ngữ.'],
+      th: ['บัญชีและการเข้าสู่ระบบ สวนดอกไม้และสวนผลไม้ และการถวายน้ำ', 'แท่นคำแนะนำ การขึ้นกงล้อมนตร์ใหญ่ และเพิ่มอีกสามภาษา'],
+    },
+  },
+];

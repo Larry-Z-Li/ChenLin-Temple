@@ -372,7 +372,16 @@ export const FALLS_GARDEN = {
  */
 export const POOL_RUGS = { x: -0.8, z: -6.5, r: 11.2, w: 2.7, d: 1.8, at: [11, 33, 51, 112].map((deg) => (deg * Math.PI) / 180), rs: [12.4, 12.6, 11.2, 14.8] } as const; // (`rs`: each one's own distance out: the pool's rim boulders (caveFalls.ts, two rows, heaped by the outlet) lie over the first and the last at `r`)
 /** Each carpet's middle (falls' frame) and the way it faces (its +v toward the pool's middle; as FALLS_GARDEN.patio's `face`). */
-export const poolRugs = () => POOL_RUGS.at.map((a, i) => ({ lx: POOL_RUGS.x + Math.cos(a) * POOL_RUGS.rs[i], lz: POOL_RUGS.z + Math.sin(a) * POOL_RUGS.rs[i], face: Math.atan2(-Math.cos(a), -Math.sin(a)) }));
+export const poolRugs = () => [
+  ...POOL_RUGS.at.slice(0, 3).map((a, i) => ({ lx: POOL_RUGS.x + Math.cos(a) * POOL_RUGS.rs[i], lz: POOL_RUGS.z + Math.sin(a) * POOL_RUGS.rs[i], face: Math.atan2(-Math.cos(a), -Math.sin(a)) })),
+  rugAt(-210.2, 13, 0, 1), // (the fourth, moved here facing south: asked for; it lay at -209.8, 16 facing north)
+  rugAt(-211.9, 17.8, 1, 0), // (a fifth, facing east: asked for)
+];
+/** A carpet laid by hand: its cushion at world (x, z), the one sitting on it facing world (dx, dz). */
+function rugAt(x: number, z: number, dx: number, dz: number) {
+  const [cx, cz] = caveFallsLocal(x, z), [ex, ez] = caveFallsLocal(x + dx, z + dz), vx = ex - cx, vz = ez - cz;
+  return { lx: cx - vx * 0.2, lz: cz - vz * 0.2, face: Math.atan2(vx, vz) }; // (the cushion sits 0.2 m along its +v, toward where it faces)
+}
 /** On a carpet by the pool (falls' frame), give or take `m`. */
 export function onPoolRugs(lx: number, lz: number, m = 0) {
   return poolRugs().some((r) => { const dx = lx - r.lx, dz = lz - r.lz, tf = Math.sin(r.face), tc = Math.cos(r.face); return Math.abs(dx * tc - dz * tf) < POOL_RUGS.w / 2 + m && Math.abs(dx * tf + dz * tc) < POOL_RUGS.d / 2 + m; });

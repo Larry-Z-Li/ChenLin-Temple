@@ -7,7 +7,7 @@ import { Circumambulation } from './activities/circumambulation';
 import { CircleWalk } from './activities/circleWalk';
 import { LightTrail } from './world/lightTrail';
 import { ChantPanel } from './activities/chantPanel';
-import { Mala } from './activities/beads';
+import { BEAD_COUNT, Mala } from './activities/beads';
 import { CloudRide } from './activities/cloudRide';
 import { Instruments } from './activities/instruments';
 import { buildFloodlights, buildNightLights, LightPool } from './world/lightPool';
@@ -17,6 +17,7 @@ import { HallLanterns } from './activities/hallLanterns';
 import { LanternBlessing } from './activities/lanternBlessing';
 import { Offerings } from './activities/offerings';
 import { buildWaterTables, WaterTable } from './activities/waterTable';
+import { LiveRoom } from './activities/liveRoom';
 import { DeityViewer } from './activities/deityViewer';
 import { SeatSession } from './activities/seatSession';
 import { SutraReader } from './activities/sutraReader';
@@ -484,7 +485,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
 
   const seat: SeatSession = new SeatSession({ ctx, net, player, rig, hud, mala, sutra });
   seat.deityView = new DeityViewer(scene, uiEl, renderer.domElement, (s) => rig.lookAlong(s.yaw, 0.18, 3.4), player.avatar); // (E on a hall cushion: look at the altar's deities)
+  seat.liveRoom = new LiveRoom(net, () => me, (on) => ambient.setOn(!on && settings.musicOn)); // (a seat in the Marici hall: its live room, open or not, and Join: the meeting in the game, the music hushed meanwhile)
   seat.deityView.onChants = () => chantPanel.show(!chantPanel.isOpen); // (the cultivation's bottom bar: choose the deity's mantra)
+  seat.deityView.beads = { // (the cultivation's bottom bar: the seat's own beads, counted with its ◀ ▶ or ← →)
+    toggle: () => (seat.setFocus('beads'), seat.beadsOut),
+    step: (d) => mala.step(d),
+    label: () => `${t('beads.count', { n: mala.count, total: BEAD_COUNT })} · ${t('beads.rounds', { n: mala.round + 1 })}`,
+  };
   // 大禮拜 earns 功德 only toward the holy: facing (within 30°) a buddha's or bodhisattva's statue in the hall you're in,
   // or out of doors within a little way of one, of the great stupa or of a pagoda; and (within 45°) facing forward
   // anywhere in a hall with an altar, or facing a hall from before its entrance, or the Mountain Gate from before it
@@ -562,6 +569,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   wildlife.onFed = () => addMerit(1, 'deer');
   net.on('deerFull', () => hud.toast(t('prompt.deerFull'))); // (someone else's fruit got there first: it has had three today)
   const instruments = new Instruments(ctx, net, player);
+  instruments.onMerit = (kind) => addMerit(1, kind === 'greatBell' ? 'bell' : 'bowl'); // 1 for the great bell, 1 for a singing bowl (each at most every 5 s)
   // A lantern wall (光明燈) in every hall (not the open shrines).
   const blessing = new LanternBlessing(ctx, net, player, hud);
   blessing.camera = rig; // (the view from the side, of the one bowing and the deities, while the bows last)
@@ -1155,6 +1163,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const reveal = new GradualReveal(import.meta.env.DEV && location.search.includes('noreveal') ? Infinity : isTouchDevice ? 6e6 : 32e6); // (?noreveal, local runs only: all at once as before, to compare)
   revealNote = () => reveal.note();
   if (import.meta.env.DEV) Object.assign(window, { __reveal: reveal, __renderer: renderer, __scene: scene, __camera: camera, __player: player, __rig: rig, __shade: shade, __seat: seat, __ctx: ctx }); // (for looking at it in a local run)
+  const beadHolder = new THREE.Group();
+  beadHolder.matrixAutoUpdate = false;
   const draw = () => {
     reveal.before(scene, camera);
     // (lamps bleed light into the dark: core/ambientShade.ts. After dark, and in a hall at any hour: its lamps, candles
@@ -1167,7 +1177,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       const ac = renderer.autoClear;
       renderer.autoClear = false;
       renderer.clearDepth();
+      const beads = mala.group.visible; // (the beads in hand hang off the camera, which the void isn't drawn with: lent to it for the draw)
+      if (beads) camera.updateMatrixWorld(), beadHolder.matrix.copy(camera.matrixWorld), vs.add(beadHolder), beadHolder.add(mala.group);
       renderer.render(vs, camera);
+      if (beads) camera.add(mala.group), vs.remove(beadHolder);
       renderer.autoClear = ac;
     } else shade.render(scene, camera); // (to the screen: through the corners' and contacts' shade where that's on, see applyGraphics)
     reveal.after();
@@ -1233,6 +1246,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       sky.center(camera.position);
       if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
+      // (the start page: the small things far off — rails, lanterns, props: a pixel or two from the ridge, yet a draw
+      // each — hidden by size, as when walking about; and the deer, cats and steles past their distance, as in the
+      // flight in and on the ground: 29 deer at about 8 draws each, 300 to 600 m off. On a Mac the start page drew
+      // 1,941 a frame at 36 fps. The flight in, on a computer, then shows the small things again, as before.)
+      updateDrawDistance(dt, camera.position, graphicsLevel() === 'low' ? 500 : 650);
+      updateFarCull(dt, camera.position, graphicsLevel() === 'low' ? 1 : 2);
       updateStatueDetail(dt, camera.position);
       drawStatueShadows(renderer, camera.position);
       crumb(() => ({ scale: SCALES[scaleStep], full: fullStatueCount(), world: myWorld }));

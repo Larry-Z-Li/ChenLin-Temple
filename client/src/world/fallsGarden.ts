@@ -560,7 +560,7 @@ export function buildFallsGarden(ctx: WorldContext) {
     }
     for (const [u, y, v] of hall.lanterns) { const [lx, lz] = W(...terrace(u, v)); addLamp({ x: lx, y: top + y, z: lz, color: 0xffc27a, intensity: 7, range: 10, decay: 1.6 }); }
   };
-  patio(T, 'falls-terrace');
+  patio({ ...T, shed: true }, 'falls-terrace'); // (a niche hall now, as the lookouts': asked for at world -200.1, 5, 13.6)
   for (const p of LOOKOUT_PATIOS) patio({ ...p, len: T.len, deep: T.deep, shed: true }, p.id);
 
   // ---- the fire pit on the upper terrace (fallsLookout.ts FIRE_PIT): a long hearth of cut stone on a paved floor, logs

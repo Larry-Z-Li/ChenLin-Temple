@@ -15,8 +15,8 @@ import { nightGlow } from './nightGlow';
  *    from the cliff at `level`; a flight of stone steps up its front from the gorge's floor; a low kerb round its edge;
  *  - the upper terrace (UPPER): higher up the hill to the west, jutting `deep` m out from it, and on along the hill's
  *    wall (south, in the world), its back following the wall; kerbed round;
- *  - the cliff stair (CLIFF_STAIR) between them: from the lookout's back by the fall, cut into the wall and built up
- *    against it, climbing west to the upper terrace's east end, walled on its open side;
+ *  - the cliff stair (CLIFF_STAIR) between them: a hanging timber stair (CLIFF, as the others below), from the
+ *    lookout's back by the fall, cut into the wall and hung out over it, climbing west to the upper terrace's east end;
  *  - the cliff patio (CLIFF_NICHE): a niche cut into the wall 32 m up, over the cliff stair's foot, a patio in it; and
  *    the hanging stair (HANG, 懸空棧道) up to it from the upper terrace: planks on beams let into the rock, climbing
  *    the wall eastward, cut into it where it stands out and out over the drop where it falls back, railed.
@@ -65,7 +65,7 @@ function upperPoint(s: number, t: number): [number, number] {
   return [g.ax + g.ux * p + (nx / n) * t, g.az + g.uz * p + (nz / n) * t];
 }
 /** The stair between them, in the lookout's frame: along `t`, `half` m either side, from `s0` (its foot) to `s1` (its top). */
-export const CLIFF_STAIR = { t: -2.6, half: 1.1, s0: 14.5, s1: -2.6, steps: 48 } as const;
+export const CLIFF_STAIR = { t: -2.6, half: 1.1, s0: 14.5, s1: -2.6 } as const;
 /** The pool's middle (caveFalls.ts POOL), and how far from it the lookout's top keeps (its right end rounds off). */
 const POOL_MID = [-0.8, -6.5], POOL_CLEAR = 11.8;
 /** Metres along a frame's line (`s`) and out from it (`t`). */
@@ -175,7 +175,14 @@ const HANG2 = hangStair({ pts: ([[-7.5, -10.6], [-4, -10.1], [-0.8, -9.2], [1.8,
  * railed, its lanterns strung between iron posts as before. A layer: people on the floor walk under it.
  */
 const FRONT = hangStair({ pts: ([[LOOKOUT.stair.s, LOOKOUT.deep + LOOKOUT.stair.run + 0.2], [LOOKOUT.stair.s, LOOKOUT.deep + 4.6], [LOOKOUT.stair.s, LOOKOUT.deep + 0.6], [LOOKOUT.stair.s, LOOKOUT.deep - 0.4]] as [number, number][]).map(([s, t]) => lookoutPoint(s, t)), top: 2, half: 1.1, from: LOOKOUT.stair.foot, to: LOOKOUT.level, carve: false, layer: true });
-const HANGS = [HANG, HANG2, FRONT];
+/**
+ * The cliff stair, hanging too (the stone stair, its retaining wall and its bank are gone): from the lookout's top by
+ * the fall (`s0` + 1.7, level with the walk there) up along the cliff, cut into it where it stands out and out over the
+ * drop where it falls back, to the upper terrace's east end (`s1`, a little flat on past it), railed, lanterns strung.
+ * A layer: people on the lookout below walk under it.
+ */
+const CLIFF = hangStair({ pts: ([[CLIFF_STAIR.s0 + 1.7, CLIFF_STAIR.t], [8, CLIFF_STAIR.t], [3, CLIFF_STAIR.t], [CLIFF_STAIR.s1, CLIFF_STAIR.t], [CLIFF_STAIR.s1 - 0.6, CLIFF_STAIR.t]] as [number, number][]).map(([s, t]) => lookoutPoint(s, t)), top: 3, half: CLIFF_STAIR.half, from: LOOKOUT.level, to: UPPER.level, carve: true, layer: true });
+const HANGS = [HANG, HANG2, FRONT, CLIFF];
 
 /** Value noise, −1…1. */
 const nz = (x: number, y: number) => noise2(x, y) * 2 - 1;
@@ -238,14 +245,6 @@ function paved(lx: number, lz: number, m: number) {
   });
 }
 
-/** The cliff stair's ramp (world y) `s` m along the lookout: just under each tread's upper edge, so under all of it. */
-function cliffRamp(s: number) {
-  const C = CLIFF_STAIR, rise = (UPPER.level - LOOKOUT.level) / C.steps, tread = (C.s0 - C.s1) / C.steps;
-  return clamp(LOOKOUT.level + ((C.s0 - s) / tread) * rise - 0.03, LOOKOUT.level, UPPER.level);
-}
-/** How much of the way along the cliff stair's span `s` is (1 over it, easing off past its ends). */
-const cliffSpan = (s: number) => smoothstep(CLIFF_STAIR.s1 - 2, CLIFF_STAIR.s1, s) * (1 - smoothstep(CLIFF_STAIR.s0 + 2.4, CLIFF_STAIR.s0 + 4, s));
-
 /**
  * The ground (`h`, world y) as the lookouts shape it: each level over its top, its faces rock (sheer at the top, a
  * scree apron at the foot, standing out and falling back along it), the hill standing behind (only the scree at its
@@ -256,8 +255,8 @@ export function lookoutGround(lx: number, lz: number, h: number) {
   let y = h;
   const { s, t } = toFrame(L, lx, lz);
   if (s > -4 && s < L.len + 2 && t > -6 && t < L.deep + S.run + 1.5) {
-    // the lookout: behind its back line the cliff stands (where the stair climbs along it, behind the stair)
-    const edge = lerp(0.5, C.t + C.half, cliffSpan(s));
+    // the lookout: behind its back line the cliff stands 
+    const edge = 0.5;
     const keep = smoothstep(8.3, 10, h) * (1 - smoothstep(edge - 2, edge, t));
     // (its front a face of rock; sheer by the steps, where their side walls stand against it)
     const e = t - L.deep, front = e <= 0 ? 1 : fall(e - lowerBay(s, e), lowerRun(s)); // (the stair before it hangs over the rock: no ramp, no sheer face)
@@ -274,16 +273,10 @@ export function lookoutGround(lx: number, lz: number, h: number) {
     const w = (1 - smoothstep(UPPER_LEN, UPPER_LEN + 2.5, u.s)) * smoothstep(-4, -2.5, u.t) * face;
     y = lerp(y, lerp(U.level, y, keep), w);
   }
-  const across = t - C.t;
-  if (s > C.s1 - 3 && s < C.s0 + 3.5 && across > -C.half - 3 && across < 4) { // the cliff stair, and the way in at its foot
-    const ramp = cliffRamp(s), behind = across < 0;
-    // (behind: built up, a bank; cut in, a sheer wall. In front, dropping inside its wall's thickness, so none shows through)
-    const [near, reach] = behind ? [C.half + 0.35, C.half + (y < ramp ? 3 : 0.8)] : [C.half + 0.05, C.half + 0.3];
-    let w = (1 - smoothstep(near, reach, Math.abs(across))) * smoothstep(C.s1 - 2.5, C.s1 - 0.5, s) * (1 - smoothstep(C.s0 + 2.4, C.s0 + 2.9, s));
-    // (at its foot, a way cut through to the lookout's top)
+  { // the way in at the cliff stair's foot: a level way cut through to the lookout's top
+    const across = t - C.t;
     const foot = smoothstep(C.s0 - 0.6, C.s0 - 0.2, s) * (1 - smoothstep(C.s0 + 2.4, C.s0 + 2.9, s)) * (1 - smoothstep(C.half + 0.35, C.half + 0.8, -across)) * (1 - smoothstep(2.6, 3.6, across));
-    w = Math.max(w, foot);
-    y = lerp(y, ramp, w);
+    y = lerp(y, L.level, foot);
   }
   { // the hung patio's ledge: level, cut down into the rock where it stood higher, built up where it fell short; its edges sheer
     const e = hungLedgeOut(s - HUNG.s, t - HUNG.t);
@@ -341,18 +334,12 @@ export function onLookoutTop(lx: number, lz: number) {
   const L = LOOKOUT, U = UPPER, { s, t } = toFrame(L, lx, lz), u = upperFrame(lx, lz);
   if (paved(lx, lz, 0.3)) return false; // (not under the patios, nor on the walks)
   if (u.s > 0.5 && u.s < UPPER_LEN - 0.5 && u.t > -1 && u.t < U.deep - 0.6) return true;
-  return s > -3 && s < L.len + 2 && t > -1.2 && t < L.deep - 0.6 && poolDist(lx, lz) > POOL_CLEAR + 0.6 && !(s > CLIFF_STAIR.s1 - 1 && s < CLIFF_STAIR.s0 + 3 && t < CLIFF_STAIR.t + CLIFF_STAIR.half + 0.8);
+  return s > -3 && s < L.len + 2 && t > -1.2 && t < L.deep - 0.6 && poolDist(lx, lz) > POOL_CLEAR + 0.6 && !(() => { const hg = CLIFF.near(lx, lz); return !!hg && Math.abs(hg.d) < CLIFF.half + 0.8; })();
 }
-/** On (or by, `margin`) one of the flights of steps. */
+/** On (or by, `margin`) the lookout's front flight (hanging now: its floor's mouth). */
 function onSteps(lx: number, lz: number, margin: number) {
-  const L = LOOKOUT, S = L.stair, C = CLIFF_STAIR, { s, t } = toFrame(L, lx, lz);
-  return (t > L.deep - 0.6 && Math.abs(s - S.s) < S.half + margin && t < L.deep + S.run + 0.6) || (s > C.s1 - 1.5 && s < C.s0 + 1.2 && Math.abs(t - C.t) < C.half + margin);
-}
-
-/** Inside the cliff stair's retaining wall (its parapet keeps people in: circles of its own). */
-function inCliffWall(lx: number, lz: number) {
-  const C = CLIFF_STAIR, { s, t } = toFrame(LOOKOUT, lx, lz);
-  return s > C.s1 - 0.5 && s < C.s0 + 0.5 && t - C.t > C.half - 0.2 && t - C.t < C.half + 1.4;
+  const L = LOOKOUT, S = L.stair, { s, t } = toFrame(L, lx, lz);
+  return t > L.deep - 0.6 && Math.abs(s - S.s) < S.half + margin && t < L.deep + S.run + 0.6;
 }
 
 /** The lookout's top's edge (its front, then round its right end by the pool), as points (s, t) a metre or so apart. */
@@ -382,7 +369,7 @@ function line(a: [number, number], b: [number, number]): [number, number][] {
  * their kerbs, in place of the gorge's own there (`gorgeCircles`, caveFalls.ts colliders: all added here).
  */
 export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, number, number][]) {
-  const L = LOOKOUT, C = CLIFF_STAIR, U = UPPER, rng = mulberry32(4471), falls: Frame = { x0: 0, z0: 0, ux: 1, uz: 0 };
+  const L = LOOKOUT, U = UPPER, rng = mulberry32(4471), falls: Frame = { x0: 0, z0: 0, ux: 1, uz: 0 };
   const gy = (lx: number, lz: number) => ctx.ground.heightAt(...caveFallsAt(lx, lz));
   const circle = (lx: number, lz: number, r: number) => ctx.collisions.addCircle(...caveFallsAt(lx, lz), r);
 
@@ -410,14 +397,14 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
         const fg = FRONT.near(mx, mz), above = fg && Math.abs(fg.d) < FRONT.half + 0.25 ? FRONT.ramp(fg.a) : null;
         if (above !== null) { if (lo < above - 1.5) ctx.collisions.addCircle(...caveFallsAt(mx, mz), 0.5, false, false, [lo - 1, above - 1.2]); continue; }
       }
-      if (onSteps(mx, mz, -0.2) || inCliffWall(mx, mz) || onTimber(mx, mz, hi)) continue;
+      if (onSteps(mx, mz, -0.2) || onTimber(mx, mz, hi)) continue;
       if (onHungDeck(mx, mz, 0.3)) { // (under the hung patio's deck, its ledge's face: only for those down on the cliff stair, never for those up on the ledge or deck)
         if (lo < HUNG.level - 3) ctx.collisions.addCircle(...caveFallsAt(mx, mz), 0.5, false, false, [lo - 1, HUNG.level - 2]);
         continue;
       }
-      { // (the ledge's west end, where the hanging stair comes on: open there, its own railings' circles keep people to it)
+      { // (the ledge's west end, where the hanging stair comes on: open only the stair's width; beside it the ledge's own railing)
         const { s: ms, t: mt } = toFrame(L, mx, mz), mu = ms - HUNG.s, mv = mt - HUNG.t;
-        if (mu < HUNG.u0 + 0.8 && mu > HUNG.u0 - 1.6 && Math.abs(mv) < HANG2.half + 0.5) continue;
+        if (mu < HUNG.u0 + 0.8 && mu > HUNG.u0 - 1.6 && Math.abs(mv) < HANG2.half + 0.05) continue;
       }
       circle(mx, mz, 0.5);
     }
@@ -440,63 +427,23 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
     if (shear) g.applyMatrix4(new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, shear, 0, 0, 0, 1, 0, 0, 0, 0, 1));
     put(g.rotateY(yaw).translate(s, y, t), F, shade, base);
   };
-  /** A kerb along points (s, t) of a frame, at `level`, with circles to keep people inside it; gaps where steps come up. */
+  /** Within `m` m of the cliff stair's sides (its timber head comes up through the upper terrace's east end). */
+  const byCliff = (lx: number, lz: number, m: number) => { const hg = CLIFF.near(lx, lz); return !!hg && Math.abs(hg.d) < CLIFF.half + m; };
+  /**
+   * A kerb along points (s, t) of a frame, at `level`, with circles to keep people inside it; gaps where steps come up
+   * (the lookout's front stair; the cliff stair's head: the kerb stood across it, a wall at the top of the stair, world
+   * -212.9, 19, 41.5).
+   */
   const kerb = (F: Frame, pts: [number, number][], level: number) => {
     for (let i = 0; i + 1 < pts.length; i++) {
       const [s0, t0] = pts[i], [s1, t1] = pts[i + 1], sm = (s0 + s1) / 2, tm = (t0 + t1) / 2;
       if (onSteps(...fromFrame(F, sm, tm), 0.5)) continue;
       const len = Math.hypot(s1 - s0, t1 - t0), h = 0.42 + rng() * 0.06;
-      block(F, len + 0.04, h + 0.3, 0.36, sm, level + h / 2 - 0.15, tm, -Math.atan2(t1 - t0, s1 - s0)); // (its length along the edge)
-      for (let k = 0; k < 2; k++) circle(...fromFrame(F, s0 + ((s1 - s0) * (k + 0.5)) / 2, t0 + ((t1 - t0) * (k + 0.5)) / 2), 0.32);
+      if (!byCliff(...fromFrame(F, sm, tm), 0.6)) block(F, len + 0.04, h + 0.3, 0.36, sm, level + h / 2 - 0.15, tm, -Math.atan2(t1 - t0, s1 - s0)); // (its length along the edge)
+      for (let k = 0; k < 2; k++) { const [cx, cz] = fromFrame(F, s0 + ((s1 - s0) * (k + 0.5)) / 2, t0 + ((t1 - t0) * (k + 0.5)) / 2); if (!byCliff(cx, cz, 0.3)) circle(cx, cz, 0.32); }
     }
   };
 
-  // the cliff stair: its steps (the bottom one a riser off the lookout, the top one level with the upper terrace)
-  {
-    const rise = (U.level - L.level) / C.steps, tread = (C.s0 - C.s1) / C.steps;
-    for (let j = 0; j < C.steps; j++) {
-      const top = L.level + (j + 1) * rise, deep = rise + 0.4;
-      block(L, tread + 0.03, deep, C.half * 2, C.s0 - (j + 0.5) * tread, top - deep / 2, C.t);
-    }
-    // on its open side: a retaining wall from the lookout's top up to the steps (thick enough to hold the ground's edge
-    // inside it), and on it a parapet a little above the steps, with its coping
-    /** A slab from s `a` to `b`, t `t0` to `t1`, from `bottom(s)` up to `top(s)` (straight between its ends). */
-    const slab = (a: number, b: number, t0: number, t1: number, bottom: (s: number) => number, top: (s: number) => number, shade: number) => {
-      const g = new THREE.BoxGeometry(b - a, 1, t1 - t0), p = g.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) { const s = p.getX(i) + (a + b) / 2; p.setXYZ(i, s, p.getY(i) > 0 ? top(s) : bottom(s), p.getZ(i) + (t0 + t1) / 2); }
-      g.computeVertexNormals();
-      put(g, L, shade);
-    };
-    const a = C.s1, b = C.s0 + 0.3, inner = C.t + C.half, ramp = (s: number) => cliffRamp(Math.max(C.s1, Math.min(C.s0, s)));
-    const base = () => L.level - 0.4;
-    slab(a, b, inner, inner + 1.25, base, (s) => ramp(s) - 0.02, 0.62); // (dark: the mortar between the stones facing it)
-    { // its face: coursed stones, each its own shade, the courses breaking joint, cut off under the steps' line
-      const pos: number[] = [], cols: number[] = [], t = inner + 1.27, top = (s: number) => ramp(s) - 0.04, gap = 0.035;
-      let row = 0;
-      for (let y0 = L.level - 0.3; y0 < U.level; y0 += 0.5, row++) {
-        for (let x0 = a - (row % 2 ? 0.55 : 0); x0 < b; ) {
-          const w = 0.8 + rng() * 0.6, x1 = Math.min(b, x0 + w), s0 = Math.max(a, x0), y1 = y0 + 0.5, shade = 0.8 + rng() * 0.3;
-          x0 = x1;
-          if (y0 >= Math.max(top(s0), top(x1))) continue;
-          const yb = y0 + gap, ya = Math.max(yb, Math.min(y1 - gap, top(s0 + gap))), yc = Math.max(yb, Math.min(y1 - gap, top(x1 - gap)));
-          const xa = s0 + gap, xc = x1 - gap;
-          pos.push(xa, yb, t, xc, yb, t, xc, yc, t, xa, yb, t, xc, yc, t, xa, ya, t);
-          col.set(0x9a9285).multiplyScalar(shade);
-          for (let k = 0; k < 6; k++) cols.push(col.r, col.g, col.b);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.computeVertexNormals();
-      g.applyMatrix4(new THREE.Matrix4().set(L.ux, 0, -L.uz, L.x0, 0, 1, 0, 0, L.uz, 0, L.ux, L.z0, 0, 0, 0, 1));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-      parts.push(g);
-    }
-    slab(a, b, inner + 0.02, inner + 0.44, base, (s) => ramp(s) + 0.5, 0.95);
-    slab(a - 0.05, b + 0.05, inner - 0.04, inner + 0.5, (s) => ramp(s) + 0.48, (s) => ramp(s) + 0.6, 1.06); // (the coping)
-    slab(a, b + 0.05, inner + 0.85, inner + 1.34, (s) => ramp(s) - 0.16, (s) => ramp(s) + 0.02, 1.02); // (and along the wall's outer edge, over the top course)
-    for (let s = C.s1; s <= C.s0; s += 0.5) circle(...lookoutPoint(s, inner + 0.23), 0.3);
-  }
   // the kerbs: round the lookout's top, and the upper terrace's (its west end, its front, its east end)
   kerb(L, rim(), L.level);
   const UL = UPPER_LEN; // (the upper terrace's kerb: points in the falls' own frame)
@@ -545,8 +492,6 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
       const cs = [[box[0], box[2]], [box[1], box[2]], [box[0], box[3]], [box[1], box[3]]].map(([x, z]) => caveFallsAt(x, z));
       ctx.ground.addSurface(Math.min(...cs.map((c) => c[0])) - 2, Math.max(...cs.map((c) => c[0])) + 2, Math.min(...cs.map((c) => c[1])) - 2, Math.max(...cs.map((c) => c[1])) + 2, (x, z) => f(...caveFallsLocal(x, z)), false, layer);
     };
-    /** On the cliff stair or its landing (people walk there: no legs down onto it). */
-    const overWalk = (lx: number, lz: number) => { const { s, t } = toFrame(L, lx, lz); return (Math.abs(t - C.t) < C.half + 0.8 && s > C.s1 - 1.5 && s < C.s0 + 2.5) || (s > C.s1 - 1.5 && s < C.s0 + 1.2 && Math.abs(t - C.t) < C.half + 0.5); };
     /** A railing along points (each with its top, world y): posts at them, a top rail and a middle one between. */
     const railing = (pts: THREE.Vector3[]) => {
       pts.forEach((p, k) => {
@@ -596,7 +541,7 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
         const side = under(at(a, -hw - 2, 0)) > under(at(a, hw + 2, 0)) ? -1 : 1, from = at(a, -side * (hw - 0.05), top - 0.1);
         const dir = at(a, side, 0).sub(at(a, 0, 0)).setY(0).normalize(), hit = meetRock(from, dir.x, dir.z, 9);
         if (hit) beam(from, hit, 0.12, 0.12, BEAM);
-        else if (!overWalk(mid.x, mid.z)) for (const d of [-hw + 0.08, hw - 0.08]) {
+        else for (const d of [-hw + 0.08, hw - 0.08]) {
           const g0 = under(at(a, d, 0));
           if (top - g0 > 0.4 && top - g0 < 12) beam(at(a, d, g0 - 0.3), at(a, d, top), 0.12, 0.12, BEAM);
         }
@@ -680,6 +625,29 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
         rails: [{ run: [[u0 + 0.06, 4.3], [u0 + 0.06, v1 - 0.06], [u1 - 0.06, v1 - 0.06], [u1 - 0.06, v0 + 0.05]] }], // (its west end open, where the hanging stair comes on)
         walk: (u, v) => u > u0 && u < u1 && v > v0 - 0.1 && v < v1,
       });
+      // (asked for at world -222.3, 37, 38.6: between the hanging stair's railing, where it ends at its head, and the deck's
+      // west railing there was an opening over the drop) a railing across it, from the stair's last post on, and its circles
+      const H = HANG, posts = Math.round((H.len - 1.1) / 1.05), k = Math.floor(((H.len - 0.6 - 1) * posts) / (H.len - 1.1)), c = H.at(1 + (k * (H.len - 1.1)) / posts), d = H.half - 0.05;
+      const [ex, ez] = [c.x - c.tz * d, c.z + c.tx * d], [sx, sz] = fromFrame(NF, u0 + 0.06, 4.3), gl = Math.hypot(sx - ex, sz - ez);
+      const n2 = Math.max(1, Math.round(gl / 1.1)), pts: THREE.Vector3[] = [];
+      for (let q = 0; q <= n2; q++) pts.push(V(lerp(ex, sx, q / n2), NICHE_TOP, lerp(ez, sz, q / n2)));
+      railing(pts);
+      for (let q = 0, m = Math.ceil(gl / 0.4); q <= m; q++) ring(lerp(ex, sx, q / m), lerp(ez, sz, q / m), 0.22, [NICHE_TOP - 1.5, NICHE_TOP + 2.2]);
+      // (asked for at world -225.3, 37.6, 39.4: on the stair's other side, between its head and the patio's west end, the
+      // rock cut away for the stair left a pit, and past it the drop, open from the deck's back edge and the patio's end) a
+      // railing from the stair's other last post along the deck's back edge, then down the patio's west end to the niche's
+      // back wall; beside the patio at its floor's height (0.6 m over the niche's), its posts run down to the rock
+      /** Posts about 1.1 m apart from (ax, az) to (bx, bz), at height y. */
+      const line = (ax: number, az: number, bx: number, bz: number, y: number) => { const m = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 1.1)), out: THREE.Vector3[] = []; for (let q = 0; q <= m; q++) out.push(V(lerp(ax, bx, q / m), y, lerp(az, bz, q / m))); return out; };
+      const PF = CLIFF_NICHE.level + 0.6, uw = -P.len / 2 - 0.08, [kx, kz] = fromFrame(NF, uw, v0), [bx, bz] = fromFrame(NF, uw, -CLIFF_NICHE.back + 0.2);
+      const deckRun = line(c.x + c.tz * d, c.z - c.tx * d, kx, kz, NICHE_TOP), sideRun = line(kx, kz, bx, bz, PF);
+      railing(deckRun);
+      railing(sideRun);
+      for (const p of sideRun) beam(V(p.x, CLIFF_NICHE.level - 0.05, p.z), V(p.x, p.y, p.z), 0.08, 0.08, RAIL);
+      for (const rl of [deckRun, sideRun]) for (let k = 1; k < rl.length; k++) {
+        const a = rl[k - 1], b = rl[k], m = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.4);
+        for (let q = 0; q <= m; q++) ring(lerp(a.x, b.x, q / m), lerp(a.z, b.z, q / m), 0.22, [NICHE_TOP - 1.5, NICHE_TOP + 2.2]);
+      }
     }
     { // the hung patio's: out from its ledge's face over the cliff stair, railed along its west end and front (its east end against the rock)
       const [hx, hz] = lookoutPoint(HUNG.s, HUNG.t), HF: Frame = { x0: hx, z0: hz, ux: L.ux, uz: L.uz }, u0 = HUNG.u0, u1 = HUNG.deckU1, v0 = HUNG.v1 - 0.05, v1 = HUNG.deck;
@@ -688,6 +656,15 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
         rails: [{ run: [[u0 + 0.06, v0 + 0.05], [u0 + 0.06, v1 - 0.06], [u1, v1 - 0.06]] }],
         walk: (u, v) => u > u0 && u < u1 && v > v0 && v < v1,
       });
+      // the ledge's own west end, either side of the hanging stair's mouth (asked for at world -219.1, 25, 38.8 and -219.6, 24.2,
+      // 39.1: people stepped off beside the stair's top): a railing on to the deck's at its front, back to the rock behind; its circles
+      const hy = HUNG.level, gap = HANG2.half + 0.08, ue = u0 + 0.06;
+      for (const [va, vb] of [[gap, v0 + 0.05], [-gap, HUNG.v0 + 0.15]] as const) {
+        const n2 = Math.max(1, Math.round(Math.abs(vb - va) / 1.1)), pts: THREE.Vector3[] = [];
+        for (let q = 0; q <= n2; q++) { const [x, z] = fromFrame(HF, ue, lerp(va, vb, q / n2)); pts.push(V(x, hy, z)); }
+        railing(pts);
+        for (let q = 0; q <= Math.ceil(Math.abs(vb - va) / 0.4); q++) ring(...fromFrame(HF, ue, lerp(va, vb, q / Math.ceil(Math.abs(vb - va) / 0.4))), 0.24, [hy - 1.5, hy + 2.2]);
+      }
     }
 
     // red paper lanterns (提灯) on the stairs' walls: on the rock beside the steps, every few metres where it stands high
@@ -754,18 +731,8 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
         if (d !== null) nodes.push({ post: false, at: bracketAnchor(p.x + nx * d, p.z + nz * d, -nx, -nz, y), tread: y });
         else nodes.push({ post: true, at: anchorPost(p.x + nx * (H.half + 0.2), p.z + nz * (H.half + 0.2), y - 0.45, y + HOOK, -nx, -nz), tread: y });
       }
-      strings(hi ? 'HANG2' : 'HANG', nodes);
+      strings(['HANG', 'HANG2', 'FRONT', 'CLIFF'][hi], nodes);
     });
-    { // the cliff stair: the rock behind it; where it's low, a post on the parapet behind
-      const n = Math.max(1, Math.round((C.s0 - C.s1 - 0.6) / 3.5)), gap = (C.s0 - C.s1 - 0.6) / n, nodes: Node[] = [];
-      for (let k = 0; k <= n; k++) {
-        const s = C.s0 - 0.3 - k * gap, [px, pz] = lookoutPoint(s, C.t), [qx, qz] = lookoutPoint(s, C.t - 1), nx = qx - px, nz = qz - pz, y = cliffRamp(s) + 0.03;
-        const d = face(px, pz, nx, nz, C.half - 0.1, C.half + 2, y + 2.7);
-        if (d !== null) nodes.push({ post: false, at: bracketAnchor(px + nx * d, pz + nz * d, -nx, -nz, y), tread: y });
-        else nodes.push({ post: true, at: anchorPost(px + nx * (C.half + 0.15), pz + nz * (C.half + 0.15), y - 0.3, y + HOOK, -nx, -nz), tread: y });
-      }
-      strings('cliff', nodes);
-    }
     { // the lookout's front stair: an iron post on each side's railing line in turn, strings across it between them
       const H = FRONT, n = Math.max(1, Math.round((H.len - 0.6) / 3.5)), gap = (H.len - 0.6) / n, nodes: Node[] = [];
       for (let k = 0; k <= n; k++) {
@@ -831,7 +798,6 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
     camWall(U.back.map(([x, z]) => [x, z] as [number, number]), () => U.level, 14);
     { const N = CLIFF_NICHE, NF: Frame = { x0: N.lx, z0: N.lz, ux: Math.cos(N.face), uz: -Math.sin(N.face) }; camWall([-N.half, 0, N.half].map((u) => fromFrame(NF, u, -N.back)), () => N.level, 10); }
     { const [hx, hz] = lookoutPoint(HUNG.s, HUNG.t), HF: Frame = { x0: hx, z0: hz, ux: L.ux, uz: L.uz }; camWall([HUNG.u0, 0, HUNG.u1].map((u) => fromFrame(HF, u, HUNG.v0)), () => HUNG.level, 11); } // (the hung patio's ledge's back, up to under the niche's deck)
-    { const ss = Array.from({ length: 7 }, (_, i) => lerp(C.s1, C.s0, i / 6)); camWall(ss.map((q) => lookoutPoint(q, C.t - C.half - 0.1)), (i) => cliffRamp(ss[i]), 12); }
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
   mesh.position.set(CAVE_FALLS.x, 0, CAVE_FALLS.z);

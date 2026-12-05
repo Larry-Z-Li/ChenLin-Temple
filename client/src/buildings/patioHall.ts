@@ -48,7 +48,7 @@ function materials() {
   });
   rafters.wrapS = rafters.wrapT = THREE.RepeatWrapping;
   return {
-    roof: new THREE.MeshStandardMaterial({ map: roofTexture('barrel', 0xd4804a), roughness: 0.66, side: THREE.DoubleSide }), // (terracotta barrel tile, asked after a photo: the niches' halls and the falls' terrace hall alike; it was grey)
+    roof: new THREE.MeshStandardMaterial({ map: roofTexture('barrel', 0xdcac70), roughness: 0.66, side: THREE.DoubleSide }), // (barrel tile, a warm orange, brighter than the greyish one before it (asked for: it was a bright terracotta, then grey, then a greyish orange too dull): the niches' halls and the falls' terrace hall alike)
     under: new THREE.MeshStandardMaterial({ map: rafters, roughness: 0.95, side: THREE.BackSide }),
     ceiling: new THREE.MeshStandardMaterial({ map: rafters, roughness: 0.95 }),
     floor: new THREE.MeshStandardMaterial({ map: boards, roughness: 0.75 }),
@@ -59,7 +59,7 @@ function materials() {
     dark: mat(0x2a211a, { roughness: 1 }),
     plaster: mat(0xebe5d6, { roughness: 0.95 }),
     rail: mat(0x5f4b3a, { roughness: 0.75 }),
-    cap: mat(0xa85a36, { roughness: 0.66 }), // (the capping tiles, a shade darker than the roof's)
+    cap: mat(0xa8784e, { roughness: 0.66 }), // (the capping tiles, a shade darker than the roof's)
   };
 }
 

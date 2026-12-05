@@ -202,6 +202,7 @@ export class Hud {
         this.musicBtn,
         h('button', { class: 'icon-btn', i18nTitle: 'hud.settings', onclick: () => this.toggleSettings() }, icon('gear') as unknown as Node),
         h('button', { class: 'icon-btn', i18nTitle: 'hud.help', onclick: () => this.toggleHelp() }, icon('help') as unknown as Node),
+        h('button', { class: 'icon-btn restart-btn', i18nTitle: 'hud.restart', onclick: () => confirmRestart() }, icon('refresh') as unknown as Node), // (once landed: hidden on the start page)
       ),
     );
 
@@ -716,4 +717,25 @@ export class Hud {
     setTimeout(() => el.classList.add('out'), ms);
     setTimeout(() => el.remove(), ms + 600);
   }
+}
+
+/**
+ * The top bar's ↻ (once landed): asks first, then reloads the page, which opens on the start screen again (a reload of
+ * your own starts afresh: only an update's reload goes straight back, see resume.ts). Esc, the backdrop or Cancel: nothing.
+ */
+function confirmRestart() {
+  if (document.querySelector('.restart-overlay')) return;
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  const cancel = h('button', { class: 'pill-btn', type: 'button', i18n: 'restart.cancel', onclick: close });
+  const go = h('button', { class: 'primary-btn', type: 'button', i18n: 'restart.go', onclick: () => location.reload() });
+  const card = h('div', { class: 'wish-card account-card', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'restart-title', 'aria-describedby': 'restart-body' },
+    h('div', { class: 'wish-heading', id: 'restart-title', i18n: 'restart.title' }),
+    h('p', { class: 'restart-body', id: 'restart-body', i18n: 'restart.body' }),
+    h('div', { class: 'wish-actions' }, cancel, go),
+  );
+  const overlay = h('div', { class: 'wish-overlay account-overlay restart-overlay', onclick: (e: MouseEvent) => e.target === overlay && close() }, card);
+  (document.getElementById('ui') ?? document.body).append(overlay);
+  (cancel as HTMLButtonElement).focus({ preventScroll: true });
 }

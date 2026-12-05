@@ -58,7 +58,7 @@ export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   // the lookouts under the gorge's west wall, their stairs and the upper terrace (fallsLookout.ts): raised and cut since;
   // the grass keeps to their tops
   { const [lx, lz] = caveFallsLocal(x, z); if (lx > -88 && lx < -4 && lz > -18 && lz < 34 && (orchard ? onLookout(lx, lz, Math.min(margin, 3)) : onLookout(lx, lz, 0.5) && !onLookoutTop(lx, lz))) return true; }
-  { const [lx, lz] = caveFallsLocal(x, z); if (lx > 20 && lx < 90 && lz > -30 && lz < 24 && onCliffTemple(lx, lz, Math.min(margin, 3))) return true; } // (the cliff temple on the gorge's east wall, its stair and its rock: cliffTemple.ts)
+  { const [lx, lz] = caveFallsLocal(x, z); if (lx > 20 && lx < 122 && lz > -40 && lz < 24 && onCliffTemple(lx, lz, Math.min(margin, 3))) return true; } // (the cliff temple on the gorge's east wall, its stair and its rock: cliffTemple.ts)
   const g = ORCHARD_GROUNDS;
   return orchard && inRect(x, z, { minX: g.west, maxX: g.east, minZ: g.north, maxZ: g.south }, Math.min(margin, 2)); // (the orchard, wall to wall, and a little outside)
 }

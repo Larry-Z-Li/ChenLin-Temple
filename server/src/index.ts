@@ -74,6 +74,7 @@ import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEA
 import { GW_AT, GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
 import { isBlocked } from '../../shared/moderation';
+import { LIVE_ROOMS, isLiveRoom, type LiveRoomId } from '../../shared/rooms';
 import { OFFERING_HALL_IDS, WISH_BOARDS, isWheelId } from '../../shared/ids';
 import { openStore } from './store';
 import { createAuth, type AuthSession } from './auth';
@@ -146,6 +147,8 @@ const server = http.createServer((req, res) => {
   if (auth.owns(req)) return void auth.handle(req, res); // accounts: /api/auth/*, /api/account (auth.ts)
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
+  if (req.method === 'POST' && req.url?.startsWith('/api/room?')) return void setRoom(req, res);
+  if (req.method === 'GET' && req.url?.startsWith('/api/room/join?')) return void roomJoin(req, res);
   if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/unban')) return void unban(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/plant')) return plantByHand(req, res);
@@ -245,8 +248,8 @@ interface Client {
   almond: number;
   /** The bottles of perfume carried: the flower each was made with. */
   perfumes: Flower[];
-  /** This tab's word for what it carries (hello's `carry`): kept under it when the socket closes, given back on its next. */
-  carry: string | null;
+  /** Where the carried things above (and the perfume being made) are kept: the account's hands, shared by its tabs (see Hands); a guest's own. */
+  hands: Hands;
   perfumeStage: 0 | 1 | 2;
   perfumeFlower: Flower | null;
   /** The mortar in the perfume hut this person is at (-1: none). */
@@ -469,9 +472,81 @@ const saveNews = keeper(() => 'garden-news.json', 'garden', () => JSON.stringify
   }
   return more;
 });
-/** What a tab carried when its socket closed, under the word it gave in hello: its hands on its next connection (any server's), within the half-hour. */
-const carriedOver = new Map<string, { inventory: Partial<Record<Fruit, number>>; flowers: Partial<Record<Flower, number>>; water: number; almond: number; perfumes: Flower[]; at: number }>();
-const CARRY_KEPT_MS = 30 * 60_000;
+/**
+ * What an account carries: fruit, flowers, a jug of water, an almond, bottles of perfume, and a perfume half made. The
+ * account's, not the tab's: saved under `hands:<account id>` (a few seconds after it changes, as the last of its tabs
+ * closes, and at a shutdown), so leaving (the tab closed, another device, a restart, a deploy) doesn't empty the hands.
+ * Tabs open at once on one account share the one set here (nothing doubled). Only accounts pick and carry.
+ */
+interface Hands {
+  inventory: Partial<Record<Fruit, number>>;
+  flowers: Partial<Record<Flower, number>>;
+  water: number;
+  almond: number;
+  perfumes: Flower[];
+  perfumeStage: 0 | 1 | 2;
+  perfumeFlower: Flower | null;
+}
+const HAND_KEYS = ['inventory', 'flowers', 'water', 'almond', 'perfumes', 'perfumeStage', 'perfumeFlower'] as const;
+const freshHands = (): Hands => ({ inventory: {}, flowers: {}, water: 0, almond: 0, perfumes: [], perfumeStage: 0, perfumeFlower: null });
+/** The hands of accounts here now (or a moment ago), what was last saved of each ('' empty), and `noSave`: the store couldn't be read (what's saved isn't written over). */
+const handsOf = new Map<string, { h: Hands; saved: string; at: number; noSave?: true; busy?: boolean }>();
+const handsLoading = new Map<string, Promise<void>>();
+const handsKey = (id: string) => `hands:${id}`;
+function handsJson(h: Hands) {
+  const any = Object.values(h.inventory).some((n) => n) || Object.values(h.flowers).some((n) => n) || h.water || h.almond || h.perfumes.length || h.perfumeStage;
+  return any ? JSON.stringify(h) : '';
+}
+/** A saved set, checked: counts whole and not below 0, only real fruit and flowers. */
+function readHands(raw: string | null): Hands {
+  const h = freshHands();
+  let v: Partial<Hands> | null = null;
+  try { v = raw ? (JSON.parse(raw) as Partial<Hands>) : null; } catch { /* (unreadable: empty hands) */ }
+  if (!v || typeof v !== 'object') return h;
+  const n = (x: unknown, max: number) => (Number.isInteger(x) ? Math.max(0, Math.min(max, x as number)) : 0);
+  for (const [k, c] of Object.entries(v.inventory ?? {})) if (isFruit(k) && n(c, 99)) h.inventory[k] = n(c, 99);
+  for (const [k, c] of Object.entries(v.flowers ?? {})) if (isFlower(k) && n(c, 99)) h.flowers[k] = n(c, 99);
+  h.water = n(v.water, 9), h.almond = n(v.almond, 9);
+  h.perfumes = Array.isArray(v.perfumes) ? v.perfumes.filter(isFlower).slice(0, 99) : [];
+  h.perfumeStage = v.perfumeStage === 1 || v.perfumeStage === 2 ? v.perfumeStage : 0;
+  h.perfumeFlower = isFlower(v.perfumeFlower) ? v.perfumeFlower : null;
+  if (h.perfumeStage === 2 && !h.perfumeFlower) h.perfumeStage = 1;
+  return h;
+}
+/** An account's hands from the store, before its socket opens (once, whoever else is opening one for it). */
+function loadHands(id: string) {
+  const had = handsOf.get(id);
+  if (had) return (had.at = Date.now()), Promise.resolve();
+  let p = handsLoading.get(id);
+  if (!p) {
+    p = store.load(handsKey(id)).then(
+      (raw) => void (handsOf.has(id) || handsOf.set(id, { h: readHands(raw), saved: raw ?? '', at: Date.now() })),
+      (e) => { console.error('[hands] load failed', e); handsOf.has(id) || handsOf.set(id, { h: freshHands(), saved: '', at: Date.now(), noSave: true }); },
+    ).finally(() => handsLoading.delete(id));
+    handsLoading.set(id, p);
+  }
+  return p;
+}
+async function saveHands(id: string) {
+  const e = handsOf.get(id), s = e && !e.noSave ? handsJson(e.h) : null;
+  if (!e || s === null || s === e.saved) return;
+  const was = e.saved;
+  e.saved = s, (e.busy = true);
+  try { await store.save(handsKey(id), s); } catch (err) { if (e.saved === s) e.saved = was; console.error('[hands] save failed', err); } // (tried again next round)
+  e.busy = false;
+}
+/** Every few seconds: the hands that changed saved, and those of accounts gone (no tab open for a while) let go. */
+setInterval(() => {
+  const here = new Set<string>();
+  for (const c of allClients.values()) if (c.account) here.add(c.account.id);
+  const now = Date.now();
+  for (const [id, e] of handsOf) {
+    void saveHands(id);
+    if (!here.has(id) && now - e.at > 30_000 && !e.busy && (e.noSave || e.saved === handsJson(e.h))) handsOf.delete(id); // (saved, and the save done)
+    else if (here.has(id)) e.at = now;
+  }
+}, 4000);
+savers.add(async () => void (await Promise.allSettled([...handsOf.keys()].map(saveHands))));
 /** Someone else picked what `owner` ('a:<account id>') planted: counted for them, and said at once if they're here (in any world). */
 function gardenPicked(owner: string, tree: boolean) {
   if (!owner.startsWith('a:')) return;
@@ -574,14 +649,14 @@ const auth = createAuth({
   ipOf,
   // Logged out: that session's sockets carry on as guests (their own address again) until they reconnect.
   onLogout: (sess) => {
-    for (const c of allClients.values()) if (c.sess === sess) Object.assign(c, { account: null, sess: null, who: c.ipWho });
+    for (const c of allClients.values()) if (c.sess === sess) Object.assign(c, { account: null, sess: null, who: c.ipWho, hands: freshHands() }); // (the account's hands stay the account's)
   },
   onAccountChange: (a) => {
     for (const c of allClients.values()) if (c.account?.id === a.id) Object.assign(c.account, { name: a.name, verified: a.verified });
   },
   // A password reset signed the account out everywhere: its sockets carry on as guests.
   onSessionsEnded: (id) => {
-    for (const c of allClients.values()) if (c.account?.id === id) Object.assign(c, { account: null, sess: null, who: c.ipWho });
+    for (const c of allClients.values()) if (c.account?.id === id) Object.assign(c, { account: null, sess: null, who: c.ipWho, hands: freshHands() });
   },
 });
 /** Sockets' accounts, found from the cookie while the upgrade waits (see the 'upgrade' handler below). */
@@ -625,6 +700,49 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
   updateAt = minutes ? Date.now() + minutes * 60_000 : 0;
   for (const w of worlds) w.broadcast({ t: 'notice', kind: 'update', in: minutes * 60_000 });
   res.writeHead(200).end(minutes ? `announced: update in ${minutes} min to ${[...allClients.values()].filter((c) => c.info).length} players` : 'withdrawn');
+}
+
+// ---------- Live rooms (shared/rooms.ts): an online meeting a hall's cushions can join, open or not. A mock for now (no
+// Zoom keys yet): opened and closed by hand, its meeting a mock panel in the game. With the keys, the same state comes from Zoom
+// itself: its webhooks (meeting.started / meeting.ended, the moment they happen) and a check of each meeting's status
+// (started or waiting) when the server starts and every minute or so after, in case one went astray; joining is then a
+// short-lived signature for Zoom's Meeting SDK (its meeting shown in the game), given only to accounts. Two Zoom accounts: each its own keys, each room
+// saying whose meeting it is.
+//   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/room?id=marici&open=1"   (open=0: closed)
+// (A local dev run, from this machine: no key needed, the room's own dev switch.) ----------
+const roomsOpen = new Map<LiveRoomId, boolean>();
+const roomStates = () => Object.fromEntries((Object.keys(LIVE_ROOMS) as LiveRoomId[]).map((id) => [id, !!roomsOpen.get(id)]));
+/** Only accounts may join (a real meeting: its passcode and signature); the mock lets anyone in. */
+const ROOM_ACCOUNTS_ONLY = false as boolean;
+/** A local dev run, and the call from this machine itself (no proxy between, no other site's page): the mock's dev switch. */
+const DEV_RUN = !process.env.RENDER && process.env.NODE_ENV !== 'production' && !process.env.UPSTASH_REDIS_REST_URL;
+function fromThisMachine(req: http.IncomingMessage) {
+  const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/i, ''), origin = req.headers.origin;
+  return DEV_RUN && (ip === '127.0.0.1' || ip === '::1')
+    && !['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip'].some((k) => req.headers[k] !== undefined)
+    && (!origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
+}
+/** POST /api/room?id=…&open=1|0: open or close a room; everyone in every world is told at once. */
+function setRoom(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!isAdmin(req) && !fromThisMachine(req)) return void res.writeHead(403).end();
+  const q = new URL(req.url ?? '', 'http://x').searchParams, id = q.get('id') ?? '', open = q.get('open') === '1';
+  if (!isLiveRoom(id)) return void res.writeHead(404).end('no such room');
+  if (!!roomsOpen.get(id) !== open) {
+    roomsOpen.set(id, open);
+    for (const w of worlds) w.broadcast({ t: 'room', id, open });
+    console.log(`[rooms] ${id} ${open ? 'opened' : 'closed'}`);
+  }
+  res.writeHead(200).end(`${id}: ${open ? 'open' : 'closed'}`);
+}
+/** GET /api/room/join?id=…: what joining takes, while the room's open (and, for a real meeting, to an account). */
+async function roomJoin(req: http.IncomingMessage, res: http.ServerResponse) {
+  res.setHeader('cache-control', 'no-store');
+  const json = (code: number, body: object) => void res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
+  if (!isLiveRoom(id)) return json(404, { error: 'room' });
+  if (!roomsOpen.get(id)) return json(409, { error: 'closed' });
+  if (ROOM_ACCOUNTS_ONLY && !(await auth.upgradeSession(req))) return json(401, { error: 'login' });
+  json(200, { join: { mock: true } }); // (with Zoom: the meeting's number, its passcode, and a short-lived signature for the Meeting SDK, made here with the SDK app's secret)
 }
 
 /**
@@ -832,8 +950,8 @@ server.on('upgrade', (req, socket, head) => {
   if (!ourOrigin(req)) return void socket.destroy(); // (another site's page, opening sockets from its visitors' browsers)
   logIpShape(req);
   const w = Number(new URL(req.url ?? '/', 'http://x').searchParams.get('w')), world = worlds[(Number.isInteger(w) && w >= 1 && w <= worlds.length ? w : 1) - 1];
-  void auth.upgradeSession(req).then((s) => {
-    if (s) upgradeSessions.set(req, s);
+  void auth.upgradeSession(req).then(async (s) => {
+    if (s) upgradeSessions.set(req, s), await loadHands(s.account.id); // (what the account carries, in its hands as it comes in)
     wss.handleUpgrade(req, socket, head, (ws) => (armCatchUp(), world.accept(ws, req)));
   });
 });
@@ -1389,11 +1507,6 @@ async function createWorld(W: number): Promise<World> {
       };
       c.tester = isTestName(c.info.name);
       c.gz = msg.gz === true;
-      // What this tab carried on its last connection (another server's, or this one before a reload or a deploy): in its hands again.
-      c.carry = typeof msg.carry === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(msg.carry) ? msg.carry : null;
-      const kept = c.carry ? carriedOver.get(c.carry) : undefined;
-      if (kept && c.account && Date.now() - kept.at < CARRY_KEPT_MS) Object.assign(c, { inventory: kept.inventory, flowers: kept.flowers, water: kept.water, almond: kept.almond, perfumes: kept.perfumes });
-      if (c.carry) carriedOver.delete(c.carry);
       const now = Date.now();
       // (those near come as 'join's once they've said where they are: see refreshView)
       const welcome: Omit<WelcomeMsg, 'wishes' | 'offerings'> = {
@@ -1419,6 +1532,7 @@ async function createWorld(W: number): Promise<World> {
         ...(({ left, next }) => ({ flagsLeft: left, flagsNext: next }))(flagsLeft(c.who, now)),
         flagStations: [...flagStations.keys()],
         notice: updateAt > now ? { kind: 'update', in: updateAt - now } : undefined,
+        rooms: roomStates(),
         build: BUILD_ID,
         world: W,
         wishesElsewhere: (() => {
@@ -1969,7 +2083,7 @@ async function createWorld(W: number): Promise<World> {
       water: 0,
       almond: 0,
       perfumes: [],
-      carry: null,
+      hands: freshHands(),
       perfumeStage: 0,
       perfumeFlower: null,
       mortar: -1,
@@ -1996,6 +2110,13 @@ async function createWorld(W: number): Promise<World> {
       out: [],
       mark: 0,
     };
+    // What they carry is their hands' (the account's, if signed in: read as the socket opened; see Hands).
+    for (const k of HAND_KEYS) Object.defineProperty(c, k, { get: () => c.hands[k], set: (v) => void ((c.hands as unknown as Record<string, unknown>)[k] = v), enumerable: true, configurable: true });
+    if (signedIn) {
+      const id = signedIn.account.id, e = handsOf.get(id) ?? { h: freshHands(), saved: '', at: 0, noSave: true as const }; // (not read: nothing saved over what's kept)
+      handsOf.set(id, ((e.at = Date.now()), e));
+      c.hands = e.h;
+    }
     clients.set(c.id, c);
     allClients.set(c.id, c);
     byN.set(n, c);
@@ -2016,11 +2137,7 @@ async function createWorld(W: number): Promise<World> {
       }
     });
     ws.on('close', () => {
-      // (what they carried waits a while under their tab's word: changing servers, a reload, a deploy don't empty the hands)
-      if (c.carry && (inventoryCount(c) || Object.values(c.flowers).some((v) => v) || c.water || c.almond || c.perfumes.length)) {
-        if (carriedOver.size >= 5000) carriedOver.clear();
-        carriedOver.set(c.carry, { inventory: c.inventory, flowers: c.flowers, water: c.water, almond: c.almond, perfumes: c.perfumes, at: Date.now() });
-      }
+      if (c.account) void saveHands(c.account.id); // (what they carry, kept for their next visit: see Hands)
       const n = (connsByIp.get(c.ip) ?? 1) - 1;
       if (n > 0) connsByIp.set(c.ip, n);
       else connsByIp.delete(c.ip);
@@ -2105,7 +2222,7 @@ async function createWorld(W: number): Promise<World> {
   setInterval(() => {
     const now = Date.now();
     for (const id of wheels.keys()) if (wheelSpeedNow(id, now) === 0) wheels.delete(id);
-    for (const [p, pl] of plots) { // (a bloom nobody picked has withered, a tree has borne its three days: the plot is free)
+    for (const [p, pl] of plots) { // (a bloom nobody picked has withered, a tree has borne its seven days: the plot is free)
       if (plotStage(pl.k, now - pl.at) !== 'over') continue;
       plots.delete(p), saveGarden();
       broadcast({ t: 'plot', p, plot: null });

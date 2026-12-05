@@ -6,6 +6,7 @@ import type { CameraRig } from '../player/cameraRig';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Focus, Hud, SeatAction } from '../ui/hud';
 import type { DeityViewer } from './deityViewer';
+import type { LiveRoom } from './liveRoom';
 import { BEAD_COUNT, type Mala } from './beads';
 import type { SutraReader } from './sutraReader';
 
@@ -63,6 +64,8 @@ export class SeatSession {
   focus: Focus = 'none';
   /** Beads and the sutra can be in hand together. */
   private beads = false;
+  /** Whether the prayer beads are in hand. */
+  get beadsOut() { return this.beads; }
   private reading = false;
   private standing = false;
   /** Prostrating on your feet (held in place for them). */
@@ -72,6 +75,8 @@ export class SeatSession {
   private bowLeft = 0;
   /** A hall cushion's view of the altar's deities (E): set by game.ts. */
   deityView: DeityViewer | null = null;
+  /** The live room's pill (shown on a seat in a hall that has one: the Marici hall). */
+  liveRoom: LiveRoom | null = null;
   /** One full prostration (大禮拜) done (功德). */
   onProstration: () => void = () => {};
 
@@ -183,6 +188,7 @@ export class SeatSession {
     hud.setPrompt(view ? t('deity.view.prompt') : null, false, false, 'Q', false, true); // two buttons: Q looks at the deities (gold), E stands you up
     hud.setStandPrompt(view);
     hud.showSeatBar(s.kind);
+    this.liveRoom?.setHall(s.hallId);
     rig.lookAlong(s.yaw, kind.camPitch, kind.camDist);
     this.setFocus('none');
   }
@@ -214,6 +220,7 @@ export class SeatSession {
     player.release();
     ctx.interactions.enabled = true;
     hud.showSeatBar(null);
+    this.liveRoom?.setHall(undefined);
     hud.setStandPrompt(false);
     rig.lookAlong(rig.yaw, 0.3, 6);
   }
@@ -286,8 +293,7 @@ export class SeatSession {
     }
     if (!this.seat) return false;
     // E stands you up, from the cushion or from the view of the deities (not mid-cultivation: Q or Esc leaves that first); Q looks at the deities
-    if (e.code === 'KeyE' && this.deityView?.active && !this.deityView.cultivating) return !e.repeat && this.stand(), true;
-    if (this.deityView?.active) return this.deityView.handleKey(e) || true; // (the view takes every other key: Q, Esc, ← →, A D)
+    if (this.deityView?.active) return this.deityView.handleKey(e) || true; // (the view takes every key: R, Q, E, Esc, ← →, A D)
     if (e.code === 'KeyQ' && !e.repeat && this.viewDeity()) return true;
     if (this.reading && this.d.sutra.handleKey(e)) return true;
     switch (e.code) {

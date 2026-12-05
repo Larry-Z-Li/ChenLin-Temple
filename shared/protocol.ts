@@ -258,8 +258,7 @@ export type WishDenyReason = 'slow' | 'empty' | 'full' | 'blocked' | 'limit' | '
 
 export type ClientMsg =
   /** `gz`: this browser can unpack gzip (DecompressionStream), so the welcome's lanterns and offerings come packed (view.ts BIN_WORLD). */
-  /** `carry`: this tab's own made-up word (16–64 letters and digits): what it carried on its last connection, to this server or another, is in its hands again. */
-  | { t: 'hello'; v: number; name: string; color: string; gz?: boolean; carry?: string }
+  | { t: 'hello'; v: number; name: string; color: string; gz?: boolean }
   | { t: 'move'; tr: Transform }
   | { t: 'seat'; seat: string | null }
   | { t: 'push'; wheel: string }
@@ -355,7 +354,7 @@ export type ServerMsg =
       garden?: GardenPlot[];
       /** Signed in: the seeds you hold and the merit you've spent on seeds. */
       purse?: Purse;
-      /** What you carry as you come in (from your last connection, to this server or another): none listed, empty hands. */
+      /** What your account carries as you come in (kept from your last visit, on any device): none listed, empty hands. */
       carried?: { fruit: Partial<Record<Fruit, number>>; flowers: Partial<Record<Flower, number>>; water: number; almond: number; perfumes: Flower[] };
       wishes: Wish[];
       /** Wish ids this connection owns (its account's; a guest's: same address hash as when they were hung) — for Edit, not the display name. */
@@ -372,6 +371,8 @@ export type ServerMsg =
       flags?: [number, number, number][];
       /** An update announced and still to come. */
       notice?: { kind: 'update'; in: number };
+      /** The live rooms (shared/rooms.ts): which are open now. */
+      rooms?: Record<string, boolean>;
       /** The build the server runs (its commit): a client from another reloads itself. */
       build?: string;
       /** Which of the WORLDS this is (1-based: chosen by the socket's `?w=`; each its own lanterns, offerings, gardens, flags). */
@@ -392,6 +393,8 @@ export type ServerMsg =
   | { t: 'flagsLeft'; left: number; next: number }
   /** An announcement for everyone: the temple is about to be updated (in `in` ms; everyone reconnects by themselves). */
   | { t: 'notice'; kind: 'update'; in: number }
+  /** A live room (shared/rooms.ts) opened or closed: everyone's told, in every world. */
+  | { t: 'room'; id: string; open: boolean }
   /** Someone came into view (near enough: see view.ts); `n` is the number their moves carry in BIN_SNAP frames. */
   | { t: 'join'; player: PlayerInfo & { tr: Transform; n: number } }
   /** …went out of view, or left the temple. */

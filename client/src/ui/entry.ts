@@ -2,7 +2,8 @@ import { WORLDS, sanitizeName } from '../../../shared/protocol';
 import { unlockAudio } from '../audio/sfx';
 import { saveSettings, settings } from '../config/settings';
 import { AVATAR_COLORS } from '../config/theme';
-import { onLocaleChange, t } from '../i18n';
+import { getLocale, onLocaleChange, t } from '../i18n';
+import { CHANGELOG } from '../content/changelog';
 import { assetUrl } from '../content/manifest';
 import { account } from './account';
 import { openProfile } from './profile';
@@ -162,7 +163,26 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
     fullNote,
     h('div', { class: 'entry-hint', i18n: 'entry.hint' }),
   );
-  const overlay = h('div', { class: 'entry' }, panel);
+  // 最新更新: what's new, a day at a time (content/changelog.ts): open on the right of a wide screen; on a phone or a
+  // narrow window, a pill under the top bar's buttons that opens it
+  const logBody = h('div', { class: 'entry-log-body' });
+  const logHead = h('button', { class: 'entry-log-head', type: 'button', 'aria-expanded': 'false' }, h('span', { i18n: 'entry.log' }), h('span', { class: 'entry-log-caret', 'aria-hidden': 'true' })) as HTMLButtonElement;
+  const log = h('aside', { class: 'entry-log' }, logHead, logBody);
+  const renderLog = () => {
+    const lang = getLocale(), fmt = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    logBody.replaceChildren(...CHANGELOG.map((d) => {
+      const [y, m, day] = d.date.split('-').map(Number);
+      return h('section', { class: 'entry-log-day' }, h('h3', { class: 'entry-log-date' }, fmt.format(Date.UTC(y, m - 1, day))), h('ul', {}, ...(d.items[lang] ?? d.items.en).map((x) => h('li', {}, x))));
+    }));
+  };
+  const narrow = matchMedia('(max-width: 980px), (max-height: 520px)');
+  const setLog = (open: boolean) => (log.classList.toggle('open', open), logHead.setAttribute('aria-expanded', String(open)));
+  setLog(!narrow.matches);
+  narrow.addEventListener('change', () => setLog(!narrow.matches)); // (a window narrowed past it folds it away; widened, it opens)
+  logHead.addEventListener('click', () => setLog(!log.classList.contains('open')));
+  renderLog();
+  onLocaleChange(renderLog);
+  const overlay = h('div', { class: 'entry' }, panel, log);
   parent.append(overlay);
   // The account and server rows (sign-in button or signed-in bar, and the server button) are exactly as wide as the buttons under it, whatever their labels.
   const acctGroup = server.parentElement!;

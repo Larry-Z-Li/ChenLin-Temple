@@ -67,6 +67,8 @@ export interface NetEvents {
   flagsLeft: (left: number, next: number) => void;
   flagStation: (station: number, busy: boolean) => void;
   notice: (kind: 'update', inMs: number) => void;
+  /** A live room opened or closed. */
+  room: (id: string, open: boolean) => void;
   /** The server runs a newer build than this tab (or turned our version away): reload. */
   outdated: () => void;
   /** `meals`: what that deer has eaten today, this one counted (absent: an older server, which didn't count). */
@@ -116,17 +118,6 @@ export interface NetEvents {
  * WebSocket client. When the server is unreachable it falls back to offline mode and
  * answers requests locally, so the temple is always usable.
  */
-/** This tab's own word for what it carries (made up once, kept for the tab): the server gives the hands back under it after a change of server, a reload or a deploy. */
-function carryWord() {
-  try {
-    let w = sessionStorage.getItem('temple.carry');
-    if (!w || !/^[A-Za-z0-9_-]{16,64}$/.test(w)) sessionStorage.setItem('temple.carry', (w = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62]).join('')));
-    return w;
-  } catch {
-    return undefined;
-  }
-}
-
 export class NetClient {
   id = 'local';
   status: NetStatus = 'connecting';
@@ -169,7 +160,7 @@ export class NetClient {
   }
 
   connect(name: string, color: string) {
-    this.hello = { t: 'hello', v: PROTOCOL_VERSION, name, color, gz: canUnpack, carry: carryWord() };
+    this.hello = { t: 'hello', v: PROTOCOL_VERSION, name, color, gz: canUnpack };
     this.open();
     // A tab left hidden (another tab, a minimised window, a locked phone) for 5 minutes lets go of its connection, so
     // it isn't sent everyone's movements for hours unseen (the server's bandwidth is limited); back on it, we rejoin
@@ -353,6 +344,7 @@ export class NetClient {
       case 'flagsLeft': return this.emit('flagsLeft', msg.left, msg.next);
       case 'flagStation': return this.emit('flagStation', msg.station, msg.busy);
       case 'notice': return this.emit('notice', msg.kind, msg.in);
+      case 'room': return this.emit('room', msg.id, msg.open);
       case 'fed': return this.emit('fed', msg.deer, msg.by, msg.fruit, msg.meals);
       case 'deerFull': return this.emit('deerFull', msg.deer);
       case 'pickDenied': return this.emit('pickDenied', msg.fruit, msg.reason);

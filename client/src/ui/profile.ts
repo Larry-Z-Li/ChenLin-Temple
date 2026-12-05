@@ -21,7 +21,7 @@ const MAP: (string | null)[][] = [
  * stupa, fruit, flowers and water offered, prayers for others' lamps, lamps lit. */
 const COUNTS = ['wheel', 'greatWheel', 'lap', 'fruit', 'flower', 'water', 'perfume', 'prayer', 'lamp'];
 /** Merit sources, as game.ts tallies them (`merit.<source>`). */
-const SOURCES = ['flag', 'greatWheel', 'wheel', 'circuit', 'prostration', 'incense', 'water', 'perfume', 'fruit', 'flower', 'deer', 'blessing', 'garden'];
+const SOURCES = ['flag', 'greatWheel', 'wheel', 'circuit', 'prostration', 'incense', 'water', 'perfume', 'fruit', 'flower', 'deer', 'bell', 'bowl', 'blessing', 'garden'];
 
 let open: HTMLElement | null = null;
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString();

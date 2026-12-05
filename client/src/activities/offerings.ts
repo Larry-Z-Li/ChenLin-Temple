@@ -240,8 +240,8 @@ export class Offerings {
     ctx.scene.add(this.smoke);
 
     net.on('welcome', (msg) => {
-      // A fresh connection has what the server says it carries: nothing, or what this tab carried on its last
-      // connection (a change of server, a reload, a deploy: the hands aren't emptied).
+      // A fresh connection has what the server says it carries: nothing, or what the account carries (kept from its
+      // last visit, on any device: leaving, a reload, a deploy don't empty the hands).
       const had = msg.carried, spread = <K extends string>(counts: Partial<Record<K, number>> = {}) => (Object.entries(counts) as [K, number][]).flatMap(([k, n]) => Array.from({ length: n ?? 0 }, () => k));
       this.inventory = spread(had?.fruit);
       this.flowers = spread(had?.flowers);

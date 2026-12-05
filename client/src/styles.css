@@ -230,6 +230,22 @@ html[lang='en'] .entry-hall { letter-spacing: 0.02em; white-space: nowrap; overf
 .entry-hall:disabled { opacity: 0.45; cursor: progress; }
 .entry-full { font: 600 13px var(--sans); letter-spacing: 0.08em; color: #ffd9a8; background: rgba(120, 30, 20, 0.55); border: 1px solid rgba(255, 190, 140, 0.45); border-radius: 6px; padding: 8px 12px; width: max-content; max-width: 100%; box-sizing: border-box; }
 .entry-hint { font: 12px var(--sans); letter-spacing: 0.18em; color: rgba(246, 239, 224, 0.7); }
+/* 最新更新: the log of what's new (ui/entry.ts), on the right; on a phone or a narrow window folded to a pill under the top bar's buttons */
+.entry-log { position: absolute; right: clamp(20px, 3.5vw, 64px); top: 50%; transform: translateY(-50%); width: 320px; display: grid; justify-items: end; gap: 8px; pointer-events: auto; color: #f6efe0; }
+.entry-log-head { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(243, 220, 170, 0.45); background: rgba(16, 20, 26, 0.5); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: #f3dcaa; font: 600 14px var(--display); letter-spacing: 0.12em; cursor: pointer; touch-action: manipulation; }
+.entry-log-caret { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.2s; }
+.entry-log.open .entry-log-caret { transform: translateY(2px) rotate(-135deg); }
+.entry-log-body { display: none; box-sizing: border-box; width: 100%; max-height: min(62vh, 540px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 16px 18px 14px; border-radius: 14px; background: rgba(16, 20, 26, 0.6); border: 1px solid rgba(243, 220, 170, 0.28); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3); scrollbar-width: thin; scrollbar-color: rgba(243, 220, 170, 0.4) transparent; }
+.entry-log.open .entry-log-body { display: block; }
+.entry-log-day + .entry-log-day { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(243, 220, 170, 0.16); }
+.entry-log-date { margin: 0 0 6px; font: 600 13px var(--caps); letter-spacing: 0.18em; text-transform: uppercase; color: #dcbc84; }
+.entry-log-day ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; font: 14px/1.5 var(--serif); color: rgba(246, 239, 224, 0.92); }
+.entry-log-day li::marker { color: #d6a95e; }
+@media (max-width: 980px), (max-height: 520px) {
+  .entry-log { top: calc(max(12px, env(safe-area-inset-top)) + 52px); right: 16px; transform: none; width: min(340px, calc(100vw - 32px)); }
+  .entry-log-head { padding: 6px 12px; font-size: 13px; }
+  .entry-log-body { max-height: 46vh; }
+}
 /* Portrait phones: the panel sits at the bottom so the monk shows above it. */
 @media (orientation: portrait) and (max-width: 640px) {
   .entry { align-items: flex-end; padding-bottom: 28px; background: linear-gradient(0deg, rgba(16, 20, 26, 0.72) 0%, rgba(16, 20, 26, 0.5) 38%, rgba(16, 20, 26, 0.1) 58%, transparent 70%); }
@@ -279,6 +295,8 @@ html[lang='en'] .entry-hall { letter-spacing: 0.02em; white-space: nowrap; overf
 .merit { position: fixed; z-index: 31; left: 0; bottom: 16px; width: 176px; border-radius: 0 14px 14px 0; border: 1px solid var(--panel-border); border-left: 0; background: var(--panel); backdrop-filter: blur(8px); color: var(--ink); overflow: hidden; transition: translate 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .merit:not(.open) { translate: calc(-100% + 44px) 0; }
 body.intro .merit { display: none; }
+body.intro .restart-btn { display: none; } /* (the ↻ back to the start screen: only once landed) */
+.restart-body { margin: 6px 0 16px; line-height: 1.5; color: var(--ink); }
 .merit-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 16px 12px 14px; border: 0; background: transparent; color: var(--accent); font: 600 15px var(--serif); letter-spacing: 0.12em; cursor: pointer; }
 .merit-caret { flex: none; width: 10px; height: 10px; border-right: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor; transform: rotate(135deg); transition: transform 0.38s; } /* ‹ open: push it back */
 .merit:not(.open) .merit-caret { transform: rotate(-45deg); } /* › folded: pull it out */
@@ -423,6 +441,8 @@ body:not(.touch) .merit-pop { font-size: 60px; } /* bigger on a computer */
 .notice-text { flex: 1; line-height: 1.35; }
 .notice-close { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 0; background: rgba(255, 255, 255, 0.12); color: inherit; font: 600 18px/1 var(--sans); cursor: pointer; }
 .notice-close:hover { background: rgba(255, 255, 255, 0.22); }
+.room-banner.below { top: 70px; } /* (the live room's banner, under the update's notice when both are up) */
+.notice-reload:disabled { opacity: 0.6; cursor: default; }
 @keyframes notice-in { from { opacity: 0; translate: -50% -12px; } }
 
 /* Phones: each hotbar in one row, every button an equal share of it; smaller lettering, and a label too long for its
@@ -674,7 +694,7 @@ body.touch .choice-panel { bottom: 300px; }
 .deity-viewer.hidden { display: none; }
 .deity-viewer > * { pointer-events: auto; }
 .dv-close { position: absolute; top: 14px; right: 14px; width: 42px; height: 42px; font-size: 18px; }
-body.cultivating .dv-close, body.cultivating .dv-card, body.cultivating .dv-desc { display: none !important; }
+body.cultivating .dv-close, body.cultivating .dv-card { display: none !important; } /* (the description stays: the void's bar opens it) */
 .dv-card { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 22px 10px; border-radius: 18px; background: var(--panel); border: 1px solid var(--panel-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); text-align: center; pointer-events: none; }
 .dv-name { font: 600 22px var(--display); letter-spacing: 0.06em; }
 .dv-dots { display: flex; gap: 8px; }
@@ -716,11 +736,17 @@ body.touch .dv-desc-body { font-size: 15.5px; line-height: 1.8; }
 .dv-exit { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 11px 26px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.14); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: #fff; font: 600 16px var(--sans); letter-spacing: 0.05em; cursor: pointer; }
 .dv-exit.hidden { display: none; }
 body.cultivating #ui > *:not(.deity-viewer):not(.chant-panel) { display: none !important; } /* (the chants list stays: the deity's mantra is chosen there) */
-.dv-cultbar { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 10px; }
+.dv-cultbar { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: max-content; max-width: calc(100vw - 20px); }
+.dv-beadbar { position: absolute; left: 50%; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 62px); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; }
+.dv-beadbar.hidden { display: none; }
+body.cultivating .dv-desc { top: calc((100% - 96px) / 2); max-height: min(680px, calc(100% - 124px)); } /* (opened from the void's bar: kept clear above it) */
+.dv-beadcount { padding: 8px 16px; border-radius: 999px; background: var(--panel); border: 1px solid var(--panel-border); font: 15px var(--serif); white-space: nowrap; color: #fff; }
 .dv-cultbar.hidden { display: none; }
 .dv-cultbar .dv-exit { position: static; transform: none; white-space: nowrap; }
 @media (max-width: 560px) { /* three to a row on a phone: how to cultivate, chants, exit */
   .dv-cultbar { gap: 6px; }
+  .dv-beadbar { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 104px); } /* (over the bar's two rows) */
+  body.cultivating .dv-desc { top: calc((100% - 140px) / 2); max-height: calc(100% - 164px); }
   .dv-cultbar .dv-exit { padding: 10px 12px; font-size: 13px; letter-spacing: 0.02em; }
 }
 /* how to cultivate: a card at the top once the void has come in (the figure and the light stay in view below it) */
@@ -746,6 +772,70 @@ body.touch.prompt-pair .prompt { max-width: calc(50vw - 22px); }
 .dv-cnav { pointer-events: auto; flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--panel-border); background: rgba(255, 255, 255, 0.12); color: var(--ink); font: 600 24px/1 var(--sans); padding: 0 0 3px; cursor: pointer; }
 .dv-cnav:active:not(:disabled) { transform: scale(0.92); }
 .dv-cnav:disabled { opacity: 0.3; cursor: default; }
+.dv-actions .dv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .dv-back { display: inline-flex; align-items: center; justify-content: center; gap: 8px; pointer-events: auto; padding: 7px 18px; font-size: 14px; }
-.dv-back kbd { font-size: 11px; }
-body.touch .dv-back kbd { display: none; }
+.dv-btn kbd { font-size: 11px; }
+body.touch .dv-btn kbd { display: none; }
+/* The live room (seated in the Marici hall): a pill over the seated buttons, open or closed (a green dot when open), and Join */
+.room-pill { position: fixed; bottom: 162px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 7px 16px; border-radius: 999px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 14px; white-space: nowrap; max-width: calc(100vw - 24px); pointer-events: auto; }
+.room-pill.open { padding: 5px 5px 5px 16px; }
+.room-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); flex: none; }
+.room-pill.open .room-dot { background: #46c97a; box-shadow: 0 0 0 3px rgba(70, 201, 122, 0.28); }
+.room-name { font: 600 14px var(--serif); }
+.room-state { color: var(--muted); }
+.room-pill.open .room-state { color: #7ee0a4; }
+.room-join { height: 34px; padding: 0 18px; border-radius: 999px; font-size: 14px; }
+.room-join:disabled { opacity: 0.55; cursor: default; }
+.room-dev { font: 11px var(--sans); padding: 4px 9px; border-radius: 999px; background: transparent; border: 1px dashed var(--panel-border); color: var(--muted); cursor: pointer; }
+body.touch .room-pill { bottom: 286px; }
+@media (orientation: landscape) and (max-height: 540px) { body.touch .room-pill { bottom: 122px; } }
+body.deity-view .room-pill, body.intro .room-pill { display: none; }
+/* The live room's meeting, in the game (ui/meetingPanel.ts): floating at the top right on a computer (moved by its title
+   bar), docked along the top on a phone; folds down to its title bar. Zoom's own view goes in .meet-stage. */
+.meet { position: fixed; top: 76px; right: 16px; width: 400px; z-index: 22; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: rgba(14, 16, 20, 0.94); border: 1px solid var(--panel-border); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45); pointer-events: auto; color: #f2efe8; }
+.meet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; font-size: 13px; cursor: grab; user-select: none; touch-action: none; }
+body.touch .meet-head { cursor: default; }
+.meet-live { width: 8px; height: 8px; border-radius: 50%; background: #46c97a; box-shadow: 0 0 0 3px rgba(70, 201, 122, 0.28); flex: none; }
+.meet-title { font: 600 13px var(--serif); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meet-clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+.meet-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; cursor: pointer; color: inherit; background: rgba(255, 255, 255, 0.08); border-radius: 10px; font: 600 13px var(--sans); }
+.meet-btn .ico { width: 18px; height: 18px; }
+.meet-min { width: 30px; height: 30px; background: transparent; }
+.meet-min:hover { background: rgba(255, 255, 255, 0.1); }
+.meet-stage { position: relative; background: #0b0c0f; }
+.meet-main { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #2a2f38, #121418 75%); }
+.meet-avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: #7a4a2a; font: 600 26px var(--serif); color: #fff; }
+.meet-avatar.small { width: 30px; height: 30px; font-size: 14px; }
+.meet-speaking { box-shadow: 0 0 0 3px #46c97a; animation: meet-talk 1.6s ease-in-out infinite; }
+@keyframes meet-talk { 50% { box-shadow: 0 0 0 6px rgba(70, 201, 122, 0.45); } }
+.meet-tag { position: absolute; left: 8px; bottom: 6px; max-width: calc(100% - 34px); font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meet-note { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--muted); padding: 0 10px; }
+.meet.ended .meet-note { top: auto; bottom: 40%; font: 600 15px var(--serif); color: #fff; }
+.meet.ended .meet-speaking { animation: none; box-shadow: none; opacity: 0.4; }
+.meet-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; }
+.meet-tile { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: 6px; background: #1b1e24; overflow: hidden; }
+.meet-tile .meet-tag { left: 4px; bottom: 3px; font-size: 10px; padding: 1px 5px; }
+.meet-tile-mic { position: absolute; right: 4px; bottom: 3px; color: #ff8a80; }
+.meet-tile-mic .ico { width: 13px; height: 13px; }
+.meet-tile.mic-on .meet-tile-mic { color: #7ee0a4; }
+.meet-cam { display: none; position: absolute; inset: 0; background: linear-gradient(160deg, #3d4a3f, #23282e); }
+.meet-you.cam-on .meet-cam { display: block; }
+.meet-bar { display: flex; gap: 6px; padding: 8px; justify-content: center; }
+.meet-bar .meet-btn { flex: 1; height: 38px; }
+.meet-bar .meet-btn.on { background: rgba(255, 255, 255, 0.16); }
+.meet-leave { background: #c8342c !important; color: #fff; }
+.meet-leave:hover { filter: brightness(1.1); }
+.meet.folded .meet-stage, .meet.folded .meet-bar { display: none; }
+.meet.folded { width: 260px; }
+body.deity-view .meet .meet-stage, body.deity-view .meet .meet-bar { display: none; } /* (looking at the deities: just its title bar) */
+body.intro .meet { display: none; }
+/* phones: docked along the top, the full width; the buttons as icons */
+body.touch .meet { top: 64px; left: 8px; right: 8px; width: auto; }
+body.touch .meet.folded { left: auto; width: 230px; }
+body.touch .meet-bar .meet-btn span { display: none; }
+@media (orientation: landscape) and (max-height: 540px) {
+  body.touch .meet { top: 8px; left: auto; right: 8px; width: min(46vw, 420px); }
+  body.touch .meet .meet-strip { display: none; }
+}
+/* an upright phone in a meeting: the merit tab just under the docked meeting panel (it was under the panel's title) */
+@media (orientation: portrait) and (max-width: 640px) { body.touch.in-meeting .merit { top: calc(var(--meet-bottom, 450px) + 10px); } }

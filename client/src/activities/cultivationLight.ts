@@ -143,8 +143,8 @@ export class CultivationLight {
     u.uFade.value = fade;
     this.outGlow.material.opacity = fade * (0.3 + 0.2 * pulse); // (about half what it was: asked, too bright in the void)
     this.inGlow.material.opacity = fade * (0.27 + 0.2 * pulse);
-    this.outGlow.scale.setScalar(0.9 + 0.5 * pulse);
-    this.inGlow.scale.setScalar(0.8 + 0.6 * pulse);
+    this.outGlow.scale.setScalar(0.72 + 0.25 * pulse); // (the brows' glows smaller too: asked, too bright)
+    this.inGlow.scale.setScalar(0.6 + 0.25 * pulse);
     // down inside you: it sets off once the beam is full on, takes a couple of seconds to reach the navel, and rests there
     // (on the way out it stays where it got to, fading with the rest)
     if (fade > 0.97) this.descend = Math.min(1, this.descend + dt / 2.2);
