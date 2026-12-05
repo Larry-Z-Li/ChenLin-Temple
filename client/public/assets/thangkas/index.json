@@ -226,7 +226,7 @@
     },
     {
       "file": "manjushri-snow-lion.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on snow lion",
         "zh-Hant": "文殊騎獅"
@@ -235,7 +235,7 @@
     },
     {
       "file": "yamantaka.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Yamāntaka",
         "zh-Hant": "大威德金剛"
@@ -244,7 +244,7 @@
     },
     {
       "file": "manjushri-torana.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on torana throne",
         "zh-Hant": "文殊菩薩（寶座）"
@@ -253,7 +253,7 @@
     },
     {
       "file": "manjushri-red-retinue.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī with Avalokiteśvara and Vajrapāṇi",
         "zh-Hant": "文殊菩薩三怙主（紅底）"
@@ -262,7 +262,7 @@
     },
     {
       "file": "manjushri-retinue.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī with retinue",
         "zh-Hant": "文殊菩薩眷屬圖"
@@ -271,7 +271,7 @@
     },
     {
       "file": "manjushri-lion-retinue.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on lion with retinue",
         "zh-Hant": "文殊菩薩騎獅（眷屬）"
@@ -647,7 +647,7 @@
     },
     {
       "file": "buddha-eyes-1.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Buddha eyes (red)",
         "zh-Hant": "佛眼（紅）"
@@ -656,7 +656,7 @@
     },
     {
       "file": "buddha-eyes-2.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Buddha eyes (blue)",
         "zh-Hant": "佛眼（藍）"
@@ -665,7 +665,7 @@
     },
     {
       "file": "manjushri-five-buddhas.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Mañjuśrī with Five Wisdom Buddhas",
         "zh-Hant": "文殊菩薩與五方佛"
@@ -674,7 +674,7 @@
     },
     {
       "file": "shakyamuni-disciples.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha with two disciples",
         "zh-Hant": "釋迦牟尼佛與二弟子"
@@ -683,7 +683,7 @@
     },
     {
       "file": "shakyamuni-red.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha (red ground)",
         "zh-Hant": "釋迦牟尼佛（紅底）"
@@ -692,7 +692,7 @@
     },
     {
       "file": "shakyamuni-blue.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha (navy ground)",
         "zh-Hant": "釋迦牟尼佛（藍底）"
@@ -701,7 +701,7 @@
     },
     {
       "file": "samantabhadra.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Samantabhadra on white elephant",
         "zh-Hant": "普賢菩薩"
@@ -727,7 +727,7 @@
     },
     {
       "file": "manjushri-six-armed.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Manjuśrī (six-armed)",
         "zh-Hant": "文殊菩薩（六臂）"
@@ -736,7 +736,7 @@
     },
     {
       "file": "simhamukha.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Siṃhamukhā",
         "zh-Hant": "獅面空行母"
@@ -978,7 +978,7 @@
     },
     {
       "file": "manjushri-peony.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Mañjuśrī amid peonies",
         "zh-Hant": "文殊菩薩（牡丹）"

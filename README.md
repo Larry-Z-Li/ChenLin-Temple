@@ -42,7 +42,7 @@ All buildings and statues face south; players spawn in the south. The map is dra
                        S  (arrival, gate, map board)
                  PLAZA 廣場 (lantern canopy) · lamp hall 千燈殿
           靈骨塔 ·        寶光明殿 (摩利支天)          · 文昌塔
-   spring 龍泉   地藏殿      景門文殊殿     虛空藏殿
+   spring 龍泉   地藏殿      景門文殊殿     虛空藏苑
  W               藏密殿     ┌ 萬佛塔 ┐     東密殿      僧舍 | orchard 果園 + flower garden 花園  E
    release pond 放生池 (water tables 取水)
                  開門觀音殿   休門準提殿   生門財神殿

@@ -125,8 +125,8 @@ export const HALLS: HallDef[] = [
   resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
   resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
   resized(gateHall('dizang', -39.5, 45, ['ksitigarbha']), 30, 21), // 地藏殿 SW · 地藏王菩薩
-  resized(gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
-  resized(gateHall('wenshu', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
+  resized(gateHall('wenshu', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
+  resized(gateHall('xukongzang', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
   resized({
     id: 'chengjiu', kind: 'hall', nameKey: 'hall.chengjiu', ...at(0, -58), width: 32, depth: 24, wallHeight: 7.5,
     deities: ['tara', 'amoghasiddhi', 'whitetara'], frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 2, // 成就苑: 不空成就佛, 綠度母 on the left, 白度母 on the right (as you face them)
@@ -184,8 +184,8 @@ export const PAVED: Rect[] = [
   { minX: -3, maxX: 3, minZ: hall('chengjiu').z + hall('chengjiu').depth / 2 + STAIRS, maxZ: hall('yangsheng').z - hall('yangsheng').depth / 2 - STAIRS }, // Yangsheng's back door → Chengjiu
   { minX: -SIDE_WALK_X + FOOTPATH_HALF, maxX: -RING_X, minZ: 6.5, maxZ: 11.5 }, // west gate → the outer loop (on round to Zangmi's door)
   { minX: RING_X, maxX: SIDE_WALK_X - FOOTPATH_HALF, minZ: 6.5, maxZ: 11.5 }, // east gate → the outer loop (on round to Dongmi's door)
-  { minX: -3, maxX: 3, minZ: RING_S, maxZ: hall('guoxue').z - hall('guoxue').depth / 2 - STAIRS }, // ring → Guoxue's back door
-  { minX: -3, maxX: 3, minZ: hall('guoxue').z + hall('guoxue').depth / 2 + STAIRS, maxZ: hall('baosheng').z - hall('baosheng').depth / 2 - STAIRS }, // Guoxue → Baosheng's back door
+  { minX: -3, maxX: 3, minZ: RING_S, maxZ: hall('wenshu').z - hall('wenshu').depth / 2 - STAIRS }, // ring → Wenshu's back door
+  { minX: -3, maxX: 3, minZ: hall('wenshu').z + hall('wenshu').depth / 2 + STAIRS, maxZ: hall('baosheng').z - hall('baosheng').depth / 2 - STAIRS }, // Wenshu → Baosheng's back door
   { minX: -3, maxX: 3, minZ: hall('baosheng').z + hall('baosheng').depth / 2 + STAIRS, maxZ: 84 + DZ }, // Baosheng → the plaza
 ];
 
@@ -712,7 +712,7 @@ const onSteps = (id: string, dx: number) => {
 /** Cats napping about the place (`h` = height they lie at). */
 export const CAT_SPOTS: { x: number; z: number; h: number; coat: CatCoat; pose: CatPose }[] = [
   { ...onSteps('guanyin', 3.25), coat: 'ginger', pose: 'loaf' }, // Guanyin Court's steps
-  { ...onSteps('wenshu', 3.25), coat: 'silver', pose: 'loaf' }, // Mañjuśrī Court's steps
+  { ...onSteps('xukongzang', 3.25), coat: 'silver', pose: 'loaf' }, // 虛空藏苑 steps
   { ...onSteps('baosheng', 3.25), coat: 'tuxedo', pose: 'loaf' }, // Baosheng Court's steps
   { x: DORM.minX + 8, z: (DORM.minZ + DORM.maxZ) / 2, h: 0, coat: 'calico', pose: 'sit' }, // the monks' courtyard
   { x: BODHI_TREE.x + 2.4, z: BODHI_TREE.z + 3.2, h: 0, coat: 'brown', pose: 'sit' }, // under the Bodhi tree
@@ -802,12 +802,12 @@ export const FOOTPATHS: [number, number][][] = [
   // (the south walk straight from corner to corner, each door's walk leaving it square, the ways on to the south-west and
   // south-east running straight on past: T's, asked for; it had curved round into both doors)
   [[hallDoor('dizang')[0], SOUTH_Z], [-hallDoor('dizang')[0], SOUTH_Z]],
-  [[hallDoor('dizang')[0], SOUTH_Z], hallDoor('dizang')], [[hallDoor('wenshu')[0], SOUTH_Z], hallDoor('wenshu')],
+  [[hallDoor('dizang')[0], SOUTH_Z], hallDoor('dizang')], [[hallDoor('xukongzang')[0], SOUTH_Z], hallDoor('xukongzang')],
   // the loop's sides, on down to the plaza's corners (points along the straight so the smooth curve through
   // them stays straight beside the halls: with only the ends it bowed ~3 m out, into their floors)
   ...both([[-LOOP_X, NORTH_Z], [-LOOP_X, -20], [-LOOP_X, 10], [-LOOP_X, 37], [-LOOP_X, SOUTH_JOIN], [-LOOP_X, SOUTH_Z - 4], [-LOOP_X, SOUTH_Z + 12.5], [-LOOP_X, SOUTH_Z + 20.5], [-27, 84 + DZ]]),
   ...both([[hallDoor('zangmi')[0], 30], hallDoor('zangmi')]), // the side halls' doors, straight up from the path below them (z = 30)
-  [[0, NORTH_Z], hallDoor('yangsheng')], [[0, SOUTH_Z], hallDoor('guoxue')],
+  [[0, NORTH_Z], hallDoor('yangsheng')], [[0, SOUTH_Z], hallDoor('wenshu')],
   // diagonals from the stupa court's ring walk
   ...both([[-RING_X, RING_N], [-LOOP_X, NORTH_Z]]),
   ...both([[-RING_X, RING_S], [-LOOP_X, SOUTH_JOIN]]),
@@ -837,7 +837,7 @@ export const FOOTPATHS: [number, number][][] = [
   [[hallDoor('dizang')[0], SOUTH_Z], [hallDoor('dizang')[0] - 7, SOUTH_Z], respread(-76, 85), nearP(pagoda('linggu'), 5.5, -5)], [respread(-76, 85), bridgeIn(1, 1, 6), bridgeEnd(1, 1)],
   // south-east, asked simpler (three ways had met at one bend): one straight walk from the hall's corner to the bridge, in
   // along its line, crossed by one straight from the Bodhi tree to Wenchang pagoda
-  [[hallDoor('wenshu')[0], SOUTH_Z], [hallDoor('wenshu')[0] + 7, SOUTH_Z], bridgeIn(3, -1, 6), bridgeEnd(3, -1)], treeToPagoda,
+  [[hallDoor('xukongzang')[0], SOUTH_Z], [hallDoor('xukongzang')[0] + 7, SOUTH_Z], bridgeIn(3, -1, 6), bridgeEnd(3, -1)], treeToPagoda,
   // the waterfall: off the way to Ruyi pagoda, west along the falls stream's north side (10 m and more from it) to the
   // foot of the stairs on the pool's right bank
   [[-113, -94], [-135, -86], [-158, -70], [-178, -50], [-195, -30], [-207, -14], caveFallsAt(13.5, 7), caveFallsAt(13.5, 4)],
@@ -987,23 +987,23 @@ export type WaymarkDef = { id: string; x: number; z: number; arms: WaymarkArm[] 
 const YE = 0, YN = Math.PI / 2, YW = Math.PI, YS = -Math.PI / 2;
 export const WAYMARKS: WaymarkDef[] = [
   {
-    id: 'wenshu-fork', x: 56.3, z: 98.1,
+    id: 'xukongzang-fork', x: 56.3, z: 98.1,
     arms: [
       // North along the east loop: past 虛空藏 (already here) → 東密 → 萬佛塔 side.
       { labelKeys: ['waymark.stupa'], yaw: YN },
       { labelKeys: ['waymark.wenchang'], yaw: YE },
       { labelKeys: ['waymark.plaza'], yaw: YS },
-      { labelKeys: ['waymark.guoxue'], yaw: YW },
+      { labelKeys: ['waymark.wenshu'], yaw: YW },
     ],
   },
   {
-    // West mirror of wenshu-fork: past 地藏 (already here) → 藏密 → 萬佛塔; SW spur → 靈骨塔.
+    // West mirror of xukongzang-fork: past 地藏 (already here) → 藏密 → 萬佛塔; SW spur → 靈骨塔.
     id: 'dizang-fork', x: -55.7, z: 99.1,
     arms: [
       { labelKeys: ['waymark.stupa'], yaw: YN },
       { labelKeys: ['waymark.linggu'], yaw: YW },
       { labelKeys: ['waymark.plaza'], yaw: YS },
-      { labelKeys: ['waymark.guoxue'], yaw: YE },
+      { labelKeys: ['waymark.wenshu'], yaw: YE },
     ],
   },
   {
@@ -1036,7 +1036,7 @@ export const WAYMARKS: WaymarkDef[] = [
     // South front cross, centre: east/west only (mirror of court-n).
     id: 'court-s-front', x: -5.5, z: 100.5,
     arms: [
-      { labelKeys: ['waymark.wenshu'], yaw: YE },
+      { labelKeys: ['waymark.xukongzang'], yaw: YE },
       { labelKeys: ['waymark.dizang'], yaw: YW },
     ],
   },
@@ -1052,7 +1052,7 @@ export const WAYMARKS: WaymarkDef[] = [
     // SE plaza corner: east loop runs north along the east side → 虛空藏; west onto the plaza.
     id: 'plaza-se', x: 29.3, z: 161.8,
     arms: [
-      { labelKeys: ['waymark.wenshu'], yaw: YN },
+      { labelKeys: ['waymark.xukongzang'], yaw: YN },
       { labelKeys: ['waymark.plaza'], yaw: YW },
     ],
   },

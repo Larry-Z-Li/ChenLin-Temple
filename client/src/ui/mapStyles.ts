@@ -227,7 +227,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
       g.stroke();
       g.restore();
     };
-    for (const h of HALLS) if (!h.lamps) label(h.nameKey as I18nKey, h.id === 'wenshu' ? h.x + 8 : h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]); // (not the lamp hall, nor the flower garden: not places to fly to)
+    for (const h of HALLS) if (!h.lamps) label(h.nameKey as I18nKey, h.id === 'xukongzang' ? h.x + 8 : h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]); // (not the lamp hall, nor the flower garden: not places to fly to)
     // 皆 with 萬佛塔: ◯皆 / 萬佛塔 (same pattern as gate halls)
     label('map.stupa', GREAT_STUPA.x, GREAT_STUPA.z, true, NINE_SYLLABLE_MIDDLE);
     for (const p of PAGODAS) {

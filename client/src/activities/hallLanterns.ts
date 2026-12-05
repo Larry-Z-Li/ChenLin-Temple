@@ -643,10 +643,11 @@ export class HallLanterns {
  * wisdom, in Kṣitigarbha's and Amitābha's halls rebirth for the departed; in every other, safety and long life.
  */
 const GATE_LAMPS: Record<string, [string, I18nKey]> = {
-  guoxue: ['智慧光明燈', 'lamp.wisdom'], guanyin: ['事業光明燈', 'lamp.career'], caishen: ['財富光明燈', 'lamp.wealth'], yangsheng: ['幸福光明燈', 'lamp.happiness'],
+  wenshu: ['智慧光明燈', 'lamp.wisdom'], // 景門文殊 · Mañjuśrī
+  guanyin: ['事業光明燈', 'lamp.career'], caishen: ['財富光明燈', 'lamp.wealth'], yangsheng: ['幸福光明燈', 'lamp.happiness'],
   baosheng: ['化太歲光明燈', 'lamp.taisui'],
   dongmi: ['消災延壽光明燈', 'lamp.longevity'], // (the east hall: the Medicine Buddha's)
-  wenshu: ['智慧光明燈', 'lamp.wisdom'], // (the south-east hall: Ākāśagarbha's, of wisdom and memory)
+  xukongzang: ['智慧光明燈', 'lamp.wisdom'], // 杜門虛空藏 · Ākāśagarbha (wisdom / memory)
   dizang: ['往生光明燈', 'lamp.rebirth'], // (Kṣitigarbha's: for the departed)
   zangmi: ['往生光明燈', 'lamp.rebirth'], // (the west hall, Amitābha's: rebirth in his Pure Land)
   amida: ['往生光明燈', 'lamp.rebirth'],
