@@ -633,11 +633,14 @@ html[lang='en'] .entry-server-btn, html[lang='en'] .entry-server-item { letter-s
 .profile-lampline-name { font-weight: 600; color: #f3dcaa; }
 .profile-flagn { font: 600 18px var(--serif); color: var(--ink); }
 
-/* A thangka seen whole (E before one in a hall): the painting as large as the screen allows, its name beneath */
-.thangka-view { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); box-sizing: border-box; background: rgba(12, 9, 6, 0.9); cursor: zoom-out; animation: thangka-in 0.25s ease; }
-.thangka-view-img { min-height: 0; max-width: 100%; max-height: calc(100% - 56px); object-fit: contain; border: 6px solid #7a1f1f; outline: 3px solid #2b4c8c; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55); background: #e9dfc6; }
-.thangka-view-title { font: 600 18px/1.4 var(--display); letter-spacing: 0.12em; color: #f3dcaa; text-align: center; }
-.thangka-view-close { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(243, 220, 170, 0.55); background: rgba(16, 20, 26, 0.6); color: #f3dcaa; font-size: 18px; cursor: pointer; }
+/* A thangka seen whole (E before one in a hall): the painting as large as the screen allows, its name beneath,
+   over mustard-gold floral brocade (the mount's silk backing, tiled). */
+.thangka-view { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); box-sizing: border-box; background: #5a4518 url(/assets/thangkas/brocade-mustard-gold.webp) center / 320px auto repeat; cursor: zoom-out; animation: thangka-in 0.25s ease; }
+.thangka-view::before { content: ''; position: absolute; inset: 0; background: rgba(20, 12, 4, 0.28); pointer-events: none; }
+.thangka-view-img, .thangka-view-title, .thangka-view-close { position: relative; z-index: 1; }
+.thangka-view-img { min-height: 0; max-width: 100%; max-height: calc(100% - 56px); object-fit: contain; border: 6px solid #7a1f1f; outline: 3px solid #2b4c8c; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55); background: #5a4518 url(/assets/thangkas/brocade-mustard-gold.webp) center / 240px auto repeat; }
+.thangka-view-title { font: 600 18px/1.4 var(--display); letter-spacing: 0.12em; color: #f3dcaa; text-align: center; text-shadow: 0 1px 3px rgba(20, 12, 4, 0.65); }
+.thangka-view-close { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(243, 220, 170, 0.55); background: rgba(16, 20, 26, 0.6); color: #f3dcaa; font-size: 18px; cursor: pointer; z-index: 2; }
 @keyframes thangka-in { from { opacity: 0; } }
 
 /* The planted gardens (activities/garden.ts): the seed hut's shop and the seeds held (one panel), and the words that

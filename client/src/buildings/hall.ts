@@ -524,12 +524,14 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       };
     };
     /** The scroll as hung: `wall/<same file>` (≤1024px); `file` is for the full-size E viewer. */
-    const scrollOf = (entry: ThangkaEntry | null) =>
-      buildThangka(entry ? { ...entry, file: `wall/${entry.file}` } : null, THANGKA_W, THANGKA_H);
+    const scrollOf = (entry: ThangkaEntry | null, lightScale = 1) =>
+      buildThangka(entry ? { ...entry, file: `wall/${entry.file}` } : null, THANGKA_W, THANGKA_H, lightScale);
 
     // Slots 1–2: back wall between the 光明燈 grids (pair at ±3 m). With a back door, hang on the
     // residual panels clear of the 4 m opening (hx±2). Taller halls +1 m; ordinary +0.2 m.
     // Two-deity: 1 left / 2 right at ±TWO_DEITY_THANGKA_REACH (clear of the statues). One-deity: same panels as multi.
+    // Dim real scene lighting here (hemi/sun/env); painted hall glow alone had no visible effect.
+    const BACK_LIGHT = 0.55;
     const backSlots = ([1, 2].map((s) => bySlot.get(s)).filter(Boolean) as ThangkaEntry[]);
     if (backSlots.length) {
       const wallZ = back + T / 2 + 0.05;
@@ -541,7 +543,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         const entry = bySlot.get(slot);
         if (!entry) continue;
         const tx = both || n === 2 || def.backDoor ? hx + (slot === 1 ? -reach : reach) : hx;
-        const scroll = scrollOf(entry);
+        const scroll = scrollOf(entry, BACK_LIGHT);
         scroll.position.set(tx, backTy, wallZ);
         g.add(scroll);
         ctx.interactions.add({ id: `thangka-${def.id}-slot${slot}`, x: tx, z: wallZ + 1.4, radius: 2.2, ...view(entry) });

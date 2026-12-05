@@ -9,7 +9,7 @@ import { HALLS, hallHalf, PLATFORM_H } from '../config/layout';
  * (shadows follow the camera's layers, so those go too).
  */
 /** Halls whose insides show from further off (×3): the front hall at the entrance and the two southern corner halls. */
-const FAR_SEEN: Record<string, number> = { baosheng: 3, dizang: 3, wenshu: 3 };
+const FAR_SEEN: Record<string, number> = { baosheng: 3, dizang: 3, xukongzang: 3 };
 
 const zones = HALLS.map((h, i) => {
   const [ex, ez] = hallHalf(h);

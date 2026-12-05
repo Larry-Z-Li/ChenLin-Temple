@@ -19,7 +19,7 @@ document.querySelectorAll<HTMLButtonElement>('.bar [data-lang]').forEach((b) => 
 });
 
 const NAMES: Record<string, { en: string; zh: string }> = {
-  'wenshu-fork': { en: 'Wenshu fork (SE loop)', zh: '虛空藏分岔' },
+  'xukongzang-fork': { en: 'Xukongzang fork (SE loop)', zh: '虛空藏分岔' },
   'dizang-fork': { en: 'Dizang fork (SW loop)', zh: '地藏分岔' },
   'caishen-fork': { en: 'Caishen fork (NE)', zh: '財神分岔' },
   'guanyin-fork': { en: 'Guanyin fork (NW)', zh: '觀音分岔' },

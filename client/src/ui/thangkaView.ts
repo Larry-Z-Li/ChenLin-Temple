@@ -4,8 +4,8 @@ import { h } from './dom';
 let open: HTMLElement | null = null;
 
 /**
- * A thangka seen whole (E before one in a hall): the painting as large as the screen allows, its name beneath, over a
- * dark veil. E, Esc, the ✕ or a tap anywhere puts it away.
+ * A thangka seen whole (E before one in a hall): the painting as large as the screen allows, its name beneath, over
+ * mustard-gold floral brocade (the mount's silk backing). E, Esc, the ✕ or a tap anywhere puts it away.
  */
 export function showThangka(src: string, title: string) {
   closeThangka();
