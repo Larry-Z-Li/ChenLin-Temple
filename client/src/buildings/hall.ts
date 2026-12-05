@@ -29,6 +29,10 @@ import { addLamp, addLampAt } from '../world/lightPool';
 const T = 0.4; // wall thickness
 const PORCH = 1.6; // platform margin around the walls
 const DOOR_H = 3.9;
+/** Two-deity halls: statue half-spacing from centre, and slots 1–2 hang (outboard of the statues). */
+export const TWO_DEITY_SPREAD = 1.8;
+export const TWO_DEITY_THANGKA_REACH = 5.3; // was 5.5 at spread 2; keep ~3.5 m centre-to-centre past each statue
+
 /** 禅宗様 colours: natural and dark wood, a dark grey tile roof. */
 const ZEN_WOOD = 0x5a3b26, ZEN_WOOD_DARK = 0x3f2a1c, ZEN_ROOF = 0x5a5752;
 
@@ -405,7 +409,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     // Width from outer deities ± endPad (Marīcī's inset shortens the left, so the altar shifts with her).
     altarW = Math.max(altarW, 2 * sideSpread - mariciInset + 2 * endPad);
   } else if (!isShrine && n === 2) {
-    sideSpread = 2;
+    sideSpread = TWO_DEITY_SPREAD;
     altarW = Math.max(altarW, 12);
   } else if (!isShrine && n >= 3) {
     sideSpread = altarW / 2 - endPad; // table unchanged
@@ -414,7 +418,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   const altarD = isShrine ? 2 : 2.6;
   const altarH = isShrine ? 0.9 : 1.1;
   // A wide altar (two or three deities) would stand in front of the lantern grids on the back wall (see
-  // hallLanterns: each grid's inner edge is (2 + hw) / 2 − 3.2 from the middle), so it keeps further off.
+  // hallLanterns: each grid's inner edge is (2 + hw) / 2 − 3.2 from the middle; two-deity halls push
+  // further out to clear slots 1–2 at ±TWO_DEITY_THANGKA_REACH), so it keeps further off.
   const wideAltar = altarW / 2 > (2 + hw) / 2 - 3.2;
   const walkway = def.backDoor ? 3.2 : wideAltar ? 2.6 : 0.8;
   const altarZ = back + T / 2 + walkway + altarD / 2 + (isShrine ? 0.6 : 0);
@@ -524,13 +529,13 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
     // Slots 1–2: back wall between the 光明燈 grids (pair at ±3 m). With a back door, hang on the
     // residual panels clear of the 4 m opening (hx±2). Taller halls +1 m; ordinary +0.2 m.
-    // Two-deity: 1 left / 2 right at ±5.5 m (clear of the statues). One-deity: same panels as multi.
+    // Two-deity: 1 left / 2 right at ±TWO_DEITY_THANGKA_REACH (clear of the statues). One-deity: same panels as multi.
     const backSlots = ([1, 2].map((s) => bySlot.get(s)).filter(Boolean) as ThangkaEntry[]);
     if (backSlots.length) {
       const wallZ = back + T / 2 + 0.05;
       const both = bySlot.has(1) && bySlot.has(2);
       const { reach: baseReach } = backThangkaReach(hw, !!def.backDoor, both);
-      const reach = n === 2 ? 5.5 : baseReach;
+      const reach = n === 2 ? TWO_DEITY_THANGKA_REACH : baseReach;
       const backTy = ty + (H >= 7 ? 1 : 0.2);
       for (const slot of [1, 2] as const) {
         const entry = bySlot.get(slot);

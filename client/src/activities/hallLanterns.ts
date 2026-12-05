@@ -2,6 +2,7 @@ import { nameBoard } from '../buildings/signs';
 import * as THREE from 'three';
 import { HALL_WISH_SLOTS, type Wish } from '../../../shared/protocol';
 import { box, cylinder, mat } from '../buildings/materials';
+import { TWO_DEITY_THANGKA_REACH } from '../buildings/hall';
 import { HALLS, hallYaw, PLATFORM_H } from '../config/layout';
 import { rug } from '../buildings/hallFurnishings';
 import { THEME } from '../config/theme';
@@ -92,15 +93,26 @@ export class HallLanterns {
   private routes: { start: { x: number; z: number; yaw: number }; side: number }[] = [];
   private spotAt: (spot: number, side: number) => ReturnType<BlessRoute['to']>;
 
-  constructor(ctx: WorldContext, private net: NetClient, private hud: Hud, private player: LocalPlayer, ui: HTMLElement, public myName: string, readonly hallId: string, private blessing: LanternBlessing) {
-    const hall = HALLS.find((x) => x.id === hallId)!;
+  /**
+   * @param origin  Optional origin for the hall mock (real halls use their layout coords).
+   */
+  constructor(ctx: WorldContext, private net: NetClient, private hud: Hud, private player: LocalPlayer, ui: HTMLElement, public myName: string, readonly hallId: string, private blessing: LanternBlessing, origin?: { x: number; z: number }) {
+    const base = HALLS.find((x) => x.id === hallId)!;
+    const hall = origin ? { ...base, x: origin.x, z: origin.z } : base;
     this.chalices = CHALICES;
     const lamps = !!hall.lamps; // 千燈殿: two stepped terraces of lamps rising to the back wall, no shelves, altar or ladder
     const F = PLATFORM_H, hw = hall.width / 2, wall = -hall.depth / 2 + 0.2; // inner face of the back wall
     this.viewMax = lamps ? hall.width - 4 : hall.depth - 1.5;
     // a lamp hall (千燈殿) is walked through front to back: its terraces climb the two side walls (x = ±ew), clear of the way through
     const ew = hw - 0.2, TERR = GRID * T_TREAD, lampX = (s: number, r: number) => s * (ew - T_TREAD / 2 - r * T_TREAD), standX = (s: number) => s * (ew - TERR - 1.3);
-    const cx = (2 + hw) / 2; // middle of each wall stretch beside the middle 4 m
+    // Middle of each wall stretch beside the middle 4 m. Two-deity halls hang slots 1–2 outboard of
+    // the statues (hall.ts); push the grids out so their inner edge clears those scrolls (ladder still fits).
+    const halfGrid = ((GRID - 1) * COL + 0.7) / 2;
+    const baseCx = (2 + hw) / 2;
+    const twoDeityInner = TWO_DEITY_THANGKA_REACH + 1.46 + 0.25; // reach + frame half + gap
+    const cx = hall.deities.length === 2
+      ? Math.min(hw - halfGrid - 0.85, Math.max(baseCx, twoDeityInner + halfGrid))
+      : baseCx;
     // Built in the hall's own space (as if it faced south), then turned with the hall; W() gives world positions.
     const root = (this.root = new THREE.Group());
     root.position.set(hall.x, 0, hall.z);

@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { HallLanterns } from '../activities/hallLanterns';
+import type { LanternBlessing } from '../activities/lanternBlessing';
 import { buildHall } from '../buildings/hall';
 import { HALLS } from '../config/layout';
 import { loadModelMap, loadThangkas } from '../content/manifest';
@@ -14,6 +16,9 @@ import { Ground } from '../core/ground';
 import { InteractionSystem } from '../core/interaction';
 import { initModelLoading } from '../core/modelLoader';
 import { DEFAULT_LOCALE, getLocale, LOCALES, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
+import type { NetClient } from '../net/netClient';
+import type { LocalPlayer } from '../player/localPlayer';
+import type { Hud } from '../ui/hud';
 
 const params = new URLSearchParams(location.search);
 const hallId = params.get('hall') || 'chengjiu';
@@ -63,6 +68,13 @@ const ctx: WorldContext = {
 
 const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
 buildHall(ctx, def, models, thangkas);
+
+// 光明燈 walls (visual only — no net / wish UI). Placed at the mock origin with the hall.
+if (def.kind === 'hall') {
+  const net = { on() {} } as unknown as NetClient;
+  const blessing = { holder: () => null } as unknown as LanternBlessing;
+  new HallLanterns(ctx, net, {} as Hud, {} as LocalPlayer, document.createElement('div'), 'mock', def.id, blessing, { x: 0, z: 0 });
+}
 
 const altarBtn = document.getElementById('altar') as HTMLButtonElement;
 const doorBtn = document.getElementById('door') as HTMLButtonElement;
