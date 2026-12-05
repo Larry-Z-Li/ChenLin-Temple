@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { assetUrl, type ThangkaEntry } from '../content/manifest';
 import { isTouchDevice } from '../config/settings';
+import { applyNightLight } from '../world/lightPool';
 import { box, cylinder, mat } from './materials';
 import { hallAt, viewThrough } from '../core/interiorCull';
 
@@ -77,8 +78,10 @@ export function updateThangkas(dt: number, eye: THREE.Vector3) {
  * The panel is blank silk until its painting (from /assets/thangkas/index.json) arrives, set in the silk at its own
  * proportions: fetched when the camera first comes near it (updateThangkas).
  * Built facing +Z; the caller rotates it onto a wall.
+ * `lightScale`: <1 for slots 1–2 — scales real scene lighting (hemi/sun/env/points). Painted hall glow alone
+ * made no visible difference; wash there is from frontal scene lights.
  */
-export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2.3) {
+export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2.3, lightScale = 1) {
   const g = new THREE.Group();
   const k = width / 1.5, border = 0.16 * k; // (the mount and rods in proportion: a 1.5 m scroll's)
   // (box() is placed by its foot: each from its bottom edge, the frame from the bottom rod up to the top one, the mount
@@ -87,7 +90,30 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
   // Layers ~8 mm apart (frame, mount, painting) so they don't flicker into each other from across a hall.
   g.add(box(width + border, height + border, 0.035, mat(0x2b4c8c, { roughness: 0.7 }), 0, -(height + border) - border * 0.3, 0.006));
 
-  const panelMat = new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.85 });
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.85, envMapIntensity: lightScale < 1 ? 0 : 1 });
+  if (lightScale !== 1) {
+    const scale = lightScale;
+    // Instance onBeforeCompile replaces the prototype patch — keep applyNightLight, then dim real lighting.
+    panelMat.onBeforeCompile = (sh) => {
+      applyNightLight(sh);
+      sh.uniforms.uThangkaLight = { value: scale };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uThangkaLight;')
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+	reflectedLight.directDiffuse *= uThangkaLight;
+	reflectedLight.indirectDiffuse *= uThangkaLight;
+	reflectedLight.directSpecular *= uThangkaLight * 0.25;
+	reflectedLight.indirectSpecular *= 0.0;`,
+        )
+        .replace(
+          /totalEmissiveRadiance \+= diffuseColor\.rgb \* hallGlow \* mix\( 0\.7, 1\.0, nightLevel \);/,
+          'totalEmissiveRadiance += diffuseColor.rgb * hallGlow * mix( 0.7, 1.0, nightLevel ) * uThangkaLight;',
+        );
+    };
+    panelMat.customProgramCacheKey = () => `thangkaLight${scale}`;
+  }
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), panelMat);
   panel.userData.dynamic = true; // its image (and size) arrive later: kept out of static merging
   panel.userData.staysPut = true; // (...but it doesn't move: hidden with distance like the rest, core/drawDistance.ts)
