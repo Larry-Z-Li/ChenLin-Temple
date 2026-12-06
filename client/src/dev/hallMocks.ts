@@ -8,6 +8,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { HallLanterns } from '../activities/hallLanterns';
 import type { LanternBlessing } from '../activities/lanternBlessing';
 import { buildHall } from '../buildings/hall';
+import { updateThangkas } from '../buildings/thangka';
 import { HALLS } from '../config/layout';
 import { loadModelMap, loadThangkas } from '../content/manifest';
 import type { WorldContext } from '../core/context';
@@ -182,6 +183,7 @@ renderer.setAnimationLoop((t) => {
   last = t;
   const time = t * 0.001;
   for (const u of ctx.updaters) u(dt, time);
+  updateThangkas(dt, camera.position); // (same as game.ts: paintings load when the eye comes near)
 
   if (held.size) {
     // Keep yaw from the orbit look when the mouse moved; keys turn on top of that.
