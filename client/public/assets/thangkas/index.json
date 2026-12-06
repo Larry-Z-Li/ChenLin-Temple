@@ -235,7 +235,7 @@
         "en": "Mañjuśrī on snow lion",
         "zh-Hant": "文殊騎獅"
       },
-      "slot": 1
+      "slot": 3
     },
     {
       "file": "yamantaka.webp",
@@ -734,13 +734,13 @@
       "slot": 8
     },
     {
-      "file": "manjushri-six-armed.webp",
+      "file": "manjushri-yamari.webp",
       "hall": "wenshu",
       "title": {
-        "en": "Manjuśrī (six-armed)",
-        "zh-Hant": "文殊菩薩（六臂）"
+        "en": "Yamāntaka (Mañjuśrī Yamāri)",
+        "zh-Hant": "文殊焰魔敌"
       },
-      "slot": 3
+      "slot": 1
     },
     {
       "file": "simhamukha.webp",
