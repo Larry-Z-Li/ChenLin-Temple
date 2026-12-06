@@ -503,7 +503,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
-  // ---- Thangkas by `slot` 1..8 (facing the altar): 1–2 back; sides left 3–5 / right 6–8 (altar→door).
+  // ---- Thangkas by `slot` 1..10 (facing the altar): 1–2 back; sides left 3–5 / right 6–8 (altar→door); 9–10 the entrance wall.
   if (!isShrine && !def.lamps && def.thangkas > 0) {
     const forHall = thangkas.filter((e) => e.hall === def.id && e.slot != null);
     const bySlot = new Map<number, ThangkaEntry>();
@@ -568,6 +568,19 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       };
       hang(bySlot.get(leftSlot) ?? null, hx - hw + T / 2, 1, leftSlot);
       hang(bySlot.get(rightSlot) ?? null, hx + hw - T / 2, -1, rightSlot);
+    }
+
+    // Slots 9–10: the entrance wall, one each side of the door (9 on the left as you face the altar, 10 on the right),
+    // facing the altar, where the sutra shelves stood (they're in its corners now: hallFurnishings.ts)
+    const frontZ = front - T / 2 - 0.05, fx = Math.min(6.5, hw - 3);
+    for (const [slot, s] of [[9, -1], [10, 1]] as const) {
+      const entry = bySlot.get(slot);
+      if (!entry) continue;
+      const scroll = scrollOf(entry);
+      scroll.position.set(hx + s * fx, ty, frontZ);
+      scroll.rotation.y = Math.PI;
+      g.add(scroll);
+      ctx.interactions.add({ id: `thangka-${def.id}-slot${slot}`, x: hx + s * fx, z: frontZ - 1.4, radius: 2.2, ...view(entry) });
     }
   }
   return g;

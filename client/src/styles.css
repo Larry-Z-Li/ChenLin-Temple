@@ -127,6 +127,14 @@ body.reading .minimap { display: none; }
 .bigmap-title { font: 600 clamp(16px, 4.6vw, 20px)/1.35 var(--serif); color: var(--accent); margin-bottom: 8px; letter-spacing: 0.1em; padding: 2px 40px 0; } /* clear of the ✕ */
 .bigmap-canvas { display: block; margin: 0 auto; border-radius: 50%; background: rgba(20, 16, 12, 0.6); }
 .bigmap-close { position: absolute; top: 10px; right: 10px; }
+.news { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(10, 8, 6, 0.55); pointer-events: auto; } /* 寺院消息 from a news board (ui/newsPanel.ts) */
+.news.hidden { display: none; }
+.news-card { position: relative; box-sizing: border-box; width: min(520px, calc(100vw - 24px)); max-height: min(78vh, 680px); display: flex; flex-direction: column; padding: 14px 0 0; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f6efe0; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35); }
+.news-title { font: 600 clamp(16px, 4.6vw, 20px)/1.35 var(--serif); color: var(--accent); letter-spacing: 0.1em; text-align: center; padding: 2px 48px 10px; border-bottom: 1px solid rgba(243, 220, 170, 0.16); } /* clear of the ✕ */
+.news-close { position: absolute; top: 10px; right: 10px; }
+.news-empty { margin: 18px 0 14px; text-align: center; font: 15px/1.5 var(--serif); color: rgba(246, 239, 224, 0.62); letter-spacing: 0.06em; }
+.news-note { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.news-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px 20px 18px; scrollbar-width: thin; scrollbar-color: rgba(243, 220, 170, 0.4) transparent; }
 .minimap { position: fixed; right: 16px; bottom: 16px; width: 200px; height: 200px; border-radius: 50%; border: 1px solid var(--panel-border); background: rgba(20, 16, 12, 0.5); }
 
 /* ---------- Panels ---------- */
@@ -781,7 +789,7 @@ body.touch .dv-btn kbd { display: none; }
 .room-pill.open { padding: 5px 5px 5px 16px; }
 .room-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); flex: none; }
 .room-pill.open .room-dot { background: #46c97a; box-shadow: 0 0 0 3px rgba(70, 201, 122, 0.28); }
-.room-name { font: 600 14px var(--serif); }
+.room-name { font: 600 14px var(--serif); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .room-state { color: var(--muted); }
 .room-pill.open .room-state { color: #7ee0a4; }
 .room-join { height: 34px; padding: 0 18px; border-radius: 999px; font-size: 14px; }
@@ -826,8 +834,23 @@ body.touch .meet-head { cursor: default; }
 .meet-leave { background: #c8342c !important; color: #fff; }
 .meet-leave:hover { filter: brightness(1.1); }
 .meet.folded .meet-stage, .meet.folded .meet-bar { display: none; }
+/* with Zoom: its own view (and buttons) in the stage, wider; the mock's tiles and bar put away */
+.meet-zoom, .meet-zoom-note, .meet-zoom-app { display: none; }
+.meet.zoom { width: min(560px, calc(100vw - 32px)); }
+.meet.zoom .meet-main, .meet.zoom .meet-strip, .meet.zoom .meet-bar { display: none; }
+.meet.zoom .meet-zoom { display: block; position: relative; min-height: 340px; }
+.meet.zoom .meet-zoom-note:not(:empty) { display: block; position: absolute; left: 0; right: 0; top: 40%; padding: 0 16px; text-align: center; font: 600 14px var(--sans); color: #f2efe8; pointer-events: none; }
+.meet.zoom .meet-zoom-app:not(.hidden) { display: block; padding: 8px 14px 10px; text-align: center; font: 600 13px var(--sans); color: #e8c76a; }
+body.touch .meet.zoom { width: auto; }
 .meet.folded { width: 260px; }
 body.deity-view .meet .meet-stage, body.deity-view .meet .meet-bar { display: none; } /* (looking at the deities: just its title bar) */
+/* big (to see a shared screen; ui/meetingPanel.ts setBig places and sizes it): near the whole screen, in its middle.
+   However tall Zoom's view grows (it stretches for a share), the panel scrolls rather than run off the screen. */
+.meet.zoom .meet-stage { max-height: calc(100vh - 150px); overflow: auto; }
+.meet.big { z-index: 33; } /* (over the merit tab and the rest of the HUD; under dialogs) */
+.meet.big { max-height: calc(100vh - 20px); }
+.meet.big .meet-stage { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
+.meet.folded .meet-big { display: none; }
 body.intro .meet { display: none; }
 /* phones: docked along the top, the full width; the buttons as icons */
 body.touch .meet { top: 64px; left: 8px; right: 8px; width: auto; }

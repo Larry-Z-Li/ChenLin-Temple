@@ -53,6 +53,7 @@ export const FLAG_WHEEL = 1024; // turning the great prayer wheel: right hand ou
 export const FLAG_CIRCLE = 2048; // circling the great stupa on autopilot (its lane is told from where they stand)
 export const FLAG_TRAIL_SHIFT = 7; // the trail of light from walking round the stupa: 3 bits (0–4) from here
 export const FLAG_WATER = 4096; // carrying a bowl of water from the release pond (供水)
+export const FLAG_MEETING = 8192; // in a live session's meeting (Zoom): a curved pane before the face
 /** Places before a hall's altar where people bless lanterns (more than this share). */
 export const BLESS_SPOTS = 6;
 /** After a blessing a person waits this long before starting another (of any lamp): the count is of people's prayers,
@@ -371,7 +372,7 @@ export type ServerMsg =
       flags?: [number, number, number][];
       /** An update announced and still to come. */
       notice?: { kind: 'update'; in: number };
-      /** The live rooms (shared/rooms.ts): which are open now. */
+      /** The halls whose live session (shared/rooms.ts) is open now (hall id → true). */
       rooms?: Record<string, boolean>;
       /** The build the server runs (its commit): a client from another reloads itself. */
       build?: string;
@@ -393,7 +394,7 @@ export type ServerMsg =
   | { t: 'flagsLeft'; left: number; next: number }
   /** An announcement for everyone: the temple is about to be updated (in `in` ms; everyone reconnects by themselves). */
   | { t: 'notice'; kind: 'update'; in: number }
-  /** A live room (shared/rooms.ts) opened or closed: everyone's told, in every world. */
+  /** A hall's live session (shared/rooms.ts) opened or shut (`id`: the hall): everyone's told, in every world. */
   | { t: 'room'; id: string; open: boolean }
   /** Someone came into view (near enough: see view.ts); `n` is the number their moves carry in BIN_SNAP frames. */
   | { t: 'join'; player: PlayerInfo & { tr: Transform; n: number } }
@@ -518,6 +519,6 @@ export function isTransform(v: unknown): v is Transform {
     v[4] < ANIMS.length &&
     Number.isInteger(v[5]) &&
     v[5] >= 0 &&
-    v[5] < 8192
+    v[5] < 16384
   );
 }

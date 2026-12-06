@@ -64,10 +64,11 @@ export interface ThangkaEntry {
    * 3 6   side walls, nearest the altar
    * 4 7   side walls, middle
    * 5 8   side walls, nearest the door
+   * 9 10  the entrance wall, either side of the door
    * ```
    * Left column 3–5, right column 6–8. Omit to keep the painting in the catalog but not hang it.
    */
-  slot?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  slot?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 }
 
 const cache = new Map<string, Promise<unknown>>();

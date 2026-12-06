@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isTestName, type Anim } from '../../../shared/protocol';
 import { damp } from '../core/math';
-import { glowTexture, softShadowMaterial, textTexture } from '../core/textures';
+import { canvasTexture, glowTexture, softShadowMaterial, textTexture } from '../core/textures';
 import { chaliceGeometries, lanternGeometries } from '../activities/wishLanterns';
 import { waterJugKit } from '../activities/waterTable';
 import { CLOUD_TOP, makeCloud } from '../world/cloud';
@@ -183,6 +183,53 @@ const GLOW = new THREE.Color(1, 0.78, 0.45);
 const FOOT_SHADE_GEO = new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2);
 let footShade: THREE.Material | null = null;
 
+/**
+ * The pane before the face of someone in a live session's meeting (setMeeting): a slab of clear blue glass, 4.5 cm
+ * thick, curved round the face, its edges lit, "Zoom" on it in white, readable from in front (by those facing them) and
+ * from behind (their own camera). One set of geometry and materials, whoever's in a meeting.
+ */
+let zoomPane: { meshes: [THREE.BufferGeometry, THREE.Material][] } | null = null;
+function zoomPaneParts() {
+  if (zoomPane) return zoomPane;
+  const TW = 512, TH = 208;
+  const tex = canvasTexture(TW, TH, (g) => {
+    g.clearRect(0, 0, TW, TH);
+    g.beginPath();
+    g.roundRect(3, 3, TW - 6, TH - 6, 18);
+    const fill = g.createLinearGradient(0, 0, 0, TH);
+    fill.addColorStop(0, 'rgba(90, 165, 255, 0.4)');
+    fill.addColorStop(1, 'rgba(30, 100, 240, 0.32)');
+    g.fillStyle = fill;
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = 'rgba(210, 235, 255, 0.85)';
+    g.stroke();
+    g.fillStyle = '#ffffff';
+    g.shadowColor = 'rgba(20, 80, 220, 0.9)'; // (a blue glow round the letters: they read against whatever's behind)
+    g.shadowBlur = 14;
+    g.font = '700 116px "Helvetica Neue", Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('Zoom', TW / 2, TH / 2 + 6);
+  });
+  const mirrored = tex.clone(); // (from inside the curve the strip runs the other way round)
+  mirrored.wrapS = THREE.RepeatWrapping;
+  mirrored.repeat.x = -1;
+  mirrored.offset.x = 1;
+  mirrored.needsUpdate = true;
+  const R = 0.42, T = 0.045, arc = 1.15, H = (R * arc * TH) / TW, a0 = Math.PI - arc / 2; // round the head's middle, 0.42 m out (a foot before the face), 0.48 m along, centred on −z
+  const face = (r: number) => new THREE.CylinderGeometry(r, r, H, 20, 1, true, a0, arc);
+  // the edges: the top and bottom (flat rings' sectors), and the two ends
+  const ring = (y: number) => new THREE.RingGeometry(R - T / 2, R + T / 2, 20, 1, Math.PI / 2 - arc / 2, arc).rotateX(-Math.PI / 2).translate(0, y, 0);
+  const end = (th: number) => new THREE.BoxGeometry(T, H, 0.003).rotateY(th - Math.PI / 2).translate(R * Math.sin(th), 0, R * Math.cos(th));
+  const rim = mergeGeometries([ring(H / 2), ring(-H / 2), end(a0), end(a0 + arc)].map((g) => g.toNonIndexed()))!;
+  const mat = (map: THREE.Texture, side: THREE.Side) => new THREE.MeshBasicMaterial({ map, side, transparent: true, depthWrite: false, toneMapped: false });
+  const edge = new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+  const meshes: [THREE.BufferGeometry, THREE.Material][] = [[face(R + T / 2), mat(tex, THREE.FrontSide)], [face(R - T / 2), mat(mirrored, THREE.BackSide)], [rim, edge]];
+  for (const [g] of meshes) g.userData.shared = true;
+  return (zoomPane = { meshes });
+}
+
 export class Avatar {
   readonly root = new THREE.Group();
   /** Beads / a sutra in hand while walking: the arms and head keep that pose (the legs walk). */
@@ -210,6 +257,9 @@ export class Avatar {
   private phase = 0;
   private tag: THREE.Sprite | null = null;
   private phones: THREE.Group | null = null;
+  /** The curved "Zoom" pane before the face (in a meeting), and its float's clock. */
+  private pane: THREE.Group | null = null;
+  private paneT = 0;
   private cloud: THREE.Mesh | null = null;
   anim: Anim = 'idle';
   /** Footfalls so far: the footstep sound plays on each one, so sound and feet keep time. */
@@ -397,6 +447,19 @@ export class Avatar {
       this.phones = g;
     }
     this.phones.visible = on;
+  }
+
+  /** In a live session's meeting: a curved "Zoom" pane floating before the face (built on first use), seen by all. */
+  setMeeting(on: boolean) {
+    if (!this.pane) {
+      if (!on) return;
+      const g = new THREE.Group();
+      for (const [geo, m] of zoomPaneParts().meshes) g.add(new THREE.Mesh(geo, m));
+      g.position.y = 0.2; // (the eyes' height, the head's middle)
+      this.head.add(g);
+      this.pane = g;
+    }
+    this.pane.visible = on;
   }
 
   /** Standing on a flying cloud (fast travel). */
@@ -622,6 +685,7 @@ export class Avatar {
     this.hips.rotation.x = -p.pitch;
     this.torso.rotation.x = -p.torso;
     this.head.rotation.x = -p.head;
+    if (this.pane?.visible) this.pane.position.y = 0.2 + Math.sin((this.paneT += dt) * 1.7) * 0.012; // (floating: a slow rise and fall)
     j.lThigh.rotation.x = p.lThigh + swing;
     j.rThigh.rotation.x = p.rThigh - swing;
     j.lShin.rotation.x = p.lShin - Math.max(0, -swing) * 0.9;

@@ -10,7 +10,7 @@ import { h } from '../ui/dom';
 import { VoidWorld } from './voidWorld';
 
 /** The orbit's limits: round the front of the statue only, never behind the altar, down to the floor or up to the roof. */
-const EL_MIN = 0.02, EL_MAX = 0.3, R_MIN = 2.6, R_MAX = 5.2;
+const AZ_MAX = 1.05, EL_MIN = 0.02, EL_MAX = 0.3, R_MIN = 2.6, R_MAX = 5.2;
 /** The long descriptions (25 deities × 3 paragraphs), a file a language, fetched the first time a panel opens. */
 type Texts = Record<string, string[]>;
 const TEXTS: Record<string, () => Promise<Texts>> = {
@@ -82,8 +82,6 @@ export class DeityViewer {
   private beadBar: HTMLElement;
   private beadText: HTMLElement;
   private beadLabel = '';
-  /** Viewing (not cultivating): the statue turned on its altar by a sideways drag, all the way round (asked: 360; the camera can't go round behind it, the hall's wall and the next statues are there). */
-  private spin = 0; private tSpin = 0; private spun: { o: THREE.Object3D; y0: number } | null = null;
   private mainBtn: HTMLButtonElement;
   private descOpen = false;
   /** The cultivation: 'in' the opening (dark, the figure, the pan, the light), 'run' looping, 'back' the same undone. */
@@ -176,7 +174,7 @@ export class DeityViewer {
         this.tcEl = clamp(this.tcEl + dy * 0.004, -0.35, 0.9);
         return;
       }
-      this.tSpin += dx * 0.008; // (the statue turns under your drag, all the way round)
+      this.tAz = clamp(this.tAz - dx * 0.006, -AZ_MAX, AZ_MAX);
       this.tEl = clamp(this.tEl + dy * 0.004, EL_MIN, EL_MAX);
     });
     const end = (e: PointerEvent) => (this.pointers.delete(e.pointerId), (this.pinch = 0));
@@ -239,7 +237,6 @@ export class DeityViewer {
   close() {
     if (!this.active || this.cult !== 'off') return;
     this.showDesc(false);
-    this.spinHome(); // (it turns back to the front as the camera leaves)
     this.active = false;
     this.pointers.clear();
     this.root.classList.add('hidden');
@@ -251,8 +248,6 @@ export class DeityViewer {
   abort() {
     this.endCult();
     this.showDesc(false);
-    this.spin = this.tSpin = 0;
-    this.unspin();
     if (!this.active) return;
     this.active = false;
     this.k = 0;
@@ -267,8 +262,6 @@ export class DeityViewer {
     this.index = i;
     this.tAz = this.tEl = 0;
     this.tEl = 0.1;
-    this.spin = this.tSpin = 0;
-    this.unspin(); // (the last one back to the front: the next turns from its own)
     this.focusStatue();
     this.render();
     if (this.descOpen) this.showDesc(true);
@@ -334,8 +327,6 @@ export class DeityViewer {
   applyCamera(camera: THREE.PerspectiveCamera, dt: number) {
     this.tickCult(dt);
     if (this.active && this.cult === 'off') this.mainBtn.disabled = !this.statue?.userData.brow; // (until the model has arrived and its brow is measured: statue.ts)
-    this.spin = damp(this.spin, this.tSpin, 8, dt);
-    if (this.spun || Math.abs(this.spin) > 1e-4) this.turnStatue();
     if (this.beadsOn && this.beads) { const l = this.beads.label(); if (l !== this.beadLabel) this.beadText.textContent = this.beadLabel = l; }
     const goal = this.active ? 1 : 0;
     if (this.k === goal && !this.active) return;
@@ -391,33 +382,6 @@ export class DeityViewer {
     camera.lookAt(_to);
   }
 
-  // ---- the statue turned on its altar ----
-
-  private turnStatue() {
-    const o = this.statue;
-    if (this.spun && this.spun.o !== o) this.unspin();
-    if (!o) return;
-    this.spun ??= { o, y0: o.rotation.y };
-    o.rotation.y = this.spun.y0 + this.spin;
-    o.updateMatrix();
-    o.updateMatrixWorld(true);
-    if (!this.tSpin && Math.abs(this.spin) < 1e-3) (this.spin = 0), this.unspin();
-  }
-  /** The statue back as it stands on the altar, at once. */
-  private unspin() {
-    if (!this.spun) return;
-    const { o, y0 } = this.spun;
-    o.rotation.y = y0;
-    o.updateMatrix();
-    o.updateMatrixWorld(true);
-    this.spun = null;
-  }
-  /** Turn it back to the front, the shorter way round (on leaving). */
-  private spinHome() {
-    this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
-    this.tSpin = 0;
-  }
-
   // ---- the beads (cultivating) ----
 
   private toggleBeads(on = !this.beadsOn) {
@@ -452,8 +416,6 @@ export class DeityViewer {
   private enterCult() {
     if (!this.active || this.cult !== 'off' || !this.statue?.userData.brow) return;
     this.showDesc(false);
-    this.spin = this.tSpin = 0;
-    this.unspin(); // (the statue to the front before its brow is found and it's copied into the void)
     this.buildCult();
     this.cult = 'in';
     this.cp = 0;

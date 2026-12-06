@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
 import type { Flower, Fruit } from '../../shared/protocol';
-import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX, WORLDS } from '../../shared/protocol';
+import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_MEETING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX, WORLDS } from '../../shared/protocol';
 import { VIEW_R_OUT } from '../../shared/view';
 import { Circumambulation } from './activities/circumambulation';
 import { CircleWalk } from './activities/circleWalk';
@@ -43,6 +43,8 @@ import { Garden } from './activities/garden';
 import { Perfume } from './activities/perfume';
 import { buildPagodas } from './buildings/pagodas';
 import { buildMapBoard } from './buildings/mapBoard';
+import { updateThangkas } from './buildings/thangka';
+import { buildNewsBoards } from './buildings/newsBoards';
 import { PrayerWheels } from './buildings/prayerWheels';
 import { GreatWheels } from './buildings/greatWheel';
 import { buildMountainStupas, buildStupas } from './buildings/stupas';
@@ -71,6 +73,7 @@ import { CameraRig } from './player/cameraRig';
 import { LocalPlayer } from './player/localPlayer';
 import { Hud } from './ui/hud';
 import { BigMap, Minimap } from './ui/minimap';
+import { NewsPanel } from './ui/newsPanel';
 import { mountJoystick } from './ui/touch';
 import { buildGardens, buildRidgePath } from './world/gardens';
 import { buildStupaSteles } from './buildings/stupaSteles';
@@ -310,6 +313,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     return Math.abs(player.pos.x - h.x) < ex && Math.abs(player.pos.z - h.z) < ez;
   });
   buildMapBoard(ctx, () => (circle.stop(), seat.endStanding(), bigMap.show(true)));
+  const news = new NewsPanel(uiEl);
+  staticBuild(() => buildNewsBoards(ctx, () => (news.isOpen ? news.show(false) : (circle.stop(), seat.endStanding(), news.show(true))))); // (最新更新 boards by the walks: E opens what's new, E again closes it)
   if (/[?&]fps\b/.test(location.search)) settings.showFps = true; // ?fps in the address: show the counter this visit
   const hud: Hud = new Hud(uiEl, {
     onMusic: (on) => {
@@ -485,7 +490,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
 
   const seat: SeatSession = new SeatSession({ ctx, net, player, rig, hud, mala, sutra });
   seat.deityView = new DeityViewer(scene, uiEl, renderer.domElement, (s) => rig.lookAlong(s.yaw, 0.18, 3.4), player.avatar); // (E on a hall cushion: look at the altar's deities)
-  seat.liveRoom = new LiveRoom(net, () => me, (on) => ambient.setOn(!on && settings.musicOn)); // (a seat in the Marici hall: its live room, open or not, and Join: the meeting in the game, the music hushed meanwhile)
+  seat.liveRoom = new LiveRoom(net, () => me, (on) => ambient.setOn(!on && settings.musicOn)); // (a cushion in a hall whose live session is open, from 20 min before: Join, the meeting in the game, the music hushed meanwhile; a curved "Zoom" pane before your face meanwhile, seen by all)
   seat.deityView.onChants = () => chantPanel.show(!chantPanel.isOpen); // (the cultivation's bottom bar: choose the deity's mantra)
   seat.deityView.beads = { // (the cultivation's bottom bar: the seat's own beads, counted with its ◀ ▶ or ← →)
     toggle: () => (seat.setFocus('beads'), seat.beadsOut),
@@ -929,6 +934,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     if (e.code === 'KeyX' && hud.noticeOpen) return hud.setUpdateNotice(null), true; // (X closes the update banner)
     if (e.code === 'KeyM') return openMap(), true;
     if (e.code === 'Escape' && bigMap.isOpen) return bigMap.show(false), true;
+    if (e.code === 'Escape' && news.isOpen) return news.show(false), true;
     if (e.code === 'Escape' && blessing.active) return blessing.cancel(), true;
     const openWall = lanternWalls.find((w) => w.isOpen);
     if (e.code === 'Escape' && openWall) return openWall.close(), true;
@@ -1283,6 +1289,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     lights.update(dt, player.pos);
     updateFarCull(dt, camera.position, graphicsLevel() === 'low' ? 1 : 2);
     updateStatueDetail(dt, camera.position); // (statues' full models near the camera only: phones ran out of memory with them all)
+    updateThangkas(dt, camera.position); // (the scrolls' paintings near the camera only, as they're first come near: the same)
     drawStatueShadows(renderer, camera.position); // (a hall statue's own shadows, drawn once when its model arrives: statueLight.ts)
     // (On the flight in, on a computer above low graphics: everything on the site drawn, far and small alike. Not on a
     // phone: what's first drawn is first loaded into its graphics memory, and phones run short of that flying in.)
@@ -1358,6 +1365,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     caveMeditation.duck = chants.playing || blessing.singing ? 0.3 : 1; // (under a chant or the chorus: not under itself)
     soundscape.hush = caveMeditation.playing; // (no waterfall / nature under cave meditation music)
     player.avatar.setListening(chants.playing);
+    player.avatar.setMeeting(!!seat.liveRoom?.inMeeting); // (in a live session's meeting: the curved "Zoom" pane before your face; others see it by FLAG_MEETING)
     player.avatar.setIncense(offerings.incense);
     player.avatar.holdBowl(waterTable.held); // (a bowl from the water table, empty or filled)
     mala.update(dt);
@@ -1384,7 +1392,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     sendAcc += dt;
     if (sendAcc >= 1 / SNAPSHOT_HZ) {
       sendAcc = 0;
-      const flags = (chants.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0);
+      const flags = (chants.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0) | (seat.liveRoom?.inMeeting ? FLAG_MEETING : 0);
       const tr = player.transform(flags), key = tr.join(',');
       if (key !== lastSent && net.sendMove(tr)) lastSent = key; // (not before the server's welcome: it would be lost)
     }

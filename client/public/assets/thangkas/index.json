@@ -15,7 +15,8 @@
       "title": {
         "en": "Avalokiteśvara (eleven-faced)",
         "zh-Hant": "十一面觀音"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "cintamanicakra.webp",
@@ -103,7 +104,8 @@
       "title": {
         "en": "Four-armed Avalokiteśvara (red ground)",
         "zh-Hant": "四臂觀音（紅底）"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "avalokiteshvara-four-armed-blue.webp",
@@ -170,7 +172,8 @@
       "title": {
         "en": "Medicine Buddha with Sun and Moon Bodhisattvas",
         "zh-Hant": "藥師佛與日光月光菩薩"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "bhaisajyaguru-red-peony.webp",
@@ -204,7 +207,8 @@
       "title": {
         "en": "Vajra lotus mandala",
         "zh-Hant": "金剛蓮華壇城"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "vajradhatu-mandala.webp",
@@ -425,7 +429,8 @@
       "title": {
         "en": "Green Tārā (red ground)",
         "zh-Hant": "綠度母（紅底）"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "green-tara-blue.webp",
@@ -485,7 +490,8 @@
       "title": {
         "en": "White Tārā longevity triad (red ground)",
         "zh-Hant": "白度母長壽三尊（紅底）"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "amitayus.webp",
@@ -634,7 +640,8 @@
       "title": {
         "en": "Mārīcī on pig chariot",
         "zh-Hant": "摩利支天（豬車）"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "marici-chariot-embers.webp",
@@ -714,7 +721,8 @@
       "title": {
         "en": "Padmasambhava refuge field",
         "zh-Hant": "蓮花生大士皈依境（廣聚）"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "avalokiteshvara-peony.webp",
@@ -749,7 +757,8 @@
       "title": {
         "en": "Yellow Jambhala (citron)",
         "zh-Hant": "黃財神（持柑）"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "red-tara.webp",
@@ -765,7 +774,8 @@
       "title": {
         "en": "Mahākāla (six-armed)",
         "zh-Hant": "六臂大黑天"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "white-tara-assembly.webp",
@@ -936,7 +946,8 @@
       "title": {
         "en": "Kṣitigarbha amid peonies",
         "zh-Hant": "地藏王菩薩（牡丹）"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "avalokiteshvara-dark-floral.webp",
@@ -1008,10 +1019,12 @@
     },
     {
       "file": "ratnasambhava-attendants.webp",
+      "hall": "baosheng",
       "title": {
         "en": "Ratnasambhava with attendants",
         "zh-Hant": "寶生佛與眷屬"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "ratnasambhava-landscape.webp",
@@ -1029,10 +1042,12 @@
     },
     {
       "file": "kurukulla-dance.webp",
+      "hall": "yangsheng",
       "title": {
         "en": "Kurukullā dancing",
         "zh-Hant": "作明佛母（舞姿）"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "kurukulla-bow.webp",
@@ -1106,10 +1121,12 @@
     },
     {
       "file": "buddha-palace-mandala-alt.webp",
+      "hall": "wenshu",
       "title": {
         "en": "Buddha palace mandala",
         "zh-Hant": "佛宮曼荼羅"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "bhaisajyaguru-pure-land.webp",
@@ -1141,10 +1158,12 @@
     },
     {
       "file": "usnisavijaya.webp",
+      "hall": "dizang",
       "title": {
         "en": "Uṣṇīṣavijayā",
         "zh-Hant": "尊勝佛母"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "parnashavari.webp",
@@ -1281,24 +1300,30 @@
     },
     {
       "file": "amitabha-sukhavati.webp",
+      "hall": "zangmi",
       "title": {
         "en": "Amitābha in Sukhāvatī",
         "zh-Hant": "阿彌陀佛極樂世界"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "cundi-eighteen-armed-gold.webp",
+      "hall": "yangsheng",
       "title": {
         "en": "Eighteen-armed Cundī",
         "zh-Hant": "十八臂準提佛母"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "thirty-five-buddhas-palace.webp",
+      "hall": "wenshu",
       "title": {
         "en": "Thirty-five Confession Buddhas",
         "zh-Hant": "三十五佛"
-      }
+      },
+      "slot": 9
     },
     {
       "file": "green-tara-twenty-one-gold.webp",
@@ -1499,10 +1524,12 @@
     },
     {
       "file": "manjushri-floral-circle.webp",
+      "hall": "guoxue",
       "title": {
         "en": "Mañjuśrī in floral circle",
         "zh-Hant": "文殊菩薩（花環）"
-      }
+      },
+      "slot": 10
     },
     {
       "file": "manjushri-torana.webp",
@@ -1513,10 +1540,12 @@
     },
     {
       "file": "manjushri-torana-gold.webp",
+      "hall": "guoxue",
       "title": {
         "en": "Mañjuśrī on torana throne (gold on black)",
         "zh-Hant": "文殊菩薩（寶座·金線）"
-      }
+      },
+      "slot": 9
     }
   ]
 }

@@ -56,7 +56,9 @@ function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
     wall(false, cx + s * half, cz - half, cz - gate / 2);
     wall(false, cx + s * half, cz + gate / 2, cz + half);
   }
-  // Gateways: two red posts and a little tiled roof over each opening.
+  // Gateways: two red posts and a little tiled roof over each opening, and on the beam, both faces (coming in and going
+  // out), a plaque with the stupa's name, blue and gold like the halls' (one board, its copies sharing its lettering)
+  const plaque = nameBoard(() => inscription(t('map.stupa')), { w: 3.0, h: 0.72, tone: 'blue', texW: 1024 });
   const gateway = (x: number, z: number, alongX: boolean) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -67,6 +69,12 @@ function buildStupaCourt(ctx: WorldContext, models: Record<string, string>) {
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, gate + 2.6, 4).rotateZ(Math.PI / 2).scale(1, 0.42, 1), mat(THEME.roof, { roughness: 0.75, flatShading: true }));
     roof.position.y = 4.85;
     g.add(roof);
+    for (const s of [1, -1]) {
+      const b = plaque.clone();
+      b.position.set(0, 3.86, s * 0.493); // (on the beam's face: it's 0.9 m deep, 3.65 to 4.15 m up; the board stands a little proud of it both ways)
+      if (s < 0) b.rotation.y = Math.PI;
+      g.add(b);
+    }
   };
   gateway(cx, cz - half, true);
   gateway(cx, cz + half, true);

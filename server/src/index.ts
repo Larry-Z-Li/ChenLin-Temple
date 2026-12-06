@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { gzipSync } from 'node:zlib';
@@ -74,7 +74,7 @@ import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEA
 import { GW_AT, GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
 import { isBlocked } from '../../shared/moderation';
-import { LIVE_ROOMS, isLiveRoom, type LiveRoomId } from '../../shared/rooms';
+import { EARLY_MIN, LIVE_SESSIONS, OVERRUN_MIN, openSitting, sessionHalls, sittings, type LiveSession, type RoomJoin, type Sitting } from '../../shared/rooms';
 import { OFFERING_HALL_IDS, WISH_BOARDS, isWheelId } from '../../shared/ids';
 import { openStore } from './store';
 import { createAuth, type AuthSession } from './auth';
@@ -702,16 +702,20 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200).end(minutes ? `announced: update in ${minutes} min to ${[...allClients.values()].filter((c) => c.info).length} players` : 'withdrawn');
 }
 
-// ---------- Live rooms (shared/rooms.ts): an online meeting a hall's cushions can join, open or not. A mock for now (no
-// Zoom keys yet): opened and closed by hand, its meeting a mock panel in the game. With the keys, the same state comes from Zoom
-// itself: its webhooks (meeting.started / meeting.ended, the moment they happen) and a check of each meeting's status
-// (started or waiting) when the server starts and every minute or so after, in case one went astray; joining is then a
-// short-lived signature for Zoom's Meeting SDK (its meeting shown in the game), given only to accounts. Two Zoom accounts: each its own keys, each room
-// saying whose meeting it is.
-//   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/room?id=marici&open=1"   (open=0: closed)
-// (A local dev run, from this machine: no key needed, the room's own dev switch.) ----------
-const roomsOpen = new Map<LiveRoomId, boolean>();
-const roomStates = () => Object.fromEntries((Object.keys(LIVE_ROOMS) as LiveRoomId[]).map((id) => [id, !!roomsOpen.get(id)]));
+// ---------- Live sessions (shared/rooms.ts LIVE_SESSIONS): a Zoom meeting at a set time in a hall, joined from that
+// hall's cushions. A hall is open (its Join shown to those sitting there) from EARLY_MIN before a session to its planned
+// end; past that while its Zoom meeting is still going on (OVERRUN_MIN at most); and shut early once its meeting, seen
+// going on, has ended (the host finished before the time planned). Looked at every 10 s; everyone in every world told
+// when a hall opens or shuts. By hand (the admin key): a hall opened for a session not on the list (or to try it), or
+// one shut:
+//   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/room?hall=baosheng&open=1&minutes=90"
+//   (open=0: shut till its session's over; minutes: 120 if not said; zoom=B: account B's meeting)
+// (A local dev run, from this machine: no key needed, the seat's dev switch.) Joining is a short-lived signature for
+// Zoom's Meeting SDK (its meeting shown in the game: zoomJoin), or the mock panel without the keys (a local run). ----------
+const hallsOpen = new Map<string, boolean>();
+/** Halls opened or shut by hand, till when. */
+const byHand = new Map<string, { open: boolean; until: number; zoom: LiveSession['zoom'] }>();
+const roomStates = () => Object.fromEntries([...hallsOpen].filter(([, o]) => o));
 /** Only accounts may join (a real meeting: its passcode and signature); the mock lets anyone in. */
 const ROOM_ACCOUNTS_ONLY = false as boolean;
 /** A local dev run, and the call from this machine itself (no proxy between, no other site's page): the mock's dev switch. */
@@ -722,27 +726,126 @@ function fromThisMachine(req: http.IncomingMessage) {
     && !['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip'].some((k) => req.headers[k] !== undefined)
     && (!origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
 }
-/** POST /api/room?id=…&open=1|0: open or close a room; everyone in every world is told at once. */
+/** Sittings (session id @ start) whose Zoom meeting was seen going on while they were open. */
+const seenLive = new Set<string>();
+const sittingKey = (x: Sitting) => `${x.session.id}@${x.start}`;
+/** Whose meeting a hall is open for now (null: it's shut). */
+function hallOpenFor(hall: string, now = Date.now()): LiveSession['zoom'] | null {
+  const hand = byHand.get(hall);
+  if (hand && hand.until > now) return hand.open ? hand.zoom : null;
+  const x = openSitting(hall, now, (z) => zoomWas.get(z) === true);
+  if (!x) return null;
+  if (now > x.start && seenLive.has(sittingKey(x)) && zoomWas.get(x.session.zoom) === false) return null; // (over early)
+  return x.session.zoom;
+}
+/** Every hall with sessions (or opened by hand) looked at again: those that opened or shut, everyone told. */
+function refreshHalls(why = 'its session') {
+  const now = Date.now();
+  for (const [h, x] of byHand) if (x.until <= now) byHand.delete(h);
+  for (const hall of new Set([...sessionHalls(), ...byHand.keys(), ...hallsOpen.keys()])) {
+    const open = !!hallOpenFor(hall, now);
+    if (!!hallsOpen.get(hall) === open) continue;
+    if (open) hallsOpen.set(hall, true);
+    else hallsOpen.delete(hall);
+    for (const w of worlds) w.broadcast({ t: 'room', id: hall, open });
+    console.log(`[rooms] ${hall} ${open ? 'open' : 'shut'} (${why})`);
+  }
+}
+setInterval(() => refreshHalls(), 10_000);
+setTimeout(() => refreshHalls(), 1000);
+/** POST /api/room?hall=…&open=1|0[&minutes=…][&zoom=A|B]: a hall opened or shut by hand. */
 function setRoom(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!isAdmin(req) && !fromThisMachine(req)) return void res.writeHead(403).end();
-  const q = new URL(req.url ?? '', 'http://x').searchParams, id = q.get('id') ?? '', open = q.get('open') === '1';
-  if (!isLiveRoom(id)) return void res.writeHead(404).end('no such room');
-  if (!!roomsOpen.get(id) !== open) {
-    roomsOpen.set(id, open);
-    for (const w of worlds) w.broadcast({ t: 'room', id, open });
-    console.log(`[rooms] ${id} ${open ? 'opened' : 'closed'}`);
-  }
-  res.writeHead(200).end(`${id}: ${open ? 'open' : 'closed'}`);
+  const q = new URL(req.url ?? '', 'http://x').searchParams, hall = q.get('hall') ?? '', open = q.get('open') === '1', now = Date.now();
+  if (!/^[a-z]{2,20}$/.test(hall)) return void res.writeHead(400).end('hall?');
+  const x = openSitting(hall, now, (z) => zoomWas.get(z) === true);
+  const until = open ? now + Math.min(600, Math.max(5, Number(q.get('minutes')) || 120)) * 60_000 : Math.max(now + 60_000, x ? x.end + OVERRUN_MIN * 60_000 : 0);
+  byHand.set(hall, { open, until, zoom: q.get('zoom') === 'B' ? 'B' : 'A' });
+  refreshHalls('by hand');
+  res.writeHead(200).end(`${hall}: ${open ? 'open' : 'shut'} till ${new Date(until).toISOString()}`);
 }
-/** GET /api/room/join?id=…: what joining takes, while the room's open (and, for a real meeting, to an account). */
+
+// ---------- Whether a session's Zoom meeting is going on (for one running over its time, or over early) ----------
+// Every 20 s while one of its sessions is open or about to be, the server asks Zoom whether the account's meeting has
+// started, with its server-to-server app (ZOOM_<account>_ACCOUNT_ID, _CLIENT_ID, _CLIENT_SECRET: "Temple room status",
+// its scope "View a meeting"). Without those keys, the schedule alone.
+const zoomTokens = new Map<string, { token: string; until: number }>();
+async function zoomToken(acct: string): Promise<string | null> {
+  const env = (k: string) => (process.env[`ZOOM_${acct}_${k}`] ?? '').trim();
+  const account = env('ACCOUNT_ID'), client = env('CLIENT_ID'), secret = env('CLIENT_SECRET');
+  if (!account || !client || !secret) return null;
+  const had = zoomTokens.get(acct);
+  if (had && had.until > Date.now()) return had.token;
+  const res = await fetch(`https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(account)}`, {
+    method: 'POST', headers: { authorization: `Basic ${Buffer.from(`${client}:${secret}`).toString('base64')}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Zoom token: ${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`);
+  const j = (await res.json()) as { access_token?: string; expires_in?: number };
+  if (!j.access_token) throw new Error('Zoom token: none given');
+  zoomTokens.set(acct, { token: j.access_token, until: Date.now() + Math.max(60, (j.expires_in ?? 3600) - 120) * 1000 });
+  return j.access_token;
+}
+/** Whether an account's meeting is going on, as Zoom says; null when there's no asking (no keys). */
+async function zoomLive(acct: LiveSession['zoom']): Promise<boolean | null> {
+  const mn = (process.env[`ZOOM_${acct}_MEETING_ID`] ?? '').replace(/\D/g, '');
+  if (!mn) return null;
+  const token = await zoomToken(acct);
+  if (!token) return null;
+  const res = await fetch(`https://api.zoom.us/v2/meetings/${mn}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+  // a stale token, or one from before a scope was added to the app (Zoom says 400, code 4711): a new one next time
+  if (!res.ok && res.status !== 404) zoomTokens.delete(acct);
+  if (!res.ok) throw new Error(`Zoom meeting: ${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`);
+  return ((await res.json()) as { status?: string }).status === 'started';
+}
+/** Each account's meeting going on or not, as last asked (none: not asked lately, or can't be). */
+const zoomWas = new Map<LiveSession['zoom'], boolean>(), zoomErr = new Map<string, string>();
+async function pollZoom() {
+  const now = Date.now(), MIN = 60_000, open: Sitting[] = [];
+  for (const s of LIVE_SESSIONS) open.push(...sittings(s, now - OVERRUN_MIN * MIN, now + EARLY_MIN * MIN).filter((x) => now >= x.start - EARLY_MIN * MIN));
+  const wanted = new Set<LiveSession['zoom']>([...open.map((x) => x.session.zoom), ...[...byHand.values()].filter((x) => x.open).map((x) => x.zoom)]);
+  for (const acct of ['A', 'B'] as const) {
+    if (!wanted.has(acct)) { zoomWas.delete(acct); continue; } // (nothing on: not asked, and nothing kept from before)
+    try {
+      const live = await zoomLive(acct);
+      if (zoomErr.get(acct)) console.log(`[rooms] Zoom ${acct}: answering again`), zoomErr.delete(acct);
+      if (live === null) { zoomWas.delete(acct); continue; }
+      if (zoomWas.get(acct) !== live) console.log(`[rooms] Zoom ${acct}: meeting ${live ? 'started' : 'not going on'}`);
+      zoomWas.set(acct, live);
+      if (live) for (const x of open) if (x.session.zoom === acct) seenLive.add(sittingKey(x));
+    } catch (e) {
+      const m = String((e as Error)?.message ?? e);
+      if (zoomErr.get(acct) !== m) console.log(`[rooms] Zoom ${acct}: ${m}`), zoomErr.set(acct, m); // (once, not every 20 s)
+    }
+  }
+  for (const k of seenLive) if (Number(k.split('@').pop()) < now - 86_400_000) seenLive.delete(k);
+  refreshHalls();
+}
+setTimeout(() => void pollZoom(), 3000);
+setInterval(() => void pollZoom(), 20_000);
+/** GET /api/room/join?hall=…: what joining takes, while the hall's open (and, for a real meeting, to an account). */
 async function roomJoin(req: http.IncomingMessage, res: http.ServerResponse) {
   res.setHeader('cache-control', 'no-store');
   const json = (code: number, body: object) => void res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-  const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
-  if (!isLiveRoom(id)) return json(404, { error: 'room' });
-  if (!roomsOpen.get(id)) return json(409, { error: 'closed' });
+  const acct = hallOpenFor(new URL(req.url ?? '', 'http://x').searchParams.get('hall') ?? '');
+  if (!acct) return json(409, { error: 'closed' });
   if (ROOM_ACCOUNTS_ONLY && !(await auth.upgradeSession(req))) return json(401, { error: 'login' });
-  json(200, { join: { mock: true } }); // (with Zoom: the meeting's number, its passcode, and a short-lived signature for the Meeting SDK, made here with the SDK app's secret)
+  json(200, { join: zoomJoin(acct) ?? ({ mock: true } satisfies RoomJoin) });
+}
+/**
+ * An account's Zoom meeting (its settings on the server, ZOOM_<account>_SDK_KEY, _SDK_SECRET, _MEETING_ID, _PASSCODE,
+ * and _JOIN_URL, the invite link, for phones), with a signature for Zoom's Meeting SDK to join it as a participant, good
+ * for two hours; null without them (the mock, as on a local run).
+ */
+function zoomJoin(acct: LiveSession['zoom']): RoomJoin | null {
+  const env = (k: string) => (process.env[`ZOOM_${acct}_${k}`] ?? '').trim();
+  const key = env('SDK_KEY'), secret = env('SDK_SECRET'), meetingNumber = env('MEETING_ID').replace(/\D/g, '');
+  if (!key || !secret || !meetingNumber) return null;
+  const now = Math.floor(Date.now() / 1000) - 30, exp = now + 2 * 3600; // (a little in the past: clocks differ)
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ appKey: key, sdkKey: key, mn: meetingNumber, role: 0, iat: now, exp, tokenExp: exp })}`;
+  const signature = `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`;
+  const joinUrl = env('JOIN_URL');
+  return { zoom: { signature, meetingNumber, password: env('PASSCODE'), ...(/^https:\/\/[\w.-]*zoom\.us\//.test(joinUrl) ? { joinUrl } : {}) } };
 }
 
 /**

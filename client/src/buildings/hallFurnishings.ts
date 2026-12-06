@@ -43,7 +43,7 @@ const FLOOR_TOP = 0.04; // the floor slab's thickness
 
 /**
  * Hall furnishings: rugs under the cushions and a runner up the aisle, hanging silk banners (幢幡),
- * standing lotus lamps, sutra shelves by the door, and the ritual instruments — bowl bell (磬) and
+ * standing lotus lamps, sutra shelves in the front corners, and the ritual instruments — bowl bell (磬) and
  * wooden fish (木魚) in every hall, plus a big drum and bell in the Center Hall.
  */
 export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, block: CushionBlock) {
@@ -142,8 +142,10 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
       ctx.collisions.addBoxCentered(tx, tz, 0.6, 1.8);
     }
 
-  // ---- Sutra shelves against the front wall, either side of the door ----
-  const shelfXs = big ? [9, 17] : [Math.min(6.5, f.hw - 3)];
+  // ---- Sutra shelves against the front wall, in its two corners (either side of the door is the entrance wall's
+  // thangkas': buildHallSouth, slots 9–10). Clear of the side wall's lamp table, 3 m and more in from the front ----
+  const corner = f.hw - 0.25 - 1.6; // (the wall's inner face 0.2 in, a hand's width, half the shelf)
+  const shelfXs = big ? [corner, corner - 3.4] : [corner];
   for (const s of [-1, 1]) for (const sx of shelfXs) sutraShelf(ctx, items, hx + s * sx, F + FLOOR_TOP, f.frontInner - 0.3, `${def.id}${s}${sx}`);
 
   // ---- Instruments: bowl bell on the east (the altar's left), wooden fish on the west ----

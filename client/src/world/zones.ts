@@ -1,4 +1,4 @@
-import { hallHalf, FALLS_GARDEN, FALLS_GARDEN_OFF, fallsPondDist, inFallsGarden, onFallsPatio, FLAG_LECTERNS, FLAG_POLES_TAKEN_DOWN, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BENCHES_PLANTED, FLOWER_GARDEN_PLANTED, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, PICNIC_TABLES_PLANTED, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT, onPoolRugs } from '../config/layout';
+import { hallHalf, NEWS_BOARDS, FALLS_GARDEN, FALLS_GARDEN_OFF, fallsPondDist, inFallsGarden, onFallsPatio, FLAG_LECTERNS, FLAG_POLES_TAKEN_DOWN, GREAT_WHEELS, HALL_LECTERNS, HALL_WHEELS, STUPA_LECTERNS, ABBOT, BASIN, BENCHES, BENCHES_PLANTED, FLOWER_GARDEN_PLANTED, BODHI_BELL, BODHI_TREE, DORM, DRAGON_POOL, DRAGON_SPRING, FLOWER_GARDEN, FOOTPATHS, GARDEN_LECTERN, GARDEN_PLANTED, GARDEN_ROUNDS, GARDEN_WALKS, SEED_HUT, MAP_BOARD, PAGODAS, PICNIC_TABLES, PICNIC_TABLES_PLANTED, POND_PAVILION, FLAG_TABLES, STUPA_COURT, FLAG_LINES, HALLS, INCENSE_BURNER, LANTERN_CANOPY, MOUNTAIN_GATE, ORCHARD_AS_PLANNED, ORCHARD_GROUNDS, PAVED, POND, STELE, STONE_LANTERNS, WATER_TABLES, WHEEL_ROWS, caveFallsLocal, type Rect, PERFUME_HUT, onPoolRugs } from '../config/layout';
 import { FOOTPATH_HALF, nearSteppingStone } from './paths';
 import { allBridges, bridgeSpurs, inBridge } from './bridgePlan';
 import { occupied } from './caveFalls';
@@ -50,6 +50,8 @@ export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   if (Math.abs(x - PERFUME_HUT.x) < PERFUME_HUT.reach + margin && Math.abs(z - PERFUME_HUT.z) < PERFUME_HUT.reach + margin) return true; // (the perfume hut)
   if (Math.abs(x - SEED_HUT.x) < SEED_HUT.reach + margin && Math.abs(z - SEED_HUT.z) < SEED_HUT.reach + margin) return true; // (the seed hut)
   if (Math.hypot(x - GARDEN_LECTERN.x, z - GARDEN_LECTERN.z) < 1 + margin) return true; // (the gardens' lectern)
+  for (const b of NEWS_BOARDS) if (Math.abs(x - b.x) < 1.8 + margin && Math.abs(z - b.z) < 1.8 + margin) return true; // (the news boards)
+  for (const t of PICNIC_TABLES) if (!PICNIC_TABLES_PLANTED.includes(t) && Math.hypot(x - t.x, z - t.z) < 2.2 + margin) return true; // (a picnic table moved since)
   if (inRect(x, z, { minX: FLOWER_GARDEN.minX, maxX: FLOWER_GARDEN.maxX, minZ: FLOWER_GARDEN.minZ, maxZ: FLOWER_GARDEN_PLANTED.minZ }, Math.min(margin, 2) + 0.5)) return true; // (the flower garden's north part)
   // the falls garden: its trees, shrubs, rocks and flowers are its own, planted by hand (fallsGarden.ts); the meadow's
   // grass (`orchard` false: the grass's question) still grows on its lawns, off its water, sand and stones

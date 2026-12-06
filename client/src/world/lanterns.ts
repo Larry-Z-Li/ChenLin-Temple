@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, cylinder, mat } from '../buildings/materials';
 import {
-  BENCHES, BODHI_TREE, BRIDGE_APPROACH, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT, WAYMARKS,
+  NEWS_BOARDS, BENCHES, BODHI_TREE, BRIDGE_APPROACH, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT, WAYMARKS,
 } from '../config/layout';
 import { stupaStelePlaces } from '../buildings/stupaSteles';
 import { FOOTPATH_HALF, footpathCorners, footpathDist } from './paths';
@@ -251,6 +251,7 @@ function pathLightSpots() {
     if (footpathDist(x, z) < FOOTPATH_HALF + 0.75) return false; // (not out on a path's stones: where another meets it)
     if (WAYMARKS.some((w) => Math.hypot(x - w.x, z - w.z) < 1.4)) return false;
     if (steles.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 2.8)) return false;
+    if (NEWS_BOARDS.some((b) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) < 2.4 && Math.abs(dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) < 1.3; })) return false; // (not in a news board: under its roof, a little before and behind it)
     if (poles.some((p) => Math.hypot(x - p.x, z - p.z) < 1.2)) return false;
     for (const h of HALLS) {
       const [ex, ez] = hallHalf(h);

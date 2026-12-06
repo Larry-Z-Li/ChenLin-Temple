@@ -34,9 +34,28 @@ function painting(file: string) {
 }
 
 /**
+ * Scrolls whose painting waits until the camera comes within NEAR m of them: loaded with the world, every hall's 100
+ * would be in graphics memory at once (on a phone some 2 MB each, on a computer near 4), flying in and anywhere else.
+ * Loaded once there, they stay (a painting is shared by the scrolls that show it).
+ */
+const waiting: { at: THREE.Object3D; load: () => void }[] = [];
+const NEAR = 36;
+const seen = new THREE.Vector3();
+let since = 0;
+/** A few times a second: start the paintings the camera has come near. */
+export function updateThangkas(dt: number, eye: THREE.Vector3) {
+  if (!waiting.length || (since += dt) < 0.4) return;
+  since = 0;
+  for (let i = waiting.length - 1; i >= 0; i--) {
+    if (waiting[i].at.getWorldPosition(seen).distanceToSquared(eye) > NEAR * NEAR) continue;
+    waiting.splice(i, 1)[0].load();
+  }
+}
+
+/**
  * A hanging scroll mount: brocade border, silk panel, top & bottom rods.
  * The panel is blank silk until its painting (from /assets/thangkas/index.json) arrives, set in the silk at its own
- * proportions.
+ * proportions: fetched when the camera first comes near it (updateThangkas).
  * Built facing +Z; the caller rotates it onto a wall.
  */
 export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2.3) {
@@ -62,8 +81,7 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
   bottom.position.y = -(height + border * 2.6);
   g.add(top, bottom);
 
-  if (entry) {
-    painting(entry.file).then(
+  if (entry) waiting.push({ at: panel, load: () => painting(entry.file).then(
       (tex) => {
         // Letterbox inside the frame to preserve the image's aspect ratio.
         const img = tex.image as { width: number; height: number };
@@ -74,7 +92,6 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
         panelMat.needsUpdate = true;
       },
       () => console.warn(`[thangka] could not load ${entry.file}`), // (the scroll stays blank silk)
-    );
-  }
+    ) });
   return g;
 }

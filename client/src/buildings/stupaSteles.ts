@@ -13,20 +13,20 @@ import { modelLoader } from '../core/modelLoader';
  */
 const SOUTH = { x: 5.9, z: 46 };
 
-/** Where the four stand, and which way they face (the model's front, its +z, toward the way in). */
+/** Where the eight stand, a pair at each gate (one each side of it), and which way they face (the model's front, its +z, toward the way in). */
 export function stupaStelePlaces() {
-  const { x: cx, z: cz } = STUPA_COURT, ox = SOUTH.x - cx, oz = SOUTH.z - cz;
-  return [0, 1, 2, 3].map((k) => {
-    const a = (k * Math.PI) / 2;
+  const { x: cx, z: cz } = STUPA_COURT, oz = SOUTH.z - cz;
+  return [0, 1, 2, 3].flatMap((k) => [1, -1].map((side) => {
+    const a = (k * Math.PI) / 2, ox = side * (SOUTH.x - cx);
     return { x: cx + ox * Math.cos(a) + oz * Math.sin(a), z: cz - ox * Math.sin(a) + oz * Math.cos(a), yaw: a };
-  });
+  }));
 }
 
 /**
- * The stupa's name, 尊勝和平滿願寶塔, on a stele borne by a dragon-turtle (贔屭), 5 m tall, at each of its court's four
- * gates: the south one where it was asked for, the other three the same, turned round the court, each facing the way
- * in. A model (Meshy AI's, 1.75 million triangles) made small in Blender: 20 000 triangles, its colour and carving baked
- * onto it (scripts/bake-stele.py; models/stupa-stele.glb, its textures kept compressed on the GPU). One model, four
+ * The stupa's name, 尊勝和平滿願寶塔, on a stele borne by a dragon-turtle (贔屭), 5 m tall, a pair at each of its court's
+ * four gates, one each side: the south gate's right-hand one where it was asked for, its twin mirrored across the gate,
+ * the other gates' the same, turned round the court, all facing the way in. A model (Meshy AI's, 1.75 million triangles) made small in Blender: 20 000 triangles, its colour and carving baked
+ * onto it (scripts/bake-stele.py; models/stupa-stele.glb, its textures kept compressed on the GPU). One model, eight
  * copies, each drawn within 80 m (160 on high). It comes when it has downloaded; on all devices and graphics levels.
  */
 export function buildStupaSteles(ctx: WorldContext) {

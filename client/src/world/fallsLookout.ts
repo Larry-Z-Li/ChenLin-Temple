@@ -393,8 +393,10 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
     for (const [dx, dz] of [[e, 0], [0, e]]) {
       const y1 = gy(lx + dx, lz + dz), mx = lx + dx / 2, mz = lz + dz / 2, lo = Math.min(y0, y1), hi = Math.max(y0, y1);
       if (hi - lo < 1.2 || (lo > U.level + 3 && !byHang(mx, mz))) continue;
-      { // (under the front stair: the rock's face keeps people off it below, never those up on the timber)
-        const fg = FRONT.near(mx, mz), above = fg && Math.abs(fg.d) < FRONT.half + 0.25 ? FRONT.ramp(fg.a) : null;
+      { // (under a hanging stair: the rock's face keeps people off it below, never those up on its treads: the front stair,
+        // and the cliff stair, where the hung patio's ledge face stood right across its treads from 12 m up to 23: no way up)
+        let above: number | null = null;
+        for (const H of HANGS) { const hg = H.near(mx, mz); if (hg && Math.abs(hg.d) < H.half + 0.25) above = Math.min(above ?? Infinity, H.ramp(hg.a)); }
         if (above !== null) { if (lo < above - 1.5) ctx.collisions.addCircle(...caveFallsAt(mx, mz), 0.5, false, false, [lo - 1, above - 1.2]); continue; }
       }
       if (onSteps(mx, mz, -0.2) || onTimber(mx, mz, hi)) continue;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LightTrail } from '../world/lightTrail';
-import { ANIMS, FLAG_CIRCLE, FLAG_CLOUD, FLAG_GLOW_SHIFT, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LANTERN, FLAG_LISTENING, isTestName, type PlayerInfo, type Transform } from '../../../shared/protocol';
+import { ANIMS, FLAG_CIRCLE, FLAG_CLOUD, FLAG_GLOW_SHIFT, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LANTERN, FLAG_LISTENING, FLAG_MEETING, isTestName, type PlayerInfo, type Transform } from '../../../shared/protocol';
 import { BLESS_GLOW } from '../activities/lanternBlessing';
 import { damp, dampAngle } from '../core/math';
 import { Avatar } from '../player/avatar';
@@ -87,6 +87,7 @@ export class RemotePlayers {
       r.avatar.anim = (anim === 'walk' || anim === 'run') && r.speed < 0.3 ? 'idle' : anim;
       const flags = r.target[5];
       r.avatar.setListening((flags & FLAG_LISTENING) !== 0);
+      r.avatar.setMeeting((flags & FLAG_MEETING) !== 0); // (in a live session's meeting: the curved "Zoom" pane before their face)
       r.avatar.setIncense(flags & FLAG_INCENSE ? (flags & FLAG_INCENSE_LIT ? 2 : 1) : 0);
       r.avatar.setCloud((flags & FLAG_CLOUD) !== 0);
       r.avatar.holdBowl(flags & FLAG_WATER ? 2 : 0); // (a bowl of water from the pond, before them in both hands)

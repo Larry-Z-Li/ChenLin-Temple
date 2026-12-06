@@ -21,6 +21,8 @@ const PATHS: Record<string, string> = {
   leave: '<path d="M3.5 14.5c4.7-4.2 12.3-4.2 17 0l-1.8 2.8-3.4-1.2v-2.5a9.6 9.6 0 0 0-6.6 0v2.5l-3.4 1.2z"/>', // (a receiver put down)
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
   chevronUp: '<path d="M6 15l6-6 6 6"/>',
+  maximize: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>', // (the meeting window bigger)
+  restore: '<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>', // (…and back)
 };
 
 export function icon(name: keyof typeof PATHS | string) {

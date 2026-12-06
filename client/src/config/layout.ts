@@ -374,7 +374,7 @@ export const POOL_RUGS = { x: -0.8, z: -6.5, r: 11.2, w: 2.7, d: 1.8, at: [11, 3
 /** Each carpet's middle (falls' frame) and the way it faces (its +v toward the pool's middle; as FALLS_GARDEN.patio's `face`). */
 export const poolRugs = () => [
   ...POOL_RUGS.at.slice(0, 3).map((a, i) => ({ lx: POOL_RUGS.x + Math.cos(a) * POOL_RUGS.rs[i], lz: POOL_RUGS.z + Math.sin(a) * POOL_RUGS.rs[i], face: Math.atan2(-Math.cos(a), -Math.sin(a)) })),
-  rugAt(-210.2, 13, 0, 1), // (the fourth, moved here facing south: asked for; it lay at -209.8, 16 facing north)
+  rugAt(-210.2, 13, -1, 0), // (the fourth, facing west, to the fall: asked for, it faced south; before that it lay at -209.8, 16 facing north)
   rugAt(-211.9, 17.8, 1, 0), // (a fifth, facing east: asked for)
 ];
 /** A carpet laid by hand: its cushion at world (x, z), the one sitting on it facing world (dx, dz). */
@@ -660,6 +660,18 @@ export const POND_LIGHT_RING = { radius: POND.radius + 2.2, count: 22 };
 
 /** Map board (告示牌) on the grass just right of the walk up to Baosheng Court, parallel to it (facing the walk). */
 export const MAP_BOARD = { x: 5, z: 154, yaw: -Math.PI / 2 }; // (by the way in, near the flag table hut)
+/**
+ * 最新更新 boards (buildings/newsBoards.ts): what's new, on a board by the walks, E to read it all. Each beside a walk,
+ * facing it (yaw: the way its face looks: 0 south, π north, -π/2 west, π/2 east): by the walks past 財神殿 and 開門觀音殿,
+ * the main walk south of the court, between 景門文殊殿 and 寶光明殿, by the map board at the way in, the east and west
+ * gates' walks, north of 成就苑, by the falls, and on the walk before 準提殿.
+ */
+export const NEWS_BOARDS = [
+  { x: 64.7, z: -33.6, yaw: Math.PI }, { x: -81.8, z: -33.4, yaw: Math.PI },
+  { x: 5.7, z: 54.6, yaw: -Math.PI / 2 }, { x: 6.7, z: 99.6, yaw: -Math.PI / 2 }, { x: 5.4, z: 148.7, yaw: -Math.PI / 2 },
+  { x: -47.1, z: 14.8, yaw: Math.PI }, { x: 46.7, z: 3.4, yaw: 0 },
+  { x: 5.5, z: -84.9, yaw: -Math.PI / 2 }, { x: -192.6, z: -43.9, yaw: Math.PI / 2 }, { x: 13.6, z: -38.2, yaw: Math.PI },
+];
 
 /** Pavilion (亭) out on the release pond, reached by a covered walkway from the east. */
 export const POND_PAVILION = { x: POND.x + 6.6, z: POND.z, r: 2.6, walkX0: POND.x + 9, walkX1: POND.x + 15.6, walkZ0: POND.z - 1.4, walkZ1: POND.z + 1.4 };
@@ -937,7 +949,8 @@ export function inFallsGarden(x: number, z: number, margin = 0) {
   return lz > 9 - margin && Math.hypot((lx + 4) / (44 + margin), (lz - 30) / (30 + margin)) < 1;
 }
 export const PICNIC_TABLES = [
-  ...PICNIC_TABLES_PLANTED.filter((t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2) && !inFallsGarden(t.x, t.z)),
+  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board)
+    (t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2) && !inFallsGarden(t.x, t.z)),
   (() => { const t = FALLS_GARDEN.table, [x, z] = caveFallsAt(t.lx, t.lz); return { x, z, yaw: t.yaw + CAVE_FALLS.yaw }; })(), // (the falls garden's: the one its pond displaced, set down again)
 ];
 
