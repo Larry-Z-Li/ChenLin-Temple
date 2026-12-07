@@ -83,18 +83,6 @@
         "vi": "Minh Vương · Hộ Pháp",
         "th": "วิทยาราชา · ธรรมบาล"
       }
-    },
-    {
-      "id": "jing",
-      "title": {
-        "en": "Sutras · Prayers · Holy Names",
-        "zh-Hant": "經・祈願・寶號",
-        "zh-Hans": "经・祈愿・宝号",
-        "ja": "経・祈願・宝号",
-        "ko": "경・기원・보호",
-        "vi": "Kinh · Cầu Nguyện · Bảo Hiệu",
-        "th": "พระสูตร · บทอธิษฐาน · พระนาม"
-      }
     }
   ],
   "items": [
@@ -295,7 +283,7 @@
     },
     {
       "id": "treasure-casket-seal-dharani",
-      "folder": "jing",
+      "folder": "fo",
       "title": {
         "en": "Jeweled Casket Seal Dhāraṇī",
         "zh-Hant": "寶篋印陀羅尼咒",
@@ -310,7 +298,7 @@
     },
     {
       "id": "huangdi-yinfu-jing",
-      "folder": "jing",
+      "folder": "marici",
       "title": {
         "en": "Yellow Emperor’s Scripture of the Hidden Talisman",
         "zh-Hant": "黃帝陰符經",
