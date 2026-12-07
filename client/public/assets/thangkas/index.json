@@ -7,15 +7,6 @@
         "en": "Avalokiteśvara (four-armed)",
         "zh-Hant": "四臂觀音"
       },
-      "slot": 3
-    },
-    {
-      "file": "avalokiteshvara-eleven-faced.webp",
-      "hall": "guanyin",
-      "title": {
-        "en": "Avalokiteśvara (eleven-faced)",
-        "zh-Hant": "十一面觀音"
-      },
       "slot": 9
     },
     {
@@ -25,7 +16,7 @@
         "en": "Cintāmaṇicakra Avalokiteśvara",
         "zh-Hant": "如意輪觀音"
       },
-      "slot": 2
+      "slot": 6
     },
     {
       "file": "cintamanicakra-2.webp",
@@ -34,7 +25,7 @@
         "en": "Cintāmaṇicakra Avalokiteśvara (gold on black)",
         "zh-Hant": "如意輪觀音（金線）"
       },
-      "slot": 6
+      "slot": 8
     },
     {
       "file": "avalokiteshvara-padmapani.webp",
@@ -87,16 +78,17 @@
       "title": {
         "en": "Avalokiteśvara with retinue",
         "zh-Hant": "觀音與眷屬"
-      }
-    },
-    {
-      "file": "avalokiteshvara-thousand-armed.webp",
-      "hall": "guanyin",
-      "title": {
-        "en": "Thousand-armed Avalokiteśvara",
-        "zh-Hant": "千手千眼觀音"
       },
       "slot": 1
+    },
+    {
+      "file": "avalokiteshvara-thousand-armed-gold.webp",
+      "hall": "guanyin",
+      "title": {
+        "en": "Thousand-armed Avalokiteśvara (gold)",
+        "zh-Hant": "千手觀音（金）"
+      },
+      "slot": 2
     },
     {
       "file": "avalokiteshvara-four-armed-red.webp",
@@ -539,15 +531,6 @@
       "slot": 8
     },
     {
-      "file": "avalokiteshvara-thousand-armed-attendants.webp",
-      "hall": "baosheng",
-      "title": {
-        "en": "Thousand-armed Avalokiteśvara with attendants",
-        "zh-Hant": "千手觀音與眷屬"
-      },
-      "slot": 5
-    },
-    {
       "file": "marici-sow-face.webp",
       "hall": "baosheng",
       "title": {
@@ -572,15 +555,6 @@
         "zh-Hant": "愛染明王（金線）"
       },
       "slot": 3
-    },
-    {
-      "file": "buddha-palace-mandala.webp",
-      "hall": "yangsheng",
-      "title": {
-        "en": "Buddha palace mandala",
-        "zh-Hant": "佛國壇城"
-      },
-      "slot": 4
     },
     {
       "file": "kalachakra-mandala-4.webp",
@@ -731,7 +705,7 @@
         "en": "Avalokiteśvara amid peonies",
         "zh-Hant": "四臂觀音（牡丹）"
       },
-      "slot": 8
+      "slot": 3
     },
     {
       "file": "manjushri-yamari.webp",
@@ -831,14 +805,6 @@
       "title": {
         "en": "Cakrasaṃvara with lineage",
         "zh-Hant": "勝樂金剛（傳承）"
-      }
-    },
-    {
-      "file": "amitayus-peony.webp",
-      "hall": "chengjiu",
-      "title": {
-        "en": "Amitāyus amid peonies",
-        "zh-Hant": "無量壽佛（牡丹）"
       }
     },
     {
@@ -955,13 +921,6 @@
       "title": {
         "en": "Avalokiteśvara (dark floral)",
         "zh-Hant": "四臂觀音（深藍花卉）"
-      }
-    },
-    {
-      "file": "acala-garuda.webp",
-      "title": {
-        "en": "Acala with Garuda",
-        "zh-Hant": "不動明王（迦樓羅）"
       }
     },
     {
@@ -1092,13 +1051,6 @@
       }
     },
     {
-      "file": "avalokiteshvara-thousand-armed-gold.webp",
-      "title": {
-        "en": "Thousand-armed Avalokiteśvara (gold)",
-        "zh-Hant": "千手觀音（金）"
-      }
-    },
-    {
       "file": "padmasambhava-portrait.webp",
       "title": {
         "en": "Padmasambhava",
@@ -1113,27 +1065,13 @@
       }
     },
     {
-      "file": "vajra-mandala-lotus.webp",
-      "title": {
-        "en": "Vajra mandala (lotus)",
-        "zh-Hant": "金剛曼荼羅（蓮）"
-      }
-    },
-    {
       "file": "buddha-palace-mandala-alt.webp",
-      "hall": "wenshu",
       "title": {
         "en": "Buddha palace mandala",
         "zh-Hant": "佛宮曼荼羅"
       },
-      "slot": 10
-    },
-    {
-      "file": "bhaisajyaguru-pure-land.webp",
-      "title": {
-        "en": "Medicine Buddha Pure Land",
-        "zh-Hant": "藥師佛淨土"
-      }
+      "hall": "baosheng",
+      "slot": 5
     },
     {
       "file": "marici-standing-sow.webp",
@@ -1170,7 +1108,9 @@
       "title": {
         "en": "Parṇaśavarī",
         "zh-Hant": "葉衣佛母"
-      }
+      },
+      "hall": "xukongzang",
+      "slot": 10
     },
     {
       "file": "marici-boar-ride.webp",
@@ -1184,13 +1124,6 @@
       "title": {
         "en": "Five Jambhalas",
         "zh-Hant": "五姓財神"
-      }
-    },
-    {
-      "file": "kurukulla-standing.webp",
-      "title": {
-        "en": "Kurukullā",
-        "zh-Hant": "作明佛母"
       }
     },
     {
@@ -1318,12 +1251,12 @@
     },
     {
       "file": "thirty-five-buddhas-palace.webp",
-      "hall": "wenshu",
       "title": {
         "en": "Thirty-five Confession Buddhas",
         "zh-Hant": "三十五佛"
       },
-      "slot": 9
+      "hall": "yangsheng",
+      "slot": 4
     },
     {
       "file": "green-tara-twenty-one-gold.webp",
@@ -1407,13 +1340,6 @@
       }
     },
     {
-      "file": "vaishravana-mandala.webp",
-      "title": {
-        "en": "Vaiśravaṇa mandala",
-        "zh-Hant": "毘沙門天壇城"
-      }
-    },
-    {
       "file": "vaishravana-torana.webp",
       "title": {
         "en": "Vaiśravaṇa under torana",
@@ -1478,7 +1404,9 @@
       "title": {
         "en": "Padmasambhava amid peonies (gold on black)",
         "zh-Hant": "蓮花生大士（牡丹·金線）"
-      }
+      },
+      "hall": "xukongzang",
+      "slot": 9
     },
     {
       "file": "white-tara-lion-throne-alt.webp",
@@ -1524,11 +1452,11 @@
     },
     {
       "file": "manjushri-floral-circle.webp",
-      "hall": "guoxue",
       "title": {
         "en": "Mañjuśrī in floral circle",
         "zh-Hant": "文殊菩薩（花環）"
       },
+      "hall": "wenshu",
       "slot": 10
     },
     {
@@ -1540,11 +1468,11 @@
     },
     {
       "file": "manjushri-torana-gold.webp",
-      "hall": "guoxue",
       "title": {
         "en": "Mañjuśrī on torana throne (gold on black)",
         "zh-Hant": "文殊菩薩（寶座·金線）"
       },
+      "hall": "wenshu",
       "slot": 9
     }
   ]
