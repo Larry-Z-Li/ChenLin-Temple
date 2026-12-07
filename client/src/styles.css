@@ -966,24 +966,6 @@ body.touch .meet.zoom-wait .meet-bar .meet-leave span { display: inline; } /* (a
 .wayfinder-chip.wf-front, .wayfinder-chip.wf-back { max-width: 80vw; }
 body.touch .wayfinder-chip { font-size: 12.5px; padding: 4px 9px; }
 
-/* Add to Home Screen (ui/install.ts): a quiet line under the start page's ways in; a button of its own in the settings */
-.entry-install { position: absolute; z-index: 3; top: calc(var(--brand-b, 28px) + 13px); left: calc(16px + env(safe-area-inset-left)); display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 13px; border-radius: 999px; border: 1px solid rgba(255, 244, 210, 0.95); background: linear-gradient(110deg, #c8963a 0%, #f0cf7e 28%, #fff8dc 44%, #f0cf7e 60%, #c8963a 100%); background-size: 240% 100%; color: #3a2604; font: 700 13px var(--sans); letter-spacing: 0.03em; white-space: nowrap; cursor: pointer; pointer-events: auto; animation: install-sheen 2.8s linear infinite, install-glow 2.2s ease-in-out infinite; }
-.entry-install:active { transform: scale(0.96); }
-.entry-install::before { content: '✦'; font-size: 15px; line-height: 1; animation: install-twinkle 1.6s ease-in-out infinite; }
-@keyframes install-sheen { from { background-position: 130% 0; } to { background-position: -110% 0; } } /* (a light passing over the gold) */
-@keyframes install-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 214, 120, 0), 0 4px 14px rgba(217, 164, 65, 0.45); } 50% { box-shadow: 0 0 0 6px rgba(255, 214, 120, 0.24), 0 4px 28px rgba(255, 200, 90, 0.9); } }
-@keyframes install-twinkle { 0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.65; } 50% { transform: scale(1.3) rotate(90deg); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .entry-install, .entry-install::before { animation: none; box-shadow: 0 4px 18px rgba(217, 164, 65, 0.6); } }
-/* (top left, under the server's line, asked. The start page begins below it: on a computer's window too short for the page, and on a phone on its side, its first line would be under the button; taller, it's in the middle as before) */
-@media (min-width: 641px) and (min-height: 521px) { .entry:has(.entry-install:not(.hidden)) { padding-top: 90px; } }
-@media (orientation: landscape) and (max-height: 520px) {
-  .entry-install { top: calc(var(--brand-b, 28px) + 10px); height: 30px; padding: 0 12px 0 10px; font-size: 12px; }
-  .entry:has(.entry-install:not(.hidden)) { padding-top: calc(var(--brand-b, 28px) + 48px); }
-}
-.settings-install { justify-self: start; height: 36px; padding: 0 14px; font-size: 14px; }
-.install-how { margin: 0; font: 16px/1.6 var(--serif); color: var(--ink); }
-.install-overlay { z-index: 70; }
-
 /* ---------- A phone on its side (about 390 px high): what was laid out for height ---------- */
 @media (orientation: landscape) and (max-height: 540px) {
   /* a hall's message: its words sized to the screen's height, wider lines */

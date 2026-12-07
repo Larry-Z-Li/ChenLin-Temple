@@ -9,7 +9,6 @@ import { isTreeSeed, type Seed } from '../../../shared/garden';
 import { flowerColour } from '../world/flowerBeds';
 import { account } from './account';
 import { h, scrollFade } from './dom';
-import { installButton } from './install';
 import { icon } from './icons';
 
 export type Focus = 'none' | 'beads' | 'sutra' | 'prostrate';
@@ -197,7 +196,6 @@ export class Hud {
         row('settings.effectsVolume', slider('sfxVolume')),
         row('hud.language', lang),
         h('div', { class: 'setting-row account-row' }, h('span', { i18n: 'account.title' }), h('div', { class: 'seg' }, resendBtn, acctBtn), acctInfo),
-        installButton('pill-btn settings-install'), // (the temple on a phone's home screen; hidden where it can't be)
         h('div', { class: 'setting-row bug-row' }, h('span', { i18n: 'bug.title' }), h('div', { class: 'seg' }, bugSend), bugText, bugNote),
         // Back to the start menu (in the temple only: the start page is where it goes). The page is loaded afresh, as
         // signing out does: you leave the temple, and come in again by name, robe, hall and server.
