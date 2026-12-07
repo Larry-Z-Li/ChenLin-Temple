@@ -1,4 +1,6 @@
 import type { ChantPlayer } from '../audio/chantPlayer';
+import { chantFoldersForDeity } from '../config/chantFolders';
+import type { DeityId } from '../config/deities';
 import { settings } from '../config/settings';
 import { localized, t } from '../i18n';
 import { h } from '../ui/dom';
@@ -17,11 +19,13 @@ export class ChantPanel {
   /** The folders standing open, and the folder of the chant last seen on (it's opened as its chant comes on, once: it can be shut again). */
   private openFolders = new Set<string>();
   private lastFolder: string | undefined;
+  /** While set, only these folders are listed (cultivation: this deity's mantras). `null` = the full library. */
+  private scopeFolders: Set<string> | null = null;
 
   constructor(parent: HTMLElement, private player: ChantPlayer) {
     this.list = h('ul', { class: 'list' });
     // say what they do: 「▶ 開始」/「❚❚ 停止」, 「↻ 循環」 (lit while on)
-    this.playBtn = h('button', { class: 'icon-btn chant-main', onclick: () => player.toggle() }) as HTMLButtonElement;
+    this.playBtn = h('button', { class: 'icon-btn chant-main', onclick: () => this.togglePlay() }) as HTMLButtonElement;
     this.loopBtn = h('button', { class: 'icon-btn', i18nTitle: 'chant.loop', onclick: () => {
       player.loop = !player.loop;
       this.render();
@@ -50,9 +54,9 @@ export class ChantPanel {
       h(
         'div',
         { class: 'transport' },
-        h('button', { class: 'icon-btn', i18nTitle: 'chant.prev', onclick: () => player.prev() }, '⏮'),
+        h('button', { class: 'icon-btn', i18nTitle: 'chant.prev', onclick: () => this.step(-1) }, '⏮'),
         this.playBtn,
-        h('button', { class: 'icon-btn', i18nTitle: 'chant.next', onclick: () => player.next() }, '⏭'),
+        h('button', { class: 'icon-btn', i18nTitle: 'chant.next', onclick: () => this.step(1) }, '⏭'),
         this.loopBtn,
       ),
       h('label', { class: 'chant-volume' }, h('span', { 'aria-hidden': 'true' }, '🔈'), vol, h('span', { 'aria-hidden': 'true' }, '🔊')),
@@ -65,18 +69,57 @@ export class ChantPanel {
     return this.open;
   }
 
+  /** Open the full library (seat / standing 梵唄). */
+  showAll() {
+    this.scopeFolders = null;
+    this.show(true);
+  }
+
   /** Open the list at folder `id` (the meditation music, from a mat by the falls): that folder open, and in view. */
   showFolder(id: string) {
+    this.scopeFolders = null;
     this.openFolders.add(id);
     this.show(true);
     this.list.querySelector<HTMLElement>(`[data-folder="${id}"]`)?.scrollIntoView({ block: 'start' });
   }
 
+  /** Open only the chant folder(s) for this deity (cultivation's 梵唄). */
+  showForDeity(id: DeityId) {
+    const folders = chantFoldersForDeity(id);
+    this.scopeFolders = new Set(folders);
+    for (const f of folders) this.openFolders.add(f);
+    this.show(true);
+  }
+
   show(v: boolean) {
     this.open = v;
+    if (!v) this.scopeFolders = null;
     this.el.classList.toggle('hidden', !v);
     this.render();
     if (v) this.renderTime();
+  }
+
+  private scopedIndices(): number[] {
+    const p = this.player;
+    if (!this.scopeFolders) return p.tracks.map((_, i) => i);
+    return p.tracks.map((tr, i) => (tr.folder && this.scopeFolders!.has(tr.folder) ? i : -1)).filter((i) => i >= 0);
+  }
+
+  private step(dir: 1 | -1) {
+    const idxs = this.scopedIndices();
+    if (!idxs.length) return;
+    const at = idxs.indexOf(this.player.index);
+    const i = idxs[(at < 0 ? 0 : at + dir + idxs.length) % idxs.length];
+    this.player.play(i);
+  }
+
+  private togglePlay() {
+    const idxs = this.scopedIndices();
+    if (this.player.index < 0) {
+      if (idxs.length) this.player.play(idxs[0]);
+      return;
+    }
+    this.player.toggle();
   }
 
   private renderTime() {
@@ -92,7 +135,9 @@ export class ChantPanel {
     this.playBtn.textContent = p.playing ? `❚❚ ${t('chant.stop')}` : `▶ ${t('chant.start')}`;
     this.loopBtn.textContent = `↻ ${t('chant.repeat')}`;
     this.loopBtn.classList.toggle('active', p.loop);
-    if (!p.tracks.length) {
+    const scope = this.scopeFolders;
+    const inScope = (folder?: string) => !scope || (!!folder && scope.has(folder));
+    if (!p.tracks.length || (scope && !this.scopedIndices().length)) {
       this.list.replaceChildren(h('li', { class: 'muted' }, t('chant.empty')));
       return;
     }
@@ -105,11 +150,14 @@ export class ChantPanel {
     const ids = new Set(p.folders.map((f) => f.id)), on = p.tracks[p.index]?.folder;
     if (on !== this.lastFolder) {
       this.lastFolder = on;
-      if (on) this.openFolders.add(on);
+      if (on && inScope(on)) this.openFolders.add(on);
     }
     const rows: HTMLElement[] = [];
-    p.tracks.forEach((tr, i) => { if (!tr.folder || !ids.has(tr.folder)) rows.push(row(i)); });
+    p.tracks.forEach((tr, i) => {
+      if ((!tr.folder || !ids.has(tr.folder)) && inScope(tr.folder)) rows.push(row(i));
+    });
     for (const f of p.folders) {
+      if (scope && !scope.has(f.id)) continue;
       const mine = p.tracks.map((tr, i) => (tr.folder === f.id ? i : -1)).filter((i) => i >= 0);
       if (!mine.length) continue;
       const open = this.openFolders.has(f.id);

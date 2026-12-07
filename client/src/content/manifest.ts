@@ -43,6 +43,8 @@ export interface AudioEntry {
    * too large for the repository, so the build never sees them to fingerprint. See scripts/chant-library.mjs.)
    */
   cdn?: string;
+  /** Original source filename (often Chinese), kept for cataloguing; not used for playback. */
+  original?: string;
 }
 
 /** A folder of a list (the chants'): entries name it by its id, and are shown under it in the list's order. */
@@ -107,7 +109,15 @@ const cdnOnly = (folder: string, e: AudioEntry) => `${CDN_HOME}/${e.cdn}/${folde
  * A chant's (or any listed recording's) link: one kept on the CDN only, by the fingerprint its entry carries. (In local
  * dev it's tried from this computer first: the CDN hasn't got a new one until it's uploaded.)
  */
-export const audioUrl = (folder: string, e: AudioEntry) => (e.cdn && !import.meta.env.DEV ? cdnOnly(folder, e) : assetUrl(folder, e.file));
+/**
+ * A chant's link. Library recordings (`file: "library/…"`) stay CDN-only via `cdn`.
+ * Git-tracked rituals live under /assets/rituals/ (`file: "rituals/…"`), outside the chants folder.
+ */
+export const audioUrl = (folder: string, e: AudioEntry) => {
+  if (e.cdn && !import.meta.env.DEV) return cdnOnly(folder, e);
+  if (e.file.startsWith('rituals/')) return assetUrl('rituals', e.file.slice('rituals/'.length));
+  return assetUrl(folder, e.file);
+};
 /** Where else to try a recording that failed from `url`: our own server after the CDN; for one kept on the CDN only, the CDN after our own. */
 export const audioAltUrl = (folder: string, e: AudioEntry, url: string) => ownServerUrl(url) ?? (e.cdn && !url.startsWith(`${CDN_HOME}/`) ? cdnOnly(folder, e) : null);
 /** For a file that failed from the CDN (not uploaded yet, say): the same file from our own server (null if it wasn't a CDN one). */

@@ -358,7 +358,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     },
     onSeatAction: (a) => seat.action(a),
     onStandAction: (a) => phase === 'play' && !circle.active && !landing && !cloud.riding && !bodhiBell.active && seat.standAction(a),
-    onChants: () => chantPanel.show(!chantPanel.isOpen),
+    onChants: () => (chantPanel.isOpen ? chantPanel.show(false) : chantPanel.showAll()),
     onFastTravel: () => (insideHall() && !bigMap.isOpen ? hud.toast(t('travel.inside')) : openMap()),
     onMap: openMap,
     onPrompt: () => (circle.active ? circle.pressE() : gw.controlling ? gw.pressE() : seat.seated ? seat.deityView?.active ? seat.deityView.close() : seat.viewDeity() : useInteraction()),
@@ -533,7 +533,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const seat: SeatSession = new SeatSession({ ctx, net, player, rig, hud, mala, sutra });
   seat.deityView = new DeityViewer(scene, uiEl, renderer.domElement, (s) => rig.lookAlong(s.yaw, 0.18, 3.4), player.avatar); // (E on a hall cushion: look at the altar's deities)
   seat.liveRoom = new LiveRoom(net, () => me, (on) => (ambient.hush(on), seat.seatPrompt())); // (a cushion in a hall whose live session is open, from 20 min before: Join, the meeting in the game, the music hushed meanwhile; a curved "Zoom" pane before your face meanwhile, seen by all)
-  seat.deityView.onChants = () => chantPanel.show(!chantPanel.isOpen); // (the cultivation's bottom bar: choose the deity's mantra)
+  seat.deityView.onChants = () => { // (cultivation's 梵唄: only this deity's folder)
+    if (chantPanel.isOpen) return void chantPanel.show(false);
+    const id = seat.deityView?.focusedDeity;
+    if (id) chantPanel.showForDeity(id);
+    else chantPanel.showAll();
+  };
+  seat.deityView.onLeaveCult = () => chantPanel.show(false);
   seat.deityView.beads = { // (the cultivation's bottom bar: the seat's own beads, counted with its ◀ ▶ or ← →)
     toggle: () => (seat.setFocus('beads'), seat.beadsOut),
     step: (d) => mala.step(d),

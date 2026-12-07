@@ -72,10 +72,12 @@ export class DeityViewer {
   /** How to cultivate: shown once the void has come in, each time (Begin, Enter or Space puts it away). */
   private guide: HTMLElement;
   private guideShown = false;
-  /** The cultivation's bottom bar: Chants (the same list as the seat bar's: the deity's mantra is chosen there) and the way out. */
+  /** The cultivation's bottom bar: Chants (scoped to this deity's folder) and the way out. */
   private cultBar: HTMLElement;
   /** Opens or shuts the chants list (game.ts sets it). */
   onChants: (() => void) | null = null;
+  /** Cultivation fully ended (game.ts: shut the chant list if it was open). */
+  onLeaveCult: (() => void) | null = null;
   /** The prayer beads, from the cultivation's bottom bar (game.ts: the seat's own, so the count carries on); `toggle` says whether they're out now. */
   beads: { toggle: () => boolean; step: (d: 1 | -1) => void; label: () => string } | null = null;
   private beadsOn = false;
@@ -110,6 +112,10 @@ export class DeityViewer {
   private fov0 = 0;
   private zhNames: Record<string, string> | null = null;
   get cultivating() { return this.cult !== 'off'; }
+  /** The altar deity currently in view (null when the viewer is shut). */
+  get focusedDeity(): DeityId | null {
+    return this.active ? this.ids[this.index] ?? null : null;
+  }
   /** The void scene to draw over the world (null when the cultivation isn't under way), and whether it covers the world entirely. */
   get voidScene() { return this.void && this.voidK > 0.001 ? this.void.scene : null; }
   get worldHidden() { return this.voidK >= 0.999; }
@@ -459,6 +465,7 @@ export class DeityViewer {
     this.toggleBeads(false);
     this.beadsOn = false;
     this.beadBar.classList.add('hidden');
+    this.onLeaveCult?.();
   }
 
   private get guideOpen() { return !this.guide.classList.contains('hidden'); }
