@@ -19,9 +19,7 @@ export class ChantPanel {
   private open = false;
   /** Top-level deity (folder) ids standing open. */
   private openDeities = new Set<string>();
-  /** Kind rows open under a deity: `folderId:chants` / `folderId:rituals`. */
-  private openKinds = new Set<string>();
-  private lastKindKey: string | undefined;
+  private lastFolder: string | undefined;
   /** While set, only these deity folders are listed (cultivation). `null` = the full library. */
   private scopeFolders: Set<string> | null = null;
 
@@ -73,21 +71,16 @@ export class ChantPanel {
     return this.open;
   }
 
-  private kindKey(folder: string, section: string) {
-    return `${folder}:${section}`;
-  }
-
   /** Open the full library (seat / standing 梵唄). */
   showAll() {
     this.scopeFolders = null;
     this.show(true);
   }
 
-  /** Open the list at folder `id` (the meditation music, from a mat by the falls): that deity open, chants kind open. */
+  /** Open the list at folder `id` (the meditation music, from a mat by the falls). */
   showFolder(id: string) {
     this.scopeFolders = null;
     this.openDeities.add(id);
-    this.openKinds.add(this.kindKey(id, 'chants'));
     this.show(true);
     this.list.querySelector<HTMLElement>(`[data-folder="${id}"]`)?.scrollIntoView({ block: 'start' });
   }
@@ -96,11 +89,7 @@ export class ChantPanel {
   showForDeity(id: DeityId) {
     const folders = chantFoldersForDeity(id);
     this.scopeFolders = new Set(folders);
-    for (const f of folders) {
-      this.openDeities.add(f);
-      this.openKinds.add(this.kindKey(f, 'chants'));
-      this.openKinds.add(this.kindKey(f, 'rituals'));
-    }
+    for (const f of folders) this.openDeities.add(f);
     this.show(true);
   }
 
@@ -155,18 +144,14 @@ export class ChantPanel {
       this.list.replaceChildren(h('li', { class: 'muted' }, t('chant.empty')));
       return;
     }
-    const row = (i: number, deep = false) => {
+    const row = (i: number, sub = false) => {
       const tr = p.tracks[i];
-      return h('li', { class: deep ? 'list-sub list-sub-deep' : 'list-sub' }, h('button', { class: `list-btn${i === p.index ? ' active' : ''}`, onclick: () => p.play(i) }, `${i === p.index && p.playing ? '♪ ' : ''}${localized(tr.title)}`));
+      return h('li', { class: sub ? 'list-sub' : '' }, h('button', { class: `list-btn${i === p.index ? ' active' : ''}`, onclick: () => p.play(i) }, `${i === p.index && p.playing ? '♪ ' : ''}${localized(tr.title)}`));
     };
-    const onTr = p.tracks[p.index];
-    const onKind = onTr?.folder ? this.kindKey(onTr.folder, onTr.section) : undefined;
-    if (onKind !== this.lastKindKey) {
-      this.lastKindKey = onKind;
-      if (onKind && onTr?.folder && inScope(onTr.folder)) {
-        this.openDeities.add(onTr.folder);
-        this.openKinds.add(onKind);
-      }
+    const on = p.tracks[p.index]?.folder;
+    if (on !== this.lastFolder) {
+      this.lastFolder = on;
+      if (on && inScope(on)) this.openDeities.add(on);
     }
 
     const folderIds = new Set(p.folders.map((f) => f.id));
@@ -174,45 +159,27 @@ export class ChantPanel {
       if (scope && !scope.has(f.id)) return false;
       return p.tracks.some((tr) => tr.folder === f.id);
     });
-    // One deity in scope: its name is the panel title; skip the redundant deity row.
+    // One deity in scope: its name is the panel title; list tracks flat (rituals then chants).
     const sole = visibleFolders.length === 1 ? visibleFolders[0] : null;
     this.titleEl.textContent = sole ? localized(sole.title) : t('chant.title');
 
     const rows: HTMLElement[] = [];
-
-    // Unfoldered tracks (rare): above the deity list
     p.tracks.forEach((tr, i) => {
       if ((!tr.folder || !folderIds.has(tr.folder)) && inScope(tr.folder)) rows.push(row(i));
     });
 
-    const appendKinds = (folderId: string, mine: number[], nest: boolean) => {
-      for (const sec of p.sections) {
-        const kindMine = mine.filter((i) => p.tracks[i].section === sec.id);
-        if (!kindMine.length) continue;
-        const k = this.kindKey(folderId, sec.id);
-        const kindOpen = this.openKinds.has(k);
-        rows.push(h('li', { 'data-kind': k }, h('button', { class: `list-btn list-section${nest ? ' list-sub' : ''}${onKind === k ? ' has-active' : ''}`, 'aria-expanded': String(kindOpen), onclick: () => {
-          if (!this.openKinds.delete(k)) this.openKinds.add(k);
-          this.render();
-        } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, kindOpen ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, t(sec.titleKey)), h('span', { class: 'list-folder-count' }, String(kindMine.length)))));
-        if (kindOpen) rows.push(...kindMine.map((i) => row(i, nest)));
-      }
-    };
-
     for (const f of visibleFolders) {
       const mine = p.tracks.map((tr, i) => (tr.folder === f.id ? i : -1)).filter((i) => i >= 0);
       if (sole) {
-        // Title already names the deity: list 梵唄 / 儀軌 as the first rows.
-        appendKinds(f.id, mine, false);
+        rows.push(...mine.map((i) => row(i)));
         continue;
       }
-      const deityOpen = this.openDeities.has(f.id);
-      const deityActive = onTr?.folder === f.id;
-      rows.push(h('li', { 'data-folder': f.id }, h('button', { class: `list-btn list-folder${deityActive ? ' has-active' : ''}`, 'aria-expanded': String(deityOpen), onclick: () => {
+      const open = this.openDeities.has(f.id);
+      rows.push(h('li', { 'data-folder': f.id }, h('button', { class: `list-btn list-folder${on === f.id ? ' has-active' : ''}`, 'aria-expanded': String(open), onclick: () => {
         if (!this.openDeities.delete(f.id)) this.openDeities.add(f.id);
         this.render();
-      } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, deityOpen ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));
-      if (deityOpen) appendKinds(f.id, mine, true);
+      } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));
+      if (open) rows.push(...mine.map((i) => row(i, true)));
     }
     this.list.replaceChildren(...rows);
   }
