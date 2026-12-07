@@ -54,17 +54,29 @@ export class ChantPlayer {
 
   async init() {
     const lib = await loadChantLibrary();
-    const pack = (id: ChantSection['id'], titleKey: ChantSection['titleKey'], cat: AudioCatalog): { section: ChantSection; tracks: ChantTrack[] } => {
-      const at = new Map(cat.folders.map((f, i) => [f.id, i]));
-      const rank = (e: AudioEntry) => at.get(e.folder ?? '') ?? -1;
-      const tracks = [...cat.items].sort((a, b) => rank(a) - rank(b)).map((e) => ({ ...e, section: id }));
-      return { section: { id, titleKey, folders: cat.folders }, tracks };
-    };
+    const pack = (id: ChantSection['id'], titleKey: ChantSection['titleKey'], cat: AudioCatalog): ChantSection & { tracks: ChantTrack[] } => ({
+      id,
+      titleKey,
+      folders: cat.folders,
+      tracks: cat.items.map((e) => ({ ...e, section: id })),
+    });
     const a = pack('chants', 'chant.section.chants', lib.chants);
     const b = pack('rituals', 'chant.section.rituals', lib.rituals);
-    this.sections = [a, b].filter((p) => p.tracks.length > 0).map((p) => p.section);
-    this.tracks = [...a.tracks, ...b.tracks];
-    this.folders = this.sections.flatMap((s) => s.folders);
+    this.sections = [a, b].filter((s) => s.tracks.length > 0).map(({ id, titleKey, folders }) => ({ id, titleKey, folders }));
+    // Panel order: deity by deity (chants folder order, then any ritual-only), under each: chants then rituals.
+    const folderById = new Map<string, ListFolder>();
+    for (const f of [...a.folders, ...b.folders]) if (!folderById.has(f.id)) folderById.set(f.id, f);
+    this.folders = [...folderById.values()];
+    const byFolder = (tracks: ChantTrack[], folder: string | undefined) => tracks.filter((tr) => (tr.folder ?? '') === (folder ?? ''));
+    const ordered: ChantTrack[] = [];
+    for (const f of this.folders) {
+      ordered.push(...byFolder(a.tracks, f.id), ...byFolder(b.tracks, f.id));
+    }
+    ordered.push(...byFolder(a.tracks, undefined).filter((tr) => !tr.folder), ...byFolder(b.tracks, undefined).filter((tr) => !tr.folder));
+    // (items whose folder id isn't in either catalogue still appear, after the named folders)
+    const seen = new Set(ordered);
+    for (const tr of [...a.tracks, ...b.tracks]) if (!seen.has(tr)) ordered.push(tr);
+    this.tracks = ordered;
     this.changed();
   }
 

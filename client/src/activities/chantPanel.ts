@@ -8,6 +8,7 @@ import { h } from '../ui/dom';
 /** Chant list + transport controls. Playback continues while the panel is hidden. */
 export class ChantPanel {
   readonly el: HTMLElement;
+  private titleEl: HTMLElement;
   private list: HTMLElement;
   private playBtn: HTMLButtonElement;
   private loopBtn: HTMLButtonElement;
@@ -16,16 +17,17 @@ export class ChantPanel {
   private lengthEl: HTMLElement;
   private dragging = false;
   private open = false;
-  /** Open folder keys as `sectionId:folderId` (chants and rituals can share a folder id). */
-  private openFolders = new Set<string>();
-  /** Sections standing open (chants / rituals). Both start open. */
-  private openSections = new Set<string>(['chants', 'rituals']);
-  private lastFolderKey: string | undefined;
-  /** While set, only these folders are listed (cultivation: this deity's mantras). `null` = the full library. */
+  /** Top-level deity (folder) ids standing open. */
+  private openDeities = new Set<string>();
+  /** Kind rows open under a deity: `folderId:chants` / `folderId:rituals`. */
+  private openKinds = new Set<string>();
+  private lastKindKey: string | undefined;
+  /** While set, only these deity folders are listed (cultivation). `null` = the full library. */
   private scopeFolders: Set<string> | null = null;
 
   constructor(parent: HTMLElement, private player: ChantPlayer) {
     this.list = h('ul', { class: 'list' });
+    this.titleEl = h('div', { class: 'panel-title' }, t('chant.title'));
     // say what they do: 「▶ 開始」/「❚❚ 停止」, 「↻ 循環」 (lit while on)
     this.playBtn = h('button', { class: 'icon-btn chant-main', onclick: () => this.togglePlay() }) as HTMLButtonElement;
     this.loopBtn = h('button', { class: 'icon-btn', i18nTitle: 'chant.loop', onclick: () => {
@@ -50,7 +52,7 @@ export class ChantPanel {
       'aside',
       { class: 'panel chant-panel hidden' },
       // a close button of its own, like the sutra reader's (on a phone there's no Esc key; the chant keeps playing)
-      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title', i18n: 'chant.title' }), h('button', { class: 'icon-btn', i18nTitle: 'common.close', onclick: () => this.show(false) }, '✕')),
+      h('div', { class: 'panel-head' }, this.titleEl, h('button', { class: 'icon-btn', i18nTitle: 'common.close', onclick: () => this.show(false) }, '✕')),
       this.list,
       h('div', { class: 'chant-progress' }, this.timeEl, this.seekBar, this.lengthEl),
       h(
@@ -71,8 +73,8 @@ export class ChantPanel {
     return this.open;
   }
 
-  private folderKey(section: string, folder: string) {
-    return `${section}:${folder}`;
+  private kindKey(folder: string, section: string) {
+    return `${folder}:${section}`;
   }
 
   /** Open the full library (seat / standing 梵唄). */
@@ -81,22 +83,23 @@ export class ChantPanel {
     this.show(true);
   }
 
-  /** Open the list at folder `id` (the meditation music, from a mat by the falls): that folder open, and in view. */
+  /** Open the list at folder `id` (the meditation music, from a mat by the falls): that deity open, chants kind open. */
   showFolder(id: string) {
     this.scopeFolders = null;
-    this.openSections.add('chants');
-    this.openFolders.add(this.folderKey('chants', id));
+    this.openDeities.add(id);
+    this.openKinds.add(this.kindKey(id, 'chants'));
     this.show(true);
-    this.list.querySelector<HTMLElement>(`[data-folder="${this.folderKey('chants', id)}"]`)?.scrollIntoView({ block: 'start' });
+    this.list.querySelector<HTMLElement>(`[data-folder="${id}"]`)?.scrollIntoView({ block: 'start' });
   }
 
-  /** Open only the chant folder(s) for this deity (cultivation's 梵唄). */
+  /** Open only this deity's folders (cultivation's 梵唄). */
   showForDeity(id: DeityId) {
     const folders = chantFoldersForDeity(id);
     this.scopeFolders = new Set(folders);
-    for (const sec of this.player.sections) {
-      this.openSections.add(sec.id);
-      for (const f of folders) this.openFolders.add(this.folderKey(sec.id, f));
+    for (const f of folders) {
+      this.openDeities.add(f);
+      this.openKinds.add(this.kindKey(f, 'chants'));
+      this.openKinds.add(this.kindKey(f, 'rituals'));
     }
     this.show(true);
   }
@@ -148,52 +151,68 @@ export class ChantPanel {
     const scope = this.scopeFolders;
     const inScope = (folder?: string) => !scope || (!!folder && scope.has(folder));
     if (!p.tracks.length || (scope && !this.scopedIndices().length)) {
+      this.titleEl.textContent = t('chant.title');
       this.list.replaceChildren(h('li', { class: 'muted' }, t('chant.empty')));
       return;
     }
-    const row = (i: number, sub = false) => {
+    const row = (i: number, deep = false) => {
       const tr = p.tracks[i];
-      return h('li', { class: sub ? 'list-sub' : '' }, h('button', { class: `list-btn${i === p.index ? ' active' : ''}`, onclick: () => p.play(i) }, `${i === p.index && p.playing ? '♪ ' : ''}${localized(tr.title)}`));
+      return h('li', { class: deep ? 'list-sub list-sub-deep' : 'list-sub' }, h('button', { class: `list-btn${i === p.index ? ' active' : ''}`, onclick: () => p.play(i) }, `${i === p.index && p.playing ? '♪ ' : ''}${localized(tr.title)}`));
     };
     const onTr = p.tracks[p.index];
-    const onKey = onTr?.folder ? this.folderKey(onTr.section, onTr.folder) : undefined;
-    if (onKey !== this.lastFolderKey) {
-      this.lastFolderKey = onKey;
-      if (onKey && onTr?.folder && inScope(onTr.folder)) {
-        this.openFolders.add(onKey);
-        this.openSections.add(onTr.section);
+    const onKind = onTr?.folder ? this.kindKey(onTr.folder, onTr.section) : undefined;
+    if (onKind !== this.lastKindKey) {
+      this.lastKindKey = onKind;
+      if (onKind && onTr?.folder && inScope(onTr.folder)) {
+        this.openDeities.add(onTr.folder);
+        this.openKinds.add(onKind);
       }
     }
-    const rows: HTMLElement[] = [];
-    for (const sec of p.sections) {
-      const secTracks = p.tracks.map((tr, i) => (tr.section === sec.id ? i : -1)).filter((i) => i >= 0);
-      const visible = secTracks.filter((i) => inScope(p.tracks[i].folder));
-      if (!visible.length) continue;
-      const secOpen = this.openSections.has(sec.id);
-      const secHasActive = onTr?.section === sec.id;
-      rows.push(h('li', { 'data-section': sec.id }, h('button', { class: `list-btn list-section${secHasActive ? ' has-active' : ''}`, 'aria-expanded': String(secOpen), onclick: () => {
-        if (!this.openSections.delete(sec.id)) this.openSections.add(sec.id);
-        this.render();
-      } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, secOpen ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, t(sec.titleKey)), h('span', { class: 'list-folder-count' }, String(visible.length)))));
-      if (!secOpen) continue;
 
-      const folderIds = new Set(sec.folders.map((f) => f.id));
-      for (const i of visible) {
-        const tr = p.tracks[i];
-        if (!tr.folder || !folderIds.has(tr.folder)) rows.push(row(i, true));
-      }
-      for (const f of sec.folders) {
-        if (scope && !scope.has(f.id)) continue;
-        const mine = visible.filter((i) => p.tracks[i].folder === f.id);
-        if (!mine.length) continue;
-        const key = this.folderKey(sec.id, f.id);
-        const open = this.openFolders.has(key);
-        rows.push(h('li', { 'data-folder': key }, h('button', { class: `list-btn list-folder${onKey === key ? ' has-active' : ''}`, 'aria-expanded': String(open), onclick: () => {
-          if (!this.openFolders.delete(key)) this.openFolders.add(key);
+    const folderIds = new Set(p.folders.map((f) => f.id));
+    const visibleFolders = p.folders.filter((f) => {
+      if (scope && !scope.has(f.id)) return false;
+      return p.tracks.some((tr) => tr.folder === f.id);
+    });
+    // One deity in scope: its name is the panel title; skip the redundant deity row.
+    const sole = visibleFolders.length === 1 ? visibleFolders[0] : null;
+    this.titleEl.textContent = sole ? localized(sole.title) : t('chant.title');
+
+    const rows: HTMLElement[] = [];
+
+    // Unfoldered tracks (rare): above the deity list
+    p.tracks.forEach((tr, i) => {
+      if ((!tr.folder || !folderIds.has(tr.folder)) && inScope(tr.folder)) rows.push(row(i));
+    });
+
+    const appendKinds = (folderId: string, mine: number[], nest: boolean) => {
+      for (const sec of p.sections) {
+        const kindMine = mine.filter((i) => p.tracks[i].section === sec.id);
+        if (!kindMine.length) continue;
+        const k = this.kindKey(folderId, sec.id);
+        const kindOpen = this.openKinds.has(k);
+        rows.push(h('li', { 'data-kind': k }, h('button', { class: `list-btn list-section${nest ? ' list-sub' : ''}${onKind === k ? ' has-active' : ''}`, 'aria-expanded': String(kindOpen), onclick: () => {
+          if (!this.openKinds.delete(k)) this.openKinds.add(k);
           this.render();
-        } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));
-        if (open) rows.push(...mine.map((i) => row(i, true)));
+        } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, kindOpen ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, t(sec.titleKey)), h('span', { class: 'list-folder-count' }, String(kindMine.length)))));
+        if (kindOpen) rows.push(...kindMine.map((i) => row(i, nest)));
       }
+    };
+
+    for (const f of visibleFolders) {
+      const mine = p.tracks.map((tr, i) => (tr.folder === f.id ? i : -1)).filter((i) => i >= 0);
+      if (sole) {
+        // Title already names the deity: list 梵唄 / 儀軌 as the first rows.
+        appendKinds(f.id, mine, false);
+        continue;
+      }
+      const deityOpen = this.openDeities.has(f.id);
+      const deityActive = onTr?.folder === f.id;
+      rows.push(h('li', { 'data-folder': f.id }, h('button', { class: `list-btn list-folder${deityActive ? ' has-active' : ''}`, 'aria-expanded': String(deityOpen), onclick: () => {
+        if (!this.openDeities.delete(f.id)) this.openDeities.add(f.id);
+        this.render();
+      } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, deityOpen ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));
+      if (deityOpen) appendKinds(f.id, mine, true);
     }
     this.list.replaceChildren(...rows);
   }
