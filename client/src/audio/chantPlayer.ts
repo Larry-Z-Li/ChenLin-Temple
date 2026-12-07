@@ -1,12 +1,24 @@
 import { saveSettings, settings } from '../config/settings';
-import { audioAltUrl, audioUrl, loadChants, type AudioEntry, type ListFolder } from '../content/manifest';
+import { audioAltUrl, audioUrl, loadChantLibrary, type AudioCatalog, type AudioEntry, type ListFolder } from '../content/manifest';
 import { damp } from '../core/math';
 import { audioCtx } from './sfx';
 
-/** Chant playback. Runs alongside silence / beads / sutra reading. */
+/** A top-level section of the 梵唄 panel: chants, or rituals. */
+export type ChantSection = {
+  id: 'chants' | 'rituals';
+  /** i18n key for the section heading */
+  titleKey: 'chant.section.chants' | 'chant.section.rituals';
+  folders: ListFolder[];
+};
+
+export type ChantTrack = AudioEntry & { section: ChantSection['id'] };
+
+/** Chant + ritual playback. Runs alongside silence / beads / sutra reading. */
 export class ChantPlayer {
-  /** The chants, in the list's order: those in no folder, then folder by folder (so next and previous go down the list as shown). */
-  tracks: AudioEntry[] = [];
+  /** Flat list in panel order: chants (by folder), then rituals (by folder). */
+  tracks: ChantTrack[] = [];
+  sections: ChantSection[] = [];
+  /** @deprecated Prefer `sections`; kept as the union of section folders for older callers. */
   folders: ListFolder[] = [];
   index = -1;
   /** Repeat the current chant (on by default: a mantra goes round and round). */
@@ -41,11 +53,18 @@ export class ChantPlayer {
   }
 
   async init() {
-    const { folders, items } = await loadChants();
-    const at = new Map(folders.map((f, i) => [f.id, i]));
-    const rank = (e: AudioEntry) => at.get(e.folder ?? '') ?? -1;
-    this.folders = folders;
-    this.tracks = [...items].sort((a, b) => rank(a) - rank(b)); // (a stable sort: each folder's stay in the order given)
+    const lib = await loadChantLibrary();
+    const pack = (id: ChantSection['id'], titleKey: ChantSection['titleKey'], cat: AudioCatalog): { section: ChantSection; tracks: ChantTrack[] } => {
+      const at = new Map(cat.folders.map((f, i) => [f.id, i]));
+      const rank = (e: AudioEntry) => at.get(e.folder ?? '') ?? -1;
+      const tracks = [...cat.items].sort((a, b) => rank(a) - rank(b)).map((e) => ({ ...e, section: id }));
+      return { section: { id, titleKey, folders: cat.folders }, tracks };
+    };
+    const a = pack('chants', 'chant.section.chants', lib.chants);
+    const b = pack('rituals', 'chant.section.rituals', lib.rituals);
+    this.sections = [a, b].filter((p) => p.tracks.length > 0).map((p) => p.section);
+    this.tracks = [...a.tracks, ...b.tracks];
+    this.folders = this.sections.flatMap((s) => s.folders);
     this.changed();
   }
 

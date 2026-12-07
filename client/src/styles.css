@@ -147,7 +147,8 @@ body.reading .minimap { display: none; }
 .list-btn.active { border-color: var(--accent); }
 /* a folder of a list (the chants'): its name opens and shuts it; what's in it is set in a little */
 .list-folder { display: flex; align-items: center; gap: 8px; background: none; font-weight: 600; color: var(--gold); }
-.list-folder.has-active .list-folder-name::after { content: ' ♪'; }
+.list-section { display: flex; align-items: center; gap: 8px; background: none; font-weight: 700; color: var(--ink); letter-spacing: 0.04em; }
+.list-folder.has-active .list-folder-name::after, .list-section.has-active .list-folder-name::after { content: ' ♪'; }
 .list-folder-mark { flex: none; width: 1em; opacity: 0.7; }
 .list-folder-name { flex: 1; min-width: 0; }
 .list-folder-count { flex: none; font-weight: 400; font-size: 12px; color: var(--muted); }

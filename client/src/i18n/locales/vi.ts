@@ -368,6 +368,8 @@ const vi: Record<I18nKey, string> = {
   'sutra.canonTerms': "Thông báo bản quyền của CBETA",
 
   'chant.title': "Tụng niệm",
+  'chant.section.chants': "Tụng niệm",
+  'chant.section.rituals': "Pháp hội · Nghi quỹ",
   'merit.title': "Công đức",
   'circ.lap': "Nhiễu tháp: {n} vòng",
   'notice.update': "Chùa sẽ được cập nhật sau {t}. Bạn sẽ tự động kết nối lại; không mất gì cả.",

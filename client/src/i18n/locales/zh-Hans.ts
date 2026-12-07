@@ -369,6 +369,8 @@ const zhHans: Record<I18nKey, string> = {
   'sutra.canonTerms': "CBETA 版权宣告",
 
   'chant.title': '梵呗',
+  'chant.section.chants': '梵呗',
+  'chant.section.rituals': '法会・仪轨',
   'merit.title': '功德',
   'circ.lap': '绕塔 {n} 圈',
   'notice.update': '寺院将于 {t} 后更新，届时会自动重新连接，不会丢失任何东西。',

@@ -368,6 +368,8 @@ const th: Record<I18nKey, string> = {
   'sutra.canonTerms': "ประกาศลิขสิทธิ์ของ CBETA",
 
   'chant.title': "บทสวด",
+  'chant.section.chants': "บทสวด",
+  'chant.section.rituals': "พิธีกรรม",
   'merit.title': "บุญ",
   'circ.lap': "เวียนรอบเจดีย์: {n}",
   'notice.update': "วัดจะอัปเดตในอีก {t} คุณจะเชื่อมต่อใหม่เองโดยอัตโนมัติ ไม่มีอะไรสูญหาย",

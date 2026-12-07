@@ -369,6 +369,8 @@ const ko: Record<I18nKey, string> = {
   'sutra.canonTerms': "CBETA 저작권 안내",
 
   'chant.title': '염불',
+  'chant.section.chants': '염불',
+  'chant.section.rituals': '법회・의궤',
   'merit.title': '공덕',
   'circ.lap': '탑돌이: {n}바퀴',
   'notice.update': '{t} 후에 절이 업데이트됩니다. 자동으로 다시 연결되며 잃는 것은 없습니다.',

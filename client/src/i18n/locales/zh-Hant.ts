@@ -369,6 +369,8 @@ const zhHant: Record<I18nKey, string> = {
   'sutra.canonTerms': "CBETA 版權宣告",
 
   'chant.title': '梵唄',
+  'chant.section.chants': '梵唄',
+  'chant.section.rituals': '法會・儀軌',
   'merit.title': '功德',
   'circ.lap': '繞塔 {n} 圈',
   'notice.update': '寺院將於 {t} 後更新，屆時會自動重新連線，不會遺失任何東西。',

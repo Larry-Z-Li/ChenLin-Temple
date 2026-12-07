@@ -1,0 +1,357 @@
+{
+  "folders": [
+    {
+      "id": "guanyin",
+      "title": {
+        "en": "Guanyin (Avalokiteśvara)",
+        "zh-Hant": "觀音",
+        "zh-Hans": "观音",
+        "ja": "観音",
+        "ko": "관음",
+        "vi": "Quán Âm",
+        "th": "พระโพธิสัตว์กวนอิม"
+      }
+    },
+    {
+      "id": "marici",
+      "title": {
+        "en": "Mārīcī",
+        "zh-Hant": "摩利支天",
+        "zh-Hans": "摩利支天",
+        "ja": "摩利支天",
+        "ko": "마리지천",
+        "vi": "Ma Lợi Chi Thiên",
+        "th": "พระมารีจี"
+      }
+    },
+    {
+      "id": "dizang",
+      "title": {
+        "en": "Kṣitigarbha",
+        "zh-Hant": "地藏",
+        "zh-Hans": "地藏",
+        "ja": "地蔵",
+        "ko": "지장",
+        "vi": "Địa Tạng",
+        "th": "พระกษิติครรภ์"
+      }
+    },
+    {
+      "id": "cundi",
+      "title": {
+        "en": "Cundī",
+        "zh-Hant": "準提",
+        "zh-Hans": "准提",
+        "ja": "准胝",
+        "ko": "준제",
+        "vi": "Chuẩn Đề",
+        "th": "พระจุนที"
+      }
+    },
+    {
+      "id": "changshou",
+      "title": {
+        "en": "Longevity · Medicine Buddha",
+        "zh-Hant": "長壽・藥師",
+        "zh-Hans": "长寿・药师",
+        "ja": "長寿・薬師",
+        "ko": "장수・약사",
+        "vi": "Trường Thọ · Dược Sư",
+        "th": "อายุยืน · พระไภษัชยคุรุ"
+      }
+    },
+    {
+      "id": "fo",
+      "title": {
+        "en": "Buddhas",
+        "zh-Hant": "諸佛",
+        "zh-Hans": "诸佛",
+        "ja": "諸仏",
+        "ko": "제불",
+        "vi": "Chư Phật",
+        "th": "พระพุทธเจ้า"
+      }
+    },
+    {
+      "id": "mingwang",
+      "title": {
+        "en": "Wisdom Kings · Protectors",
+        "zh-Hant": "明王・護法",
+        "zh-Hans": "明王・护法",
+        "ja": "明王・護法",
+        "ko": "명왕・호법",
+        "vi": "Minh Vương · Hộ Pháp",
+        "th": "วิทยาราชา · ธรรมบาล"
+      }
+    },
+    {
+      "id": "jing",
+      "title": {
+        "en": "Sutras · Prayers · Holy Names",
+        "zh-Hant": "經・祈願・寶號",
+        "zh-Hans": "经・祈愿・宝号",
+        "ja": "経・祈願・宝号",
+        "ko": "경・기원・보호",
+        "vi": "Kinh · Cầu Nguyện · Bảo Hiệu",
+        "th": "พระสูตร · บทอธิษฐาน · พระนาม"
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "guanyin-pumen-chapter",
+      "folder": "guanyin",
+      "title": {
+        "en": "Universal Gate Chapter of Avalokiteśvara Bodhisattva",
+        "zh-Hant": "觀世音菩薩普門品",
+        "zh-Hans": "观世音菩萨普门品",
+        "ja": "観世音菩薩普門品",
+        "ko": "관세음보살 보문품",
+        "vi": "Phẩm Phổ Môn Quán Thế Âm Bồ Tát",
+        "th": "บทประตูสากลแห่งพระอวโลกิเตศวรโพธิสัตว์"
+      },
+      "file": "guanyin-pumen-chapter.m4a",
+      "original": "觀世音菩薩普門品 观世音菩萨普门品.m4a"
+    },
+    {
+      "id": "marici-sutra-kumarajiva",
+      "folder": "marici",
+      "title": {
+        "en": "Sūtra of Mārīcī Spoken by the Buddha (trans. Kumārajīva)",
+        "zh-Hant": "佛說摩利支天經（姚秦三藏法師鳩摩羅什譯）",
+        "zh-Hans": "佛说摩利支天经（姚秦三藏法师鸠摩罗什译）",
+        "ja": "仏説摩利支天経（鳩摩羅什訳）",
+        "ko": "불설 마리지천경 (구마라집 역)",
+        "vi": "Kinh Phật Thuyết Ma Lợi Chi Thiên (Cưu-ma-la-thập dịch)",
+        "th": "พระสูตรมารีจีที่พระพุทธเจ้าทรงแสดง (แปลโดยกุมารชีพ)"
+      },
+      "file": "marici-sutra-kumarajiva.m4a",
+      "original": "佛说摩利支天经姚秦三藏法师鸠摩罗什译.m4a"
+    },
+    {
+      "id": "marici-dunjia-invisibility-ritual",
+      "folder": "marici",
+      "title": {
+        "en": "Qimen Dunjia · Mārīcī Practice for Invisibility and Protection",
+        "zh-Hant": "佛家奇門遁甲・遁甲本尊摩利支天修法（隱遁一切災難）",
+        "zh-Hans": "佛家奇门遁甲・遁甲本尊摩利支天修法（隐遁一切灾难）",
+        "ja": "仏家奇門遁甲・摩利支天修法（隠遁）",
+        "ko": "불가 기문둔갑・마리지천 수법 (은둔)",
+        "vi": "Kỳ Môn Độn Giáp nhà Phật · Tu pháp Ma Lợi Chi Thiên (Ẩn độn)",
+        "th": "ฉีเหมินตุ้นเจี่ย · วิธีปฏิบัติมารีจีเพื่อเร้นกาย"
+      },
+      "file": "marici-dunjia-invisibility-ritual.m4a",
+      "original": "佛家奇门遁甲遁甲本尊摩利支天修法隐遁一切災难奇开得胜无人能见无人能害巨光天母.m4a"
+    },
+    {
+      "id": "cintamanicakra-cundi-assembly-ritual",
+      "folder": "guanyin",
+      "title": {
+        "en": "Cintāmaṇicakra Guanyin · Cundī Accomplishment Group-Practice Ritual",
+        "zh-Hant": "如意輪觀音準提佛母成就共修儀軌",
+        "zh-Hans": "如意轮观音准提佛母成就共修仪轨",
+        "ja": "如意輪観音・准胝仏母成就共修儀軌",
+        "ko": "여의륜관음・준제불모 성취 공수 의궤",
+        "vi": "Nghi quỹ cộng tu thành tựu Như Ý Luân Quán Âm · Chuẩn Đề Phật Mẫu",
+        "th": "พิธีกรรมร่วมปฏิบัติความสำเร็จจินตามณิจักรและจุนที"
+      },
+      "file": "cintamanicakra-cundi-assembly-ritual.m4a",
+      "original": "如意轮观音准提佛母成就共修仪规.m4a"
+    },
+    {
+      "id": "cundi-assembly-ritual",
+      "folder": "cundi",
+      "title": {
+        "en": "Cundī Buddha-Mother Accomplishment Group-Practice Ritual",
+        "zh-Hant": "準提佛母成就共修儀軌",
+        "zh-Hans": "准提佛母成就共修仪轨",
+        "ja": "准胝仏母成就共修儀軌",
+        "ko": "준제불모 성취 공수 의궤",
+        "vi": "Nghi quỹ cộng tu thành tựu Chuẩn Đề Phật Mẫu",
+        "th": "พิธีกรรมร่วมปฏิบัติความสำเร็จของพระแม่จุนที"
+      },
+      "file": "cundi-assembly-ritual.m4a",
+      "original": "准提佛母成就共修仪规.m4a"
+    },
+    {
+      "id": "rishu-sutra",
+      "folder": "fo",
+      "title": {
+        "en": "Adhyardhaśatikā · Sutra of the Adamantine Samaya of Great Bliss",
+        "zh-Hant": "理趣經・大樂金剛不空真實三麼耶經",
+        "zh-Hans": "理趣经・大乐金刚不空真实三么耶经",
+        "ja": "理趣経・大楽金剛不空真実三摩耶経",
+        "ko": "이취경・대락금강불공진실삼마야경",
+        "vi": "Kinh Lý Thú · Đại Lạc Kim Cương Bất Không Chân Thật Tam-ma-da",
+        "th": "พระสูตรรishu · สุขประเสริฐวัชระสัมมะยะ"
+      },
+      "file": "rishu-sutra.m4a",
+      "original": "理趣經＿大乐金刚不空真实三么耶经.m4a"
+    },
+    {
+      "id": "enmei-ksitigarbha-sutra",
+      "folder": "dizang",
+      "title": {
+        "en": "Sūtra of Kṣitigarbha Bodhisattva for Prolonging Life",
+        "zh-Hant": "佛說延命地藏菩薩經",
+        "zh-Hans": "佛说延命地藏菩萨经",
+        "ja": "仏説延命地蔵菩薩経",
+        "ko": "불설 연명지장보살경",
+        "vi": "Kinh Phật Thuyết Diên Mệnh Địa Tạng Bồ Tát",
+        "th": "พระสูตรกษิติครรภ์โพธิสัตว์เพื่อยืดอายุ"
+      },
+      "file": "enmei-ksitigarbha-sutra.m4a",
+      "original": "佛说延命地藏菩萨经.m4a"
+    },
+    {
+      "id": "guanyin-wish-heart-dharani-sutra",
+      "folder": "guanyin",
+      "title": {
+        "en": "Wish-Fulfilling Heart Dhāraṇī Sūtra of Avalokiteśvara (trans. Yijing)",
+        "zh-Hant": "佛說觀自在菩薩如意心陀羅尼呪經（唐三藏法師義淨譯）",
+        "zh-Hans": "佛说观自在菩萨如意心陀罗尼咒经（唐三藏法师义净译）",
+        "ja": "仏説観自在菩薩如意心陀羅尼呪経（義浄訳）",
+        "ko": "불설 관자재보살 여의심다라니주경 (의정 역)",
+        "vi": "Kinh Đà La Ni Như Ý Tâm Quán Tự Tại (Nghĩa Tịnh dịch)",
+        "th": "พระสูตรธารณีหัวใจสำเร็จสมปรารถนาของพระอวโลกิเตศวร"
+      },
+      "file": "guanyin-wish-heart-dharani-sutra.m4a",
+      "original": "佛說觀自在菩薩如意心陀羅尼呪經唐三藏法師義淨奉.m4a"
+    },
+    {
+      "id": "naga-king-dharma-seal-sutra",
+      "folder": "mingwang",
+      "title": {
+        "en": "Dharma-Seal Sūtra Spoken by the Buddha for the Sea Nāga King (trans. Yijing)",
+        "zh-Hant": "佛為海龍王說法印經（唐三藏法師義淨奉詔譯）",
+        "zh-Hans": "佛为海龙王说法印经（唐三藏法师义净奉诏译）",
+        "ja": "仏為海龍王説法印経（義浄訳）",
+        "ko": "불이해룡왕설법인경 (의정 역)",
+        "vi": "Kinh Phật Vì Hải Long Vương Thuyết Pháp Ấn (Nghĩa Tịnh dịch)",
+        "th": "พระสูตรตราธรรมที่ตรัสแก่พญานาคทะเล"
+      },
+      "file": "naga-king-dharma-seal-sutra.m4a",
+      "original": "佛为海龙王说法印经唐三藏法师义净奉制译.m4a"
+    },
+    {
+      "id": "amitayus-mahayana-dharani-sutra",
+      "folder": "changshou",
+      "title": {
+        "en": "Mahāyāna Dhāraṇī Sūtra of the Holy Amitāyus Wisdom",
+        "zh-Hant": "佛說聖者無量壽智大乘陀羅尼經",
+        "zh-Hans": "佛说圣者无量寿智大乘陀罗尼经",
+        "ja": "仏説聖者無量寿智大乗陀羅尼経",
+        "ko": "불설 성자 무량수지 대승다라니경",
+        "vi": "Kinh Đại Thừa Đà La Ni Thánh Giả Vô Lượng Thọ Trí",
+        "th": "พระสูตรธารณีมหาญาณพระอมิตายุสมหายาน"
+      },
+      "file": "amitayus-mahayana-dharani-sutra.m4a",
+      "original": "佛说圣者无量寿智大乘陀罗尼经辰霖伴你读经.m4a"
+    },
+    {
+      "id": "cintamanicakra-practice-ritual",
+      "folder": "guanyin",
+      "title": {
+        "en": "Cintāmaṇicakra Guanyin Practice Ritual",
+        "zh-Hant": "如意輪觀音修持儀軌",
+        "zh-Hans": "如意轮观音修持仪轨",
+        "ja": "如意輪観音修持儀軌",
+        "ko": "여의륜관음 수지 의궤",
+        "vi": "Nghi quỹ tu trì Như Ý Luân Quán Âm",
+        "th": "พิธีกรรมปฏิบัติจินตามณิจักรกวนอิม"
+      },
+      "file": "cintamanicakra-practice-ritual.m4a",
+      "original": "如意轮观音修持仪轨辰霖伴你读经第十三集.m4a"
+    },
+    {
+      "id": "mahakala-great-merit-dharani-sutra",
+      "folder": "mingwang",
+      "title": {
+        "en": "Mahākāla Great Merit Perfect Dhāraṇī Sūtra",
+        "zh-Hant": "佛說摩訶迦羅大黑天神大福德圓滿陀羅尼經",
+        "zh-Hans": "佛说摩诃迦罗大黑天神大福德圆满陀罗尼经",
+        "ja": "仏説摩訶迦羅大黒天神大福徳円満陀羅尼経",
+        "ko": "불설 마하가라 대흑천신 대복덕원만다라니경",
+        "vi": "Kinh Đà La Ni Đại Phúc Đức Viên Mãn Ma-ha-ca-la Đại Hắc Thiên",
+        "th": "พระสูตรธารณีบุญใหญ่แห่งพระมหาคาละ"
+      },
+      "file": "mahakala-great-merit-dharani-sutra.m4a",
+      "original": "佛说摩诃迦罗大黑天神大福德圆满陀罗尼经.m4a"
+    },
+    {
+      "id": "mahakala-wealth-practice-ritual",
+      "folder": "mingwang",
+      "title": {
+        "en": "Mahākāla Wealth Deity Practice Ritual",
+        "zh-Hant": "大黑天財神修法儀軌",
+        "zh-Hans": "大黑天财神修法仪轨",
+        "ja": "大黒天財神修法儀軌",
+        "ko": "대흑천 재신 수법 의궤",
+        "vi": "Nghi quỹ tu pháp Tài Thần Đại Hắc Thiên",
+        "th": "พิธีกรรมปฏิบัติเทพแห่งทรัพย์มหาคาละ"
+      },
+      "file": "mahakala-wealth-practice-ritual.m4a",
+      "original": "大黑天财神修法仪轨辰霖伴你读经第十集.m4a"
+    },
+    {
+      "id": "treasure-casket-seal-dharani",
+      "folder": "jing",
+      "title": {
+        "en": "Jeweled Casket Seal Dhāraṇī",
+        "zh-Hant": "寶篋印陀羅尼咒",
+        "zh-Hans": "宝箧印陀罗尼咒",
+        "ja": "宝篋印陀羅尼呪",
+        "ko": "보협인다라니주",
+        "vi": "Chú Bảo Khiếp Ấn Đà La Ni",
+        "th": "ธารณีตรารัตนกรัณฑ์"
+      },
+      "file": "treasure-casket-seal-dharani.m4a",
+      "original": "宝箧印陀罗尼咒.m4a"
+    },
+    {
+      "id": "huangdi-yinfu-jing",
+      "folder": "jing",
+      "title": {
+        "en": "Yellow Emperor’s Scripture of the Hidden Talisman",
+        "zh-Hant": "黃帝陰符經",
+        "zh-Hans": "黄帝阴符经",
+        "ja": "黄帝陰符経",
+        "ko": "황제음부경",
+        "vi": "Hoàng Đế Âm Phù Kinh",
+        "th": "คัมภีร์หยินฟู่ของจักรพรรดิเหลือง"
+      },
+      "file": "huangdi-yinfu-jing.m4a",
+      "original": "黄帝阴符经.m4a"
+    },
+    {
+      "id": "mahachakra-vajra-dharani-sutra",
+      "folder": "mingwang",
+      "title": {
+        "en": "Mahācakra Vajra Dhāraṇī Sūtra",
+        "zh-Hant": "大輪金剛陀羅尼經",
+        "zh-Hans": "大轮金刚陀罗尼经",
+        "ja": "大輪金剛陀羅尼経",
+        "ko": "대륜금강다라니경",
+        "vi": "Kinh Đà La Ni Đại Luân Kim Cương",
+        "th": "พระสูตรธารณีมหาจักรวัชระ"
+      },
+      "file": "mahachakra-vajra-dharani-sutra.m4a",
+      "original": "大轮金刚陀罗尼经云诵此咒二十一遍能成一切咒法善事速得成就能成一切印法一切坛法当入曼荼罗大坛不用事坛.m4a"
+    },
+    {
+      "id": "marici-bodhisattva-dharani-sutra",
+      "folder": "marici",
+      "title": {
+        "en": "Mārīcī Bodhisattva Dhāraṇī Sūtra (trans. Amoghavajra)",
+        "zh-Hant": "佛說摩利支天菩薩陀羅尼經（大興善寺三藏沙門不空奉詔譯）",
+        "zh-Hans": "佛说摩利支天菩萨陀罗尼经（大兴善寺三藏沙门不空奉诏译）",
+        "ja": "仏説摩利支天菩薩陀羅尼経（不空訳）",
+        "ko": "불설 마리지천보살다라니경 (불공 역)",
+        "vi": "Kinh Đà La Ni Ma Lợi Chi Thiên Bồ Tát (Bất Không dịch)",
+        "th": "พระสูตรธารณีมารีจีโพธิสัตว์ (แปลโดยอโมฆวัชระ)"
+      },
+      "file": "marici-bodhisattva-dharani-sutra.m4a",
+      "original": "佛說摩利支天菩薩陀羅尼經 大興善寺三藏沙門不空奉 詔譯＿雲丹若喜.m4a"
+    }
+  ]
+}

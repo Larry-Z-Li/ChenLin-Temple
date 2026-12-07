@@ -367,6 +367,8 @@ const en = {
   'sutra.canonTerms': "CBETA copyright notice",
 
   'chant.title': 'Chants',
+  'chant.section.chants': 'Chants',
+  'chant.section.rituals': 'Rituals',
   'merit.title': 'Merit',
   'circ.lap': 'Round the stupa: {n}',
   'notice.update': "The temple will be updated in {t}. You'll reconnect by yourself; nothing is lost.",

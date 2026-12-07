@@ -369,6 +369,8 @@ const ja: Record<I18nKey, string> = {
   'sutra.canonTerms': "CBETA 著作権表示",
 
   'chant.title': '読経',
+  'chant.section.chants': '読経',
+  'chant.section.rituals': '法会・儀軌',
   'merit.title': '功徳',
   'circ.lap': '仏塔巡り：{n} 周',
   'notice.update': '寺院は {t} 後に更新されます。自動的に再接続されますので、失われるものはありません。',

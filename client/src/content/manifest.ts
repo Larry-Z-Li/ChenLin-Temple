@@ -146,7 +146,30 @@ export async function fetchCanon(version: string, path: string) {
   // (a server that answers a missing file with the page itself: not the text)
   return (r.headers.get('content-type') ?? '').includes('text/html') ? new Response(null, { status: 404 }) : r;
 }
-export const loadChants = () => getJson<{ folders?: ListFolder[]; items: AudioEntry[] }>(`${BASE}/chants/index.json`, { items: [] }).then((m) => ({ folders: m.folders ?? [], items: m.items ?? [] }));
+/** One audio catalogue: folders + items (chants/index.json or rituals/index.json). */
+export type AudioCatalog = { folders: ListFolder[]; items: AudioEntry[] };
+
+const loadAudioCatalog = (path: string) =>
+  getJson<{ folders?: ListFolder[]; items: AudioEntry[] }>(`${BASE}/${path}`, { items: [] }).then((m) => ({
+    folders: m.folders ?? [],
+    items: m.items ?? [],
+  }));
+
+/**
+ * Chants and rituals as two separate catalogues (two sections in the 梵唄 panel).
+ * Ritual files sit under /assets/rituals/; paths in that index are relative to it.
+ */
+export const loadChantLibrary = () =>
+  Promise.all([loadAudioCatalog('chants/index.json'), loadAudioCatalog('rituals/index.json')]).then(([chants, rituals]) => ({
+    chants,
+    rituals: {
+      folders: rituals.folders,
+      items: rituals.items.map((e) => ({
+        ...e,
+        file: e.file.startsWith('rituals/') || e.file.startsWith('library/') ? e.file : `rituals/${e.file}`,
+      })),
+    },
+  }));
 export const loadAmbient = () => getJson<{ items: AudioEntry[] }>(`${BASE}/ambient/index.json`, { items: [] }).then((m) => m.items ?? []);
 export const loadThangkas = () => getJson<{ items: ThangkaEntry[] }>(`${BASE}/thangkas/index.json`, { items: [] }).then((m) => m.items ?? []);
 /** deity id → .glb file in /assets/models/ */

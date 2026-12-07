@@ -16,9 +16,11 @@ export class ChantPanel {
   private lengthEl: HTMLElement;
   private dragging = false;
   private open = false;
-  /** The folders standing open, and the folder of the chant last seen on (it's opened as its chant comes on, once: it can be shut again). */
+  /** Open folder keys as `sectionId:folderId` (chants and rituals can share a folder id). */
   private openFolders = new Set<string>();
-  private lastFolder: string | undefined;
+  /** Sections standing open (chants / rituals). Both start open. */
+  private openSections = new Set<string>(['chants', 'rituals']);
+  private lastFolderKey: string | undefined;
   /** While set, only these folders are listed (cultivation: this deity's mantras). `null` = the full library. */
   private scopeFolders: Set<string> | null = null;
 
@@ -69,6 +71,10 @@ export class ChantPanel {
     return this.open;
   }
 
+  private folderKey(section: string, folder: string) {
+    return `${section}:${folder}`;
+  }
+
   /** Open the full library (seat / standing 梵唄). */
   showAll() {
     this.scopeFolders = null;
@@ -78,16 +84,20 @@ export class ChantPanel {
   /** Open the list at folder `id` (the meditation music, from a mat by the falls): that folder open, and in view. */
   showFolder(id: string) {
     this.scopeFolders = null;
-    this.openFolders.add(id);
+    this.openSections.add('chants');
+    this.openFolders.add(this.folderKey('chants', id));
     this.show(true);
-    this.list.querySelector<HTMLElement>(`[data-folder="${id}"]`)?.scrollIntoView({ block: 'start' });
+    this.list.querySelector<HTMLElement>(`[data-folder="${this.folderKey('chants', id)}"]`)?.scrollIntoView({ block: 'start' });
   }
 
   /** Open only the chant folder(s) for this deity (cultivation's 梵唄). */
   showForDeity(id: DeityId) {
     const folders = chantFoldersForDeity(id);
     this.scopeFolders = new Set(folders);
-    for (const f of folders) this.openFolders.add(f);
+    for (const sec of this.player.sections) {
+      this.openSections.add(sec.id);
+      for (const f of folders) this.openFolders.add(this.folderKey(sec.id, f));
+    }
     this.show(true);
   }
 
@@ -145,27 +155,45 @@ export class ChantPanel {
       const tr = p.tracks[i];
       return h('li', { class: sub ? 'list-sub' : '' }, h('button', { class: `list-btn${i === p.index ? ' active' : ''}`, onclick: () => p.play(i) }, `${i === p.index && p.playing ? '♪ ' : ''}${localized(tr.title)}`));
     };
-    // In folders (sixty-odd chants: a list of them all was a long way to scroll, on a phone above all): a folder's name
-    // opens and shuts it, and the one holding the chant that's on is marked, and opened as its chant comes on.
-    const ids = new Set(p.folders.map((f) => f.id)), on = p.tracks[p.index]?.folder;
-    if (on !== this.lastFolder) {
-      this.lastFolder = on;
-      if (on && inScope(on)) this.openFolders.add(on);
+    const onTr = p.tracks[p.index];
+    const onKey = onTr?.folder ? this.folderKey(onTr.section, onTr.folder) : undefined;
+    if (onKey !== this.lastFolderKey) {
+      this.lastFolderKey = onKey;
+      if (onKey && onTr?.folder && inScope(onTr.folder)) {
+        this.openFolders.add(onKey);
+        this.openSections.add(onTr.section);
+      }
     }
     const rows: HTMLElement[] = [];
-    p.tracks.forEach((tr, i) => {
-      if ((!tr.folder || !ids.has(tr.folder)) && inScope(tr.folder)) rows.push(row(i));
-    });
-    for (const f of p.folders) {
-      if (scope && !scope.has(f.id)) continue;
-      const mine = p.tracks.map((tr, i) => (tr.folder === f.id ? i : -1)).filter((i) => i >= 0);
-      if (!mine.length) continue;
-      const open = this.openFolders.has(f.id);
-      rows.push(h('li', { 'data-folder': f.id }, h('button', { class: `list-btn list-folder${on === f.id ? ' has-active' : ''}`, 'aria-expanded': String(open), onclick: () => {
-        if (!this.openFolders.delete(f.id)) this.openFolders.add(f.id);
+    for (const sec of p.sections) {
+      const secTracks = p.tracks.map((tr, i) => (tr.section === sec.id ? i : -1)).filter((i) => i >= 0);
+      const visible = secTracks.filter((i) => inScope(p.tracks[i].folder));
+      if (!visible.length) continue;
+      const secOpen = this.openSections.has(sec.id);
+      const secHasActive = onTr?.section === sec.id;
+      rows.push(h('li', { 'data-section': sec.id }, h('button', { class: `list-btn list-section${secHasActive ? ' has-active' : ''}`, 'aria-expanded': String(secOpen), onclick: () => {
+        if (!this.openSections.delete(sec.id)) this.openSections.add(sec.id);
         this.render();
-      } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));
-      if (open) rows.push(...mine.map((i) => row(i, true)));
+      } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, secOpen ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, t(sec.titleKey)), h('span', { class: 'list-folder-count' }, String(visible.length)))));
+      if (!secOpen) continue;
+
+      const folderIds = new Set(sec.folders.map((f) => f.id));
+      for (const i of visible) {
+        const tr = p.tracks[i];
+        if (!tr.folder || !folderIds.has(tr.folder)) rows.push(row(i, true));
+      }
+      for (const f of sec.folders) {
+        if (scope && !scope.has(f.id)) continue;
+        const mine = visible.filter((i) => p.tracks[i].folder === f.id);
+        if (!mine.length) continue;
+        const key = this.folderKey(sec.id, f.id);
+        const open = this.openFolders.has(key);
+        rows.push(h('li', { 'data-folder': key }, h('button', { class: `list-btn list-folder${onKey === key ? ' has-active' : ''}`, 'aria-expanded': String(open), onclick: () => {
+          if (!this.openFolders.delete(key)) this.openFolders.add(key);
+          this.render();
+        } }, h('span', { class: 'list-folder-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'list-folder-name' }, localized(f.title)), h('span', { class: 'list-folder-count' }, String(mine.length)))));
+        if (open) rows.push(...mine.map((i) => row(i, true)));
+      }
     }
     this.list.replaceChildren(...rows);
   }

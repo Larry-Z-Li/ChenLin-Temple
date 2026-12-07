@@ -1,5 +1,5 @@
 import { settings } from '../config/settings';
-import { audioAltUrl, audioUrl, loadChants, type AudioEntry } from '../content/manifest';
+import { audioAltUrl, audioUrl, loadChantLibrary, type AudioEntry } from '../content/manifest';
 import { damp } from '../core/math';
 
 export type CaveTrack = 'short' | 'full';
@@ -48,8 +48,8 @@ export class CaveMeditation {
   }
 
   private listed() {
-    return loadChants().then(({ items }) => {
-      for (const which of ['short', 'full'] as const) this.entries[which] = items.find((e) => e.id === IDS[which]);
+    return loadChantLibrary().then(({ chants }) => {
+      for (const which of ['short', 'full'] as const) this.entries[which] = chants.items.find((e) => e.id === IDS[which]);
     });
   }
 
