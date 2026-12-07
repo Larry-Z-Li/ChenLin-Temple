@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { ALMOND_TREES, TREE_PLOT_SPOTS, ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
+import { ALMOND_TREES, TREE_PLOT_SPOTS, FLAG_LABEL, FLAG_TABLES, ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -28,8 +28,11 @@ function rand(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-/** Where each name was drawn (so a hovered destination's plaque can be lit up on top). */
-export const labelSpots = new Map<string, { x: number; z: number; big: boolean }>();
+/**
+ * Where each name was drawn (so a hovered destination's plaque can be lit up on top), and its plaque's box, as parts of
+ * the map's size (left, top, right, bottom): what a press on it hits, however long the name is in the language shown.
+ */
+export const labelSpots = new Map<string, { x: number; z: number; big: boolean; box?: [number, number, number, number] }>();
 
 export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: MapStyle, opts: { labels?: boolean } = {}) {
   const L = LOOKS[style], { k, s, X, Y, R, cx, cz } = mapProjector(S), r = rand(7);
@@ -188,8 +191,8 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
   if (opts.labels !== false) {
     labelSpots.clear();
     const label = (key: I18nKey, x: number, z: number, big = false, syllable?: string) => {
-      labelSpots.set(key, { x, z, big });
-      drawLabel(g, S, style, key, x, z, big, false, syllable);
+      const b = drawLabel(g, S, style, key, x, z, big, false, syllable);
+      labelSpots.set(key, { x, z, big, box: [b[0] / S, b[1] / S, b[2] / S, b[3] / S] });
     };
     const wheelLogo = (x: number, z: number) => {
       const px = X(x), py = Y(z), r = 2.82 * k;
@@ -240,6 +243,25 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     label('map.pond', POND.x, POND.z);
     label('map.waterfall', WATERFALL.x + 24, WATERFALL.z); // (a little in from the falls: on them, the compass's West seal covered it)
     label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.almondZ + ORCHARD.maxZ) / 2);
+    // 風馬旗: a string of five little flags at each hut where one is written; the first one named (and ridden to: TRAVEL_SPOTS)
+    const flagString = (x: number, z: number) => {
+      const px = X(x), py = Y(z), w = 1.5 * k;
+      g.save();
+      g.strokeStyle = 'rgba(70,50,34,0.9)';
+      g.lineWidth = 0.35 * k;
+      g.beginPath();
+      g.moveTo(px - 2.5 * w - 0.4 * k, py - 0.9 * k);
+      g.lineTo(px + 2.5 * w + 0.4 * k, py - 0.9 * k);
+      g.stroke();
+      ['#2f6fb5', '#f6f1e4', '#c23b2b', '#3f8f52', '#e6b93a'].forEach((c, i) => {
+        g.fillStyle = c;
+        g.fillRect(px + (i - 2.5) * w + 0.12 * k, py - 0.9 * k, w - 0.24 * k, 1.9 * k);
+        g.strokeRect(px + (i - 2.5) * w + 0.12 * k, py - 0.9 * k, w - 0.24 * k, 1.9 * k);
+      });
+      g.restore();
+    };
+    for (const f of FLAG_TABLES) flagString(f.x, f.z);
+    label('lectern.flags.title', FLAG_LABEL.x, FLAG_LABEL.z);
   }
 
   // ---- compass: four seals
@@ -267,7 +289,17 @@ function labelLines(text: string) {
   if (gate) return [gate[1], gate[2]];
   // a long name all in characters (the great stupa's, 尊勝和平滿願寶塔): halved (on one line it covered the halls beside it)
   if (text.length >= 7 && /^[㐀-鿿豈-﫿가-힯]+$/.test(text)) return [text.slice(0, Math.ceil(text.length / 2)), text.slice(Math.ceil(text.length / 2))];
-  if (text.length > 24) { // (a long one in words: at the space nearest its middle, so neither line runs long)
+  if (text.length > 26 && text.includes(' ')) { // (a very long one in words, the great stupa's in Vietnamese or English: three lines, the longest as short as can be)
+    const sp: number[] = [];
+    for (let i = text.indexOf(' '); i > 0; i = text.indexOf(' ', i + 1)) sp.push(i);
+    let best: [number, number] | null = null, bestLen = Infinity;
+    for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) {
+      const len = Math.max(sp[i], sp[j] - sp[i] - 1, text.length - sp[j] - 1);
+      if (len < bestLen) (bestLen = len), (best = [sp[i], sp[j]]);
+    }
+    if (best) return [text.slice(0, best[0]), text.slice(best[0] + 1, best[1]), text.slice(best[1] + 1)];
+  }
+  if (text.length > 10) { // (a long one in words: at the space nearest its middle, so neither line runs long)
     let at = -1;
     for (let i = text.indexOf(' '); i > 0; i = text.indexOf(' ', i + 1)) if (at < 0 || Math.abs(i - text.length / 2) < Math.abs(at - text.length / 2)) at = i;
     if (at > 0) return [text.slice(0, at), text.slice(at + 1)];
@@ -284,15 +316,28 @@ export function drawLabel(g: CanvasRenderingContext2D, S: number, style: MapStyl
   const lines = labelLines(t(key));
   // No gate prefix (地藏殿): put the 字 alone on the top line, hall name below.
   if (syllable && lines.length === 1) lines.unshift('');
-  drawLabelText(g, S, style, lines, x, z, big, lit, syllable);
+  return drawLabelText(g, S, style, lines, x, z, big, lit, syllable);
 }
 
-/** Draw a plaque from raw lines; optional `syllable` is circled after the first line's text. */
-export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: MapStyle, lines: string[], x: number, z: number, big = false, lit = false, syllable?: string) {
+/**
+ * Draw a plaque from raw lines; optional `syllable` is circled after the first line's text. Says where its plaque is
+ * (left, top, right, bottom, in the map's pixels). A name in words (English, Vietnamese, Thai), several times as wide
+ * as the same name in characters, in smaller letters, both its lines alike, and no wider than a hall's room on the map.
+ */
+export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: MapStyle, lines: string[], x: number, z: number, big = false, lit = false, syllable?: string): [number, number, number, number] {
   const L = LOOKS[style], { k, X, Y } = mapProjector(S);
-  const px = X(x), py = Y(z), size = Math.round((big ? 5.4 : 4.7) * k), lh = size * 1.12;
   const font = (n: number) => `600 ${Math.round(n)}px "Noto Serif TC", "Songti TC", serif`;
-  const sizeOf = (i: number) => (lines.length > 1 && i < lines.length - 1 ? size * 0.82 : size);
+  const words = !/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/.test(lines.join(''));
+  let size = (big ? 5.4 : 4.7) * k * (words ? 0.74 : 1);
+  if (words) { // (no wider than this: smaller still, to a point)
+    g.font = font(size);
+    const widest = Math.max(1, ...lines.map((l) => g.measureText(l).width)), most = (big ? 26 : 25) * k;
+    if (widest > most) size *= Math.max(0.72, most / widest);
+  }
+  size = Math.round(size);
+  const py = Y(z), lh = size * 1.12;
+  let px = X(x);
+  const sizeOf = (i: number) => (!words && lines.length > 1 && i < lines.length - 1 ? size * 0.82 : size);
   const circR = (i: number) => sizeOf(i) * 0.58;
   const plaqueFill = lit ? '#ffe7a6' : 'rgba(255,250,240,0.92)';
   const plaqueStroke = lit ? '#c98a16' : 'rgba(138,106,74,0.9)';
@@ -310,6 +355,8 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
   g.textBaseline = 'middle';
   const w = Math.max(0, ...lines.map((_, i) => lineW(i)));
   const top = py - ((lines.length - 1) * lh) / 2;
+  const padX = stackedVertical ? 0.45 * k : 2.6 * k, edge = 16 * k + w / 2 + padX; // (kept in from the map's edge, clear of the compass's seals: the waterfall's, in words, ran into its West)
+  px = Math.min(S - edge, Math.max(edge, px));
 
   const paintCircleBadge = (cx: number, cy: number, cr: number, ch: string, sz: number) => {
     if (style === 'garden') {
@@ -342,9 +389,12 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
     g.fillText(ch, cx, cy + 0.4);
   };
 
+  const box: [number, number, number, number] = circleOnly
+    ? [px - circR(0), py - circR(0), px + circR(0), py + circR(0)]
+    : [px - w / 2 - padX, top - size * 0.6, px + w / 2 + padX, top - size * 0.6 + size * 1.2 + (lines.length - 1) * lh];
   if (circleOnly && syllable) {
     paintCircleBadge(px, py, circR(0), syllable, sizeOf(0));
-    return;
+    return box;
   }
 
   if (style === 'garden') {
@@ -355,9 +405,8 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
     g.fillStyle = plaqueFill;
     g.strokeStyle = plaqueStroke;
     g.lineWidth = (lit ? 1.2 : 0.6) * k;
-    const padX = stackedVertical ? 0.45 * k : 2.6 * k;
     g.beginPath();
-    g.roundRect(px - w / 2 - padX, top - size * 0.6, w + padX * 2, size * 1.2 + (lines.length - 1) * lh, 2.5 * k);
+    g.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 2.5 * k);
     g.fill();
     g.shadowBlur = 0;
     g.stroke();
@@ -410,5 +459,6 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
     g.fillStyle = L.seal;
     g.fillRect(px + w / 2 + 1.5 * k, py - 2.2 * k, 3.6 * k, 4.4 * k);
   }
+  return box;
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { leanGeometry, slimGeometry } from './phoneMemory';
 import { applyNightLight } from '../world/lightPool';
 import { surfaceDetail } from './surfaceDetail';
 
@@ -13,8 +14,10 @@ import { surfaceDetail } from './surfaceDetail';
  * blockers, which stay as invisible raycast targets.
  *
  * Plain-coloured materials (no textures, no glow, no shader tweaks of their own) are folded together:
- * their colour is baked into vertex colours, so a white wall, a red column and a gold trim with the
- * same finish become one mesh.
+ * their colour is baked into vertex colours, and their roughness and metalness into each vertex too
+ * (`finish`), so a white wall, a red column and a gold trim become one mesh whatever their sheen
+ * (only how they're drawn keeps them apart: flat shading, both sides, a depth offset). Each kept its
+ * own sheen exactly; folded by finish, a building's plain parts were a dozen meshes (draw calls).
  */
 export function mergeStatic(
   scene: THREE.Scene,
@@ -70,7 +73,7 @@ export function mergeStatic(
     const mat = baked ? plainMaterial(first) : first;
     let merged: THREE.BufferGeometry | null = null;
     try {
-      merged = mergeGeometries(meshes.map((m) => prep(m, baked || !!first.vertexColors, baked ? (m.material as THREE.MeshStandardMaterial).color : null)), false);
+      merged = mergeGeometries(meshes.map((m) => prep(m, baked || !!first.vertexColors, baked ? (m.material as THREE.MeshStandardMaterial).color : null, m.matrixWorld, baked)), false);
     } catch {
       merged = null;
     }
@@ -78,6 +81,7 @@ export function mergeStatic(
       after += meshes.length;
       continue;
     }
+    if (leanGeometry()) slimGeometry(merged, baked); // (a phone: its normals and colours kept small, core/phoneMemory.ts)
     const out = new THREE.Mesh(merged, mat);
     out.castShadow = meshes[0].castShadow;
     out.receiveShadow = meshes[0].receiveShadow;
@@ -97,7 +101,7 @@ export function mergeStatic(
     scene.add(out);
     after++;
     for (const m of meshes) {
-      if (opts.keepForRaycast.has(m)) m.visible = false;
+      if (opts.keepForRaycast.has(m)) (m.visible = false), (m.userData.raycastOnly = true); // (the camera's to bump into, never drawn: core/drawDistance.ts leaves it be)
       else {
         if (m.parent) touched.add(m.parent);
         m.removeFromParent();
@@ -126,26 +130,34 @@ function isPlain(mat: THREE.Material): boolean {
   );
 }
 
-/** Plain materials group by finish (roughness, metalness, shading, sides); others by identity. */
+/** Plain materials group by how they're drawn (shading, sides, depth offset: their sheen goes in the vertices); others by identity. */
 function matKey(mat: THREE.Material) {
   if (!isPlain(mat)) return mat.uuid;
   const m = mat as THREE.MeshStandardMaterial;
-  return `plain:${qRough(m.roughness)}:${qMetal(m.metalness)}:${m.flatShading ? 1 : 0}:${m.side}:${m.polygonOffset ? `${m.polygonOffsetFactor}/${m.polygonOffsetUnits}` : 0}`;
+  return `plain:${m.flatShading ? 1 : 0}:${m.side}:${m.polygonOffset ? `${m.polygonOffsetFactor}/${m.polygonOffsetUnits}` : 0}`;
 }
-/** Finishes are quantised so near-identical ones share a mesh: roughness to tenths, metalness to 0 / 0.5 / 1. */
-const qRough = (r: number) => Math.round(r * 10) / 10;
-const qMetal = (r: number) => Math.round(r * 2) / 2;
 
 const plainMats = new Map<string, THREE.MeshStandardMaterial>();
 function plainMaterial(like: THREE.MeshStandardMaterial) {
   const k = matKey(like);
   let m = plainMats.get(k);
-  if (!m) plainMats.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: qRough(like.roughness), metalness: qMetal(like.metalness), flatShading: like.flatShading, side: like.side, polygonOffset: like.polygonOffset, polygonOffsetFactor: like.polygonOffsetFactor, polygonOffsetUnits: like.polygonOffsetUnits })));
+  if (!m) plainMats.set(k, (m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: like.flatShading, side: like.side, polygonOffset: like.polygonOffset, polygonOffsetFactor: like.polygonOffsetFactor, polygonOffsetUnits: like.polygonOffsetUnits })));
   if (!m.userData.detailed) { // (worn paint, stone and plaster: a few percent of variation, worked out in the shader: core/surfaceDetail.ts)
     m.userData.detailed = true;
-    m.onBeforeCompile = (sh) => { applyNightLight(sh); surfaceDetail(sh); }; // (the lamplight patch every standard material gets, kept)
+    m.onBeforeCompile = (sh) => {
+      applyNightLight(sh); // (the lamplight patch every standard material gets, kept)
+      surfaceDetail(sh);
+      // each vertex's own roughness and metalness (`finish`, its piece's material's), in place of the material's one
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 finish;\nvarying vec2 vFinish;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvFinish = finish;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFinish;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
+    };
     const base = THREE.MeshStandardMaterial.prototype.customProgramCacheKey;
-    m.customProgramCacheKey = function (this: THREE.Material) { return `${base.call(this)}|detail`; };
+    m.customProgramCacheKey = function (this: THREE.Material) { return `${base.call(this)}|detail|finish`; };
   }
   return m;
 }
@@ -181,11 +193,12 @@ export function mergeRigid(root: THREE.Object3D) {
       const first = meshes[0].material as THREE.MeshStandardMaterial, baked = isPlain(first);
       let geo: THREE.BufferGeometry | null = null;
       try {
-        geo = mergeGeometries(meshes.map((m) => prep(m, baked || !!first.vertexColors, baked ? (m.material as THREE.MeshStandardMaterial).color : null, m.matrix)), false);
+        geo = mergeGeometries(meshes.map((m) => prep(m, baked || !!first.vertexColors, baked ? (m.material as THREE.MeshStandardMaterial).color : null, m.matrix, baked)), false);
       } catch {
         geo = null;
       }
       if (!geo) continue;
+      if (leanGeometry()) slimGeometry(geo, baked);
       const out = new THREE.Mesh(geo, baked ? plainMaterial(first) : first);
       out.castShadow = meshes[0].castShadow;
       out.receiveShadow = meshes[0].receiveShadow;
@@ -199,9 +212,10 @@ export function mergeRigid(root: THREE.Object3D) {
 
 /**
  * World-space copy with a uniform set of attributes (position, normal, uv, and colour if wanted).
- * `tint` multiplies the colour in (a plain material's colour, baked into its vertices).
+ * `tint` multiplies the colour in (a plain material's colour, baked into its vertices); `finish`: its material's
+ * roughness and metalness in each vertex too (a byte each), for a plain material's merged mesh (plainMaterial).
  */
-function prep(m: THREE.Mesh, color: boolean, tint: THREE.Color | null = null, matrix = m.matrixWorld) {
+function prep(m: THREE.Mesh, color: boolean, tint: THREE.Color | null = null, matrix = m.matrixWorld, finish = false) {
   const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
   src.applyMatrix4(matrix);
   if (!src.attributes.normal) src.computeVertexNormals();
@@ -218,6 +232,12 @@ function prep(m: THREE.Mesh, color: boolean, tint: THREE.Color | null = null, ma
       arr.set(tint ? [r * tint.r, gg * tint.g, b * tint.b] : [r, gg, b], i * 3);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+  }
+  if (finish) {
+    const mat = m.material as THREE.MeshStandardMaterial, f = new Uint8Array(n * 2);
+    const r = Math.round(Math.min(1, Math.max(0, mat.roughness)) * 255), mt = Math.round(Math.min(1, Math.max(0, mat.metalness)) * 255);
+    for (let i = 0; i < n; i++) (f[i * 2] = r), (f[i * 2 + 1] = mt);
+    g.setAttribute('finish', new THREE.BufferAttribute(f, 2, true));
   }
   return g;
 }

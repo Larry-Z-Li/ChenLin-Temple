@@ -124,6 +124,7 @@ const MIME: Record<string, string> = {
   '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json', // (the temple on a phone's home screen: client/public/manifest.webmanifest)
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
@@ -151,6 +152,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url?.startsWith('/api/room/join?')) return void roomJoin(req, res);
   if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/unban')) return void unban(req, res);
+  if (req.method === 'GET' && req.url?.startsWith('/api/bans')) return void listBans(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/plant')) return plantByHand(req, res);
   if (req.method === 'GET' && req.url === '/api/profile') return void profile(req, res);
   if (req.method === 'POST' && req.url === '/api/bug') return void bugReport(req, res);
@@ -705,17 +707,19 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
 // ---------- Live sessions (shared/rooms.ts LIVE_SESSIONS): a Zoom meeting at a set time in a hall, joined from that
 // hall's cushions. A hall is open (its Join shown to those sitting there) from EARLY_MIN before a session to its planned
 // end; past that while its Zoom meeting is still going on (OVERRUN_MIN at most); and shut early once its meeting, seen
-// going on, has ended (the host finished before the time planned). Looked at every 10 s; everyone in every world told
-// when a hall opens or shuts. By hand (the admin key): a hall opened for a session not on the list (or to try it), or
+// going on, has ended (the host finished before the time planned). Open, its Join shows greyed till the meeting's on
+// (hallLive: Zoom says it's started; or, where Zoom can't be asked, from the session's start, or at once by hand).
+// Looked at every 10 s; everyone in every world told when a hall opens or shuts, or its meeting comes on or goes off. By hand (the admin key): a hall opened for a session not on the list (or to try it), or
 // one shut:
 //   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/room?hall=baosheng&open=1&minutes=90"
 //   (open=0: shut till its session's over; minutes: 120 if not said; zoom=B: account B's meeting)
 // (A local dev run, from this machine: no key needed, the seat's dev switch.) Joining is a short-lived signature for
 // Zoom's Meeting SDK (its meeting shown in the game: zoomJoin), or the mock panel without the keys (a local run). ----------
+/** The halls open now, and whether each one's meeting is on (Join can be pressed) or not yet. */
 const hallsOpen = new Map<string, boolean>();
 /** Halls opened or shut by hand, till when. */
 const byHand = new Map<string, { open: boolean; until: number; zoom: LiveSession['zoom'] }>();
-const roomStates = () => Object.fromEntries([...hallsOpen].filter(([, o]) => o));
+const roomStates = () => Object.fromEntries(hallsOpen);
 /** Only accounts may join (a real meeting: its passcode and signature); the mock lets anyone in. */
 const ROOM_ACCOUNTS_ONLY = false as boolean;
 /** A local dev run, and the call from this machine itself (no proxy between, no other site's page): the mock's dev switch. */
@@ -738,17 +742,31 @@ function hallOpenFor(hall: string, now = Date.now()): LiveSession['zoom'] | null
   if (now > x.start && seenLive.has(sittingKey(x)) && zoomWas.get(x.session.zoom) === false) return null; // (over early)
   return x.session.zoom;
 }
-/** Every hall with sessions (or opened by hand) looked at again: those that opened or shut, everyone told. */
+/** Whether Zoom can be asked about an account's meeting (its status app's keys, and the meeting's number). */
+const zoomAskable = (acct: LiveSession['zoom']) => ['ACCOUNT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'MEETING_ID'].every((k) => (process.env[`ZOOM_${acct}_${k}`] ?? '').trim());
+/** Whether an open hall's meeting is on (its Join can be pressed): as Zoom says, when it can be asked and answers;
+ * where it can't, a hall opened by hand at once, a session on the list from its start. */
+function hallLive(hall: string, acct: LiveSession['zoom'], now = Date.now()) {
+  const z = zoomWas.get(acct);
+  if (z !== undefined) return z;
+  if (zoomAskable(acct) && !zoomErr.has(acct)) return false; // (not asked yet: greyed till it answers, seconds)
+  const hand = byHand.get(hall);
+  if (hand && hand.until > now) return hand.open;
+  const x = openSitting(hall, now, () => false);
+  return !!x && now >= x.start;
+}
+/** Every hall with sessions (or opened by hand) looked at again: those that opened or shut, or whose meeting came on
+ * or went off, everyone told. */
 function refreshHalls(why = 'its session') {
   const now = Date.now();
   for (const [h, x] of byHand) if (x.until <= now) byHand.delete(h);
   for (const hall of new Set([...sessionHalls(), ...byHand.keys(), ...hallsOpen.keys()])) {
-    const open = !!hallOpenFor(hall, now);
-    if (!!hallsOpen.get(hall) === open) continue;
-    if (open) hallsOpen.set(hall, true);
+    const acct = hallOpenFor(hall, now), open = !!acct, live = !!acct && hallLive(hall, acct, now);
+    if (open === hallsOpen.has(hall) && (!open || hallsOpen.get(hall) === live)) continue;
+    if (open) hallsOpen.set(hall, live);
     else hallsOpen.delete(hall);
-    for (const w of worlds) w.broadcast({ t: 'room', id: hall, open });
-    console.log(`[rooms] ${hall} ${open ? 'open' : 'shut'} (${why})`);
+    for (const w of worlds) w.broadcast({ t: 'room', id: hall, open, live });
+    console.log(`[rooms] ${hall} ${open ? (live ? 'open, its meeting on' : 'open, its meeting not on yet') : 'shut'} (${why})`);
   }
 }
 setInterval(() => refreshHalls(), 10_000);
@@ -762,11 +780,12 @@ function setRoom(req: http.IncomingMessage, res: http.ServerResponse) {
   const until = open ? now + Math.min(600, Math.max(5, Number(q.get('minutes')) || 120)) * 60_000 : Math.max(now + 60_000, x ? x.end + OVERRUN_MIN * 60_000 : 0);
   byHand.set(hall, { open, until, zoom: q.get('zoom') === 'B' ? 'B' : 'A' });
   refreshHalls('by hand');
+  if (open) void pollZoom(); // (whether its meeting's on: asked now, not in up to 10 s)
   res.writeHead(200).end(`${hall}: ${open ? 'open' : 'shut'} till ${new Date(until).toISOString()}`);
 }
 
-// ---------- Whether a session's Zoom meeting is going on (for one running over its time, or over early) ----------
-// Every 20 s while one of its sessions is open or about to be, the server asks Zoom whether the account's meeting has
+// ---------- Whether a session's Zoom meeting is going on (Join greyed till it is; one running over its time, or over early) ----------
+// Every 10 s while one of its sessions is open or about to be, the server asks Zoom whether the account's meeting has
 // started, with its server-to-server app (ZOOM_<account>_ACCOUNT_ID, _CLIENT_ID, _CLIENT_SECRET: "Temple room status",
 // its scope "View a meeting"). Without those keys, the schedule alone.
 const zoomTokens = new Map<string, { token: string; until: number }>();
@@ -821,13 +840,14 @@ async function pollZoom() {
   refreshHalls();
 }
 setTimeout(() => void pollZoom(), 3000);
-setInterval(() => void pollZoom(), 20_000);
+setInterval(() => void pollZoom(), 10_000);
 /** GET /api/room/join?hall=…: what joining takes, while the hall's open (and, for a real meeting, to an account). */
 async function roomJoin(req: http.IncomingMessage, res: http.ServerResponse) {
   res.setHeader('cache-control', 'no-store');
   const json = (code: number, body: object) => void res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-  const acct = hallOpenFor(new URL(req.url ?? '', 'http://x').searchParams.get('hall') ?? '');
+  const hall = new URL(req.url ?? '', 'http://x').searchParams.get('hall') ?? '', acct = hallOpenFor(hall);
   if (!acct) return json(409, { error: 'closed' });
+  if (!hallLive(hall, acct)) return json(409, { error: 'notYet' }); // (its meeting not on yet: Join's greyed till it is)
   if (ROOM_ACCOUNTS_ONLY && !(await auth.upgradeSession(req))) return json(401, { error: 'login' });
   json(200, { join: zoomJoin(acct) ?? ({ mock: true } satisfies RoomJoin) });
 }
@@ -856,18 +876,34 @@ function zoomJoin(acct: LiveSession['zoom']): RoomJoin | null {
 /**
  * Plant the gardens by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/plant?n=20" puts 20 flowers
  * (kinds at random, in bloom already, 行者's) into empty plots of the first world. `world=2…`: another; `trees=1`: fruit
- * trees in the tree garden; `grown=0`: as seeds, to grow in their own time. At most 100 at a time.
+ * trees in the tree garden; `grown=0`: as seeds, to grow in their own time. At most 100 at a time. `topup=1`: the
+ * day's-end top-up run now instead (five fruit trees where fewer than five stand, ten flowers where fewer than ten).
  */
 function plantByHand(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!isAdmin(req)) return res.writeHead(403).end();
   const q = new URL(req.url ?? '/', 'http://x').searchParams, n = Math.min(100, Math.max(1, Math.floor(Number(q.get('n')) || 20)));
   const w = Number(q.get('world')) || 1, world = worlds[w - 1], trees = q.get('trees') === '1', grown = q.get('grown') !== '0';
+  if (q.get('topup') === '1') { // the day's-end top-up, now (every world, or `world=`): what the timer below does each midnight
+    const out = (q.has('world') ? [w] : worlds.map((_, i) => i + 1)).map((k) => { const d = worlds[k - 1]?.topUpGarden(); return d ? `world ${k}: ${d.trees} fruit trees, ${d.flowers} flowers` : `world ${k}: none such`; });
+    console.log(`[garden] topped up by hand: ${out.join('; ')}`);
+    return void res.writeHead(200).end(`planted — ${out.join('; ')}`);
+  }
   if (!world) return res.writeHead(404).end('no such world');
   const done = world.plantByHand(n, trees, grown);
   console.log(`[garden] planted by hand: ${done} ${trees ? 'trees' : 'flowers'} in world ${w}`);
   res.writeHead(200).end(`planted ${done} ${trees ? 'trees' : 'flowers'} in world ${w}${done < n ? ' (no more empty plots)' : ''}`);
 }
 /** Lift an account's ban by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/unban?id=<account id>" (the id is in the server's log line of the ban). */
+/** The banned accounts: curl -H "authorization: Bearer $KEY" https://<host>/api/bans (name, id, when; lift one with /api/unban?id=). */
+async function listBans(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!isAdmin(req)) return res.writeHead(403).end();
+  try {
+    const list = await auth.banned();
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(list.map((b) => ({ ...b, when: new Date(b.at).toISOString() }))));
+  } catch (e) {
+    res.writeHead(500).end(String((e as Error).message));
+  }
+}
 async function unban(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!isAdmin(req)) return res.writeHead(403).end();
   const id = new URL(req.url ?? '/', 'http://x').searchParams.get('id') ?? '';
@@ -1200,7 +1236,9 @@ interface World {
   /** Takes down a lantern by hand, if it hangs here. */
   removeWish(id: string): boolean;
   /** Plants `n` flowers (or trees) by hand in empty plots here, 行者's, grown already if `grown`; how many went in. */
-  plantByHand(n: number, trees: boolean, grown: boolean): number;
+  plantByHand(n: number, trees: boolean, grown: boolean, fruitOnly?: boolean): number;
+  /** The day's end: fewer than GARDEN_MIN_TREES fruit trees standing (almond trees not counted) and that many more are planted; fewer than GARDEN_MIN_FLOWERS flowers, and that many more. Grown already, 行者's. How many went in. */
+  topUpGarden(): { trees: number; flowers: number };
   /** `who`'s lanterns still lit on `board` here (a person's are counted across every world: one a hall, wherever). */
   owned(who: string, board: string, now: number): number;
   /** The walls `who` has a lantern still lit on here. */
@@ -1300,10 +1338,9 @@ async function createWorld(W: number): Promise<World> {
   const offerings = new Map<string, (Omit<Offering, 'ago'> & { at: number })[]>();
   let offeringSeq = 0;
 
-  /** Offerings are cleared every five hours: windows of 5 h on the clock (incense burns out sooner; fruit and water go after an hour). */
-  const OFFERING_WINDOW_MS = 5 * 3600_000;
-  const offeringWindow = () => Math.floor(Date.now() / OFFERING_WINDOW_MS);
-  let currentWindow = offeringWindow();
+  /** Each run's offerings' ids begin with its own mark: those kept from the last run (offerings.json) never share one. */
+  const offerTag = Date.now().toString(36);
+  const offerId = () => `o${offerTag}${++offeringSeq}`;
 
   /** Saved with who hung it and who reported it (hashes); `pub` strips those before anything is sent. */
   type StoredWish = Wish & { owner?: string; reports?: string[] };
@@ -1468,7 +1505,8 @@ async function createWorld(W: number): Promise<World> {
 
   /**
    * 供水: the seven chalices on a hall's table share one level, in fifths. A jug poured along them raises it one; one
-   * goes (evaporated) every WATER_DROP_MS, counted from when they were last empty. Not saved: it's gone in half an hour.
+   * goes (evaporated) every WATER_DROP_MS, counted from when they were last empty (an hour: full, empty again in five). Kept
+   * with the offerings (offerings.json).
    */
   const waterLevels = new Map<string, { level: number; dropAt: number }>();
   /** A hall's chalices now: how full, and how long till the next fifth goes (0 when empty). */
@@ -1487,6 +1525,73 @@ async function createWorld(W: number): Promise<World> {
     }
     return out;
   }
+
+  /**
+   * The tables (and the chalices' water) kept in the store, a day's worth: a deploy or a restart used to clear them.
+   * Saved a moment after each change; read as the world starts; a deploy's overlap merged in (what the old server took
+   * meanwhile, by id: each run's ids are its own, offerTag).
+   */
+  const OFFER_KEY = W === 1 ? 'offerings.json' : `offerings.w${W}.json`;
+  type KeptOffering = Omit<Offering, 'ago'> & { at: number };
+  type KeptTables = { tables?: Record<string, unknown[]>; water?: Record<string, { level?: unknown; dropAt?: unknown }> };
+  const KINDS: readonly string[] = ['incense', 'fruit', 'flower', 'water', 'perfume'];
+  const goodOffering = (v: unknown): v is KeptOffering => {
+    const o = v as KeptOffering;
+    return !!o && typeof o === 'object' && typeof o.id === 'string' && o.id.length <= 40 && KINDS.includes(o.kind) && Number.isFinite(o.at) &&
+      (o.fruit === undefined || isFruit(o.fruit)) && (o.flower === undefined || isFlower(o.flower)) && (o.side === undefined || o.side === 1 || o.side === -1);
+  };
+  const keptLevel = (v: { level?: unknown; dropAt?: unknown } | undefined) =>
+    v && Number.isInteger(v.level) && (v.level as number) >= 1 && (v.level as number) <= WATER_FIFTHS && Number.isFinite(v.dropAt) ? { level: v.level as number, dropAt: v.dropAt as number } : null;
+  let offeringsLoaded = false;
+  try {
+    const saved = parsed<KeptTables | null>(await loadSure(OFFER_KEY, 'offerings'), null), now = Date.now();
+    for (const [hall, list] of Object.entries(saved?.tables ?? {})) {
+      if (!OFFERING_HALL_IDS.has(hall) || !Array.isArray(list)) continue;
+      const live = list.filter(goodOffering).filter((o) => offeringLive(o.kind, now - o.at));
+      if (live.length) offerings.set(hall, live);
+    }
+    for (const [hall, v] of Object.entries(saved?.water ?? {})) {
+      const w = keptLevel(v);
+      if (OFFERING_HALL_IDS.has(hall) && w) waterLevels.set(hall, w);
+    }
+    offeringsLoaded = true;
+    if (offerings.size) console.log(`[world ${W}] loaded the offerings of ${offerings.size} tables`);
+  } catch (e) {
+    console.warn('[offerings] load failed: the tables start empty this run, and are not saved over', (e as Error).message);
+  }
+  const saveOfferings = keeper(() => OFFER_KEY, 'offerings', () => {
+    const now = Date.now(), tables: Record<string, KeptOffering[]> = {}, water: Record<string, { level: number; dropAt: number }> = {};
+    for (const [hall, list] of offerings) {
+      const live = list.filter((o) => offeringLive(o.kind, now - o.at));
+      if (live.length) tables[hall] = live;
+    }
+    for (const hall of [...waterLevels.keys()]) {
+      waterAt(hall, now);
+      const w = waterLevels.get(hall);
+      if (w) water[hall] = { level: w.level, dropAt: w.dropAt };
+    }
+    return JSON.stringify({ tables, water });
+  }, () => offeringsLoaded, (stored) => {
+    const saved = parsed<KeptTables | null>(stored, null);
+    if (!offeringsLoaded || !saved || typeof saved !== 'object') return false;
+    const now = Date.now();
+    let more = false;
+    for (const [hall, list] of Object.entries(saved.tables ?? {})) {
+      if (!OFFERING_HALL_IDS.has(hall) || !Array.isArray(list)) continue;
+      const mine = offerings.get(hall) ?? [], ids = new Set(mine.map((o) => o.id));
+      const fresh = list.filter(goodOffering).filter((o) => !ids.has(o.id) && offeringLive(o.kind, now - o.at));
+      if (!fresh.length) continue;
+      offerings.set(hall, [...mine, ...fresh]), (more = true);
+      for (const { at, ...o } of fresh) broadcast({ t: 'offered', hall, offering: { ...o, ago: now - at }, by: '' });
+    }
+    for (const [hall, v] of Object.entries(saved.water ?? {})) {
+      const w = keptLevel(v), cur = waterAt(hall, now);
+      if (!OFFERING_HALL_IDS.has(hall) || !w || w.level <= cur.level || w.dropAt <= now) continue;
+      waterLevels.set(hall, w), (more = true);
+      broadcast({ t: 'waterLevel', hall, level: w.level, next: w.dropAt - now });
+    }
+    return more;
+  });
 
   /** The perfume hut's mortars: who is at each (one person a mortar, PERFUME_MORTARS of them). */
   const mortars: (string | null)[] = Array.from({ length: PERFUME_MORTARS }, () => null);
@@ -2085,12 +2190,12 @@ async function createWorld(W: number): Promise<World> {
         // Drop what's gone (burnt-out incense, fruit and water past their hour) as we go, so the list stays small and their places free up.
         const list = (offerings.get(msg.hall) ?? []).filter((o) => offeringLive(o.kind, now - o.at));
         const added: Omit<Offering, 'ago'>[] = [];
+        const unseen: Omit<Offering, 'ago'>[] = []; // (taken, the table being full: not on it, told to the giver alone)
         const count = (kind: Offering['kind']) => list.filter((o) => o.kind === kind).length;
         if (msg.kind === 'incense') { // (INCENSE_PER_DAY_PER_HALL a person: one alone can't keep every hall's bowl full)
           if (leftToday('incense', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
-          if (count('incense') >= MAX_INCENSE_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
           countToday('incense', c.who, msg.hall, 1);
-          added.push({ id: `o${++offeringSeq}`, kind: 'incense' });
+          (count('incense') >= MAX_INCENSE_PER_HALL ? unseen : added).push({ id: offerId(), kind: 'incense' });
         } else if (msg.kind === 'fruit' && Array.isArray(msg.fruits)) {
           // The whole basket at once, as much as there's room for on the plates and as this person may still offer here today.
           let room = MAX_FRUIT_PER_HALL - count('fruit');
@@ -2102,14 +2207,16 @@ async function createWorld(W: number): Promise<World> {
             if (!isFruit(f) || !have[f]) continue;
             have[f]!--;
             wanted++;
-            if (room <= 0 || added.length >= allowed) continue;
+            if (added.length + unseen.length >= allowed) continue;
             c.inventory[f]!--;
-            room--;
-            added.push(side ? { id: `o${++offeringSeq}`, kind: 'fruit', fruit: f, side } : { id: `o${++offeringSeq}`, kind: 'fruit', fruit: f });
+            const o: Omit<Offering, 'ago'> = side ? { id: offerId(), kind: 'fruit', fruit: f, side } : { id: offerId(), kind: 'fruit', fruit: f };
+            if (room > 0) room--, added.push(o);
+            else unseen.push(o); // (the plates full: taken all the same)
           }
-          if (!added.length) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFruit' : allowed <= 0 ? 'daily' : 'full' });
-          countToday('fruit', c.who, msg.hall, added.length);
-          if (added.length < wanted && added.length >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: added.length, kept: wanted - added.length }); // (the rest stays in the basket)
+          const n = added.length + unseen.length;
+          if (!n) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFruit' : 'daily' });
+          countToday('fruit', c.who, msg.hall, n);
+          if (n < wanted && n >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: n, kept: wanted - n }); // (the rest stays in the basket)
         } else if (msg.kind === 'flower' && Array.isArray(msg.flowers)) {
           // Into the vases, as many as there's room for and as this person may still offer here today (the rest stay in hand).
           let room = MAX_FLOWERS_PER_HALL - count('flower'), wanted = 0;
@@ -2118,22 +2225,23 @@ async function createWorld(W: number): Promise<World> {
             if (!isFlower(f) || !have[f]) continue;
             have[f]!--;
             wanted++;
-            if (room <= 0 || added.length >= allowed) continue;
+            if (added.length + unseen.length >= allowed) continue;
             c.flowers[f]!--;
-            room--;
-            added.push({ id: `o${++offeringSeq}`, kind: 'flower', flower: f });
+            const o: Omit<Offering, 'ago'> = { id: offerId(), kind: 'flower', flower: f };
+            if (room > 0) room--, added.push(o);
+            else unseen.push(o); // (the vases full: taken all the same)
           }
-          if (!added.length) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFlower' : allowed <= 0 ? 'daily' : 'full' });
-          countToday('flower', c.who, msg.hall, added.length);
-          if (added.length < wanted && added.length >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: added.length, kept: wanted - added.length });
+          const n = added.length + unseen.length;
+          if (!n) return send(c, { t: 'offerDenied', reason: !wanted ? 'noFlower' : 'daily' });
+          countToday('flower', c.who, msg.hall, n);
+          if (n < wanted && n >= allowed) send(c, { t: 'offerPartial', hall: msg.hall, offered: n, kept: wanted - n });
         } else if (msg.kind === 'perfume') {
           // A bottle of perfume, onto the table's two trays (twenty to a tray); it stays an hour, as fruit does.
           if (c.perfumes.length < 1) return send(c, { t: 'offerDenied', reason: 'noPerfume' });
           if (leftToday('perfume', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
-          if (count('perfume') >= MAX_PERFUME_PER_HALL) return send(c, { t: 'offerDenied', reason: 'full' });
           const chosen = isFlower(msg.flower) ? c.perfumes.indexOf(msg.flower) : -1, made = c.perfumes.splice(Math.max(0, chosen), 1)[0]; // (the bottle asked for, if they carry it; else the first)
           countToday('perfume', c.who, msg.hall, 1);
-          added.push({ id: `o${++offeringSeq}`, kind: 'perfume', flower: made });
+          (count('perfume') >= MAX_PERFUME_PER_HALL ? unseen : added).push({ id: offerId(), kind: 'perfume', flower: made }); // (the trays full: taken all the same)
           send(c, { t: 'perfume', n: c.perfumes.length, kinds: c.perfumes });
         } else if (msg.kind === 'water') {
           // A jug, poured along the table's seven chalices: each a fifth fuller (see waterAt). Not one of the table's
@@ -2141,20 +2249,27 @@ async function createWorld(W: number): Promise<World> {
           if (c.water < 1) return send(c, { t: 'offerDenied', reason: 'noWater' });
           if (leftToday('water', c.who, msg.hall, now) <= 0) return send(c, { t: 'offerDenied', reason: 'daily' });
           const w = waterAt(msg.hall, now);
-          if (w.level >= WATER_FIFTHS) return send(c, { t: 'offerDenied', reason: 'full' });
           c.water--;
           countToday('water', c.who, msg.hall, 1);
           c.lastOffer = now;
+          if (w.level >= WATER_FIFTHS) { // (full already: the merit, and the pouring played to the giver; the level and its timer as they were)
+            send(c, { t: 'offered', hall: msg.hall, offering: { id: offerId(), kind: 'water', ago: 0, unseen: true }, by: c.id });
+            send(c, { t: 'water', n: c.water });
+            break;
+          }
           const next = w.level ? w.next : WATER_DROP_MS;
           waterLevels.set(msg.hall, { level: w.level + 1, dropAt: now + next });
-          broadcast({ t: 'offered', hall: msg.hall, offering: { id: `o${++offeringSeq}`, kind: 'water', ago: 0 }, by: c.id }); // (the one who poured hears it was taken; a page from before the chalices draws its bowl)
+          broadcast({ t: 'offered', hall: msg.hall, offering: { id: offerId(), kind: 'water', ago: 0 }, by: c.id }); // (the one who poured hears it was taken; a page from before the chalices draws its bowl)
           broadcast({ t: 'waterLevel', hall: msg.hall, level: w.level + 1, next });
-          send(c, { t: 'water', n: 0 });
+          saveOfferings();
+          send(c, { t: 'water', n: c.water }); // (the jugs still carried: it said 0, from when one was carried, and the other two couldn't be poured)
           break;
         } else return;
         c.lastOffer = now;
         offerings.set(msg.hall, [...list, ...added.map((o) => ({ ...o, at: now }))]);
+        if (added.length) saveOfferings();
         for (const o of added) broadcast({ t: 'offered', hall: msg.hall, offering: { ...o, ago: 0 }, by: c.id });
+        for (const o of unseen) send(c, { t: 'offered', hall: msg.hall, offering: { ...o, ago: 0, unseen: true }, by: c.id });
         break;
       }
     }
@@ -2311,15 +2426,7 @@ async function createWorld(W: number): Promise<World> {
     for (const [id, b] of blessings) if (now - b.since > BLESS_MAX_MS || !wishes.has(id)) endBlessing(id, false);
   }, 3000);
 
-  // Every five hours: clear the offering tables (clients clear theirs on 'newDay').
-  setInterval(() => {
-    const w = offeringWindow();
-    if (w !== currentWindow) {
-      currentWindow = w;
-      offerings.clear();
-      broadcast({ t: 'newDay' });
-    }
-  }, 30_000);
+  // (no clearing of the tables on the clock any more: each offering goes a day after it was made, OFFERING_LAST_MS)
 
   // Drop dead connections; forget wheels that have stopped, fruit and flowers that have grown back, offerings that are gone.
   setInterval(() => {
@@ -2379,9 +2486,9 @@ async function createWorld(W: number): Promise<World> {
       for (const w of wishes.values()) if (w.owner === who && now - w.at < wishTtlMs(w.board)) out.add(w.board ?? 'garden');
       return [...out];
     },
-    plantByHand(n, trees, grown) {
+    plantByHand(n, trees, grown, fruitOnly = false) {
       if (!gardenLoaded) return 0;
-      const free: string[] = [], kinds: readonly Seed[] = trees ? TREE_SEEDS : FLOWERS, now = Date.now();
+      const free: string[] = [], kinds: readonly Seed[] = trees ? (fruitOnly ? FRUITS : TREE_SEEDS) : FLOWERS, now = Date.now();
       for (let i = 0; i < (trees ? TREE_PLOTS : FLOWER_PLOTS); i++) {
         const p = `${trees ? 't' : 'f'}${i}`;
         if (!plots.has(p) && !planting.has(p)) free.push(p);
@@ -2396,6 +2503,20 @@ async function createWorld(W: number): Promise<World> {
       }
       if (done) saveGarden();
       return done;
+    },
+    topUpGarden() {
+      if (!gardenLoaded) return { trees: 0, flowers: 0 };
+      const now = Date.now();
+      let trees = 0, flowers = 0;
+      for (const pl of plots.values()) {
+        if (plotStage(pl.k, now - pl.at) === 'over') continue; // (dead, not yet cleared away)
+        if (!isTreeSeed(pl.k)) flowers++;
+        else if (pl.k !== 'almond') trees++; // (almond trees don't count: asked)
+      }
+      return {
+        trees: trees < GARDEN_MIN_TREES ? (this as World).plantByHand(GARDEN_MIN_TREES, true, true, true) : 0,
+        flowers: flowers < GARDEN_MIN_FLOWERS ? (this as World).plantByHand(GARDEN_MIN_FLOWERS, false, true) : 0,
+      };
     },
     present: () => { let n = 0; for (const c of clients.values()) if (c.info && c.placed && !c.tester) n++; return n; },
     joined: joinedCount,
@@ -2415,6 +2536,21 @@ setInterval(() => {
   tickMs.n++;
   tickMs.max = Math.max(tickMs.max, ms);
 }, 1000 / SNAPSHOT_HZ);
+
+// The gardens never bare (asked): as each temple day ends, a world with fewer than five fruit trees (almond trees not
+// counted) is planted five more, and one with fewer than ten flowers ten more: grown already, 行者's, in empty plots.
+// Looked at once a minute; done once at the turn of the day (a server started mid-day waits for the day's end).
+const GARDEN_MIN_TREES = 5, GARDEN_MIN_FLOWERS = 10;
+let gardenDay = templeDay();
+setInterval(() => {
+  const d = templeDay();
+  if (d === gardenDay) return;
+  gardenDay = d;
+  worlds.forEach((w, i) => guard(() => {
+    const done = w.topUpGarden();
+    if (done.trees || done.flowers) console.log(`[garden] day's end, world ${i + 1}: planted ${done.trees} fruit trees, ${done.flowers} flowers`);
+  }));
+}, 60_000);
 
 // The limits' records (shared by every world): forget what's past its hour.
 setInterval(() => {

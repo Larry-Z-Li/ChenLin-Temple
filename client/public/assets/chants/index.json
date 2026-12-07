@@ -3,78 +3,133 @@
     {
       "id": "guanyin",
       "title": {
+        "en": "Guanyin (Avalokiteśvara)",
         "zh-Hant": "觀音",
-        "zh-Hans": "观音"
+        "zh-Hans": "观音",
+        "ja": "観音",
+        "ko": "관음",
+        "vi": "Quán Âm",
+        "th": "พระโพธิสัตว์กวนอิม"
       }
     },
     {
       "id": "marici",
       "title": {
+        "en": "Mārīcī",
         "zh-Hant": "摩利支天",
-        "zh-Hans": "摩利支天"
+        "zh-Hans": "摩利支天",
+        "ja": "摩利支天",
+        "ko": "마리지천",
+        "vi": "Ma Lợi Chi Thiên",
+        "th": "พระมารีจี"
       }
     },
     {
       "id": "dizang",
       "title": {
+        "en": "Kṣitigarbha",
         "zh-Hant": "地藏",
-        "zh-Hans": "地藏"
+        "zh-Hans": "地藏",
+        "ja": "地蔵",
+        "ko": "지장",
+        "vi": "Địa Tạng",
+        "th": "พระกษิติครรภ์"
       }
     },
     {
       "id": "cundi",
       "title": {
+        "en": "Cundī",
         "zh-Hant": "準提",
-        "zh-Hans": "准提"
+        "zh-Hans": "准提",
+        "ja": "准胝",
+        "ko": "준제",
+        "vi": "Chuẩn Đề",
+        "th": "พระจุนที"
       }
     },
     {
       "id": "changshou",
       "title": {
+        "en": "Longevity · Medicine Buddha",
         "zh-Hant": "長壽・藥師",
-        "zh-Hans": "长寿・药师"
+        "zh-Hans": "长寿・药师",
+        "ja": "長寿・薬師",
+        "ko": "장수・약사",
+        "vi": "Trường Thọ · Dược Sư",
+        "th": "อายุยืน · พระไภษัชยคุรุ"
       }
     },
     {
       "id": "fo",
       "title": {
+        "en": "Buddhas",
         "zh-Hant": "諸佛",
-        "zh-Hans": "诸佛"
+        "zh-Hans": "诸佛",
+        "ja": "諸仏",
+        "ko": "제불",
+        "vi": "Chư Phật",
+        "th": "พระพุทธเจ้า"
       }
     },
     {
       "id": "dumu",
       "title": {
+        "en": "Tārās · Buddha Mothers",
         "zh-Hant": "度母・佛母",
-        "zh-Hans": "度母・佛母"
+        "zh-Hans": "度母・佛母",
+        "ja": "ターラー・仏母",
+        "ko": "타라・불모",
+        "vi": "Độ Mẫu · Phật Mẫu",
+        "th": "พระแม่ตารา · พุทธมารดา"
       }
     },
     {
       "id": "mingwang",
       "title": {
+        "en": "Wisdom Kings · Protectors",
         "zh-Hant": "明王・護法",
-        "zh-Hans": "明王・护法"
+        "zh-Hans": "明王・护法",
+        "ja": "明王・護法",
+        "ko": "명왕・호법",
+        "vi": "Minh Vương · Hộ Pháp",
+        "th": "วิทยาราชา · ธรรมบาล"
       }
     },
     {
       "id": "zhihui",
       "title": {
+        "en": "Mañjuśrī · Samantabhadra · Ākāśagarbha",
         "zh-Hant": "文殊・普賢・虛空藏",
-        "zh-Hans": "文殊・普贤・虚空藏"
+        "zh-Hans": "文殊・普贤・虚空藏",
+        "ja": "文殊・普賢・虚空蔵",
+        "ko": "문수・보현・허공장",
+        "vi": "Văn Thù · Phổ Hiền · Hư Không Tạng",
+        "th": "มัญชุศรี · สมันตภัทร · อากาศครรภ์"
       }
     },
     {
       "id": "jing",
       "title": {
+        "en": "Sutras · Prayers · Holy Names",
         "zh-Hant": "經・祈願・寶號",
-        "zh-Hans": "经・祈愿・宝号"
+        "zh-Hans": "经・祈愿・宝号",
+        "ja": "経・祈願・宝号",
+        "ko": "경・기원・보호",
+        "vi": "Kinh · Cầu Nguyện · Bảo Hiệu",
+        "th": "พระสูตร · บทอธิษฐาน · พระนาม"
       }
     },
     {
       "id": "mingxiang",
       "title": {
+        "en": "Meditation Music",
         "zh-Hant": "冥想音樂",
-        "zh-Hans": "冥想音乐"
+        "zh-Hans": "冥想音乐",
+        "ja": "瞑想音楽",
+        "ko": "명상 음악",
+        "vi": "Nhạc Thiền",
+        "th": "ดนตรีสมาธิ"
       }
     }
   ],
@@ -87,7 +142,9 @@
         "zh-Hant": "六字大明咒 · 辰霖老師",
         "zh-Hans": "六字大明咒 · 辰霖老师",
         "ja": "六字大明呪 · 辰霖老師",
-        "ko": "육자대명주 · 辰霖老師"
+        "ko": "육자대명주 · 辰霖老師",
+        "vi": "Lục Tự Đại Minh Chú · Thầy Chenlin",
+        "th": "มนตร์หกพยางค์ · อาจารย์ Chenlin"
       },
       "file": "chenlin_om-mani-padme-hum.m4a"
     },
@@ -99,7 +156,9 @@
         "zh-Hant": "六字大明咒",
         "zh-Hans": "六字大明咒",
         "ja": "六字大明呪 · オーン・マニ・パドメー・フーン",
-        "ko": "육자대명주 · 옴 마니 반메 훔"
+        "ko": "육자대명주 · 옴 마니 반메 훔",
+        "vi": "Lục Tự Đại Minh Chú · Oṃ Maṇi Padme Hūṃ",
+        "th": "มนตร์หกพยางค์ · โอม มณี ปัทเม หูม"
       },
       "file": "om-mani-padme-hum.m4a"
     },
@@ -107,8 +166,13 @@
       "id": "four-armed-guanyin-prayer",
       "folder": "guanyin",
       "title": {
+        "en": "Prayer to Four-Armed Avalokiteśvara",
         "zh-Hant": "四臂觀音祈願文",
-        "zh-Hans": "四臂观音祈愿文"
+        "zh-Hans": "四臂观音祈愿文",
+        "ja": "四臂観音祈願文",
+        "ko": "사비관음 기원문",
+        "vi": "Văn Cầu Nguyện Tứ Thủ Quán Âm",
+        "th": "บทอธิษฐานพระอวโลกิเตศวรสี่กร"
       },
       "file": "library/four-armed-guanyin-prayer.m4a",
       "cdn": "81d0f2b19c"
@@ -117,8 +181,13 @@
       "id": "guanyin-tangmi",
       "folder": "guanyin",
       "title": {
+        "en": "Tangmi Avalokiteśvara Mantra",
         "zh-Hant": "唐密觀世音菩薩真言",
-        "zh-Hans": "唐密观世音菩萨真言"
+        "zh-Hans": "唐密观世音菩萨真言",
+        "ja": "観世音菩薩真言（唐密）",
+        "ko": "관세음보살 진언 (당밀)",
+        "vi": "Chân Ngôn Quán Thế Âm Bồ Tát (Đường Mật)",
+        "th": "มนตร์พระอวโลกิเตศวร (ถังมี่)"
       },
       "file": "library/guanyin-tangmi.m4a",
       "cdn": "9316624026"
@@ -127,8 +196,13 @@
       "id": "dabei-liuzi-prayer",
       "folder": "guanyin",
       "title": {
+        "en": "Swift Blessing Prayer of the Great Compassion Six-Syllable Mantra",
         "zh-Hant": "大悲六字真言急速加持祈請頌",
-        "zh-Hans": "大悲六字真言急速加持祈请颂"
+        "zh-Hans": "大悲六字真言急速加持祈请颂",
+        "ja": "大悲六字真言急速加持祈請頌",
+        "ko": "대비 육자진언 급속가지 기청송",
+        "vi": "Tụng Cầu Thỉnh Gia Trì Mau Chóng Đại Bi Lục Tự Chân Ngôn",
+        "th": "บทอัญเชิญพรฉับพลันแห่งมนตร์หกพยางค์มหากรุณา"
       },
       "file": "library/dabei-liuzi-prayer.m4a",
       "cdn": "e2567ac1ef"
@@ -137,8 +211,13 @@
       "id": "dabei-liuzi-prayer-guanyin-day",
       "folder": "guanyin",
       "title": {
+        "en": "Swift Blessing Prayer of the Great Compassion Six-Syllable Mantra (Guanyin’s Holy Day)",
         "zh-Hant": "大悲六字真言急速加持祈請頌（觀音聖誕）",
-        "zh-Hans": "大悲六字真言急速加持祈请颂（观音圣诞）"
+        "zh-Hans": "大悲六字真言急速加持祈请颂（观音圣诞）",
+        "ja": "大悲六字真言急速加持祈請頌（観音聖誕）",
+        "ko": "대비 육자진언 급속가지 기청송 (관음성탄)",
+        "vi": "Tụng Cầu Thỉnh Gia Trì Mau Chóng Đại Bi Lục Tự Chân Ngôn (Vía Quán Âm)",
+        "th": "บทอัญเชิญพรฉับพลันแห่งมนตร์หกพยางค์มหากรุณา (วันประสูติพระกวนอิม)"
       },
       "file": "library/dabei-liuzi-prayer-guanyin-day.m4a",
       "cdn": "6431d3d7bf"
@@ -147,8 +226,13 @@
       "id": "guanyin-treasury",
       "folder": "guanyin",
       "title": {
-        "zh-Hant": "觀音開庫・總攝六道觀音咒",
-        "zh-Hans": "观音开库・总摄六道观音咒"
+        "en": "Guanyin Opens the Treasury · Cintāmaṇicakra (Wish-Fulfilling Wheel) Mantra",
+        "zh-Hant": "觀音開庫・如意輪觀音咒（總攝六道觀音咒）",
+        "zh-Hans": "观音开库・如意轮观音咒（总摄六道观音咒）",
+        "ja": "観音開庫・如意輪観音真言",
+        "ko": "관음개고・여의륜관음 진언",
+        "vi": "Quán Âm Khai Khố · Chú Như Ý Luân Quán Âm",
+        "th": "กวนอิมเปิดคลัง · มนตร์พระจินดามณีจักรอวโลกิเตศวร"
       },
       "file": "library/guanyin-treasury.m4a",
       "cdn": "cb45329ebe"
@@ -161,7 +245,9 @@
         "zh-Hant": "摩利支天菩薩心咒",
         "zh-Hans": "摩利支天菩萨心咒",
         "ja": "摩利支天真言",
-        "ko": "마리지천 심주"
+        "ko": "마리지천 심주",
+        "vi": "Tâm Chú Ma Lợi Chi Thiên",
+        "th": "หัวใจมนตร์พระมารีจี"
       },
       "file": "marici.m4a"
     },
@@ -169,8 +255,13 @@
       "id": "marici-sutra-mantra-song",
       "folder": "marici",
       "title": {
+        "en": "Mārīcī Sutra Mantra Song",
         "zh-Hant": "摩利支天經真言咒歌",
-        "zh-Hans": "摩利支天经真言咒歌"
+        "zh-Hans": "摩利支天经真言咒歌",
+        "ja": "摩利支天経真言呪歌",
+        "ko": "마리지천경 진언 주가",
+        "vi": "Bài Ca Chân Ngôn Kinh Ma Lợi Chi Thiên",
+        "th": "เพลงมนตร์แห่งพระสูตรพระมารีจี"
       },
       "file": "library/marici-sutra-mantra-song.m4a",
       "cdn": "641b4110dd"
@@ -179,8 +270,13 @@
       "id": "marici-dharani-sutra",
       "folder": "marici",
       "title": {
+        "en": "The Buddha Speaks the Mārīcī Dhāraṇī Sutra",
         "zh-Hant": "佛說摩利支天菩薩陀羅尼經",
-        "zh-Hans": "佛说摩利支天菩萨陀罗尼经"
+        "zh-Hans": "佛说摩利支天菩萨陀罗尼经",
+        "ja": "仏説摩利支天菩薩陀羅尼経",
+        "ko": "불설마리지천보살다라니경",
+        "vi": "Phật Thuyết Kinh Ma Lợi Chi Thiên Bồ Tát Đà La Ni",
+        "th": "พระสูตรธารณีพระมารีจีโพธิสัตว์"
       },
       "file": "library/marici-dharani-sutra.m4a",
       "cdn": "ad04d7e633"
@@ -189,8 +285,13 @@
       "id": "marici-three-mantras-karmapa",
       "folder": "marici",
       "title": {
+        "en": "Mārīcī’s Three Great Mantras (recited by the Karmapa)",
         "zh-Hant": "摩利支天三大咒（大寶法王念誦）",
-        "zh-Hans": "摩利支天三大咒（大宝法王念诵）"
+        "zh-Hans": "摩利支天三大咒（大宝法王念诵）",
+        "ja": "摩利支天三大呪（カルマパ念誦）",
+        "ko": "마리지천 3대 진언 (카르마파 염송)",
+        "vi": "Ba Đại Chú Ma Lợi Chi Thiên (Đức Karmapa trì tụng)",
+        "th": "สามมนตร์ใหญ่พระมารีจี (สวดโดยกรรมาปะ)"
       },
       "file": "library/marici-three-mantras-karmapa.m4a",
       "cdn": "ba3a7ad80a"
@@ -199,8 +300,13 @@
       "id": "marici-root-dharani",
       "folder": "marici",
       "title": {
+        "en": "Mārīcī Long Dhāraṇī · Sanskrit Root Mantra",
         "zh-Hant": "摩利支天長咒・梵音根本咒",
-        "zh-Hans": "摩利支天长咒・梵音根本咒"
+        "zh-Hans": "摩利支天长咒・梵音根本咒",
+        "ja": "摩利支天長呪・梵音根本呪",
+        "ko": "마리지천 장주・범음 근본주",
+        "vi": "Trường Chú Ma Lợi Chi Thiên · Căn Bản Chú Phạn Âm",
+        "th": "ธารณียาวพระมารีจี · มนตร์มูลฐานภาษาสันสกฤต"
       },
       "file": "library/marici-root-dharani.m4a",
       "cdn": "a2af75aa57"
@@ -209,8 +315,13 @@
       "id": "marici-six-syllable-108",
       "folder": "marici",
       "title": {
+        "en": "Mārīcī Six-Syllable Mantra (108 times)",
         "zh-Hant": "摩利支天咒・六字真言（108遍）",
-        "zh-Hans": "摩利支天咒・六字真言（108遍）"
+        "zh-Hans": "摩利支天咒・六字真言（108遍）",
+        "ja": "摩利支天呪・六字真言（108遍）",
+        "ko": "마리지천 육자진언 (108편)",
+        "vi": "Chú Ma Lợi Chi Thiên · Lục Tự Chân Ngôn (108 biến)",
+        "th": "มนตร์หกพยางค์พระมารีจี (108 จบ)"
       },
       "file": "library/marici-six-syllable-108.m4a",
       "cdn": "2efec385f0"
@@ -219,8 +330,13 @@
       "id": "marici-dunjia-practice",
       "folder": "marici",
       "title": {
+        "en": "Mārīcī Practice · Deity of Dunjia",
         "zh-Hant": "遁甲本尊摩利支天修法",
-        "zh-Hans": "遁甲本尊摩利支天修法"
+        "zh-Hans": "遁甲本尊摩利支天修法",
+        "ja": "遁甲本尊摩利支天修法",
+        "ko": "둔갑본존 마리지천 수법",
+        "vi": "Pháp Tu Ma Lợi Chi Thiên · Bổn Tôn Độn Giáp",
+        "th": "การปฏิบัติพระมารีจี · องค์เทพแห่งตุ้นเจี่ย"
       },
       "file": "library/marici-dunjia-practice.m4a",
       "cdn": "364d8ffdfe"
@@ -229,8 +345,13 @@
       "id": "marici-karmapa-empowerment",
       "folder": "marici",
       "title": {
+        "en": "Mārīcī Heart Mantra (the Karmapa’s empowerment)",
         "zh-Hant": "摩利支天心咒（大寶法王灌頂）",
-        "zh-Hans": "摩利支天心咒（大宝法王灌顶）"
+        "zh-Hans": "摩利支天心咒（大宝法王灌顶）",
+        "ja": "摩利支天心呪（カルマパ灌頂）",
+        "ko": "마리지천 심주 (카르마파 관정)",
+        "vi": "Tâm Chú Ma Lợi Chi Thiên (Lễ Quán Đảnh của Đức Karmapa)",
+        "th": "หัวใจมนตร์พระมารีจี (พิธีอภิเษกโดยกรรมาปะ)"
       },
       "file": "library/marici-karmapa-empowerment.m4a",
       "cdn": "3e655bd693"
@@ -243,7 +364,9 @@
         "zh-Hant": "地藏十輪咒",
         "zh-Hans": "地藏十轮咒",
         "ja": "地蔵十輪咒",
-        "ko": "지장십륜주"
+        "ko": "지장십륜주",
+        "vi": "Chú Địa Tạng Thập Luân",
+        "th": "มนตร์สิบจักรพระกษิติครรภ์"
       },
       "file": "ksitigarbha-ten-wheels.m4a"
     },
@@ -251,8 +374,13 @@
       "id": "ksitigarbha-zhaofu",
       "folder": "dizang",
       "title": {
+        "en": "Kṣitigarbha Ritual for Inviting Fortune · The Wondrous Hook of Heavenly Riches",
         "zh-Hant": "地藏招福儀軌・天物妙鉤",
-        "zh-Hans": "地藏招福仪轨・天物妙钩"
+        "zh-Hans": "地藏招福仪轨・天物妙钩",
+        "ja": "地蔵招福儀軌・天物妙鉤",
+        "ko": "지장 초복의궤・천물묘구",
+        "vi": "Nghi Quỹ Chiêu Phúc Địa Tạng · Thiên Vật Diệu Câu",
+        "th": "พิธีเรียกโชคพระกษิติครรภ์ · ตะขอวิเศษแห่งทรัพย์สวรรค์"
       },
       "file": "library/ksitigarbha-zhaofu.m4a",
       "cdn": "a6892bb3be"
@@ -261,8 +389,13 @@
       "id": "ksitigarbha-name-tibetan",
       "folder": "dizang",
       "title": {
+        "en": "Holy Name of Kṣitigarbha (in Tibetan, 108 times)",
         "zh-Hant": "地藏王菩薩聖號（藏語108遍）",
-        "zh-Hans": "地藏王菩萨圣号（藏语108遍）"
+        "zh-Hans": "地藏王菩萨圣号（藏语108遍）",
+        "ja": "地蔵王菩薩聖号（チベット語108遍）",
+        "ko": "지장왕보살 성호 (티베트어 108편)",
+        "vi": "Thánh Hiệu Địa Tạng Vương Bồ Tát (tiếng Tây Tạng, 108 biến)",
+        "th": "พระนามพระกษิติครรภโพธิสัตว์ (ภาษาทิเบต 108 จบ)"
       },
       "file": "library/ksitigarbha-name-tibetan.m4a",
       "cdn": "73f5d8666d"
@@ -271,8 +404,13 @@
       "id": "enmei-jizo-sutra",
       "folder": "dizang",
       "title": {
+        "en": "The Buddha Speaks the Life-Prolonging Kṣitigarbha Sutra",
         "zh-Hant": "佛說延命地藏菩薩經",
-        "zh-Hans": "佛说延命地藏菩萨经"
+        "zh-Hans": "佛说延命地藏菩萨经",
+        "ja": "仏説延命地蔵菩薩経",
+        "ko": "불설연명지장보살경",
+        "vi": "Phật Thuyết Kinh Diên Mệnh Địa Tạng Bồ Tát",
+        "th": "พระสูตรพระกษิติครรภ์ผู้ต่ออายุ"
       },
       "file": "library/enmei-jizo-sutra.m4a",
       "cdn": "a48f2262e3"
@@ -281,8 +419,13 @@
       "id": "ksitigarbha-mantra",
       "folder": "dizang",
       "title": {
+        "en": "Kṣitigarbha Mantra",
         "zh-Hant": "地藏菩薩真言",
-        "zh-Hans": "地藏菩萨真言"
+        "zh-Hans": "地藏菩萨真言",
+        "ja": "地蔵菩薩真言",
+        "ko": "지장보살 진언",
+        "vi": "Chân Ngôn Địa Tạng Bồ Tát",
+        "th": "มนตร์พระกษิติครรภโพธิสัตว์"
       },
       "file": "library/ksitigarbha-mantra.m4a",
       "cdn": "c0392cbd7b"
@@ -295,7 +438,9 @@
         "zh-Hant": "準提佛母心咒",
         "zh-Hans": "准提佛母心咒",
         "ja": "准胝仏母心真言 · オン・シャレイ・シュレイ・ジュンテイ・ソワカ",
-        "ko": "준제진언 · 옴 자례주례 준제 사바하"
+        "ko": "준제진언 · 옴 자례주례 준제 사바하",
+        "vi": "Tâm Chú Chuẩn Đề Phật Mẫu · Oṃ Cale Cule Cundī Svāhā",
+        "th": "หัวใจมนตร์พระจุนที · โอม จเล จุเล จุนที สวาหา"
       },
       "file": "cundi.m4a"
     },
@@ -303,8 +448,13 @@
       "id": "cundi-practice-nan",
       "folder": "cundi",
       "title": {
+        "en": "Brief Cundī Practice (as taught by Nan Huai-Chin)",
         "zh-Hant": "準提佛母修持簡軌（南懷瑾傳授）",
-        "zh-Hans": "准提佛母修持简轨（南怀瑾传授）"
+        "zh-Hans": "准提佛母修持简轨（南怀瑾传授）",
+        "ja": "准胝仏母修持簡軌（南懐瑾伝授）",
+        "ko": "준제불모 수지간궤 (남회근 전수)",
+        "vi": "Nghi Quỹ Tu Trì Giản Lược Chuẩn Đề Phật Mẫu (Nam Hoài Cẩn truyền dạy)",
+        "th": "การปฏิบัติพระจุนทีฉบับย่อ (ถ่ายทอดโดยหนานหวยจิ่น)"
       },
       "file": "library/cundi-practice-nan.m4a",
       "cdn": "f47a2822db"
@@ -313,8 +463,13 @@
       "id": "cundi-long-nan",
       "folder": "cundi",
       "title": {
+        "en": "Cundī Long Mantra (as taught by Nan Huai-Chin)",
         "zh-Hant": "準提佛母長咒（南懷瑾傳授）",
-        "zh-Hans": "准提佛母长咒（南怀瑾传授）"
+        "zh-Hans": "准提佛母长咒（南怀瑾传授）",
+        "ja": "准胝仏母長呪（南懐瑾伝授）",
+        "ko": "준제불모 장주 (남회근 전수)",
+        "vi": "Trường Chú Chuẩn Đề Phật Mẫu (Nam Hoài Cẩn truyền dạy)",
+        "th": "มนตร์ยาวพระจุนที (ถ่ายทอดโดยหนานหวยจิ่น)"
       },
       "file": "library/cundi-long-nan.m4a",
       "cdn": "26548b152c"
@@ -323,8 +478,13 @@
       "id": "xiumen-cundi",
       "folder": "cundi",
       "title": {
+        "en": "Qimen Rest Gate · Cundī Mantra",
         "zh-Hant": "奇門遁甲休門：準提佛母咒",
-        "zh-Hans": "奇门遁甲休门：准提佛母咒"
+        "zh-Hans": "奇门遁甲休门：准提佛母咒",
+        "ja": "奇門遁甲・休門：准胝仏母真言",
+        "ko": "기문둔갑 휴문: 준제불모 진언",
+        "vi": "Kỳ Môn Độn Giáp Hưu Môn · Chú Chuẩn Đề Phật Mẫu",
+        "th": "ประตูพักแห่งฉีเหมินตุ้นเจี่ย · มนตร์พระจุนที"
       },
       "file": "library/xiumen-cundi.m4a",
       "cdn": "d74cbc07bb"
@@ -337,7 +497,9 @@
         "zh-Hant": "唐密藥師如來真言",
         "zh-Hans": "唐密药师如来真言",
         "ja": "薬師如来真言（唐密）",
-        "ko": "약사여래 진언 (당밀)"
+        "ko": "약사여래 진언 (당밀)",
+        "vi": "Chân Ngôn Dược Sư Như Lai (Đường Mật)",
+        "th": "มนตร์พระไภษัชยคุรุพุทธเจ้า (ถังมี่)"
       },
       "file": "yaoshi-bhaisajyaguru.m4a"
     },
@@ -349,7 +511,9 @@
         "zh-Hant": "長壽佛心咒",
         "zh-Hans": "长寿佛心咒",
         "ja": "長寿仏（無量寿仏）心呪",
-        "ko": "장수불 심주"
+        "ko": "장수불 심주",
+        "vi": "Tâm Chú Phật Trường Thọ",
+        "th": "หัวใจมนตร์พระอมิตายุส (พระพุทธเจ้าแห่งอายุยืน)"
       },
       "file": "changshou-amitayus.m4a"
     },
@@ -357,8 +521,13 @@
       "id": "vajrayus-longevity",
       "folder": "changshou",
       "title": {
+        "en": "Vajrāyus Life-Prolonging Mantra",
         "zh-Hant": "金剛壽延命真言",
-        "zh-Hans": "金刚寿延命真言"
+        "zh-Hans": "金刚寿延命真言",
+        "ja": "金剛寿延命真言",
+        "ko": "금강수 연명진언",
+        "vi": "Chân Ngôn Diên Mệnh Kim Cang Thọ",
+        "th": "มนตร์ต่ออายุวัชรายุส"
       },
       "file": "library/vajrayus-longevity.m4a",
       "cdn": "a2e43baa8b"
@@ -367,8 +536,13 @@
       "id": "usnisa-vijaya-dharani",
       "folder": "changshou",
       "title": {
+        "en": "Uṣṇīṣa Vijaya Dhāraṇī (seven recitations by the Sangha)",
         "zh-Hant": "佛頂尊勝陀羅尼（僧眾七誦）",
-        "zh-Hans": "佛顶尊胜陀罗尼（僧众七诵）"
+        "zh-Hans": "佛顶尊胜陀罗尼（僧众七诵）",
+        "ja": "仏頂尊勝陀羅尼（僧衆七誦）",
+        "ko": "불정존승다라니 (승가 7송)",
+        "vi": "Phật Đảnh Tôn Thắng Đà La Ni (chư Tăng tụng bảy biến)",
+        "th": "อุษณีษวิชยธารณี (คณะสงฆ์สวดเจ็ดจบ)"
       },
       "file": "library/usnisa-vijaya-dharani.m4a",
       "cdn": "e156b4d020"
@@ -377,8 +551,13 @@
       "id": "amitayus-prayer",
       "folder": "changshou",
       "title": {
+        "en": "Prayer to Amitāyus, Buddha of Boundless Life",
         "zh-Hant": "無量長壽佛祈禱文",
-        "zh-Hans": "无量长寿佛祈祷文"
+        "zh-Hans": "无量长寿佛祈祷文",
+        "ja": "無量寿仏祈祷文",
+        "ko": "무량수불 기도문",
+        "vi": "Văn Cầu Nguyện Phật Vô Lượng Thọ",
+        "th": "บทอธิษฐานพระอมิตายุส"
       },
       "file": "library/amitayus-prayer.m4a",
       "cdn": "ddca06aeef"
@@ -387,8 +566,13 @@
       "id": "amitayus-long-dharani",
       "folder": "changshou",
       "title": {
+        "en": "Amitāyus Long Mantra",
         "zh-Hant": "長壽佛長咒",
-        "zh-Hans": "长寿佛长咒"
+        "zh-Hans": "长寿佛长咒",
+        "ja": "長寿仏長呪",
+        "ko": "장수불 장주",
+        "vi": "Trường Chú Phật Trường Thọ",
+        "th": "มนตร์ยาวพระอมิตายุส"
       },
       "file": "library/amitayus-long-dharani.m4a",
       "cdn": "a2abb6c75b"
@@ -397,8 +581,13 @@
       "id": "shakyamuni",
       "folder": "fo",
       "title": {
+        "en": "Śākyamuni Buddha Heart Mantra",
         "zh-Hant": "釋迦牟尼佛心咒",
-        "zh-Hans": "释迦牟尼佛心咒"
+        "zh-Hans": "释迦牟尼佛心咒",
+        "ja": "釈迦牟尼仏心呪",
+        "ko": "석가모니불 심주",
+        "vi": "Tâm Chú Phật Thích Ca Mâu Ni",
+        "th": "หัวใจมนตร์พระศากยมุนีพุทธเจ้า"
       },
       "file": "library/shakyamuni.m4a",
       "cdn": "31332e17bd"
@@ -407,8 +596,13 @@
       "id": "vajrasattva",
       "folder": "fo",
       "title": {
+        "en": "Vajrasattva Heart Mantra",
         "zh-Hant": "金剛薩埵心咒",
-        "zh-Hans": "金刚萨埵心咒"
+        "zh-Hans": "金刚萨埵心咒",
+        "ja": "金剛薩埵心呪",
+        "ko": "금강살타 심주",
+        "vi": "Tâm Chú Kim Cang Tát Đỏa",
+        "th": "หัวใจมนตร์พระวัชรสัตว์"
       },
       "file": "library/vajrasattva.m4a",
       "cdn": "75bd043d56"
@@ -417,8 +611,13 @@
       "id": "akshobhya-tangmi",
       "folder": "fo",
       "title": {
+        "en": "Tangmi Akṣobhya (Immovable Tathāgata) Mantra",
         "zh-Hant": "唐密阿閦佛（不動如來）真言",
-        "zh-Hans": "唐密阿閦佛（不动如来）真言"
+        "zh-Hans": "唐密阿閦佛（不动如来）真言",
+        "ja": "阿閦如来真言（唐密）",
+        "ko": "아촉불 (부동여래) 진언 (당밀)",
+        "vi": "Chân Ngôn Phật A Súc Bệ (Bất Động Như Lai) (Đường Mật)",
+        "th": "มนตร์พระอักโษภยพุทธเจ้า (ถังมี่)"
       },
       "file": "library/akshobhya-tangmi.m4a",
       "cdn": "54980ee959"
@@ -427,8 +626,13 @@
       "id": "amitabha-tangmi",
       "folder": "fo",
       "title": {
+        "en": "Tangmi Amitābha Mantra",
         "zh-Hant": "唐密阿彌陀如來真言",
-        "zh-Hans": "唐密阿弥陀如来真言"
+        "zh-Hans": "唐密阿弥陀如来真言",
+        "ja": "阿弥陀如来真言（唐密）",
+        "ko": "아미타여래 진언 (당밀)",
+        "vi": "Chân Ngôn A Di Đà Như Lai (Đường Mật)",
+        "th": "มนตร์พระอมิตาภพุทธเจ้า (ถังมี่)"
       },
       "file": "library/amitabha-tangmi.m4a",
       "cdn": "b922ad7b4e"
@@ -437,8 +641,13 @@
       "id": "amitabha-wuhui-guzheng",
       "folder": "fo",
       "title": {
+        "en": "Five-Tone Buddha Recitation (guzheng)",
         "zh-Hant": "五會念佛（古箏佛樂）",
-        "zh-Hans": "五会念佛（古筝佛乐）"
+        "zh-Hans": "五会念佛（古筝佛乐）",
+        "ja": "五会念仏（古箏の仏楽）",
+        "ko": "오회염불 (고쟁 불교음악)",
+        "vi": "Ngũ Hội Niệm Phật (nhạc Phật đàn tranh)",
+        "th": "การสวดพระนามห้าทำนอง (ดนตรีกู่เจิง)"
       },
       "file": "library/amitabha-wuhui-guzheng.m4a",
       "cdn": "b243763afd"
@@ -447,8 +656,13 @@
       "id": "light-mantra",
       "folder": "fo",
       "title": {
+        "en": "Mantra of Light of Mahāvairocana",
         "zh-Hant": "大日如來光明真言",
-        "zh-Hans": "大日如来光明真言"
+        "zh-Hans": "大日如来光明真言",
+        "ja": "大日如来光明真言",
+        "ko": "대일여래 광명진언",
+        "vi": "Quang Minh Chân Ngôn Đại Nhật Như Lai",
+        "th": "มนตร์แห่งแสงสว่างพระมหาไวโรจนะ"
       },
       "file": "library/light-mantra.m4a",
       "cdn": "17d395e8d1"
@@ -457,8 +671,13 @@
       "id": "light-mantra-vairocana",
       "folder": "fo",
       "title": {
+        "en": "Vairocana’s Mantra of the Light of Great Empowerment",
         "zh-Hant": "毗盧遮那佛大灌頂光真言",
-        "zh-Hans": "毗卢遮那佛大灌顶光真言"
+        "zh-Hans": "毗卢遮那佛大灌顶光真言",
+        "ja": "毘盧遮那仏大灌頂光真言",
+        "ko": "비로자나불 대관정광진언",
+        "vi": "Đại Quán Đảnh Quang Chân Ngôn Phật Tỳ Lô Giá Na",
+        "th": "มนตร์แสงแห่งมหาอภิเษกพระไวโรจนพุทธเจ้า"
       },
       "file": "library/light-mantra-vairocana.m4a",
       "cdn": "49fd1d2d4d"
@@ -467,8 +686,13 @@
       "id": "vairocana-108",
       "folder": "fo",
       "title": {
+        "en": "Mahāvairocana Mantra (108 times)",
         "zh-Hant": "大日如來真言（108遍）",
-        "zh-Hans": "大日如来真言（108遍）"
+        "zh-Hans": "大日如来真言（108遍）",
+        "ja": "大日如来真言（108遍）",
+        "ko": "대일여래 진언 (108편)",
+        "vi": "Chân Ngôn Đại Nhật Như Lai (108 biến)",
+        "th": "มนตร์พระมหาไวโรจนะ (108 จบ)"
       },
       "file": "library/vairocana-108.m4a",
       "cdn": "e3336b35c6"
@@ -477,8 +701,13 @@
       "id": "samantabhadra-buddha-prayer",
       "folder": "fo",
       "title": {
+        "en": "Prayer of Samantabhadra, the Primordial Buddha",
         "zh-Hant": "普賢王如來祈願文",
-        "zh-Hans": "普贤王如来祈愿文"
+        "zh-Hans": "普贤王如来祈愿文",
+        "ja": "普賢王如来祈願文",
+        "ko": "보현왕여래 기원문",
+        "vi": "Văn Cầu Nguyện Phổ Hiền Vương Như Lai",
+        "th": "บทอธิษฐานพระสมันตภัทรพุทธเจ้า (อาทิพุทธะ)"
       },
       "file": "library/samantabhadra-buddha-prayer.m4a",
       "cdn": "cab0179880"
@@ -487,8 +716,13 @@
       "id": "tara-prayer-atisha",
       "folder": "dumu",
       "title": {
+        "en": "Prayer to Noble Tārā (Atiśa)",
         "zh-Hant": "聖度母祈請文（阿底峽尊者）",
-        "zh-Hans": "圣度母祈请文（阿底峡尊者）"
+        "zh-Hans": "圣度母祈请文（阿底峡尊者）",
+        "ja": "聖ターラー祈請文（アティーシャ尊者）",
+        "ko": "성 타라 기청문 (아티샤 존자)",
+        "vi": "Văn Cầu Thỉnh Thánh Độ Mẫu (Tôn giả A Để Hiệp)",
+        "th": "บทอัญเชิญพระแม่ตารา (ท่านอติศะ)"
       },
       "file": "library/tara-prayer-atisha.m4a",
       "cdn": "7bae3e3191"
@@ -497,8 +731,13 @@
       "id": "green-tara",
       "folder": "dumu",
       "title": {
+        "en": "Green Tārā Heart Mantra",
         "zh-Hant": "綠度母心咒",
-        "zh-Hans": "绿度母心咒"
+        "zh-Hans": "绿度母心咒",
+        "ja": "緑ターラー心呪",
+        "ko": "녹색 타라 심주",
+        "vi": "Tâm Chú Lục Độ Mẫu",
+        "th": "หัวใจมนตร์พระแม่ตาราเขียว"
       },
       "file": "library/green-tara.m4a",
       "cdn": "dc21637586"
@@ -507,8 +746,13 @@
       "id": "sitatapatra",
       "folder": "dumu",
       "title": {
+        "en": "Sitātapatrā (White Parasol) Mantra (I)",
         "zh-Hant": "大白傘蓋佛母咒（一）",
-        "zh-Hans": "大白伞盖佛母咒（一）"
+        "zh-Hans": "大白伞盖佛母咒（一）",
+        "ja": "白傘蓋仏母真言（一）",
+        "ko": "대백산개불모 진언 (1)",
+        "vi": "Chú Đại Bạch Tản Cái Phật Mẫu (I)",
+        "th": "มนตร์พระแม่สิตาตปัตรา (ฉัตรขาว) (1)"
       },
       "file": "library/sitatapatra.m4a",
       "cdn": "5d5dd0f7a3"
@@ -517,8 +761,13 @@
       "id": "sitatapatra-2",
       "folder": "dumu",
       "title": {
+        "en": "Sitātapatrā (White Parasol) Mantra (II)",
         "zh-Hant": "大白傘蓋佛母咒（二）",
-        "zh-Hans": "大白伞盖佛母咒（二）"
+        "zh-Hans": "大白伞盖佛母咒（二）",
+        "ja": "白傘蓋仏母真言（二）",
+        "ko": "대백산개불모 진언 (2)",
+        "vi": "Chú Đại Bạch Tản Cái Phật Mẫu (II)",
+        "th": "มนตร์พระแม่สิตาตปัตรา (ฉัตรขาว) (2)"
       },
       "file": "library/sitatapatra-2.m4a",
       "cdn": "27a33ad792"
@@ -527,8 +776,13 @@
       "id": "parnashavari",
       "folder": "dumu",
       "title": {
+        "en": "Parṇaśavarī Heart Mantra",
         "zh-Hant": "葉衣佛母心咒",
-        "zh-Hans": "叶衣佛母心咒"
+        "zh-Hans": "叶衣佛母心咒",
+        "ja": "葉衣仏母心呪",
+        "ko": "엽의불모 심주",
+        "vi": "Tâm Chú Diệp Y Phật Mẫu",
+        "th": "หัวใจมนตร์พระแม่ปรรณศวรี"
       },
       "file": "library/parnashavari.m4a",
       "cdn": "6ef8ff591b"
@@ -537,8 +791,13 @@
       "id": "achi-chokyi-drolma",
       "folder": "dumu",
       "title": {
+        "en": "Achi Chökyi Drölma: Prayer · Heart Mantra",
         "zh-Hant": "阿企佛母祈請文・心咒",
-        "zh-Hans": "阿企佛母祈请文・心咒"
+        "zh-Hans": "阿企佛母祈请文・心咒",
+        "ja": "アキ・チョキ・ドルマ祈請文・心呪",
+        "ko": "아기 최기돌마 기청문・심주",
+        "vi": "Phật Mẫu Achi: Văn Cầu Thỉnh · Tâm Chú",
+        "th": "พระแม่อาชิ: บทอัญเชิญ · หัวใจมนตร์"
       },
       "file": "library/achi-chokyi-drolma.m4a",
       "cdn": "4fddbdce77"
@@ -551,7 +810,9 @@
         "zh-Hant": "奇門遁甲生門：財富之門，開運招福　大黑天財神真言",
         "zh-Hans": "奇门遁甲生门：财富之门，开运招福　大黑天财神真言",
         "ja": "奇門遁甲・生門：財運の門 — 大黒天真言",
-        "ko": "기문둔갑 생문: 재물의 문 — 대흑천 진언"
+        "ko": "기문둔갑 생문: 재물의 문 — 대흑천 진언",
+        "vi": "Kỳ Môn Độn Giáp Sinh Môn: Cửa Tài Lộc · Chân Ngôn Đại Hắc Thiên",
+        "th": "ประตูชีวิตแห่งฉีเหมินตุ้นเจี่ย: ประตูแห่งโชคลาภ · มนตร์พระมหากาฬ"
       },
       "file": "shengmen-mahakala.mp3"
     },
@@ -559,8 +820,13 @@
       "id": "sanmen-daikokuten",
       "folder": "mingwang",
       "title": {
+        "en": "Three-Faced Mahākāla: Mahākāla · Vaiśravaṇa · Sarasvatī",
         "zh-Hant": "三面大黑天：大黑天・毗沙門天・弁財天",
-        "zh-Hans": "三面大黑天：大黑天・毗沙门天・弁财天"
+        "zh-Hans": "三面大黑天：大黑天・毗沙门天・弁财天",
+        "ja": "三面大黒天：大黒天・毘沙門天・弁財天",
+        "ko": "삼면대흑천: 대흑천・비사문천・변재천",
+        "vi": "Tam Diện Đại Hắc Thiên: Đại Hắc Thiên · Tỳ Sa Môn Thiên · Biện Tài Thiên",
+        "th": "มหากาฬสามพักตร์: มหากาฬ · ท้าวเวสสุวรรณ · พระสรัสวดี"
       },
       "file": "library/sanmen-daikokuten.m4a",
       "cdn": "28206b6e06"
@@ -569,8 +835,13 @@
       "id": "acala-jikuju",
       "folder": "mingwang",
       "title": {
+        "en": "Acala’s Mantra of Compassionate Rescue",
         "zh-Hant": "不動明王慈救咒",
-        "zh-Hans": "不动明王慈救咒"
+        "zh-Hans": "不动明王慈救咒",
+        "ja": "不動明王慈救呪",
+        "ko": "부동명왕 자구주",
+        "vi": "Từ Cứu Chú Bất Động Minh Vương",
+        "th": "มนตร์กรุณาช่วยเหลือพระอจลนาถ"
       },
       "file": "library/acala-jikuju.m4a",
       "cdn": "1ff0ed4fe4"
@@ -579,8 +850,13 @@
       "id": "acala-jikuju-taiko",
       "folder": "mingwang",
       "title": {
+        "en": "Acala’s Mantra of Compassionate Rescue (taiko drums)",
         "zh-Hant": "不動明王慈救咒（太鼓）",
-        "zh-Hans": "不动明王慈救咒（太鼓）"
+        "zh-Hans": "不动明王慈救咒（太鼓）",
+        "ja": "不動明王慈救呪（太鼓）",
+        "ko": "부동명왕 자구주 (태고)",
+        "vi": "Từ Cứu Chú Bất Động Minh Vương (trống taiko)",
+        "th": "มนตร์กรุณาช่วยเหลือพระอจลนาถ (กลองไทโกะ)"
       },
       "file": "library/acala-jikuju-taiko.m4a",
       "cdn": "05bd324590"
@@ -589,8 +865,13 @@
       "id": "yamantaka-tangmi",
       "folder": "mingwang",
       "title": {
+        "en": "Tangmi Yamāntaka Mantra",
         "zh-Hant": "唐密大威德明王真言",
-        "zh-Hans": "唐密大威德明王真言"
+        "zh-Hans": "唐密大威德明王真言",
+        "ja": "大威徳明王真言（唐密）",
+        "ko": "대위덕명왕 진언 (당밀)",
+        "vi": "Chân Ngôn Đại Uy Đức Minh Vương (Đường Mật)",
+        "th": "มนตร์พระยมานตกะ (ถังมี่)"
       },
       "file": "library/yamantaka-tangmi.m4a",
       "cdn": "faf4c46b76"
@@ -599,8 +880,13 @@
       "id": "ragaraja",
       "folder": "mingwang",
       "title": {
+        "en": "Rāgarāja (Aizen Myōō) Mantra",
         "zh-Hant": "愛染明王真言",
-        "zh-Hans": "爱染明王真言"
+        "zh-Hans": "爱染明王真言",
+        "ja": "愛染明王真言",
+        "ko": "애염명왕 진언",
+        "vi": "Chân Ngôn Ái Nhiễm Minh Vương",
+        "th": "มนตร์ไอเซ็นเมียวโอ (ราคราชา)"
       },
       "file": "library/ragaraja.m4a",
       "cdn": "c35a2172e9"
@@ -609,8 +895,13 @@
       "id": "mahacakra-vajra-dharani",
       "folder": "mingwang",
       "title": {
+        "en": "Great Wheel Vajra Dhāraṇī",
         "zh-Hant": "大輪金剛陀羅尼",
-        "zh-Hans": "大轮金刚陀罗尼"
+        "zh-Hans": "大轮金刚陀罗尼",
+        "ja": "大輪金剛陀羅尼",
+        "ko": "대륜금강다라니",
+        "vi": "Đại Luân Kim Cang Đà La Ni",
+        "th": "ธารณีมหาจักรวัชระ"
       },
       "file": "library/mahacakra-vajra-dharani.m4a",
       "cdn": "66fe4a4fa7"
@@ -619,8 +910,13 @@
       "id": "vajravidarana",
       "folder": "mingwang",
       "title": {
+        "en": "Vajravidāraṇa Heart Mantra",
         "zh-Hant": "摧破金剛心咒",
-        "zh-Hans": "摧破金刚心咒"
+        "zh-Hans": "摧破金刚心咒",
+        "ja": "摧破金剛心呪",
+        "ko": "최파금강 심주",
+        "vi": "Tâm Chú Tồi Phá Kim Cang",
+        "th": "หัวใจมนตร์วัชรวิทารณะ"
       },
       "file": "library/vajravidarana.m4a",
       "cdn": "cf8d933fb3"
@@ -629,8 +925,13 @@
       "id": "dragon-king-rain",
       "folder": "mingwang",
       "title": {
+        "en": "Dragon King Mantra for Rain",
         "zh-Hant": "龍王祈雨咒",
-        "zh-Hans": "龙王祈雨咒"
+        "zh-Hans": "龙王祈雨咒",
+        "ja": "龍王祈雨呪",
+        "ko": "용왕 기우주",
+        "vi": "Chú Long Vương Cầu Mưa",
+        "th": "มนตร์ขอฝนราชามังกร"
       },
       "file": "library/dragon-king-rain.m4a",
       "cdn": "4d0bbc3b3b"
@@ -639,8 +940,13 @@
       "id": "dragon-king-mantra",
       "folder": "mingwang",
       "title": {
+        "en": "Dragon King Mantra · Dragon King Buddha Mantra",
         "zh-Hant": "龍王咒・龍王佛咒",
-        "zh-Hans": "龙王咒・龙王佛咒"
+        "zh-Hans": "龙王咒・龙王佛咒",
+        "ja": "龍王呪・龍王仏呪",
+        "ko": "용왕주・용왕불주",
+        "vi": "Chú Long Vương · Chú Phật Long Vương",
+        "th": "มนตร์ราชามังกร · มนตร์พระพุทธราชามังกร"
       },
       "file": "library/dragon-king-mantra.m4a",
       "cdn": "0ddf87d6cb"
@@ -653,7 +959,9 @@
         "zh-Hant": "奇門遁甲景門：智慧之門，潛能寶藏　虛空藏菩薩真言",
         "zh-Hans": "奇门遁甲景门：智慧之门，潜能宝藏　虚空藏菩萨真言",
         "ja": "奇門遁甲・景門：智慧の門 — 虚空蔵菩薩真言",
-        "ko": "기문둔갑 경문: 지혜의 문 — 허공장보살 진언"
+        "ko": "기문둔갑 경문: 지혜의 문 — 허공장보살 진언",
+        "vi": "Kỳ Môn Độn Giáp Cảnh Môn: Cửa Trí Tuệ · Chân Ngôn Hư Không Tạng Bồ Tát",
+        "th": "ประตูทัศน์แห่งฉีเหมินตุ้นเจี่ย: ประตูแห่งปัญญา · มนตร์พระอากาศครรภโพธิสัตว์"
       },
       "file": "jingmen-akashagarbha.mp3"
     },
@@ -661,8 +969,13 @@
       "id": "manjushri",
       "folder": "zhihui",
       "title": {
+        "en": "Mañjuśrī Heart Mantra",
         "zh-Hant": "文殊菩薩心咒",
-        "zh-Hans": "文殊菩萨心咒"
+        "zh-Hans": "文殊菩萨心咒",
+        "ja": "文殊菩薩心呪",
+        "ko": "문수보살 심주",
+        "vi": "Tâm Chú Văn Thù Bồ Tát",
+        "th": "หัวใจมนตร์พระมัญชุศรีโพธิสัตว์"
       },
       "file": "library/manjushri.m4a",
       "cdn": "5ffe612dfa"
@@ -671,8 +984,13 @@
       "id": "jingmen-manjushri",
       "folder": "zhihui",
       "title": {
+        "en": "Qimen View Gate · Mañjuśrī Heart Mantra",
         "zh-Hant": "奇門遁甲景門：文殊菩薩心咒",
-        "zh-Hans": "奇门遁甲景门：文殊菩萨心咒"
+        "zh-Hans": "奇门遁甲景门：文殊菩萨心咒",
+        "ja": "奇門遁甲・景門：文殊菩薩心呪",
+        "ko": "기문둔갑 경문: 문수보살 심주",
+        "vi": "Kỳ Môn Độn Giáp Cảnh Môn · Tâm Chú Văn Thù Bồ Tát",
+        "th": "ประตูทัศน์แห่งฉีเหมินตุ้นเจี่ย · หัวใจมนตร์พระมัญชุศรี"
       },
       "file": "library/jingmen-manjushri.m4a",
       "cdn": "fdacb44500"
@@ -681,8 +999,13 @@
       "id": "akashagarbha-memory",
       "folder": "zhihui",
       "title": {
+        "en": "Ākāśagarbha Mantra (for a stronger memory)",
         "zh-Hant": "虛空藏神咒（增強記憶）",
-        "zh-Hans": "虚空藏神咒（增强记忆）"
+        "zh-Hans": "虚空藏神咒（增强记忆）",
+        "ja": "虚空蔵神呪（記憶力増進）",
+        "ko": "허공장 신주 (기억력 증진)",
+        "vi": "Thần Chú Hư Không Tạng (tăng cường trí nhớ)",
+        "th": "มนตร์พระอากาศครรภ์ (เสริมความจำ)"
       },
       "file": "library/akashagarbha-memory.m4a",
       "cdn": "d873926aa1"
@@ -691,8 +1014,13 @@
       "id": "samantabhadra-vows-verses",
       "folder": "zhihui",
       "title": {
+        "en": "Verses of Samantabhadra’s Vows (sung by Mergen)",
         "zh-Hant": "普賢行願品偈頌（莫爾根唱誦）",
-        "zh-Hans": "普贤行愿品偈颂（莫尔根唱诵）"
+        "zh-Hans": "普贤行愿品偈颂（莫尔根唱诵）",
+        "ja": "普賢行願品偈頌（モルゲン歌唱）",
+        "ko": "보현행원품 게송 (머르겅 노래)",
+        "vi": "Kệ Tụng Phẩm Phổ Hiền Hạnh Nguyện (Mergen hát)",
+        "th": "คาถาปณิธานพระสมันตภัทร (ขับร้องโดย Mergen)"
       },
       "file": "library/samantabhadra-vows-verses.m4a",
       "cdn": "ff8f6cf92d"
@@ -705,7 +1033,9 @@
         "zh-Hant": "南無大師遍照金剛御寶號",
         "zh-Hans": "南无大师遍照金刚御宝号",
         "ja": "南無大師遍照金剛（御宝号）",
-        "ko": "나무대사 편조금강 어보호"
+        "ko": "나무대사 편조금강 어보호",
+        "vi": "Nam Mô Đại Sư Biến Chiếu Kim Cang (Bảo Hiệu)",
+        "th": "นะโม ไดชิ เฮนโจ คงโง (พระนามท่านคูไก)"
       },
       "file": "kukai-henjo-kongo.m4a"
     },
@@ -713,8 +1043,13 @@
       "id": "lamp-offering-prayer",
       "folder": "jing",
       "title": {
+        "en": "Lamp Offering Prayer",
         "zh-Hant": "點燈祈願文",
-        "zh-Hans": "点灯祈愿文"
+        "zh-Hans": "点灯祈愿文",
+        "ja": "灯明祈願文",
+        "ko": "연등 기원문",
+        "vi": "Văn Cầu Nguyện Thắp Đèn",
+        "th": "บทอธิษฐานถวายประทีป"
       },
       "file": "library/lamp-offering-prayer.m4a",
       "cdn": "c43f50a9ba"
@@ -723,8 +1058,13 @@
       "id": "baoqieyin-dharani",
       "folder": "jing",
       "title": {
+        "en": "Jeweled Casket Seal Dhāraṇī",
         "zh-Hant": "寶篋印陀羅尼咒",
-        "zh-Hans": "宝箧印陀罗尼咒"
+        "zh-Hans": "宝箧印陀罗尼咒",
+        "ja": "宝篋印陀羅尼",
+        "ko": "보협인다라니",
+        "vi": "Bảo Khiếp Ấn Đà La Ni",
+        "th": "ธารณีตรารัตนกรัณฑ์"
       },
       "file": "library/baoqieyin-dharani.m4a",
       "cdn": "8d3db1dfdb"
@@ -733,8 +1073,13 @@
       "id": "baoqieyin-dharani-21",
       "folder": "jing",
       "title": {
+        "en": "Jeweled Casket Seal Dhāraṇī (taught, 21 times)",
         "zh-Hant": "寶篋印陀羅尼（教學21遍）",
-        "zh-Hans": "宝箧印陀罗尼（教学21遍）"
+        "zh-Hans": "宝箧印陀罗尼（教学21遍）",
+        "ja": "宝篋印陀羅尼（読誦指導・21遍）",
+        "ko": "보협인다라니 (강습 21편)",
+        "vi": "Bảo Khiếp Ấn Đà La Ni (hướng dẫn, 21 biến)",
+        "th": "ธารณีตรารัตนกรัณฑ์ (สอนสวด 21 จบ)"
       },
       "file": "library/baoqieyin-dharani-21.m4a",
       "cdn": "3cfc254908"
@@ -743,8 +1088,13 @@
       "id": "baoqieyin-sutra-story",
       "folder": "jing",
       "title": {
+        "en": "The Story of the Jeweled Casket Seal Dhāraṇī Sutra",
         "zh-Hant": "寶篋印陀羅尼經故事",
-        "zh-Hans": "宝箧印陀罗尼经故事"
+        "zh-Hans": "宝箧印陀罗尼经故事",
+        "ja": "宝篋印陀羅尼経の物語",
+        "ko": "보협인다라니경 이야기",
+        "vi": "Câu Chuyện Kinh Bảo Khiếp Ấn Đà La Ni",
+        "th": "เรื่องเล่าแห่งพระสูตรธารณีตรารัตนกรัณฑ์"
       },
       "file": "library/baoqieyin-sutra-story.m4a",
       "cdn": "f9e1306572"
@@ -753,8 +1103,13 @@
       "id": "528hz-purification",
       "folder": "mingxiang",
       "title": {
+        "en": "528 Hz Golden Light Purification Meditation (13 min)",
         "zh-Hant": "528Hz 淨化金光冥想音樂（13 分鐘）",
-        "zh-Hans": "528Hz 净化金光冥想音乐（13 分钟）"
+        "zh-Hans": "528Hz 净化金光冥想音乐（13 分钟）",
+        "ja": "528Hz 浄化の金色の光・瞑想音楽（13分）",
+        "ko": "528Hz 정화의 금빛 명상 음악 (13분)",
+        "vi": "Nhạc Thiền Ánh Sáng Vàng Thanh Tẩy 528Hz (13 phút)",
+        "th": "ดนตรีสมาธิแสงทองชำระล้าง 528Hz (13 นาที)"
       },
       "file": "library/528hz-purification.m4a",
       "cdn": "d3c9134351"
@@ -763,8 +1118,13 @@
       "id": "528hz-purification-1h",
       "folder": "mingxiang",
       "title": {
+        "en": "528 Hz Golden Light Purification Meditation (1 hour)",
         "zh-Hant": "528Hz 淨化金光冥想音樂（1 小時）",
-        "zh-Hans": "528Hz 净化金光冥想音乐（1 小时）"
+        "zh-Hans": "528Hz 净化金光冥想音乐（1 小时）",
+        "ja": "528Hz 浄化の金色の光・瞑想音楽（1時間）",
+        "ko": "528Hz 정화의 금빛 명상 음악 (1시간)",
+        "vi": "Nhạc Thiền Ánh Sáng Vàng Thanh Tẩy 528Hz (1 giờ)",
+        "th": "ดนตรีสมาธิแสงทองชำระล้าง 528Hz (1 ชั่วโมง)"
       },
       "file": "library/528hz-purification-1h.m4a",
       "cdn": "f1bfcf8ba2"

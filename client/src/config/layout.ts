@@ -16,7 +16,7 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { GW_AT, type GreatWheelId } from '../../../shared/greatWheel';
 import { hallWheelId, ORCHARD_COLS, ORCHARD_ROWS, WHEELS_PER_ROW, type HallId, type WheelRowId } from '../../../shared/ids';
-import { FLOWER_BED_COLS, FLOWER_BED_ROWS, TREE_COLS, TREE_ROWS } from '../../../shared/garden';
+import { FLOWER_BED_COLS, FLOWER_BED_ROWS, TREE_COLS, TREE_EXTRA_COLS, TREE_ROWS } from '../../../shared/garden';
 import type { DeityId } from './deities';
 import type { CatCoat, CatPose } from '../world/cat';
 
@@ -119,7 +119,7 @@ const resized = (h: HallDef, width: number, depth: number): HallDef => ({ ...h, 
 const HALL_OUT = 30 - 24;
 
 export const HALLS: HallDef[] = [
-  resized(gateHall('guanyin', -39.5, -27, ['avalokiteshvara', 'cintamanicakra']), 30, 21), // 開門觀音殿 NW · 觀世音菩薩, 如意輪觀音
+  resized(gateHall('guanyin', -39.5, -27, ['chenrezig', 'cintamanicakra', 'qianshou']), 30, 21), // 開門觀音殿 NW · 如意輪觀音, 四臂觀音 on the left, 千手觀音 on the right (as you face them)
   resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
   resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
   resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
@@ -220,34 +220,47 @@ const ORCHARD_OLD = { ...ORCHARD_FIRST, minZ: ORCHARD_FIRST.minZ + 7.5, maxZ: OR
 export const ORCHARD_AS_PLANNED: Rect = ORCHARD_FIRST;
 
 /**
- * 花園, the flower garden: a walled 28 × 37.5 m garden (24.5 m long at first: it grew north) beyond the east river's footbridge, the tree garden against its
- * south wall. Two paths cross at the round pool (a fountain in it); the moon gate (月洞門) in the west wall faces the
+ * 花園, the flower garden: a walled 42.2 × 37.25 m garden (28 × 24.5 m at first: it grew north, then east) beyond the east river's footbridge, the tree garden against its
+ * south wall. Two paths cross at the round pool; the moon gate (月洞門) in the west wall faces the
  * walk in from the bridge, the south gate opens into the tree garden. `gateHalf` is half the clear width of an opening.
  * Its four beds are planted by the people (shared/garden.ts: FLOWER_BED_COLS × FLOWER_BED_ROWS plots each).
  */
 const FG_MAX_Z = ORCHARD_OLD.almondZ - 3, FG_MIN_X = ORCHARD_OLD.minX + 1.65;
-/** The gardens' old east wall line (the tree garden's still; the flower garden's as it was planned and planted round). */
+/** The gardens' old east wall line (as they were planned and planted round: the walls have both moved out since, FLOWER_EAST and TREE_EAST). */
 const GARDEN_EAST = FG_MIN_X + 28;
+/**
+ * The flower garden's east wall now: it grew a third column of beds, a walk between it and the old two (beds 11.4 m
+ * wide, 1.2 m of wall behind them, 1.4 m from a walk's middle to a bed: as the first columns').
+ */
+const FLOWER_EAST = GARDEN_EAST + 14.2;
+/** The tree garden's east wall now: TREE_EXTRA_COLS columns of plots (TREE_PLOT_SPOTS, `t80`…) further out, the old east border's room beyond them. */
+const TREE_EAST = GARDEN_EAST + 3.8 * TREE_EXTRA_COLS;
 /** The flower garden as the valley was planted round it (world/zones.ts, `asPlanted`): before it grew east. */
 export const FLOWER_GARDEN_PLANTED: Rect = { minX: FG_MIN_X, maxX: GARDEN_EAST, minZ: FG_MAX_Z - 24.5, maxZ: FG_MAX_Z };
 export const FLOWER_GARDEN = {
-  /** (It grew 13 m north of its first wall: two more beds there, the walk carried on between them to the bench at the new north wall.) */
-  minX: FG_MIN_X, maxX: GARDEN_EAST, minZ: FG_MAX_Z - 24.5 - 13, maxZ: FG_MAX_Z,
+  /**
+   * (It grew 12.75 m north of its first wall: two more beds there, a walk across between them and the first four, the
+   * walk up the middle carried on between them to the bench at the new north wall; then east: three beds more, a walk
+   * up between them and the old east beds, the walk through the pool carried on to a bench at the new east wall.)
+   */
+  minX: FG_MIN_X, maxX: FLOWER_EAST, minZ: FG_MAX_Z - 24.5 - 12.75, maxZ: FG_MAX_Z,
   /** x of the north–south path and z of the east–west one (they cross at the pool). */
   axisX: FG_MIN_X + 14, axisZ: FG_MAX_Z - 12.25,
+  /** x of the second north–south walk (between the old east beds and the new column) and z of the walk across the north part (between its beds and the first four). */
+  axisX2: GARDEN_EAST - 1.2 + 1.4, axisZ2: FG_MAX_Z - 24.5 + 1.2 - 1.7,
   pathHalf: 1.4, poolR: 1.9, gateHalf: 0.85,
 };
 export const FLOWER_GARDEN_GATES = {
   west: { x: FLOWER_GARDEN.minX, z: FLOWER_GARDEN.axisZ }, // the moon gate (月洞門)
   south: { x: FLOWER_GARDEN.axisX, z: FLOWER_GARDEN.maxZ }, // into the tree garden
 };
-/** The flower garden's four beds (west then east, north then south), and where each plot stands: FLOWER_BED_COLS along x, FLOWER_BED_ROWS along z; plot `f<n>`: n = bed × (cols × rows) + row × cols + col. */
+/** The flower garden's nine beds, all the one size (11.4 × 9.35 m), and where each plot stands: FLOWER_BED_COLS along x, FLOWER_BED_ROWS along z; plot `f<n>`: n = bed × (cols × rows) + row × cols + col. */
 export const FLOWER_PLOT_BEDS: Rect[] = (() => {
-  const G = FLOWER_GARDEN, wx0 = G.minX + 1.2, wx1 = G.axisX - 1.4, ex0 = G.axisX + 1.4, ex1 = G.maxX - 1.2;
-  const n0 = FLOWER_GARDEN_PLANTED.minZ + 1.2, n1 = G.axisZ - G.pathHalf - 0.3, s0 = G.axisZ + G.pathHalf + 0.3, s1 = G.maxZ - 1.2;
-  const f0 = G.minZ + 1.2, f1 = n0 - 1.6; // (the north part's beds: a strip of grass between them and the first four)
-  // (the north part's two last: plots are numbered bed by bed, and what's planted in the first four stays where it is)
-  return [[wx0, wx1, n0, n1], [ex0, ex1, n0, n1], [wx0, wx1, s0, s1], [ex0, ex1, s0, s1], [wx0, wx1, f0, f1], [ex0, ex1, f0, f1]].map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ }));
+  const G = FLOWER_GARDEN, wx0 = G.minX + 1.2, wx1 = G.axisX - 1.4, ex0 = G.axisX + 1.4, ex1 = GARDEN_EAST - 1.2, gx0 = G.axisX2 + 1.4, gx1 = FLOWER_EAST - 1.2;
+  const D = 9.35, n0 = FLOWER_GARDEN_PLANTED.minZ + 1.2, n1 = G.axisZ - G.pathHalf - 0.3, s0 = G.axisZ + G.pathHalf + 0.3, s1 = G.maxZ - 1.2;
+  const f0 = G.minZ + 1.2, f1 = f0 + D; // (the north part's: a walk's width and a bed's edge off the first four, G.axisZ2)
+  // (the north part's two, then the east column's three: plots are numbered bed by bed, and what's planted in the first four stays where it is)
+  return [[wx0, wx1, n0, n1], [ex0, ex1, n0, n1], [wx0, wx1, s0, s1], [ex0, ex1, s0, s1], [wx0, wx1, f0, f1], [ex0, ex1, f0, f1], [gx0, gx1, f0, f1], [gx0, gx1, n0, n1], [gx0, gx1, s0, s1]].map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ }));
 })();
 export const FLOWER_PLOT_SPOTS: { x: number; z: number }[] = FLOWER_PLOT_BEDS.flatMap((b) => {
   const out: { x: number; z: number }[] = [];
@@ -259,22 +272,29 @@ export const FLOWER_PLOT_SPOTS: { x: number; z: number }[] = FLOWER_PLOT_BEDS.fl
  * 果園, the tree garden: the old orchard's ground (34 × 52 m), against the flower garden's south wall. A row of six
  * almond trees first (`almondZ`, ALMOND_TREES: always there, for the perfume hut), the cross walk, then eighty plots
  * the people plant (shared/garden.ts: TREE_ROWS rows of TREE_COLS, four columns either side of the long walk at
- * `alleyX`; plot `t<n>`: n = row × cols + col), `spacing` between columns, `rowSpacing` between rows.
- * `minX`…`maxZ`: the plots.
+ * `alleyX`; plot `t<n>`: n = row × cols + col), `spacing` between columns, `rowSpacing` between rows, then three more
+ * columns east of those (`t80`…`t109`, a column at a time, row by row), and a second cross walk between the fifth row and the sixth (`gap`:
+ * how much further apart those two are than the rest). `minX`…`maxZ`: the plots.
  */
-export const ORCHARD: Rect & { spacing: number; rowSpacing: number; almondZ: number; alleyX: number } = (() => {
+export const ORCHARD: Rect & { spacing: number; rowSpacing: number; almondZ: number; alleyX: number; gap: number } = (() => {
   const spacing = 3.8, rowSpacing = 4.4, reach = TREE_ALLEY + (TREE_COLS / 2 - 1) * spacing, almondZ = ORCHARD_OLD.almondZ, minZ = almondZ + 4.65;
-  const alleyX = (ORCHARD_OLD.minX - 4.35 + 1.64 + GARDEN_EAST - 1.24) / 2; // (midway between the west and east borders' fronts)
-  return { minX: alleyX - reach, maxX: alleyX + reach, minZ, maxZ: minZ + (TREE_ROWS - 1) * rowSpacing, spacing, rowSpacing, almondZ, alleyX };
+  const alleyX = (ORCHARD_OLD.minX - 4.35 + 1.64 + GARDEN_EAST - 1.24) / 2; // (midway between the old west and east borders' fronts: where it was first laid out, and stays)
+  const gap = 1.4; // (the second cross walk: 2.6 wide, with a hand's room to the plots' stone rings either side)
+  return { minX: alleyX - reach, maxX: alleyX + reach + spacing * TREE_EXTRA_COLS, minZ, maxZ: minZ + (TREE_ROWS - 1) * rowSpacing + gap, spacing, rowSpacing, almondZ, alleyX, gap };
 })();
 /** All the tree garden's trees stand in this: the almond row and the plots. */
 export const ORCHARD_TREES: Rect = { minX: ORCHARD.minX, maxX: ORCHARD.maxX, minZ: ORCHARD.almondZ, maxZ: ORCHARD.maxZ };
 /** 杏仁樹: the row of almond trees that stood first in the orchard (`almondZ`). */
 export const ALMOND_TREES: { x: number; z: number }[] = []; // (none stand by themselves any more: an almond tree is planted from seed, as the fruit trees are)
-/** The tree plots, `t<n>` in order. */
-export const TREE_PLOT_SPOTS: { x: number; z: number }[] = Array.from({ length: TREE_COLS * TREE_ROWS }, (_, n) => {
+/** The tree plots, `t<n>` in order. The rows from the sixth on stand `gap` further south, beyond the second cross walk. */
+const treeRowZ = (row: number) => ORCHARD.minZ + row * ORCHARD.rowSpacing + (row >= 5 ? ORCHARD.gap : 0);
+export const TREE_PLOT_SPOTS: { x: number; z: number }[] = Array.from({ length: (TREE_COLS + TREE_EXTRA_COLS) * TREE_ROWS }, (_, n) => {
+  if (n >= TREE_COLS * TREE_ROWS) { // (the columns east of the fourth either side, a column at a time: appended, so the first eighty ids stand, and the ninth column's ten)
+    const k = n - TREE_COLS * TREE_ROWS, col = Math.floor(k / TREE_ROWS);
+    return { x: ORCHARD.maxX - (TREE_EXTRA_COLS - 1 - col) * ORCHARD.spacing, z: treeRowZ(k % TREE_ROWS) };
+  }
   const col = n % TREE_COLS, half = TREE_COLS / 2, out = col < half ? -(TREE_ALLEY + (half - 1 - col) * ORCHARD.spacing) : TREE_ALLEY + (col - half) * ORCHARD.spacing;
-  return { x: ORCHARD.alleyX + out, z: ORCHARD.minZ + Math.floor(n / TREE_COLS) * ORCHARD.rowSpacing };
+  return { x: ORCHARD.alleyX + out, z: treeRowZ(Math.floor(n / TREE_COLS)) };
 });
 
 /**
@@ -285,7 +305,7 @@ export const TREE_PLOT_SPOTS: { x: number; z: number }[] = Array.from({ length: 
  */
 export const ORCHARD_GROUNDS = {
   /** The walls' lines (the old orchard's): west (its moon gate faces the bridge), east (the flower garden's own, carried straight on), north (the flower garden's south wall), south. */
-  west: ORCHARD_OLD.minX - 4.35, east: GARDEN_EAST, north: FLOWER_GARDEN.maxZ, south: ORCHARD_OLD.maxZ + 3.8,
+  west: ORCHARD_OLD.minX - 4.35, east: TREE_EAST, north: FLOWER_GARDEN.maxZ, south: ORCHARD_OLD.maxZ + 3.8 + ORCHARD.gap,
   /** A wall's face from its middle (0.4 m thick, its stone course 2 cm proud): the garden's wall too. */
   face: 0.24,
   /** The borders' depths: west and south (a hedge at the back), east (narrow), north (under the garden's wall). */
@@ -294,6 +314,8 @@ export const ORCHARD_GROUNDS = {
   bedR: 1.05, ringW: 0.2, plotR: 1.0, plotRing: 0.18,
   /** The cross walk (the west gate opens onto it: between the almonds and the plots) and the long walk (down the axis). */
   walkZ: ORCHARD.almondZ + 2.35, alleyX: ORCHARD.alleyX,
+  /** The second cross walk: between the fifth row of plots and the sixth, from the west border's kerb to the east one's. */
+  walkZ2: ORCHARD.minZ + 4.5 * ORCHARD.rowSpacing + ORCHARD.gap / 2,
 };
 
 /** 菩提樹: on the lawn just north of the Wenchang pagoda. */
@@ -537,7 +559,7 @@ export const BENCHES: BenchDef[] = [
   { x: 70.6, z: -14.5, face: 3.12 }, { x: 96.6, z: -17.9, face: -0.022 }, { x: 129.9, z: -13.8, face: 3.142 }, { x: 70.8, z: 29.5, face: -0.125 },
   { x: -83.6, z: 100.2, face: -2.66 }, { x: -99.7, z: 114.8, face: -2.159 }, { x: 83.6, z: 100.2, face: 2.66 }, { x: 101.5, z: 113.9, face: 2.322 },
 ];
-export const BENCHES_PLANTED: BenchDef[] = BENCHES.map((b, i) => (i === 0 ? { ...b, z: FLOWER_GARDEN_PLANTED.minZ + 0.8 } : b)); // (the flower garden's north bench at its first wall)
+export const BENCHES_PLANTED: BenchDef[] = BENCHES.map((b, i) => (i === 0 ? { ...b, z: FLOWER_GARDEN_PLANTED.minZ + 0.8 } : i === 1 ? { ...b, x: FLOWER_GARDEN_PLANTED.maxX - 0.8 } : b)); // (the flower garden's north bench at its first wall, its east one at the first east wall)
 
 /**
  * A loose string of ~10 m stupas along the western mountain tops. Bearings are measured from the
@@ -610,7 +632,7 @@ export const STUPA_LECTERNS = [0, 1, 2, 3].map((side) => {
 });
 
 export const STONE_LANTERNS: [number, number][] = [
-  // (the flower garden's pool had one standing in it: a fountain now, see world/flowerGarden.ts)
+  // (the flower garden's pool had one standing in it: nothing now, see world/flowerGarden.ts)
   ...HALLS.flatMap((h) => [...stairLanterns(h), ...(h.backDoor ? stairLanterns(h, true) : [])]),
   // round the plaza's east side, round its rows of trees (corners and halfway along the long sides)
   ...([[-24.2, 88.2 + DZ], [-10.8, 88.2 + DZ], [-24.2, 105.8 + DZ], [-10.8, 105.8 + DZ], [-24.2, 97 + DZ], [-10.8, 97 + DZ]] as [number, number][]).map(([x, z]): [number, number] => [-x, z]),
@@ -649,11 +671,17 @@ export const PATH_LIGHT_RUNS: { from: [number, number]; to: [number, number]; st
   { from: [-RING_X - 2.5, 13.2], to: [-sideDoorX + 1.3, 13.2], step: 5 }, { from: [RING_X + 2.5, 13.2], to: [sideDoorX - 1.3, 13.2], step: 5 },
   // the tree garden at night: path lanterns among the trees (in the middle of a square of four, every third row, two
   // columns either side of the long walk) and along the cross walk, between the almond trees
-  ...[-1, 1].flatMap((side) => [0, 2].map((k) => {
-    const x = ORCHARD.alleyX + side * (TREE_ALLEY + (k + 0.5) * ORCHARD.spacing), z = (j: number) => ORCHARD.minZ + (j + 0.5) * ORCHARD.rowSpacing;
-    return { from: [x, z(1)] as [number, number], to: [x, z(7)] as [number, number], step: 3 * ORCHARD.rowSpacing };
-  })),
-  { from: [FLOWER_GARDEN.axisX - 13.75, ORCHARD.almondZ + 1.05], to: [FLOWER_GARDEN.axisX + 8.25, ORCHARD.almondZ + 1.05], step: 5.5 },
+  // (the middle ones beside the second cross walk instead, off its stones: the rows either side of it are further apart)
+  ...[-1, 1].flatMap((side) => {
+    const x = (k: number) => ORCHARD.alleyX + side * (TREE_ALLEY + (k + 0.5) * ORCHARD.spacing), z = (j: number) => ORCHARD.minZ + (j + 0.5) * ORCHARD.rowSpacing;
+    const far = side > 0 ? 2 + 2 * Math.floor(TREE_EXTRA_COLS / 2) : 2; // (the east side's columns added since: a lantern among them too)
+    return [
+      { from: [x(0), z(1)] as [number, number], to: [x(far), z(1)] as [number, number], step: 2 * ORCHARD.spacing },
+      { from: [x(0), ORCHARD_GROUNDS.walkZ2 + 1.5] as [number, number], to: [x(far), ORCHARD_GROUNDS.walkZ2 + 1.5] as [number, number], step: 2 * ORCHARD.spacing },
+      { from: [x(0), z(7) + ORCHARD.gap] as [number, number], to: [x(far), z(7) + ORCHARD.gap] as [number, number], step: 2 * ORCHARD.spacing },
+    ];
+  }),
+  { from: [FLOWER_GARDEN.axisX - 13.75, ORCHARD.almondZ + 1.05], to: [FLOWER_GARDEN.axisX + 13.75, ORCHARD.almondZ + 1.05], step: 5.5 },
 ];
 /** And a ring of them around the release pond. */
 export const POND_LIGHT_RING = { radius: POND.radius + 2.2, count: 22 };
@@ -888,6 +916,12 @@ export const GARDEN_WALKS: GardenWalk[] = (() => {
     { pts: [[FG.axisX, FG.minZ + OG.face], [FG.axisX, z0]], half: WALK_HALF },
     // the long walk, from the cross walk to the bench at the south wall
     { pts: [[OG.alleyX, z0], [OG.alleyX, southKerb]], half: WALK_HALF - 0.1 },
+    // the flower garden's walk across its north part, wall to wall between the new beds and the first four (it crosses the walk up the middle)
+    { pts: [[FG.minX + OG.face, FG.axisZ2], [FG.maxX - OG.face, FG.axisZ2]], half: WALK_HALF },
+    // the walk up between the old east beds and the third column, wall to wall (it crosses the two walks across)
+    { pts: [[FG.axisX2, FG.minZ + OG.face], [FG.axisX2, FG.maxZ - OG.face]], half: WALK_HALF },
+    // the tree garden's second cross walk, between the fifth row and the sixth: from the west border's kerb to the east's (it crosses the long walk)
+    { pts: [[OG.west + OG.face + OG.border + 0.12, OG.walkZ2], [eastKerb, OG.walkZ2]], half: WALK_HALF },
   ];
 })();
 /**
@@ -906,7 +940,7 @@ export const GARDEN_PLANTED: { walks: GardenWalk[]; rounds: { x: number; z: numb
   return {
     walks: [
       { pts: [ORCHARD_BRIDGE_END, F, [W - 4.7, F[1] + 4.2], [W - 3.5, z0 - 3.7], [W - 2.2, z0 - 0.55], [W - 0.8, z0], [W + 0.4, z0], [eastKerb - 1.4, z0]], half: OLD_WALK_HALF },
-      { ...GARDEN_WALKS[1], half: OLD_WALK_HALF }, { pts: [[FG.axisX, FLOWER_GARDEN_PLANTED.minZ + OG.face], [FG.axisX, O.almondZ - 1.7]], half: OLD_WALK_HALF },
+      { pts: [...GARDEN_WALKS[1].pts.slice(0, -1), [FLOWER_GARDEN_PLANTED.maxX - OG.face, FG.axisZ]], half: OLD_WALK_HALF }, { pts: [[FG.axisX, FLOWER_GARDEN_PLANTED.minZ + OG.face], [FG.axisX, O.almondZ - 1.7]], half: OLD_WALK_HALF },
       { pts: [[alleyX, z0], [alleyX, ORCHARD_FIRST.maxZ + 3.8 - OG.face - OG.border - 0.12]], half: OLD_WALK_HALF - 0.1 },
     ],
     rounds: [
@@ -972,6 +1006,9 @@ export const FLAG_LECTERNS = FLAG_TABLES.map((t) => {
   const c = Math.round(Math.cos(t.yaw)), s = Math.round(Math.sin(t.yaw));
   return { x: t.x + 4 * c + 1.5 * s, z: t.z - 4 * s + 1.5 * c, yaw: t.yaw }; // (the first: (−7, 148), FLAG_LECTERN)
 });
+
+/** The map's name for the prayer flags (ui/mapStyles.ts): by the first hut's mark, clear of the plaza's name and 寶生苑's. */
+export const FLAG_LABEL = { x: FLAG_TABLES[0].x - 22, z: FLAG_TABLES[0].z };
 
 /** Sign at the orchard's entrance from the bridge: the fruit is for offering. */
 export const ORCHARD_SIGN = { x: 167, z: -14 };
@@ -1177,6 +1214,8 @@ export const TRAVEL_SPOTS: TravelSpot[] = [
   ...HALLS.filter((h) => !h.lamps).map((h) => ({ key: h.id, nameKey: h.nameKey, at: { x: h.x, z: h.z }, arrive: frontOf(h) })), // (not the lamp hall: walk there)
   ...PAGODAS.map((p) => ({ key: p.id, nameKey: p.nameKey, at: { x: p.x, z: p.z }, arrive: { x: p.x, z: p.z + 9, yaw: 0 } })),
   { key: 'pond', nameKey: 'map.pond', at: POND, arrive: { x: POND_PAVILION.walkX1 + 1.5, z: POND.z, yaw: Math.PI / 2 } },
+  // (the first prayer-flag hut, north of the plaza: landing in front of its table, facing it)
+  { key: 'flags', nameKey: 'lectern.flags.title', at: FLAG_TABLES[0], arrive: { x: FLAG_TABLES[0].x + Math.sin(FLAG_TABLES[0].yaw) * 3.5, z: FLAG_TABLES[0].z + Math.cos(FLAG_TABLES[0].yaw) * 3.5, yaw: FLAG_TABLES[0].yaw } },
   { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD_TREES), arrive: { x: ORCHARD.minX - 2.5, z: FOOT_BRIDGES[2].z, yaw: -Math.PI / 2 } },
   // (landing out on the meadow below the waterfall garden, to its right as seen from the valley, looking at the falls)
   { key: 'waterfall', nameKey: 'map.waterfall', at: WATERFALL, arrive: (() => { const x = -185, z = -45; return { x, z, yaw: Math.atan2(x - WATERFALL.x, z - WATERFALL.z) }; })() },

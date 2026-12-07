@@ -35,7 +35,7 @@ export default defineConfig(({ command }) => {
         '/debugs': 'http://localhost:8787',
       },
     },
-    build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+    build: { target: ['es2022', 'safari15'], chunkSizeWarningLimit: 1200 }, // (safari15: syntax older iPhones can't read, lowered or left to fail only where it runs, not the whole game at its loading: a lookbehind in a regex stopped iOS 16.3 dead)
     plugins: [emitBuildId(buildId)],
     // On Render the build knows its repo and commit: the big files (statue models, chants) are then fetched from jsDelivr,
     // the free CDN for public GitHub repos, pinned to this very commit, instead of using up the server's bandwidth.

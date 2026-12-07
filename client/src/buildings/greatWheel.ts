@@ -92,6 +92,7 @@ export class GreatWheel {
     this.ctx.scene.add(g);
     g.add(this.wheel);
     buildGreatWheelModel(g, this.wheel, H, P, STEP_H, STEP_D, STAIR_W);
+    g.userData.rigid = true; // (its pieces merged by look: the pavilion's into a few meshes, the turning drum's into a few more, each turning as before: core/staticMerge.ts mergeRigid)
 
     // Nobody walks up: the plinth and each stair are solid. The stairs are only to look at (and to queue at the foot of).
     const col = this.ctx.collisions;

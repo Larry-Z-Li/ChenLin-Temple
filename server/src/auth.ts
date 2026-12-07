@@ -171,6 +171,7 @@ function cachedAccounts(raw: Store): Store {
   };
   return {
     kind: raw.kind,
+    keys: (prefix) => raw.keys(prefix),
     async load(key) {
       if (!cached(key)) return raw.load(key);
       const hit = cache.get(key);
@@ -1028,6 +1029,15 @@ export function createAuth(opts: AuthOptions) {
         console.warn('[auth] purse change failed:', (e as Error).message);
         return null;
       }
+    },
+    /** The banned accounts (an admin's list, /api/bans): who, when, and the id to lift it by. Reads every account: slow, rare. */
+    async banned() {
+      const ids = (await store.keys('acct:')).map((k) => k.slice('acct:'.length)).filter((id) => ID_RE.test(id));
+      const out: { id: string; name: string; at: number }[] = [];
+      for (let i = 0; i < ids.length; i += 20)
+        for (const a of await Promise.all(ids.slice(i, i + 20).map((id) => loadJson<StoredAccount>(`acct:${id}`).catch(() => null))))
+          if (a?.banned) out.push({ id: a.id, name: a.name, at: a.banned });
+      return out.sort((a, b) => b.at - a.at);
     },
     /** Ban an account (`on`), or lift its ban: banned, it can't be signed in to and its sessions are ended (its sockets carry on as guests). False: no such account. */
     async ban(id: string, on = true) {

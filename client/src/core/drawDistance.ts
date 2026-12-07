@@ -23,7 +23,7 @@ export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3
     items.push({ objs, c: sphere.center.clone(), r: sphere.radius, max });
   };
   const visit = (o: THREE.Object3D, moving: boolean) => {
-    if (skip.has(o)) return;
+    if (skip.has(o) || o.userData.raycastOnly) return; // (a wall merged, its original kept unseen for the camera to bump into: shown again by this, every hall's walls and ceilings were drawn twice)
     if (o.userData.inPlace) {
       const meshes: THREE.Object3D[] = [];
       o.traverse((c) => (c as THREE.Mesh).isMesh && meshes.push(c));
@@ -31,7 +31,7 @@ export function registerDrawDistance(scene: THREE.Scene, skip: Set<THREE.Object3
       if (!box.isEmpty()) add(meshes, box.getBoundingSphere(s), o.userData.drawDist ?? Infinity);
       return;
     }
-    if (o.userData.dynamic) moving = true;
+    if (o.userData.dynamic && !o.userData.staysPut) moving = true; // (`staysPut`: kept out of merging, its look changing later, but never moving: a thangka's painting)
     const m = o as THREE.Mesh;
     if (!moving && m.isMesh && m.frustumCulled) {
       if ((m as THREE.InstancedMesh).isInstancedMesh) {

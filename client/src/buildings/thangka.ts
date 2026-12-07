@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assetUrl, type ThangkaEntry } from '../content/manifest';
 import { isTouchDevice } from '../config/settings';
 import { box, cylinder, mat } from './materials';
+import { hallAt, viewThrough } from '../core/interiorCull';
 
 const loader = new THREE.TextureLoader();
 /** On a phone a painting is drawn at most this many pixels on its long side (a scroll 2.3 m tall needs no more; the
@@ -12,8 +13,11 @@ const paintings = new Map<string, Promise<THREE.Texture>>();
 function painting(file: string) {
   let p = paintings.get(file);
   if (!p) {
-    p = new Promise<THREE.Texture>((resolve, reject) => loader.load(assetUrl('thangkas', file), resolve, undefined, reject)).then((tex) => {
+    p = new Promise<THREE.Texture>((resolve, reject) => loader.load(assetUrl('thangkas', file), resolve, undefined, reject)).then(async (tex) => {
       const img = tex.image as HTMLImageElement;
+      // (unpacked now, off to the side: left to itself the browser unpacked the photo only when it was first sent to the
+      // graphics chip, in the middle of a frame, ten or so at once walking into a hall: a frame of a tenth of a second)
+      await img.decode?.().catch(() => {});
       const k = PHONE_MAX_PX / Math.max(img.width, img.height);
       if (isTouchDevice && k < 1) {
         const c = document.createElement('canvas');
@@ -38,16 +42,32 @@ function painting(file: string) {
  * would be in graphics memory at once (on a phone some 2 MB each, on a computer near 4), flying in and anywhere else.
  * Loaded once there, they stay (a painting is shared by the scrolls that show it).
  */
-const waiting: { at: THREE.Object3D; load: () => void }[] = [];
+const waiting: { at: THREE.Object3D; load: () => void; hall?: number; nx?: number; nz?: number }[] = [];
 const NEAR = 36;
 const seen = new THREE.Vector3();
 let since = 0;
-/** A few times a second: start the paintings the camera has come near. */
+const facing = new THREE.Vector3();
+/**
+ * A few times a second: start the paintings the camera has come near, and those it sees through a hall's doorway on
+ * the wall across from it, facing out through it (the back wall's from the front door, the front wall's from the back
+ * one: core/interiorCull.ts viewThrough). From the plaza the front hall's inside showed through its door, its statues
+ * whole, and the scrolls behind them blank silk. Those on the side walls still wait till you come near.
+ */
 export function updateThangkas(dt: number, eye: THREE.Vector3) {
   if (!waiting.length || (since += dt) < 0.4) return;
   since = 0;
   for (let i = waiting.length - 1; i >= 0; i--) {
-    if (waiting[i].at.getWorldPosition(seen).distanceToSquared(eye) > NEAR * NEAR) continue;
+    const w = waiting[i];
+    w.at.getWorldPosition(seen);
+    if (w.hall === undefined) { // (once: its hall, a step in from the wall it hangs on, and the way it faces)
+      facing.set(0, 0, 1).transformDirection(w.at.matrixWorld);
+      w.hall = hallAt(seen.x + facing.x * 0.6, seen.z + facing.z * 0.6);
+      (w.nx = facing.x), (w.nz = facing.z);
+    }
+    if (seen.distanceToSquared(eye) > NEAR * NEAR) {
+      const door = w.hall ? viewThrough(w.hall, eye) : null;
+      if (!door || door.nx * w.nx! + door.nz * w.nz! < 0.7) continue;
+    }
     waiting.splice(i, 1)[0].load();
   }
 }
@@ -70,6 +90,7 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
   const panelMat = new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.85 });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), panelMat);
   panel.userData.dynamic = true; // its image (and size) arrive later: kept out of static merging
+  panel.userData.staysPut = true; // (...but it doesn't move: hidden with distance like the rest, core/drawDistance.ts)
   panel.position.set(0, -height / 2 - border * 0.8, 0.032);
   g.add(panel);
 

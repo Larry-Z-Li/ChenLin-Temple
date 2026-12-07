@@ -223,9 +223,11 @@ export const FIRE_PIT = { lx: -58.06, lz: 3.02, face: Math.atan2(1.2, 4), len: 2
 /** Paved walks (falls' frame, from `a` to `b`, `w` wide, at `y`): the steps' heads to the patios, and the patio below to the cliff stair's foot. */
 const WALKS: { a: [number, number]; b: [number, number]; w: number; y: number }[] = [
   { a: lookoutPoint(9, 7.6), b: lookoutPoint(9, 5.0), w: 2.4, y: LOOKOUT.level }, // (the floor's steps to the patio's front)
-  { a: lookoutPoint(13.1, 3.4), b: lookoutPoint(14.8, 3.4), w: 1.6, y: LOOKOUT.level }, // (from its end, round to the cliff stair's foot)
-  { a: lookoutPoint(15.6, 4.2), b: lookoutPoint(15.6, -1.5), w: 1.6, y: LOOKOUT.level },
-  { a: lookoutPoint(16.4, -2.6), b: lookoutPoint(14.55, -2.6), w: 2.2, y: LOOKOUT.level },
+  { a: lookoutPoint(13.1, 3.4), b: lookoutPoint(17.6, 3.4), w: 1.6, y: LOOKOUT.level }, // (from its end, round to the cliff stair's foot)
+  // (in past the stair's foot, not beside its lowest treads, and a landing 2 m longer under it: there was no room at its foot,
+  // the rock a metre past its last tread, asked at world −224.3, 9, 26.8)
+  { a: lookoutPoint(17.6, 4.2), b: lookoutPoint(17.6, -1.5), w: 2, y: LOOKOUT.level },
+  { a: lookoutPoint(18.6, -2.6), b: lookoutPoint(14.55, -2.6), w: 2.4, y: LOOKOUT.level },
   { a: [-32.3, 1.35], b: [-36.1, 1.75], w: 1.8, y: UPPER.level }, // (the cliff stair's head to the patio above)
 ];
 /** Under a patio (with its eaves), or on a walk, give or take `m`. */
@@ -275,7 +277,7 @@ export function lookoutGround(lx: number, lz: number, h: number) {
   }
   { // the way in at the cliff stair's foot: a level way cut through to the lookout's top
     const across = t - C.t;
-    const foot = smoothstep(C.s0 - 0.6, C.s0 - 0.2, s) * (1 - smoothstep(C.s0 + 2.4, C.s0 + 2.9, s)) * (1 - smoothstep(C.half + 0.35, C.half + 0.8, -across)) * (1 - smoothstep(2.6, 3.6, across));
+    const foot = smoothstep(C.s0 - 0.6, C.s0 - 0.2, s) * (1 - smoothstep(C.s0 + 4.4, C.s0 + 4.9, s)) /* (3 m level past its last tread) */ * (1 - smoothstep(C.half + 0.35, C.half + 0.8, -across)) * (1 - smoothstep(2.6, 3.6, across));
     y = lerp(y, L.level, foot);
   }
   { // the hung patio's ledge: level, cut down into the rock where it stood higher, built up where it fell short; its edges sheer
@@ -305,7 +307,7 @@ export function onLookout(lx: number, lz: number, margin = 0) {
   const L = LOOKOUT, S = L.stair, C = CLIFF_STAIR, U = UPPER, { s, t } = toFrame(L, lx, lz);
   if (t > L.deep && Math.abs(s - S.s) < S.half + 1.2 + margin && t < L.deep + S.run + 0.5 + margin) return true;
   if (s > -3 - margin && s < L.len + 2 + margin && t > -2 - margin && t < L.deep + 3.5 + margin && poolDist(lx, lz) > POOL_CLEAR - 2 - margin) return true;
-  if (s > C.s1 - 2.5 - margin && s < C.s0 + 2.9 + margin && t - C.t > -C.half - 3 - margin && t - C.t < C.half + 1 + margin) return true;
+  if (s > C.s1 - 2.5 - margin && s < C.s0 + 4.9 + margin && t - C.t > -C.half - 3 - margin && t - C.t < C.half + 1 + margin) return true;
   if (nicheOut(lx, lz) < 1 + margin || onHungLedge(lx, lz, 0.6 + margin)) return true;
   for (const H of HANGS) { const hg = H.near(lx, lz); if (hg && Math.abs(hg.d) < H.half + 1.2 + margin) return true; }
   if (lx < -84 - margin || lx > -25 + margin || lz < -12 - margin || lz > 26 + margin) return false;

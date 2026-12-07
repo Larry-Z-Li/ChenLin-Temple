@@ -10,6 +10,16 @@ const vi: Record<string, string[]> = {
     'Tượng thường ngồi thoải mái, một gối dựng lên, một tay chống má trong dáng trầm tư. Ngài có sáu tay, cầm ngọc như ý, hoa sen, bánh xe pháp và tràng hạt; các tay khác chạm đất hay đặt lên tòa, tỏ lòng bi lan khắp muôn phương. Sáu tay cũng được hiểu là cứu độ chúng sinh sáu đường.',
     'Người ta cầu Ngài về nhu cầu vật chất lẫn tinh thần: thoát nghèo khó, vượt khó khăn và có trí tuệ nhận ra điều thật sự quan trọng. Thần chú của Ngài được trì tụng để được che chở và trừ chướng ngại. Ngọc như ý cũng tượng trưng cho lòng từ bi và sự sáng suốt sẵn có nơi tâm.',
   ],
+  chenrezig: [
+    'Tứ Thủ Quán Âm là hình tướng của Quán Thế Âm mà người Tây Tạng gọi là Chenrezig, vị Bồ Tát đại bi được tôn kính nhất ở Tây Tạng, Bhutan, Nepal và Mông Cổ. Người Tây Tạng xem Ngài là đấng hộ trì xứ tuyết, và các đời Đạt Lai Lạt Ma được xem là hóa thân của Ngài.',
+    'Tượng có thân màu trắng, ngồi kiết già trên hoa sen và vầng trăng. Hai tay đầu chắp trước ngực nâng viên ngọc như ý; tay phải phía trên cầm chuỗi pha lê, lần chuỗi trì chú cho chúng sinh; tay trái phía trên cầm hoa sen trắng, biểu trưng sự thanh tịnh mọc lên từ bùn mà không nhiễm. Tấm da nai trên vai trái gợi lòng hiền hòa; mũ báu, chuỗi ngọc và thiên y là trang nghiêm của Bồ Tát.',
+    'Người ta trì tụng thần chú sáu âm Om Mani Padme Hum, được khắc trên đá, cuộn trong bánh xe cầu nguyện và in trên cờ khắp dãy Himalaya, nguyện cho mọi chúng sinh thoát khổ. Người ta cầu Ngài ban tâm hiền hậu và nhẫn nại, cầu cho người bệnh và người lâm chung, và cho lòng từ bi không mỏi mệt. Bốn tay được hiểu là bốn tâm vô lượng: từ, bi, hỷ, xả.',
+  ],
+  qianshou: [
+    'Thiên Thủ Thiên Nhãn Quán Thế Âm là hình tướng Bồ Tát hiện ra để giữ trọn lời nguyện cứu độ mọi chúng sinh. Theo truyền thuyết Tây Tạng, thấy chúng sinh khổ đau vô tận, đầu Bồ Tát vỡ ra vì xót thương; Phật A Di Đà biến các mảnh thành mười một mặt, và nghìn tay mọc ra để cứu giúp mọi người cầu đến Ngài. Hình tướng này được tôn kính ở Trung Hoa, Nhật Bản, Hàn Quốc, Việt Nam và Tây Tạng.',
+    'Tượng có vòng tay lớn xòe quanh thân như vầng hào quang, mỗi lòng bàn tay có một con mắt để thấy khổ đau ở bất cứ đâu. Hai tay chính chắp trước ngực; các tay khác cầm ngọc như ý, hoa sen, bình nước, chuỗi tràng, bánh xe pháp, cung tên và nhiều pháp khí cứu độ khác. “Nghìn” nghĩa là vô lượng: không chúng sinh nào nằm ngoài tầm cứu giúp của Bồ Tát.',
+    'Người ta trì tụng Chú Đại Bi, do hình tướng này tuyên thuyết trong kinh cùng tên, để cầu chữa lành, che chở và sám hối lỗi lầm, và để nuôi lớn tấm lòng đáp lại mọi tiếng kêu cứu. Ở các chùa Việt Nam và Trung Hoa, Chú Đại Bi được tụng trong thời khóa công phu mỗi sáng, và nhiều gia đình trì tụng khi có bệnh tật hay hoạn nạn.',
+  ],
   ragaraja: [
     'Ái Nhiễm Minh Vương (Rāgarāja) là một vị Minh Vương của Mật tông, tên nghĩa là “vua của tham ái”. Ngài dạy rằng ngay cả tình yêu và dục vọng mãnh liệt cũng có thể chuyển thành khát khao giác ngộ. Ở Nhật, Ngài được thờ trong Chân Ngôn tông và là vị hộ trì duyên lành, gia đạo.',
     'Tượng thân đỏ, mặt giận ba mắt, đội mão đầu sư tử, ngồi trên hoa sen đỏ. Ngài có sáu tay cầm chày kim cang, chuông, cung tên và hoa sen, một tay kết ấn phẫn nộ. Hào quang lửa sau lưng ví như mặt trời mọc, trước tòa thường đặt bình báu.',

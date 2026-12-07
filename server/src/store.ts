@@ -15,6 +15,8 @@ export interface Store {
   load(key: string): Promise<string | null>;
   /** `ttlS`: gone by itself after that many seconds (Upstash; the files kept here locally just stay). */
   save(key: string, value: string, ttlS?: number): Promise<void>;
+  /** Every key starting so (for an admin's look over the accounts: slow over many, not for the game itself). */
+  keys(prefix: string): Promise<string[]>;
 }
 
 export function openStore(dataDir: string): Store {
@@ -29,6 +31,7 @@ export function openStore(dataDir: string): Store {
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) throw new Error(`upstash ${args[0]} ${res.status}`);
+      return ((await res.json()) as { result: unknown }).result;
     };
     const call = async (cmd: string, key: string, body?: string) => {
       const res = await fetch(`${url}/${cmd}/${encodeURIComponent('temple:' + key)}`, {
@@ -43,6 +46,16 @@ export function openStore(dataDir: string): Store {
     return {
       kind: 'Upstash Redis',
       load: (key) => call('get', key),
+      keys: async (prefix) => {
+        const out: string[] = [];
+        let cursor = '0';
+        do {
+          const [next, found] = (await command(['SCAN', cursor, 'MATCH', `temple:${prefix}*`, 'COUNT', '1000'])) as [string, string[]];
+          for (const k of found) out.push(k.slice('temple:'.length));
+          cursor = next;
+        } while (cursor !== '0');
+        return out;
+      },
       // '' (used for "deleted": a spent link, an ended session) is a DEL: an empty request body isn't a value to
       // Upstash (SET with no value fails), which failed every confirmation link, sign-out and reset link
       save: async (key, value, ttlS) => {
@@ -59,6 +72,10 @@ export function openStore(dataDir: string): Store {
   let tmpN = 0;
   return {
     kind: `files in ${dataDir}`,
+    keys: async (prefix) => {
+      const p = process.platform === 'win32' ? prefix.replace(/[<>:"/\\|?*]/g, '_') : prefix;
+      try { return fs.readdirSync(dataDir).filter((n) => n.startsWith(p) && !n.endsWith('.tmp')); } catch { return []; }
+    },
     load: async (key) => {
       try {
         return fs.readFileSync(file(key), 'utf8');

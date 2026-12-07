@@ -213,7 +213,7 @@ function draw(renderer: THREE.WebGLRenderer, rig: Rig) {
  * Each frame, before the picture is drawn: the nearest statue whose shadows are to be drawn (its model came or
  * changed), within `reach` metres, has them drawn. One a frame; none most frames.
  */
-export function drawStatueShadows(renderer: THREE.WebGLRenderer, camera: THREE.Vector3, reach = 70) {
+export function drawStatueShadows(renderer: THREE.WebGLRenderer, camera: THREE.Vector3, reach = 100) { // (100: a statue seen through a doorway from 90 m is whole: core/interiorCull.ts viewInto)
   let next: Rig | null = null, nearest = reach;
   for (const rig of rigs) {
     if (!rig.dirty) continue;

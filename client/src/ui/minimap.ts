@@ -92,17 +92,21 @@ export class BigMap {
    * The destination nearest the pointer (within a finger's width). Measured to its name plaque, where it has one: the
    * plaque is what lights up and what people press, and some stand apart from their place (the waterfall's 24 m in
    * from the falls, clear of the compass; the pagodas' a little out from theirs). Measured to the place itself, a press
-   * on the waterfall's plaque did nothing, and the spot that did was off beside it.
+   * on the waterfall's plaque did nothing, and the spot that did was off beside it. Anywhere on a plaque's box counts
+   * (a long name in English or Vietnamese runs well past a finger's width from its middle).
    */
   private spotAt(e: MouseEvent | PointerEvent) {
     const r = this.canvas.getBoundingClientRect();
     const { X, Y } = mapProjector(r.width);
     const px = e.clientX - r.left, py = e.clientY - r.top;
-    let best: TravelSpot | null = null, bd = Math.max(22, r.width * 0.04);
+    let best: TravelSpot | null = null, bd = Math.max(22, r.width * 0.04), onBox = false;
+    const W = r.width, slack = 4;
     for (const s of TRAVEL_SPOTS) {
-      const at = labelSpots.get(s.nameKey) ?? s.at;
+      const spot = labelSpots.get(s.nameKey), at = spot ?? s.at, b = spot?.box;
       const d = Math.hypot(X(at.x) - px, Y(at.z) - py);
-      if (d < bd) [best, bd] = [s, d];
+      const inBox = !!b && px >= b[0] * W - slack && px <= b[2] * W + slack && py >= b[1] * W - slack && py <= b[3] * W + slack;
+      // (on a plaque beats near one; between two plaques, or two places, the nearer)
+      if (inBox ? !onBox || d < bd : !onBox && d < bd) [best, bd, onBox] = [s, d, inBox];
     }
     return best;
   }

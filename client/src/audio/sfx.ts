@@ -105,6 +105,40 @@ export function wingBeat(strength = 1) {
   src.start(t, at, len);
 }
 
+/** One prayer bead slid along onto the next: a soft wooden tick (two beads knocking), a little different each time. */
+let beadNoise: AudioBuffer | null = null;
+export function beadClick() {
+  const a = ctx(), t = a.currentTime;
+  if (!beadNoise) {
+    beadNoise = a.createBuffer(1, Math.floor(a.sampleRate * 0.03), a.sampleRate);
+    const d = beadNoise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
+  }
+  const vol = 0.32 * settings.sfxVolume, pitch = 1 + (Math.random() - 0.5) * 0.12;
+  if (vol <= 0) return;
+  const out = a.createGain();
+  out.gain.value = vol;
+  out.connect(a.destination);
+  // the knock: a short burst through a woody band
+  const src = a.createBufferSource(), bp = a.createBiquadFilter();
+  src.buffer = beadNoise;
+  src.playbackRate.value = pitch;
+  bp.type = 'bandpass';
+  bp.frequency.value = 2400 * pitch;
+  bp.Q.value = 2.2;
+  src.connect(bp).connect(out);
+  src.start(t);
+  // the bead's own ring, a few hundredths of a second
+  const osc = a.createOscillator(), g = a.createGain();
+  osc.frequency.value = 1450 * pitch;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.35, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  osc.connect(g).connect(out);
+  osc.start(t);
+  osc.stop(t + 0.06);
+}
+
 /** Singing-bowl-like bell: a few inharmonic partials with long decay. */
 export function bell(pitch = 220, length = 6, vol = 1) {
   const a = ctx(), t = a.currentTime;

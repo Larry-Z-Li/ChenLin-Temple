@@ -8,7 +8,7 @@ import { HALLS, hallHalf, hallYaw } from '../config/layout';
 import { THEME } from '../config/theme';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import { box, mat } from './materials';
-import { interiorLayer } from '../core/interiorCull';
+import { hallAt, interiorLayer, viewInto } from '../core/interiorCull';
 import { glowTexture } from '../core/textures';
 import { nightGlow } from '../world/nightGlow';
 import { isStatueLit, statueRig, type StatueRig } from './statueLight';
@@ -89,7 +89,7 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       if (footFile) addAtFeet(g, model, footFile, FOOT_AT[id], rig);
     };
     // the light copy now; the full one only when you come near (see updateStatueDetail), and let go again when you're far
-    const slot: Slot = { g, lod, url: assetUrl('models', modelFile), full: null, loading: false, at: null, near: LOD_NEAR, keep: false, arrived, rig, light: null };
+    const slot: Slot = { g, lod, url: assetUrl('models', modelFile), full: null, loading: false, at: null, near: LOD_NEAR, keep: false, arrived, rig, light: null, layer: -1 };
     slots.push(slot);
     const light = () => loader.load(assetUrl('models', modelFile.replace(/\.glb$/, '.lod.glb')), (gltf) => arrived(gltf.scene, false), undefined, () => ((slot.keep = true), loadFull(slot))); // (none for this one: the full model, always)
     // On a phone not yet: only when you come within LIGHT_LOAD of it (updateStatueDetail). Thirty light copies, their
@@ -134,7 +134,7 @@ const LIGHT_LOAD = 85;
 const PHONE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
 /** Full statues held at once: a computer 12; a phone by how able it is (config/device.ts: weak 1, mid 3, strong 5). */
 const MAX_FULL = !PHONE ? 12 : phoneTier === 'weak' ? 1 : phoneTier === 'strong' ? 5 : 3;
-interface Slot { /** A phone's: fetch the light copy (once: then null). */ light: (() => void) | null; g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; /** How near the camera it's its full model. */ near: number; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void; rig: StatueRig }
+interface Slot { /** A phone's: fetch the light copy (once: then null). */ light: (() => void) | null; /** Its hall's layer (core/interiorCull.ts), 0 outdoors; −1 not yet known. */ layer: number; g: THREE.Group; lod: THREE.LOD; url: string; full: THREE.Object3D | null; loading: boolean; at: THREE.Vector3 | null; /** How near the camera it's its full model. */ near: number; keep: boolean; arrived: (m: THREE.Object3D, near: boolean) => void; rig: StatueRig }
 const slots: Slot[] = [];
 /** How many statues hold each full model now (it's freed when none does). */
 const holders = new Map<string, number>();
@@ -158,6 +158,10 @@ function dropFull(s: Slot) {
   const i = s.lod.levels.findIndex((l) => l.object === m);
   if (i >= 0) s.lod.levels.splice(i, 1);
   s.lod.remove(m);
+  // (the light copy shown again: hidden while the full one was, and three's LOD switches only between two or more, so
+  // with one left it stayed hidden: walking out of a hall's doorway view and back, the altar stood empty till the full
+  // one had come again, and on a busy connection that was long)
+  for (const l of s.lod.levels) l.object.visible = true;
   s.rig.redraw(true); // (its shadows from the light copy again, in a smaller picture)
   const n = (holders.get(s.url) ?? 1) - 1;
   if (n > 0) {
@@ -188,14 +192,18 @@ export function updateStatueDetail(dt: number, camera: THREE.Vector3) {
       s.at = s.g.getWorldPosition(new THREE.Vector3());
       s.near = nearOf(s.at);
       for (const l of s.lod.levels) if (l.distance > 0) l.distance = s.near; // (a light copy that arrived before this)
+      s.layer = hallAt(s.at.x, s.at.z);
     }
-    return { s, d: s.at.distanceTo(camera) };
-  }).sort((a, b) => a.d - b.d);
-  near.forEach(({ s, d }, rank) => {
-    if (s.light && d < LIGHT_LOAD) s.light(), (s.light = null);
-    const load = s.near > LOD_NEAR ? s.near + LEAD : NEAR_LOAD;
+    // seen into its hall through a doorway (or from inside it): its full model, however far (core/interiorCull.ts viewInto)
+    const view = s.layer > 0 && (hallAt(camera.x, camera.z) === s.layer || viewInto(s.layer, camera));
+    for (const l of s.lod.levels) if (l.distance > 0) l.distance = view ? 1e9 : s.near;
+    return { s, d: s.at.distanceTo(camera), view };
+  }).sort((a, b) => (a.view !== b.view ? (a.view ? -1 : 1) : a.d - b.d)); // (those in view first: a phone holds only a few)
+  near.forEach(({ s, d, view }, rank) => {
+    if (s.light && (d < LIGHT_LOAD || view)) s.light(), (s.light = null);
+    const load = view ? Infinity : s.near > LOD_NEAR ? s.near + LEAD : NEAR_LOAD;
     if (d < load && rank < MAX_FULL && !s.full && !s.loading) loadFull(s);
-    else if ((d > Math.max(FAR_DROP, load + 14) || rank >= MAX_FULL + 2) && s.full && !s.keep) dropFull(s); // (a little slack in the count: no flicker at its edge)
+    else if (((!view && d > Math.max(FAR_DROP, load + 14)) || rank >= MAX_FULL + 2) && s.full && !s.keep) dropFull(s); // (a little slack in the count: no flicker at its edge)
   });
 }
 

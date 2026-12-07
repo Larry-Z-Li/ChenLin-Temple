@@ -1,3 +1,4 @@
+import { canvasScale } from '../core/phoneMemory';
 import * as THREE from 'three';
 import { onLocaleChange } from '../i18n';
 import { mat } from './materials';
@@ -26,10 +27,11 @@ function rand(seed: number) {
 /** A painted face: ground, grain, gold double border, gold-leaf lettering (lines split on \n). */
 export function signTexture(text: string, o: { w?: number; h?: number; tone?: SignTone; vertical?: boolean; font?: string } = {}): THREE.CanvasTexture {
   const w = o.w ?? 1024, h = o.h ?? 256, tone = TONES[o.tone ?? 'lacquer'], vertical = !!o.vertical;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  const c = document.createElement('canvas'), k = canvasScale(w, h); // (a phone on low: drawn smaller, core/phoneMemory.ts; drawn in the same measures, scaled)
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
   const g = c.getContext('2d')!;
+  if (k !== 1) g.scale(c.width / w, c.height / h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;

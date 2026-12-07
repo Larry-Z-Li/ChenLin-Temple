@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bell } from '../audio/sfx';
+import { beadClick, bell } from '../audio/sfx';
 import { isTouchDevice, saveSettings, settings } from '../config/settings';
 import { damp } from '../core/math';
 import { glowTexture } from '../core/textures';
@@ -79,7 +79,8 @@ export class Mala {
   step(dir: 1 | -1) {
     if (Math.abs(this.target + dir - this.offset) > 3) return;
     const before = this.round;
-    this.target += dir; // silent; only completing a round rings the bell
+    this.target += dir;
+    beadClick(); // (each bead a soft tick; a whole round, the bell too)
     if (dir > 0 && this.round > before) {
       bell(196, 5);
       settings.beadRounds++;

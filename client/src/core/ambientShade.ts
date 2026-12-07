@@ -33,6 +33,7 @@ uniform float uNear;
 uniform float uFar;
 uniform vec2 uProj;
 uniform vec2 uSize;
+uniform float uRefH; // (the picture's height at the sharpness it's made at when it can be: see fit)
 varying vec2 vUv;
 /** The middle of the depth picture's dot that \`uv\` falls in. (The half-size passes' own dots sit exactly on the corners
  * of four of its dots: read there, which of the four comes back is rounding's choice, row by row, and the surface's
@@ -71,7 +72,10 @@ void main() {
 	// (Ninety-six dots now, not forty: at forty the reach began to shrink some five metres off, so in a hall, where
 	// every wall is nearer than that, the band of shade in a corner grew and thinned with each step: the edges moving.
 	// At ninety-six it keeps its full width down to a couple of metres.)
-	float cap = uTexel.y * 96.0, reach = uRadius * min( 1.0, cap / r );
+	// (The dots counted at the picture's full sharpness, whatever it's drawn at now: counted at its own, the reach grew
+	// as the game softened the picture to keep its pace, turning or walking, and came back as it sharpened again, and
+	// the broad grey smudges on the wall behind the lamp cups and shelves came and went with it.)
+	float cap = 96.0 / uRefH, reach = uRadius * min( 1.0, cap / r );
 	r = min( r, cap );
 	// The same looks round from every dot, in a fixed spread (a sunflower's: the golden angle, evenly over the disc).
 	// No turn of its own for each dot: any pattern tied to the screen's dots stays put while the scene moves under it,
@@ -111,7 +115,7 @@ void main() {
 	// Far off, smoothed over less: the shade's whole reach is then only a few dots of the picture, and smoothed over
 	// nine it was spread away to nothing. A bridge's steps had shade in their corners near you and none a few steps
 	// on, coming in as you walked up to them. (By the reach's size on the picture: all nine dots' width from 24 dots up.)
-	float narrow = clamp( ${RADIUS.toFixed(2)} * uProj.y * 0.5 / z * uSize.y / 24.0, 0.3, 1.0 );
+	float narrow = clamp( ${RADIUS.toFixed(2)} * uProj.y * 0.5 / z * uRefH / 24.0, 0.3, 1.0 ); // (counted at full sharpness too: see the shade's cap)
 	for ( int i = -4; i <= 4; i ++ ) {
 		vec2 uv = vUv + float( i ) * narrow * uStep;
 		float g = exp( - float( i * i ) / 8.0 );
@@ -222,6 +226,17 @@ export class AmbientShade {
    */
   glow = 0;
   private scene: THREE.WebGLRenderTarget | null = null;
+  /**
+   * The screen made without smoothing of its own (a computer that began on High: game.ts). With the shade on, its
+   * picture is smoothed already and laid on the screen in one flat pass: the screen's own smoothing, four samples a dot
+   * written and averaged every frame, did nothing there but take ~66 MB of graphics memory and much of the chip's
+   * traffic (on a 1080p screen). Where edges are drawn to the screen (the shade off; the cultivation's void over the
+   * world), they're drawn into `stand`, a smoothed picture its size, copied onto it after (present): the same edges.
+   */
+  plainScreen = false;
+  private stand: THREE.WebGLRenderTarget | null = null;
+  private standAt = 0;
+  private pending: THREE.WebGLRenderTarget | null = null;
   private half: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
   private quarter: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
   private eighth: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
@@ -231,7 +246,7 @@ export class AmbientShade {
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   private stage = new THREE.Scene();
   private eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private depthUniforms = { tDepth: { value: null as THREE.Texture | null }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uProj: { value: new THREE.Vector2(1, 1) }, uSize: { value: new THREE.Vector2(1, 1) } };
+  private depthUniforms = { tDepth: { value: null as THREE.Texture | null }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uProj: { value: new THREE.Vector2(1, 1) }, uSize: { value: new THREE.Vector2(1, 1) }, uRefH: { value: 1 } };
   private shade = this.pass(SHADE, { ...this.depthUniforms, uTexel: { value: new THREE.Vector2() }, uRadius: { value: RADIUS } });
   private across = this.pass(SMOOTH, { ...this.depthUniforms, tShade: { value: null }, uStep: { value: new THREE.Vector2() } });
   private down = this.pass(SMOOTH, { ...this.depthUniforms, tShade: { value: null }, uStep: { value: new THREE.Vector2() } });
@@ -311,6 +326,9 @@ export class AmbientShade {
     this.onto.uniforms.tGlowFar.value = this.eighth[1].texture;
     this.shade.uniforms.uTexel.value.set(1 / w, 1 / h);
     this.depthUniforms.uSize.value.set(w, h);
+    // the height it's drawn at, sharpest (game.ts: up to 2 dots a CSS pixel): what the shade's reach is counted in, so it
+    // looks the same at every step the game takes down and back up
+    this.depthUniforms.uRefH.value = (renderer.domElement.clientHeight || h) * Math.min(devicePixelRatio || 1, 2);
     this.across.uniforms.uStep.value.set(1 / hw, 0);
     this.down.uniforms.uStep.value.set(0, 1 / hh);
     this.onto.uniforms.uHalf.value.set(hw, hh);
@@ -322,12 +340,51 @@ export class AmbientShade {
     this.renderer.render(this.stage, this.eye);
   }
 
-  /** Draw the scene to the screen, with its shade (or plainly, when it's off). */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    const { renderer } = this;
+  private standIn() {
+    const { renderer } = this, w = renderer.domElement.width, h = renderer.domElement.height;
+    if (!this.stand || this.stand.width !== w || this.stand.height !== h) {
+      this.stand?.dispose();
+      this.stand = new THREE.WebGLRenderTarget(w, h, { samples: Math.min(4, renderer.capabilities.maxSamples), generateMipmaps: false });
+      (this.stand as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true; // (drawn as the screen is: see fit)
+      this.stand.texture.colorSpace = THREE.SRGBColorSpace;
+      this.stand.texture.internalFormat = 'RGBA8';
+    }
+    this.standAt = performance.now();
+    return this.stand;
+  }
+
+  /**
+   * Where this frame is drawn: the screen (null), or the smoothed stand-in for it when the screen has no smoothing and
+   * edges will be drawn on it (`overlay`: more to be drawn over the scene after). present() puts it on the screen.
+   */
+  target(overlay: boolean) {
+    return (this.pending = this.plainScreen && (overlay || !this.enabled) ? this.standIn() : null);
+  }
+
+  /** The frame onto the screen, if it was drawn into the stand-in (three has made its smoothed copy already). */
+  present() {
+    const out = this.pending, { renderer } = this;
+    this.pending = null;
+    if (!out) {
+      if (this.stand && performance.now() - this.standAt > 5000) (this.stand.dispose(), (this.stand = null)); // (unused a while: let go)
+      return;
+    }
+    const gl = renderer.getContext() as WebGL2RenderingContext, fb = (renderer.properties.get(out) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer;
+    renderer.setRenderTarget(null);
+    if (!fb) return;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, out.width, out.height, 0, 0, out.width, out.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); // (as three's state has it)
+  }
+
+  /** Draw the scene to the screen (or its stand-in: see target), with its shade (or plainly, when it's off). */
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, overlay = false) {
+    const { renderer } = this, out = this.target(overlay);
     if (!this.enabled) {
       if (this.scene) this.release();
       GLOW_MARK.value = 0;
+      renderer.setRenderTarget(out);
       return renderer.render(scene, camera);
     }
     this.fit();
@@ -374,7 +431,7 @@ export class AmbientShade {
     }
     this.onto.uniforms.tScene.value = target.texture;
     this.onto.uniforms.tShade.value = a.texture;
-    this.draw(this.onto, null);
+    this.draw(this.onto, out);
     info.calls = calls;
     info.triangles = triangles;
   }

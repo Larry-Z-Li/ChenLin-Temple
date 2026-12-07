@@ -1,5 +1,5 @@
 import type { AccountPublic } from '../../../shared/protocol';
-import { saveSettings, settings, onSettingsSaved } from '../config/settings';
+import { MUSIC_FIX, saveSettings, settings, onSettingsSaved } from '../config/settings';
 import { getLocale, t, type I18nKey } from '../i18n';
 import { h } from './dom';
 
@@ -45,7 +45,7 @@ async function api(method: string, path: string, body?: unknown, keepalive = fal
 }
 
 /** Settings kept on the account: not the device's graphics choices, nor the fields the account holds itself. */
-const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoHigh', 'showFps', 'showAvatar', 'fpsCap', 'fpsCapChosen', 'world']);
+const LOCAL_ONLY = new Set(['name', 'color', 'merit', 'graphics', 'autoLow', 'autoMedium', 'autoHigh', 'showFps', 'showAvatar', 'fpsCap', 'fpsCapChosen', 'world']);
 
 /** Take the account's name, robe, settings and merit over the local ones (a guest's merit is carried over if the account has none). */
 function adopt(acc: AccountPublic) {
@@ -57,6 +57,7 @@ function adopt(acc: AccountPublic) {
     const rec = settings as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(s)) if (!LOCAL_ONLY.has(k) && k in settings && typeof v === typeof rec[k]) rec[k] = v;
     if (typeof s.lang === 'string') settings.langChosen = true;
+    if (s.musicFix !== MUSIC_FIX) (settings.musicOn = true), (settings.musicFix = MUSIC_FIX); // (its copy from before: the music on again, once; settings.ts)
   }
   const carry = acc.merit === 0 && settings.merit > 0;
   if (!carry) settings.merit = acc.merit;

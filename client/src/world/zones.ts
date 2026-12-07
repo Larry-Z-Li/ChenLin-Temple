@@ -53,6 +53,7 @@ export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   for (const b of NEWS_BOARDS) if (Math.abs(x - b.x) < 1.8 + margin && Math.abs(z - b.z) < 1.8 + margin) return true; // (the news boards)
   for (const t of PICNIC_TABLES) if (!PICNIC_TABLES_PLANTED.includes(t) && Math.hypot(x - t.x, z - t.z) < 2.2 + margin) return true; // (a picnic table moved since)
   if (inRect(x, z, { minX: FLOWER_GARDEN.minX, maxX: FLOWER_GARDEN.maxX, minZ: FLOWER_GARDEN.minZ, maxZ: FLOWER_GARDEN_PLANTED.minZ }, Math.min(margin, 2) + 0.5)) return true; // (the flower garden's north part)
+  if (inRect(x, z, { minX: FLOWER_GARDEN_PLANTED.maxX, maxX: FLOWER_GARDEN.maxX, minZ: FLOWER_GARDEN.minZ, maxZ: FLOWER_GARDEN.maxZ }, Math.min(margin, 2) + 0.5)) return true; // (and its east part: the third column of beds)
   // the falls garden: its trees, shrubs, rocks and flowers are its own, planted by hand (fallsGarden.ts); the meadow's
   // grass (`orchard` false: the grass's question) still grows on its lawns, off its water, sand and stones
   if (orchard ? inFallsGarden(x, z, Math.min(margin, 3)) : fallsGardenTaken(x, z, margin)) return true;

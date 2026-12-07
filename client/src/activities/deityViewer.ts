@@ -95,6 +95,8 @@ export class DeityViewer {
   private figA = 0; private beamA = 0;
   private from = { dark: 0, fig: 0, beam: 0, pan: 0 };
   private fig: Avatar | null = null;
+  /** The kneeling figure's own copies of its materials (its glow set on them, never on yours or a shared one's). */
+  private figMats: THREE.Material[] = [];
   private light: CultivationLight | null = null;
   /** The void the cultivation happens in: its own scene (game.ts draws it over, then instead of, the world). */
   private void: VoidWorld | null = null;
@@ -444,6 +446,8 @@ export class DeityViewer {
     this.cAz = this.cEl = this.tcAz = this.tcEl = 0; this.cZ = this.tcZ = 1;
     this.fig?.dispose();
     this.fig = null;
+    for (const m of this.figMats) m.dispose();
+    this.figMats = [];
     this.light?.dispose();
     this.light = null;
     this.void?.dispose();
@@ -496,10 +500,13 @@ export class DeityViewer {
     if (this.fig) {
       this.fig.update(dt, 0);
       this.fig.root.visible = figA > 0.01;
-      this.fig.root.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-        if (m) for (const x of Array.isArray(m) ? m : [m]) x.opacity = figA;
-      });
+      // (all of you lit from within as the light comes on, its slow breath in it: not your brow alone, asked)
+      const lit = beam * (0.5 + 0.06 * Math.sin(performance.now() / 625));
+      for (const x of this.figMats) {
+        x.opacity = figA;
+        const s = x as THREE.MeshStandardMaterial;
+        if (s.isMeshStandardMaterial) s.emissiveIntensity = lit;
+      }
     }
     this.light?.update(dt, beam);
   }
@@ -526,9 +533,19 @@ export class DeityViewer {
     const reach = clamp((browY - pBrowY) / Math.tan(RISE), REACH_MIN, REACH_MAX); // (the brows' horizontal distance)
     const kx = this.base.x + fx * (fwd + reach + 0.07), kz = this.base.z + fz * (fwd + reach + 0.07);
     fig.root.position.set(kx, up + 0.17, kz); // (facing the altar, as you do)
+    // (its materials its own copies, so its fading and glow never touch yours or anything sharing one)
+    const own = (x: THREE.Material) => {
+      const c = x.clone();
+      c.transparent = true;
+      c.opacity = 0;
+      const s = c as THREE.MeshStandardMaterial;
+      if (s.isMeshStandardMaterial) s.emissive.set(0xffe9c4), (s.emissiveIntensity = 0);
+      this.figMats.push(c);
+      return c;
+    };
     fig.root.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      if (m) for (const x of Array.isArray(m) ? m : [m]) (x.transparent = true), (x.opacity = 0);
+      const mesh = o as THREE.Mesh, m = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (m) mesh.material = Array.isArray(m) ? m.map(own) : own(m);
     });
     fig.root.visible = false;
     const vw = (this.void = new VoidWorld(this.scene.environment));
@@ -539,6 +556,8 @@ export class DeityViewer {
     { // (the navel: a third of the way up from your hips to your brow, a little in front of your middle; the stream runs down to it)
       const hips = (fig as unknown as { hips: THREE.Object3D }).hips.getWorldPosition(new THREE.Vector3());
       this.light.setBelly(new THREE.Vector3(kx - fx * 0.06, hips.y + (pBrowY - hips.y) * 0.3, kz - fz * 0.06));
+      const foot = up + 0.17;
+      this.light.setBody(new THREE.Vector3(kx, (foot + pBrowY + 0.12) / 2, kz), pBrowY + 0.12 - foot);
     }
     vw.scene.add(this.light.group);
     // the picture: from the statue's far side to just past you, the floor to above the statue's head; seen from the side that puts the deity on the left

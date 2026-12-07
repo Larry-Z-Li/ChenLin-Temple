@@ -2,7 +2,7 @@ import type { Input } from '../core/input';
 import { h } from './dom';
 
 /** Selector for anything open to read (hides the joystick on phones). */
-export const READING = '.wish-overlay:not(.hidden), .hall-card, .bigmap:not(.hidden), .panel.sutra-panel:not(.hidden), .panel.help:not(.hidden), .panel.settings:not(.hidden), .panel.chant-panel:not(.hidden)';
+export const READING = '.wish-overlay:not(.hidden), .hall-card, .panel.sutra-panel:not(.hidden), .panel.help:not(.hidden), .panel.settings:not(.hidden), .panel.chant-panel:not(.hidden)';
 
 /** On-screen joystick for phones and tablets (writes analog movement into input.stick). */
 export function mountJoystick(parent: HTMLElement, input: Input) {
@@ -36,10 +36,13 @@ export function mountJoystick(parent: HTMLElement, input: Input) {
   pad.addEventListener('pointerup', end);
   pad.addEventListener('pointercancel', end);
   pad.addEventListener('lostpointercapture', end); // (hidden mid-drag, e.g. a card opened: let go, so you don't keep walking)
-  // Hidden while something is open to read (a lectern, a wish form, a hall's title card, the big map, the sutra text (經文), help, settings, the chant text),
+  // Hidden while something is open to read (a lectern, a wish form, a hall's title card, the sutra text (經文), help, settings, the chant text),
   // so a thumb on the text can't walk you off; done here rather than in CSS alone, for phones without :has().
-  let reading = false;
+  let reading = false, overMap = false;
   const check = () => {
+    // (the big map open: the joystick stays, in front of it, to walk with the map up: asked)
+    const map = !!document.querySelector('.bigmap:not(.hidden)');
+    if (map !== overMap) (overMap = map), (pad.style.zIndex = map ? '31' : '');
     const now = !!document.querySelector(READING);
     if (now === reading) return;
     reading = now;

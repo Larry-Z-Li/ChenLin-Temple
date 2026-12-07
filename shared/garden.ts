@@ -12,11 +12,13 @@ export const isTreeSeed = (s: Seed): s is TreeSeed => (TREE_SEEDS as readonly st
 
 /** Plots: the flower garden's four beds (FLOWER_BED_COLS × FLOWER_BED_ROWS each, `f<n>`), the tree garden's grid (`t<n>`). */
 export const FLOWER_BED_COLS = 8, FLOWER_BED_ROWS = 7;
-/** The flower garden's beds: the four round the pool, and two more in the north part the garden grew by (their plots numbered on after the first four's). */
-export const FLOWER_BEDS_N = 6;
+/** The flower garden's beds: the four round the pool, two more in the north part the garden grew by, and a third column of three east of the pool's (their plots numbered on after the first four's, bed by bed). */
+export const FLOWER_BEDS_N = 9;
 export const FLOWER_PLOTS = FLOWER_BEDS_N * FLOWER_BED_COLS * FLOWER_BED_ROWS;
 export const TREE_COLS = 8, TREE_ROWS = 10; // (eighty trees: four columns either side of the long walk)
-export const TREE_PLOTS = TREE_COLS * TREE_ROWS;
+/** The tree garden grew columns east of those, one and then two more (TREE_ROWS plots each: `t80`…`t89`, `t90`…`t99`, `t100`…`t109`, a column at a time from the west, row by row: appended, so no plot's id moved). */
+export const TREE_EXTRA_COLS = 3;
+export const TREE_PLOTS = TREE_COLS * TREE_ROWS + TREE_EXTRA_COLS * TREE_ROWS;
 export const PLOT_ID_RE = /^([ft])(\d{1,3})$/;
 /** A real plot's id, and which garden it's in ('f' flowers, 't' trees); null: no such plot. */
 export function plotKind(id: unknown): 'f' | 't' | null {

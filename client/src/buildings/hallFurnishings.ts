@@ -29,6 +29,8 @@ export interface HallFrame {
   tableZ: number;
   tableLen: number;
   thangkaZs: number[];
+  /** How far either side of the centre line the entrance wall's two thangkas hang. */
+  frontThangkaX: number;
 }
 
 /** Footprint of the cushion grid (x offsets are from the hall's centre line). */
@@ -140,6 +142,13 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
       const tx = hx + s * (f.hw - 0.2 - 0.3);
       items.add(sideTable(tx, F + FLOOR_TOP, tz, flames));
       ctx.collisions.addBoxCentered(tx, tz, 0.6, 1.8);
+    }
+  // ... and one under each of the entrance wall's two, either side of the door, turned to lie along it
+  if (f.thangkaZs.length)
+    for (const s of [-1, 1]) {
+      const tx = hx + s * f.frontThangkaX, tz = f.frontInner - 0.3;
+      items.add(sideTable(tx, F + FLOOR_TOP, tz, flames, true));
+      ctx.collisions.addBoxCentered(tx, tz, 1.8, 0.6);
     }
 
   // ---- Sutra shelves against the front wall, in its two corners (either side of the door is the entrance wall's
@@ -426,9 +435,10 @@ function lotusLamp(x: number, y: number, z: number, flames: Flame[]) {
 }
 
 /** Narrow lacquered table along a side wall with two butter lamps and a small incense bowl. */
-function sideTable(x: number, y: number, z: number, flames: Flame[]) {
+function sideTable(x: number, y: number, z: number, flames: Flame[], alongX = false) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
+  if (alongX) g.rotation.y = Math.PI / 2; // (its length along x: against a front or back wall)
   const H = 0.8;
   g.add(box(0.5, 0.06, 1.7, mat(THEME.table, { roughness: 0.55 }), 0, H - 0.06, 0));
   g.add(box(0.42, H - 0.06, 1.55, mat(0x4a2214, { roughness: 0.6 }), 0, 0, 0));
@@ -439,7 +449,7 @@ function sideTable(x: number, y: number, z: number, flames: Flame[]) {
     g.add(cylinder(0.05, 0.06, 0.03, gold, 0, H, lz, 12)); // foot
     g.add(cylinder(0.015, 0.015, 0.07, gold, 0, H + 0.03, lz, 6)); // stem
     g.add(cylinder(0.065, 0.03, 0.06, gold, 0, H + 0.1, lz, 14)); // cup
-    flames.push({ x, y: y + H + 0.22, z: z + lz, size: 0.6 });
+    flames.push({ x: alongX ? x + lz : x, y: y + H + 0.22, z: alongX ? z : z + lz, size: 0.6 });
   }
   return g;
 }

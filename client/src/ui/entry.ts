@@ -8,6 +8,7 @@ import { assetUrl } from '../content/manifest';
 import { account } from './account';
 import { openProfile } from './profile';
 import { h } from './dom';
+import { installButton } from './install';
 import { QIMEN_FROM } from '../buildings/nineSyllables';
 import { playQimenWarp } from './qimenWarp';
 
@@ -182,7 +183,21 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
   logHead.addEventListener('click', () => setLog(!log.classList.contains('open')));
   renderLog();
   onLocaleChange(renderLog);
-  const overlay = h('div', { class: 'entry' }, panel, log);
+  // Add to Home Screen: a gold button in the start page's top left corner (asked), hidden where it can do nothing:
+  // under the server's line (asked; where that line ends told to the style sheet)
+  const install = installButton('entry-install');
+  const overlay = h('div', { class: 'entry' }, panel, log, install);
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => brandWidth()) : null;
+  let brandSeen: Element | null = null;
+  const brandWidth = () => {
+    const brand = document.querySelector('.topbar .brand');
+    if (brand && brand !== brandSeen) ro?.observe((brandSeen = brand)); // (made after this page is: watched from when it's there, its line's length changing with the server and the language)
+    overlay.style.setProperty('--brand-b', `${Math.round(brand?.getBoundingClientRect().bottom ?? 28)}px`); // (where the server's line ends: the button's under it)
+  };
+  ro?.observe(install);
+  addEventListener('resize', brandWidth);
+  const brandWait = window.setInterval(() => { brandWidth(); if (brandSeen || !overlay.isConnected) clearInterval(brandWait); }, 700); // (the top bar's made once the temple has loaded: looked for till it's there)
+  brandWidth();
   parent.append(overlay);
   // The account and server rows (sign-in button or signed-in bar, and the server button) are exactly as wide as the buttons under it, whatever their labels.
   const acctGroup = server.parentElement!;

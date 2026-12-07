@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BASIN, BODHI_BELL, GREAT_STUPA, hallBay, hallHalf, HALLS, MOUNTAIN_GATE, PAGODAS, PLATFORM_H, STUPA_RIDGE } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { damp, smoothstep } from '../core/math';
+import { litThroughDoorway } from '../core/interiorCull';
 import { nightGlow } from './nightGlow';
 
 /**
@@ -409,6 +410,41 @@ export function buildFloodlights(ctx: WorldContext) {
 
 interface Slot { light: THREE.PointLight; lamp: Lamp | null; leaving: boolean }
 
+/**
+ * Who gets the real lights. Each one switched on is worked out at every lit dot of the screen, whatever it lights:
+ * eight of them were on standing anywhere in the courts round the stupa (the great wheels' pavilion lamps, 18 m reach,
+ * taken on from 54 m off), and inside a hall all eight went to the wheels outside its walls. So:
+ *  - a lamp in a hall (a lantern wall): while you're in that hall or within HALL_NEAR m of its walls;
+ *  - any other (the wheels' pavilions, the cliff temple): while you're inside a hall, only one whose light could fall
+ *    on what you see out through a doorway (core/interiorCull.ts litThroughDoorway: its walls hide all the others
+ *    light; off for every one of them, the lit pavilion seen through the door at night went dark, and its lamps came
+ *    on as you stepped out); and within two of its reaches (`OUT_REACHES`), not three (the pavilion's lamps' own
+ *    glows show from further, as every lamp's do).
+ */
+const HALL_NEAR = 6, IN_REACHES = 3, OUT_REACHES = 2;
+/** Each lamp's hall (its bounds), or null for lamps in no hall (huts, the cave, the pagodas): found once. */
+const lampHall = new WeakMap<Lamp, { x: number; z: number; ex: number; ez: number } | null>();
+function hallOf(l: Lamp) {
+  let h = lampHall.get(l);
+  if (h === undefined) {
+    const def = HALLS.find((d) => { const [ex, ez] = hallHalf(d); return Math.abs(l.x - d.x) < ex && Math.abs(l.z - d.z) < ez; });
+    h = def ? { x: def.x, z: def.z, ex: hallHalf(def)[0], ez: hallHalf(def)[1] } : null;
+    lampHall.set(l, h);
+  }
+  return h;
+}
+/** May the lamp have a real light, you at `at` (`inHall`: inside some hall's walls)? See HALL_NEAR. */
+function lampMayLight(l: Lamp, at: THREE.Vector3, inHall: boolean) {
+  const h = hallOf(l);
+  if (!h) return !inHall || litThroughDoorway(at, l.x, l.z, l.range);
+  const dx = Math.max(0, Math.abs(at.x - h.x) - h.ex), dz = Math.max(0, Math.abs(at.z - h.z) - h.ez);
+  return dx * dx + dz * dz < HALL_NEAR * HALL_NEAR;
+}
+/** Is `at` inside a hall's walls? */
+function insideAHall(at: THREE.Vector3) {
+  return HALLS.some((d) => { const [ex, ez] = hallHalf(d); return Math.abs(at.x - d.x) < ex - 0.3 && Math.abs(at.z - d.z) < ez - 0.3; });
+}
+
 export class LightPool {
   private slots: Slot[] = [];
   private active: number;
@@ -465,10 +501,11 @@ export class LightPool {
     const slots = this.slots.slice(0, this.active);
     if ((this.acc += dt) > 0.25) {
       this.acc = 0;
+      const inHall = insideAHall(at);
       const want = lamps
-        .filter((l) => l.indoor && !l.hallLight && this.level(l) > 0.01)
+        .filter((l) => l.indoor && !l.hallLight && this.level(l) > 0.01 && lampMayLight(l, at, inHall))
         .map((l) => ({ l, s: Math.hypot(l.x - at.x, l.y - at.y, l.z - at.z) / l.range }))
-        .filter((c) => c.s < 3)
+        .filter((c) => c.s < (hallOf(c.l) ? IN_REACHES : OUT_REACHES))
         .sort((a, b) => a.s - b.s)
         .slice(0, slots.length)
         .map((c) => c.l);

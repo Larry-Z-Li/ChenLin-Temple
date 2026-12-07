@@ -136,8 +136,11 @@ export const INVENTORY_MAX = 5;
 export const FLOWERS_CARRY_MAX = 5;
 /** A stick of incense burns this long, then is gone. */
 export const INCENSE_BURN_MS = 30 * 60 * 1000;
+/** What's offered (fruit, flowers, perfume, the chalices' water) stays a day, then is gone (its place frees up). Kept
+ * through a restart or a deploy (server: offerings.json). A table full, more is taken all the same, only not drawn. */
+export const OFFERING_LAST_MS = 24 * 60 * 60 * 1000;
 /** Offered fruit stays on the table this long, then is gone (its place frees up). */
-export const FRUIT_LAST_MS = 60 * 60 * 1000;
+export const FRUIT_LAST_MS = OFFERING_LAST_MS;
 export const MAX_INCENSE_PER_HALL = 40;
 export const MAX_FRUIT_PER_HALL = 240; // every table's four platters of 60 (20 a tier)
 /** Fruit one person may offer at one hall in a temple day (midnight to midnight, the temple's time zone); flowers aren't counted. */
@@ -159,7 +162,7 @@ export const FLOWERS = ['peony', 'chrysanthemum', 'camellia', 'iris', 'hydrangea
 export type Flower = (typeof FLOWERS)[number];
 /** A plant whose flowers were picked blooms again after this long. */
 export const FLOWER_REGROW_MS = 15 * 60 * 1000;
-/** Each hall's table has eight vases: one offered flower in each (cleared with the rest every five hours). */
+/** Each hall's table has eight vases. */
 /** Stems one vase holds: offered flowers fill the 8 vases evenly, a stem in each, then a second… (80 a hall) */
 export const FLOWERS_PER_VASE = 10; // (eighty a hall in its eight vases; it was thirty a vase)
 export const MAX_FLOWERS_PER_HALL = 8 * FLOWERS_PER_VASE;
@@ -173,14 +176,14 @@ export const WATER_CARRY_MAX = 3;
 export const WATER_CHALICES = 7;
 /** A jug poured along them raises each a fifth: five jugs and they're full. */
 export const WATER_FIFTHS = 5;
-/** A fifth of the water goes (evaporated) every this long. */
-export const WATER_DROP_MS = 5 * 60 * 1000;
+/** A fifth of the water goes (evaporated) every this long: an hour, so full chalices are empty again after five. */
+export const WATER_DROP_MS = 60 * 60 * 1000;
 /** (The racks of bowls the chalices replaced: fifty a hall. Kept for a page still open from before.) */
 export const MAX_WATER_PER_HALL = 50;
 /** An offered bowl of water stays this long, then is gone (its place frees up). */
-export const WATER_LAST_MS = 60 * 60 * 1000;
-/** An offered flower stays in its vase this long, then is gone (as fruit and water: not till the tables are cleared). */
-export const FLOWER_LAST_MS = 60 * 60 * 1000;
+export const WATER_LAST_MS = OFFERING_LAST_MS;
+/** An offered flower stays in its vase this long, then is gone (as fruit and water). */
+export const FLOWER_LAST_MS = OFFERING_LAST_MS;
 
 // ---- Perfume (香水): an almond and a flower ground in a mortar at the perfume hut, bottled, offered on a hall's table ----
 /** Almonds in the hand at once (picked from the almond trees, the orchard's first row). */
@@ -193,7 +196,7 @@ export const PERFUME_CARRY_MAX = 3;
 export const PERFUME_TRAYS = 2, PERFUME_PER_TRAY = 20;
 export const MAX_PERFUME_PER_HALL = PERFUME_TRAYS * PERFUME_PER_TRAY;
 /** An offered bottle stays this long, then is gone (its place frees up), as fruit does. */
-export const PERFUME_LAST_MS = 60 * 60 * 1000;
+export const PERFUME_LAST_MS = OFFERING_LAST_MS;
 /** Bottles one person may offer at one hall in a temple day. */
 export const PERFUME_PER_DAY_PER_HALL = 1;
 
@@ -209,8 +212,10 @@ export interface Offering {
   side?: -1 | 1;
   /** How long ago it was offered (ms), so clients don't depend on clock sync. */
   ago: number;
+  /** Taken, but not on the table (it was full): told only to the one who offered it (their hands, their merit). */
+  unseen?: boolean;
 }
-/** How long an offering stays: incense burns out; fruit, water and flowers are taken away after an hour. */
+/** How long an offering stays: incense burns out; fruit, water, flowers and perfume are taken away after a day. */
 export const offeringLasts = (kind: Offering['kind']) => (kind === 'incense' ? INCENSE_BURN_MS : kind === 'fruit' ? FRUIT_LAST_MS : kind === 'water' ? WATER_LAST_MS : kind === 'perfume' ? PERFUME_LAST_MS : FLOWER_LAST_MS);
 /** Still on the table, `ago` ms after it was offered. */
 export const offeringLive = (kind: Offering['kind'], ago: number) => ago < offeringLasts(kind);
@@ -372,7 +377,8 @@ export type ServerMsg =
       flags?: [number, number, number][];
       /** An update announced and still to come. */
       notice?: { kind: 'update'; in: number };
-      /** The halls whose live session (shared/rooms.ts) is open now (hall id → true). */
+      /** The halls whose live session (shared/rooms.ts) is open now (from 20 minutes before it), each with whether its
+       * meeting is on yet (hall id → true: on, Join can be pressed; false: not yet, Join shown greyed). */
       rooms?: Record<string, boolean>;
       /** The build the server runs (its commit): a client from another reloads itself. */
       build?: string;
@@ -394,8 +400,9 @@ export type ServerMsg =
   | { t: 'flagsLeft'; left: number; next: number }
   /** An announcement for everyone: the temple is about to be updated (in `in` ms; everyone reconnects by themselves). */
   | { t: 'notice'; kind: 'update'; in: number }
-  /** A hall's live session (shared/rooms.ts) opened or shut (`id`: the hall): everyone's told, in every world. */
-  | { t: 'room'; id: string; open: boolean }
+  /** A hall's live session (shared/rooms.ts) opened or shut, or its meeting came on (`live`: Join can be pressed) or went
+   * off (`id`: the hall): everyone's told, in every world. */
+  | { t: 'room'; id: string; open: boolean; live?: boolean }
   /** Someone came into view (near enough: see view.ts); `n` is the number their moves carry in BIN_SNAP frames. */
   | { t: 'join'; player: PlayerInfo & { tr: Transform; n: number } }
   /** …went out of view, or left the temple. */

@@ -7,8 +7,9 @@ import { MeetingPanel } from '../ui/meetingPanel';
 /**
  * Live sessions (shared/rooms.ts LIVE_SESSIONS): a Zoom meeting at a set time in a hall. Nothing shows till the server
  * says the hall's open (20 minutes before a session starts, till it's over); then, only to those sitting on one of that
- * hall's cushions, a pill over the seated buttons with the session's name, when it starts (or that it's on), and Join,
- * which brings the meeting into the game (ui/meetingPanel.ts). Standing up leaves it.
+ * hall's cushions, a pill over the seated buttons with the session's name, when it starts (or that it's waiting for the
+ * host), and Join, greyed, its dot grey; green, and Join to be pressed, once the meeting's on (the server asks Zoom), which
+ * brings the meeting into the game (ui/meetingPanel.ts). Standing up leaves it.
  *
  * And for everyone else, the moment a hall opens, a banner up top like the update's notice: the session, its hall, and
  * to sit on a cushion there to join (no Join in it: that's on the cushions only); x puts it away till that hall next
@@ -17,6 +18,8 @@ import { MeetingPanel } from '../ui/meetingPanel';
 export class LiveRoom {
   /** The halls open now (the server says, the moment one opens or shuts). */
   private open: Record<string, boolean> = {};
+  /** Of those, the ones whose meeting is on (Join can be pressed). */
+  private live: Record<string, boolean> = {};
   /** The hall whose cushion you're on. */
   private hall: string | null = null;
   /** In the meeting (and which hall's). */
@@ -45,9 +48,19 @@ export class LiveRoom {
     this.el = h('div', { class: 'room-pill hidden', role: 'status', 'aria-live': 'polite' }, ...parts);
     (document.getElementById('ui') ?? document.body).append(this.el);
     this.panel.onLeave = () => this.leave();
-    this.panel.onFail = () => this.leave(); // (Join's still there on the cushion, to try again)
-    net.on('welcome', (w) => { this.open = { ...(w.rooms ?? {}) }; this.check(); });
-    net.on('room', (hall, open) => { if (open && !this.open[hall]) this.seen.delete(hall), (this.login = false); this.open[hall] = open; this.check(); });
+    this.panel.onRetry = () => { this.leave(); void this.go(); }; // (a fresh pass: the last may be stale)
+    net.on('welcome', (w) => {
+      this.open = {};
+      this.live = {};
+      for (const [hall, live] of Object.entries(w.rooms ?? {})) (this.open[hall] = true), (this.live[hall] = !!live);
+      this.check();
+    });
+    net.on('room', (hall, open, live) => {
+      if (open && !this.open[hall]) this.seen.delete(hall), (this.login = false);
+      this.open[hall] = open;
+      this.live[hall] = open && live;
+      this.check();
+    });
     onLocaleChange(() => this.refresh());
     setInterval(() => this.hall && this.open[this.hall] && this.refresh(), 15_000); // ("starts 7:30" turns to "on now")
   }
@@ -83,16 +96,17 @@ export class LiveRoom {
 
   private refresh() {
     this.showBanner();
-    const r = this.hall, open = !!r && !!this.open[r];
+    const r = this.hall, open = !!r && !!this.open[r], live = open && !!this.live[r];
     this.el.classList.toggle('hidden', !r || !(open || this.dev) || !!this.inRoom || this.panel.active); // (shut: nothing at all; in the meeting: its own panel says so)
     this.el.classList.toggle('open', open);
+    this.el.classList.toggle('live', live); // (green: its meeting's on)
     if (!r) return;
     if (!open) this.login = false;
     const s = this.sitting(r);
     this.name.textContent = s.title;
-    this.state.textContent = !open ? t('room.closed') : s.start > Date.now() ? t('room.startsAt', { time: new Intl.DateTimeFormat(getLocale(), { hour: 'numeric', minute: '2-digit' }).format(s.start) }) : t('room.open');
+    this.state.textContent = !open ? t('room.closed') : live ? t('room.open') : s.start > Date.now() ? t('room.startsAt', { time: new Intl.DateTimeFormat(getLocale(), { hour: 'numeric', minute: '2-digit' }).format(s.start) }) : t('room.waitHost');
     this.join.classList.toggle('hidden', !open);
-    this.join.disabled = this.joining || this.login;
+    this.join.disabled = this.joining || this.login || !live; // (greyed till its meeting's on)
     this.join.textContent = t(this.login ? 'room.login' : 'room.join');
     if (this.dev) this.dev.textContent = open ? 'dev: shut' : 'dev: open';
   }
@@ -123,7 +137,7 @@ export class LiveRoom {
   /** Join (on the cushion): the server says yes (the hall's open; for a real meeting, you're signed in, and its signed pass to Zoom), then the meeting opens in the game. */
   private async go() {
     const r = this.hall;
-    if (!r || this.joining || this.inRoom) return;
+    if (!r || this.joining || this.inRoom || !this.live[r]) return;
     this.joining = true;
     this.refresh();
     try {

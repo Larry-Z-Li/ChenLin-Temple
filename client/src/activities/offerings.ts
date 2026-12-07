@@ -2,7 +2,7 @@ import { PERFUME_ON_TABLE } from '../buildings/offeringTable';
 import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import * as THREE from 'three';
 import {
-  FLOWER_REGROW_MS, FLOWERS_PER_VASE, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, MAX_PERFUME_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, offeringLive,
+  FLOWER_REGROW_MS, FLOWERS_PER_VASE, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, offeringLive,
   type Anim, type Flower, type Fruit, type Offering,
 } from '../../../shared/protocol';
 import { isTreeSeed } from '../../../shared/garden';
@@ -325,7 +325,7 @@ export class Offerings {
       this.hud.toast(t('prompt.carryingWater'));
     });
     net.on('offered', (hall, o, by) => {
-      this.addOffering(hall, o);
+      if (!o.unseen) this.addOffering(hall, o); // (unseen: the table was full; taken all the same, only not drawn)
       if (by !== net.id) return;
       if ((o.kind === 'fruit' && o.fruit) || (o.kind === 'flower' && o.flower)) {
         const kind = o.kind, what = (o.fruit ?? o.flower)!;
@@ -358,8 +358,8 @@ export class Offerings {
         if (w?.phase === 'ask' && w.vis.table.hallId === hall) {
           w.phase = 'pour';
           w.t = 0;
-          w.from = Math.min(WATER_FIFTHS - 1, w.vis.water.level); // (the level's own message comes next: it's this one's fifth)
-          w.to = w.from + 1;
+          w.from = o.unseen ? WATER_FIFTHS : Math.min(WATER_FIFTHS - 1, w.vis.water.level); // (the level's own message comes next: it's this one's fifth; full already, it stays so)
+          w.to = Math.min(WATER_FIFTHS, w.from + 1);
           w.vis.water.shown.fill(w.from);
         } else this.hud.toast(t('offer.waterDone'));
       } else if (o.kind === 'perfume') {
@@ -408,8 +408,7 @@ export class Offerings {
     const hall = vis.table.hallId;
     this.lastOffer = this.lastKind = kind;
     if (kind === 'water') {
-      if (!this.water) return this.hud.toast(t('offer.noWater'));
-      if (vis.water.level >= WATER_FIFTHS) return this.hud.toast(t('offer.rackFull'));
+      if (!this.water) return this.hud.toast(t('offer.noWater')); // (full chalices take it all the same: the server keeps them full longer)
       return this.startPour(vis);
     }
     const held: string[] = kind === 'fruit' ? this.inventory : kind === 'flower' ? this.flowers : this.perfumes;
@@ -419,12 +418,9 @@ export class Offerings {
     if (!chosen.length) return;
     if (kind === 'fruit') this.net.offerFruits(hall, chosen as Fruit[], this.sideOf(vis.table, this.player.pos.x, this.player.pos.z)); // (onto the plates at your end of the table)
     else if (kind === 'flower') {
-      const free = MAX_FLOWERS_PER_HALL - vis.flowers.size;
-      if (free <= 0) return this.hud.toast(t('offer.vasesFull'));
-      this.net.offerFlowers(hall, (chosen as Flower[]).slice(0, free));
+      this.net.offerFlowers(hall, chosen as Flower[]); // (full vases take them all the same, only not drawn)
     } else {
-      if (vis.perfume.size >= MAX_PERFUME_PER_HALL) return this.hud.toast(t('offer.traysFull'));
-      this.net.offerPerfume(hall, chosen[0] as Flower);
+      this.net.offerPerfume(hall, chosen[0] as Flower); // (full trays take it all the same, only not drawn)
     }
   }
 

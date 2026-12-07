@@ -68,7 +68,7 @@ export interface NetEvents {
   flagStation: (station: number, busy: boolean) => void;
   notice: (kind: 'update', inMs: number) => void;
   /** A live room opened or closed. */
-  room: (id: string, open: boolean) => void;
+  room: (id: string, open: boolean, live: boolean) => void;
   /** The server runs a newer build than this tab (or turned our version away): reload. */
   outdated: () => void;
   /** `meals`: what that deer has eaten today, this one counted (absent: an older server, which didn't count). */
@@ -344,7 +344,7 @@ export class NetClient {
       case 'flagsLeft': return this.emit('flagsLeft', msg.left, msg.next);
       case 'flagStation': return this.emit('flagStation', msg.station, msg.busy);
       case 'notice': return this.emit('notice', msg.kind, msg.in);
-      case 'room': return this.emit('room', msg.id, msg.open);
+      case 'room': return this.emit('room', msg.id, msg.open, !!msg.live);
       case 'fed': return this.emit('fed', msg.deer, msg.by, msg.fruit, msg.meals);
       case 'deerFull': return this.emit('deerFull', msg.deer);
       case 'pickDenied': return this.emit('pickDenied', msg.fruit, msg.reason);

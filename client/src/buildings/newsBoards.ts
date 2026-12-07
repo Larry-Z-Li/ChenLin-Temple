@@ -15,7 +15,7 @@ const fontFor = (lang: string) => (/^(zh|ja)/.test(lang) ? '"Noto Serif TC", "So
 
 /** `text` broken into lines no wider than `max` (at the canvas's current font), between words (Thai and Chinese have no spaces: the browser's word breaker finds them). */
 function wrap(g: CanvasRenderingContext2D, text: string, max: number, lang: string): string[] {
-  const words = typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter(lang, { granularity: 'word' }).segment(text), (s) => s.segment) : text.split(/(?<=\s)/);
+  const words = typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter(lang, { granularity: 'word' }).segment(text), (s) => s.segment) : (text.match(/\S+\s*|\s+/g) ?? []) /* (no lookbehind: a syntax error that stops the whole game loading on iOS before 16.4) */;
   const lines: string[] = [];
   let line = '';
   for (const w of words) {

@@ -288,8 +288,12 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     if (lx.lengthSq() < 1e-8) lx.set(1, 0, 0);
     lx.normalize();
     ly.crossVectors(castDir, lx);
-    const texel = (2 * s) / sun.shadow.mapSize.x, snap = (v: number) => Math.round(v / texel) * texel;
-    const u = snap(c.dot(lx)), v = snap(c.dot(ly)), d = c.dot(castDir);
+    // And moved on only in steps of about 2 m (a whole number of texels), along the sun's line 8 m: on a computer the
+    // still things' shadows are kept and drawn again only when the box moves (core/shadowCache.ts); sliding a texel at
+    // a time it moved every frame you walked. The box reaches 20 m behind you and 130 ahead, and its edge fades over
+    // 10 m into the wide shadow: a step of 2 m there doesn't show.
+    const texel = (2 * s) / sun.shadow.mapSize.x, step = Math.max(1, Math.round(2 / texel)) * texel, snap = (v: number, k: number) => Math.round(v / k) * k;
+    const u = snap(c.dot(lx), step), v = snap(c.dot(ly), step), d = snap(c.dot(castDir), 8);
     sun.target.position.copy(lx).multiplyScalar(u).addScaledVector(ly, v).addScaledVector(castDir, d);
     sun.position.copy(sun.target.position).addScaledVector(castDir, 200);
     // The wide shadow: over the whole valley (its 520 m takes in all of the valley floor) while you're in it, and

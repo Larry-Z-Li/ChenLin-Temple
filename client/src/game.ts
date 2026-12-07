@@ -1,3 +1,5 @@
+import { capRendererPictures } from './core/phoneMemory';
+import { cacheSunShadow } from './core/shadowCache';
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
 import type { Flower, Fruit } from '../../shared/protocol';
@@ -53,6 +55,7 @@ import { closeThangka, thangkaShown } from './ui/thangkaView';
 import { saveResume, type Resume } from './ui/resume';
 import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
+import { zoomReloadReason } from './config/zoomCrumb';
 import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
 import { markCrashed, phoneTier } from './config/device';
 import { loadModelMap, loadThangkas } from './content/manifest';
@@ -75,6 +78,7 @@ import { Hud } from './ui/hud';
 import { BigMap, Minimap } from './ui/minimap';
 import { NewsPanel } from './ui/newsPanel';
 import { mountJoystick } from './ui/touch';
+import { Wayfinder } from './ui/wayfinder';
 import { buildGardens, buildRidgePath } from './world/gardens';
 import { buildStupaSteles } from './buildings/stupaSteles';
 import { buildFlowerGarden } from './world/flowerGarden';
@@ -94,7 +98,7 @@ import { mergeRigid, mergeStatic } from './core/staticMerge';
 import { warmShaders } from './core/warmShaders';
 import { GradualReveal } from './core/gradualReveal';
 import { viewer } from './core/viewer';
-import { assignInteriors, hallAt, interiorLayer, isGlow, updateInteriors } from './core/interiorCull';
+import { assignInteriors, assignOutside, hallAt, INSIDE_BITS, interiorLayer, isGlow, updateInteriors, updateOutside, viewInto } from './core/interiorCull';
 import { buildVegetation } from './world/vegetation';
 import { Wildlife } from './world/wildlife';
 import { buildFallsPond, buildPond, buildRiverColliders, buildStream } from './world/water';
@@ -111,6 +115,8 @@ import { riverWaterMaterial } from './world/water';
  * mountain path); `enter()` connects you and flies him down to the plaza by cloud.
  */
 export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgress?: (f: number) => void) {
+  /** How long the start took, in its three parts (ms since the page opened): sent with a report, to tell a slow download from a slow build from slow shaders. */
+  const bootT = { start: performance.now(), shaders: 0, ready: 0 };
   let phase: 'intro' | 'play' = 'intro';
   let landing = false;
   /** Name and robe to join with — held back until the cloud lands at the gate, so nobody sees the walk or the flight. */
@@ -121,8 +127,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // ---------- Renderer / scene ----------
   // (phones: no multisampling, a plainer shadow filter; their dense screens hide the edges, and their GPUs need the time)
   // (multisampling on phones too: their tiled GPUs do it almost for nothing, and without it every edge is jagged)
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  // (a computer beginning on High: the screen without it, the shade smoothing the picture instead: core/ambientShade.ts
+  // plainScreen; fixed for the page, so one that changes level meanwhile keeps the edges smooth by the shade's stand-in)
+  const plainScreen = !isTouchDevice && graphicsLevel() === 'high' && !(import.meta.env.DEV && location.search.includes('noshade'));
+  const renderer = new THREE.WebGLRenderer({ antialias: !plainScreen, powerPreference: 'high-performance' });
   initModelLoading(renderer); // (the models' KTX2 textures: transcoded to what this GPU keeps compressed)
+  capRendererPictures(renderer); // (a phone: pictures sent no larger than 1024, on low 512, core/phoneMemory.ts)
   // (each new shader's error logs asked for, three's check, are waits on the graphics process: four a shader, hundreds
   // of shaders on a first visit. Read here at home; on the live site a broken one shows anyway.)
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -178,7 +188,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
 
   // ---------- World ----------
   const sky = buildSky(scene, renderer);
-  buildTerrain(scene);
+  // The still things' sun shadows kept, only what moves drawn each time (core/shadowCache.ts): computers (the copy is
+  // 32 MB of graphics memory; phones are short of it). (?noshadowcache, local runs: without, to compare.)
+  const shadowCached = !isTouchDevice && !(import.meta.env.DEV && location.search.includes('noshadowcache'));
+  if (shadowCached) {
+    const stats = cacheSunShadow(renderer, sky.sun);
+    if (import.meta.env.DEV) (window as unknown as { __shadowCache: unknown }).__shadowCache = stats;
+  }
+  const terrainRoots = ((before) => (buildTerrain(scene), scene.children.filter((c) => !before.has(c))))(new Set(scene.children)); // (the ground: still, for core/interiorCull.ts assignOutside)
   const skirt = buildTerrainSkirt(scene); // beyond the world's edge, for the flight in only (hidden once landed)
   const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
   // Builders whose output never moves (apart from parts flagged userData.dynamic): merged into big meshes later.
@@ -189,6 +206,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     for (const c of scene.children) if (!before.has(c)) staticRoots.push(c);
     return r;
   };
+  /** Builders whose output isn't merged (it merges what it can itself) but stays put: only hidden by distance, like the merged world. */
+  const distanceRoots: THREE.Object3D[] = [];
+  const distanceBuild = (fn: () => void) => {
+    const before = new Set(scene.children);
+    fn();
+    for (const c of scene.children) if (!before.has(c)) distanceRoots.push(c);
+  };
   staticBuild(() => buildDecor(ctx));
   staticBuild(() => buildBenches(ctx));
   staticBuild(() => HALLS.forEach((def) => buildHall(ctx, def, models, thangkas)));
@@ -197,7 +221,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   staticBuild(() => buildQimenDoors(ctx)); // 九字 doors → fo-qimen-kuji articles (same tunnel as 佛家奇門)
   buildPond(ctx);
   buildFallsPond(ctx);
-  buildCaveFallsWorld(ctx);
+  distanceBuild(() => buildCaveFallsWorld(ctx)); // (the cliff temple's small pieces, 260 m off from the middle, were drawn from anywhere)
   buildStream(ctx);
   buildRiverColliders(ctx);
   buildFireflies(ctx); // (after dark, over the streams' banks and round the pond)
@@ -227,19 +251,29 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const lights = new LightPool(scene, 8);
 
   const shade = new AmbientShade(renderer);
+  shade.plainScreen = plainScreen;
   /** The soft rounds under small things (world/groundShadows.ts): put away where the shade above does their work. */
   let groundRounds: THREE.Object3D | null = null;
   if (import.meta.env.DEV && location.search.includes('shadeonly')) shade.only = true;
   // High / medium / low graphics: pixel ratio, shadows (high only), grass & flowers, how many lamps really light.
   // On high the resolution adapts (see measure): sharpness gives way first, before shadows or lights.
-  const SCALES = [2, 1.75, 1.5, 1.25, 1];
   // (every device starts at 1.5x, a weak phone at 1x, and steps up after a sustained high frame rate, or down when it sags)
+  // On High and Medium never below 1×, the screen's own pixels: below it (tried on computers for a while) the picture
+  // went soft and grainy. On Low, where a softer picture is the bargain, it may go on down to 0.85 and 0.75 while the
+  // graphics chip still can't keep up; each step on trial like the others (no faster: back up).
+  const SCALES = [2, 1.75, 1.5, 1.25, 1, 0.85, 0.75];
+  const ONE_X = 4; // (SCALES[ONE_X] === 1)
+  const lastStep = () => (graphicsLevel() === 'low' ? SCALES.length - 1 : ONE_X);
   let scaleStep = phoneTier === 'weak' ? 4 : 2;
-  const pixelRatio = () => Math.min(window.devicePixelRatio, SCALES[scaleStep]);
+  /** A step's pixel ratio on this screen: those of 1× and up no sharper than the screen itself; those below as they are. */
+  const ratioAt = (i: number) => (SCALES[i] >= 1 ? Math.min(window.devicePixelRatio, SCALES[i]) : SCALES[i]);
+  const pixelRatio = () => ratioAt(scaleStep);
   const applyGraphics = () => {
     const level = graphicsLevel(), low = level === 'low', shadows = level === 'high'; // (medium: high without the sun's shadows)
     lights.setActive(low ? 4 : 8);
+    scaleStep = Math.min(scaleStep, lastStep()); // (back to 1× from below it, Low left)
     renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
+    if (shadows && !renderer.shadowMap.enabled) sky.sun.shadow.needsUpdate = true; // (back on: drawn whole, not the map kept from before)
     renderer.shadowMap.enabled = shadows;
     sky.sun.castShadow = shadows;
     // (the wide shadow past the near one: world/sky.ts; it's a light, and counted only when shown. Not on phones: its
@@ -304,6 +338,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   ];
   const soundscape = new Soundscape(birdPoints);
 
+  const wayfinder = new Wayfinder(scene, uiEl); // (the compass when standing still: Settings, off unless turned on)
   const bigMap = new BigMap(uiEl);
   const openMap = () => (bigMap.isOpen ? bigMap.show(false) : (circle.stop(), seat.endStanding(), bigMap.show(true))); // (closing it leaves your circling or beads be)
   const minimap = new Minimap(uiEl, openMap);
@@ -355,12 +390,19 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // `gfx`: what the graphics held (to tell a phone running out of graphics memory from one whose graphics gave up mid-frame).
   hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase: landing ? 'landing' : phase, gfx: gfxNote(), scale: SCALES[scaleStep], full: fullStatueCount() });
   let revealNote = () => ''; // (how the first-time sending went: set once the frames begin)
+  // (the start's three parts in seconds: getting the page and its code, building the temple, its shaders)
+  const bootNote = () => (bootT.ready ? `boot ${[bootT.start, bootT.shaders - bootT.start, bootT.ready - bootT.shaders].map((ms) => Math.round(ms / 1000)).join('+')} s` : 'boot unfinished');
+  // (a computer's graphics chip, as the browser names it: one drawing in software, or on a driver years old, is the slow start and the lost graphics both)
+  const chipNote = () => {
+    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return `chip ${String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '?').slice(0, 60)}`;
+  };
   const gfxNote = () => {
     try {
       const m = renderer.info.memory, lost = Number(sessionStorage.getItem('temple.lostAt') || 0);
       return [phoneTier ?? 'desktop', graphicsLevel(), `px ${renderer.getPixelRatio()}`, `tex ${m.textures}`, `geo ${m.geometries}`, `progs ${renderer.info.programs?.length ?? '?'}`,
         `draws ${renderer.info.render.calls}`, `up ${Math.round(performance.now() / 1000)} s`, `drawn ${livedFor.toFixed(1)} s`, lost ? `lost ${Math.round((Date.now() - lost) / 1000)} s ago` : 'first loss',
-        `mem ${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? '?'}`, revealNote()].join(' · ');
+        `mem ${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? '?'}`, revealNote(), bootNote(), phoneTier ? '' : chipNote()].filter(Boolean).join(' · ');
     } catch {
       return '?';
     }
@@ -490,7 +532,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
 
   const seat: SeatSession = new SeatSession({ ctx, net, player, rig, hud, mala, sutra });
   seat.deityView = new DeityViewer(scene, uiEl, renderer.domElement, (s) => rig.lookAlong(s.yaw, 0.18, 3.4), player.avatar); // (E on a hall cushion: look at the altar's deities)
-  seat.liveRoom = new LiveRoom(net, () => me, (on) => ambient.setOn(!on && settings.musicOn)); // (a cushion in a hall whose live session is open, from 20 min before: Join, the meeting in the game, the music hushed meanwhile; a curved "Zoom" pane before your face meanwhile, seen by all)
+  seat.liveRoom = new LiveRoom(net, () => me, (on) => (ambient.hush(on), seat.seatPrompt())); // (a cushion in a hall whose live session is open, from 20 min before: Join, the meeting in the game, the music hushed meanwhile; a curved "Zoom" pane before your face meanwhile, seen by all)
   seat.deityView.onChants = () => chantPanel.show(!chantPanel.isOpen); // (the cultivation's bottom bar: choose the deity's mantra)
   seat.deityView.beads = { // (the cultivation's bottom bar: the seat's own beads, counted with its ◀ ▶ or ← →)
     toggle: () => (seat.setFocus('beads'), seat.beadsOut),
@@ -679,8 +721,11 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     if (m.fog) (m.fog = false), (m.needsUpdate = true);
   });
   const inside = assignInteriors(scene, new Set(farCulled()));
+  // (the still world outside the halls on layers of its own: not drawn from inside a hall with no doorway in view)
+  assignOutside([...scene.children.filter((c) => c.name === 'merged'), ...staticRoots, ...distanceRoots, ...terrainRoots], new Set(farCulled()));
+  updateOutside(camera, false); // (all of it drawn till then)
   // Things drawn within a fixed distance (lights from anywhere: they aren't meshes): see drawDistance
-  registerDrawDistance(scene, new Set(farCulled()), staticRoots);
+  registerDrawDistance(scene, new Set(farCulled()), [...staticRoots, ...distanceRoots]);
   // The merged world never moves (its pieces were baked where they stood) and nor does the scene itself: three need not
   // work their matrices out again every frame. (Just measured above, so they're current; everything else still updates itself.)
   scene.matrixAutoUpdate = false;
@@ -691,14 +736,30 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // (listening from before the shaders are built: lost while they were, nobody heard it, and the temple opened black)
   renderer.domElement.addEventListener('webglcontextlost', () => {
     writeBreadcrumb(); // (last snapshot before reload, in case the soft report is lost)
-    hud.reportProblem('[auto] graphics context lost');
-    if (document.visibilityState === 'visible') { // (taken from a page in the background: not ours running out)
+    // (Zoom's meeting view started in this page: its own graphics contexts took ours, the browser's count of them full,
+    // not the phone's memory: no tier lower for it)
+    // (only while a meeting is on: Zoom once loaded and left, a loss is the phone's own, and a tier lower is right)
+    const meeting = () => !!document.querySelector('.meet:not(.hidden)') || !!seat.liveRoom?.inMeeting;
+    const zoom = !!(window as { ZoomMtgEmbedded?: unknown }).ZoomMtgEmbedded && meeting();
+    hud.reportProblem(`[auto] graphics context lost${zoom ? ' (Zoom open)' : ''}`);
+    // (in the meeting: no reload, which threw you out of it, Zoom and all, again and again on a phone: the temple stands
+    // still behind it, and the page reloads once you leave it, unless the browser gives the graphics back first)
+    if (zoom) {
+      hud.toast(t('settings.gpuLostMeeting'), 15000);
+      const wait = setInterval(() => {
+        if (!renderer.getContext().isContextLost()) return clearInterval(wait);
+        if (!meeting()) clearInterval(wait), hud.beforeReload?.(), location.reload();
+      }, 1000);
+      return;
+    }
+    if (document.visibilityState === 'visible' && !zoom) { // (taken from a page in the background: not ours running out)
       markCrashed();
       dropChosenHigh(); // (high picked by hand stood over the tier lower: it came back on high and was lost again)
     }
     try {
       if (Date.now() - Number(sessionStorage.getItem('temple.lostAt') || 0) > 5 * 60_000) {
         sessionStorage.setItem('temple.lostAt', String(Date.now()));
+        zoomReloadReason('the graphics context lost, the page reloaded');
         hud.beforeReload?.();
         setTimeout(() => location.reload(), 300); // (the report goes first)
         return;
@@ -712,6 +773,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // lamps' night versions clear of the fog) once the start page shows, with the temple on screen: they were a third of
   // the loading screen's time. Still no freeze at dusk or in a hall, built long before either comes.
   patchBreadcrumb({ step: 'shaders' });
+  bootT.shaders = performance.now();
   writeBreadcrumb();
   {
     const skip = graphicsLevel() === 'low' ? new Set<THREE.Object3D>(ctx.detailMeshes) : undefined; // (not drawn on low)
@@ -725,11 +787,17 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     }, 1200);
   }
   patchBreadcrumb({ step: 'ready' });
+  bootT.ready = performance.now();
   writeBreadcrumb();
-  // Statues out of doors (the great stupa's Vairocana): a model of some 150 000 triangles, only drawn within reach
-  // (the ones in the halls go with their hall's interior already)
+  // Statues: a model of some 150 000 triangles, only drawn within reach (90 m on high, 45 on low: past that it's a few
+  // pixels tall). One in a hall, also from wherever you see into its hall through a doorway (core/interiorCull.ts
+  // viewInto), as its hall's inside is: on low, from the plaza 70 m before the front hall, its inside showed through the
+  // door and its altar stood empty. (Hall statues were meant to be left to their hall's inside; their groups are on the
+  // plain layer all the same, so they were cut at this distance too.)
   scene.traverse((o) => {
-    if (o.name.startsWith('statue-') && o.layers.mask === 1) cullFar(o, 45, o.getWorldPosition(new THREE.Vector3())); // (90 m on high: past that it's a few pixels tall, yet ~150 000 triangles)
+    if (!o.name.startsWith('statue-') || o.layers.mask & INSIDE_BITS) return;
+    const at = o.getWorldPosition(new THREE.Vector3()), hall = hallAt(at.x, at.z);
+    cullFar(o, 45, at, hall ? (eye) => viewInto(hall, eye) : undefined);
   });
   // Dev preview only: where you are, in the corner (to point at places when talking it over).
   // (also on the live site for the test names: "flytest" flies and shows this, "model" goes to the model gallery)
@@ -961,6 +1029,11 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // isn't tried again (with the 60 cap, a steady 60 shows no headroom, so it was stepping up, sagging to 30, stepping
   // down and, a minute or two later, trying again: 30 one moment, 60 the next, from the same spot)
   let ceilStep = 0, upAt = -Infinity, cpuFor = 0;
+  /** The next step softer than now that changes the picture (on a 1× screen the steps down to 1× are all 1×: those are
+   * passed over, not tried one by one for nothing, each a resize), within the floor; −1 for none. */
+  const softer = () => { for (let j = scaleStep + 1; j <= Math.min(lastStep(), floorStep); j++) if (ratioAt(j) < pixelRatio() - 1e-3) return j; return -1; };
+  /** The next step sharper than now that changes the picture, no sharper than the ceiling; −1 for none. */
+  const sharper = () => { for (let j = scaleStep - 1; j >= ceilStep; j--) if (ratioAt(j) > pixelRatio() + 1e-3) return j; return -1; };
   const fpsHist: { fps: number; span: number }[] = []; // (the last ~2 s of readings: the baseline a resolution trial is judged against)
   // (only a mid phone that hasn't tried high yet tries it: a weak one never does, a strong one starts there, and so does
   // a mid one once a try held: see graphicsLevel)
@@ -982,6 +1055,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       saidDropped = true;
       if (takeHighDropped()) hud.toast(t('settings.highDropped'), 12000);
     }
+    // (in a Zoom meeting nothing is judged: Zoom shares the chip, and a phone draws the temple at 20 a second on purpose,
+    // so a slow frame there says nothing about the graphics; it pushed phones to Low for good. Counted afresh once left.)
+    if (seat.liveRoom?.inMeeting) return void ((sagFor = slowFor = easyFor = cpuFor = warmFor = probeFailFor = 0), (trial = null), (fpsHist.length = 0));
     // Any graphics: drop the render resolution a step when the frame rate sags, raise it again when
     // there's room. Only once it's at 1× does desktop 'auto' fall back to low graphics.
     if (span <= 2) {
@@ -995,8 +1071,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       // back up and sagging down again resized the canvas every few seconds, and each resize froze the game.
       const back = Math.max(2, ceilStep);
       if (cpuFor >= 3 && fps < 50 * capK() && scaleStep > back && !trial) {
+        const was = pixelRatio();
         scaleStep = back;
-        renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
+        if (pixelRatio() !== was) renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio()); // (no resize for nothing: on a 1× screen it may be the same)
         cpuFor = 0;
         upAt = now; // (if it sags straight after, that step is marked too sharp below: no going back to it)
       }
@@ -1022,10 +1099,11 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
           sagFor = easyFor = 0;
         }
       }
-      const step = !trial && sagFor >= 1.5 && pixelRatio() > 1 && scaleStep < floorStep ? 1 : easyFor >= easyNeed && scaleStep > ceilStep ? -1 : 0;
+      const down = !trial && sagFor >= 1.5 ? softer() : -1, up = down < 0 && easyFor >= easyNeed ? sharper() : -1;
+      const to = down >= 0 ? down : up, step = to < 0 ? 0 : to > scaleStep ? 1 : -1;
       if (step) {
         if (step > 0) trial = { from: scaleStep, fps: fpsHist.reduce((a, h) => a + h.fps * h.span, 0) / fpsHist.reduce((a, h) => a + h.span, 0), t: 0, frames: 0 };
-        scaleStep += step;
+        scaleStep = to;
         renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
         sagFor = easyFor = 0;
         if (step > 0) easyNeed = Math.min(120, easyNeed * 2); // stepped up too soon: wait longer next time
@@ -1070,11 +1148,23 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
         }
         return void (slowFor = 0);
       }
-      if (pixelRatio() > 1 && scaleStep < floorStep) return void (slowFor = 0); // (resolution can still give: try that first)
+      if (softer() >= 0) return void (slowFor = 0); // (resolution can still give: try that first)
     }
     if (span > 2 || phase !== 'play' || playedFor < 8 || settings.graphics !== 'auto' || graphicsLevel() === 'low') return void (slowFor = 0);
     slowFor = fps < 40 * capK() && !phoneHeld() ? slowFor + span : Math.max(0, slowFor - span); // (a 30 cap: judged at 20)
     if (slowFor < 6) return;
+    slowFor = 0;
+    if (!isTouchDevice && graphicsLevel() === 'high') {
+      // a computer: medium first (no sun shadows, no shade in corners: the two dearest things), low only if that's too slow as well
+      settings.autoMedium = true;
+      setSessionGraphics('medium');
+      saveSettings();
+      applyGraphics();
+      hud.renderGraphics();
+      hud.toast(t('settings.autoMedium'));
+      playedFor = 0; // (medium judged afresh, from when the rebuild's freeze has passed)
+      return;
+    }
     settings.autoLow = true;
     settings.autoHigh = false;
     setSessionGraphics('low');
@@ -1103,6 +1193,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const phoneHeld = () => refreshMs > 27 && refreshMs < 40 && (fpsCapNow() === 0 || fpsCapNow() >= 60) && phoneCapped !== false;
   const callGaps: number[] = [];
   let shadowTick = 0;
+  /** Shadows drawn this frame? Every other frame; every frame where the still things' shadows are kept (core/shadowCache.ts):
+   * then an update is only what moves, and people's shadows move smoothly (and the frames no longer alternate heavy, light). */
+  const shadowFrame = () => shadowCached || (++shadowTick & 1) === 0;
+  const noOutCull = import.meta.env.DEV && location.search.includes('nooutcull'); // (local runs: the outside drawn from inside the halls too, to compare)
   const lampHall = HALLS.find((h) => h.lamps);
   let inLampHall = false;
   // Dev only: a frame over 80 ms, or a gap that long between frames (something outside the frame: garbage collection, a
@@ -1178,8 +1272,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     shade.glow = import.meta.env.DEV && location.search.includes('noglow') ? 0 : Math.max(lighting.night, player.indoors ? 0.7 : 0);
     const dv = seat.deityView, vs = dv?.voidScene; // (the cultivation's void: drawn over the world as it dissolves, and alone once it has gone, which also spares a phone the whole temple)
     if (vs && dv) {
-      if (dv.worldHidden) (renderer.setRenderTarget(null), renderer.clear());
-      else shade.render(scene, camera);
+      if (dv.worldHidden) (renderer.setRenderTarget(shade.target(true)), renderer.clear());
+      else shade.render(scene, camera, true);
       const ac = renderer.autoClear;
       renderer.autoClear = false;
       renderer.clearDepth();
@@ -1189,6 +1283,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       if (beads) camera.add(mala.group), vs.remove(beadHolder);
       renderer.autoClear = ac;
     } else shade.render(scene, camera); // (to the screen: through the corners' and contacts' shade where that's on, see applyGraphics)
+    shade.present();
     reveal.after();
   };
   const frame = (now: number) => {
@@ -1231,7 +1326,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       return;
     }
     prevCallAt = now;
-    const cap = fpsCapNow();
+    const cap = isTouchDevice && seat.liveRoom?.inMeeting ? Math.min(20, fpsCapNow() || 20) : fpsCapNow(); // (a phone in a Zoom meeting: the temple, still behind it, at 20 a second; the phone's power and memory left to Zoom)
     if (cap > 0) {
       if (now - lastFrameAt < 1000 / cap - refreshMs / 2) return;
       lastFrameAt = now;
@@ -1252,6 +1347,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       sky.center(camera.position);
       if (performance.now() - bigMapAt >= 100) (bigMapAt = performance.now()), bigMap.draw(player.pos, player.yaw, mapOthers()); // the start page's map button (10 Hz)
       updateInteriors(camera, graphicsLevel() === 'low' ? 1 : 2);
+      updateOutside(camera, false);
       // (the start page: the small things far off — rails, lanterns, props: a pixel or two from the ridge, yet a draw
       // each — hidden by size, as when walking about; and the deer, cats and steles past their distance, as in the
       // flight in and on the ground: 29 deer at about 8 draws each, 300 to 600 m off. On a Mac the start page drew
@@ -1261,7 +1357,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       updateStatueDetail(dt, camera.position);
       drawStatueShadows(renderer, camera.position);
       crumb(() => ({ scale: SCALES[scaleStep], full: fullStatueCount(), world: myWorld }));
-      renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;
+      renderer.shadowMap.needsUpdate = shadowFrame();
       draw();
       livedFor += dt;
       measure();
@@ -1334,6 +1430,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     perfume.update(dt);
     // before a hall's offering table: its three buttons (fruit, flowers, water), unless something else has you
     hud.setOffers(phase === 'play' && !landing && !seat.seated && !cloud.riding && !blessing.active && !bodhiBell.active && !garudaFlags.active && !waterTable.active && !perfume.active && !gw.controlling && !circle.active ? offerings.offers : null);
+    wayfinder.update(dt, camera, player.pos.x, player.pos.y, player.pos.z, player.speed, phase !== 'play' || landing || seat.seated || player.mode !== 'free' || cloud.riding || gw.controlling || circle.active || bodhiBell.active || offerings.busy || blessing.active || garudaFlags.active || waterTable.active || perfume.active);
     if (bodhiBell.active || garudaFlags.active || waterTable.active || perfume.active) hud.setPrompt(null);
     else if (circle.active) {
       const p = circle.prompt();
@@ -1364,7 +1461,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     ambient.duck = soundscape.duck = duck;
     caveMeditation.duck = chants.playing || blessing.singing ? 0.3 : 1; // (under a chant or the chorus: not under itself)
     soundscape.hush = caveMeditation.playing; // (no waterfall / nature under cave meditation music)
-    player.avatar.setListening(chants.playing);
+    player.avatar.setListening(chants.playing || caveMeditation.playing); // (the cave's 528Hz music too: headphones on, as for a chant, asked)
     player.avatar.setMeeting(!!seat.liveRoom?.inMeeting); // (in a live session's meeting: the curved "Zoom" pane before your face; others see it by FLAG_MEETING)
     player.avatar.setIncense(offerings.incense);
     player.avatar.holdBowl(waterTable.held); // (a bowl from the water table, empty or filled)
@@ -1392,7 +1489,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     sendAcc += dt;
     if (sendAcc >= 1 / SNAPSHOT_HZ) {
       sendAcc = 0;
-      const flags = (chants.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0) | (seat.liveRoom?.inMeeting ? FLAG_MEETING : 0);
+      const flags = (chants.playing || caveMeditation.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0) | (seat.liveRoom?.inMeeting ? FLAG_MEETING : 0);
       const tr = player.transform(flags), key = tr.join(',');
       if (key !== lastSent && net.sendMove(tr)) lastSent = key; // (not before the server's welcome: it would be lost)
     }
@@ -1406,7 +1503,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       }
     }
     lap('network + maps');
-    const shadowNow = (++shadowTick & 1) === 0;
+    // (in a hall with no doorway in view: nothing outside drawn; its shadows drawn again the frame it comes back)
+    const outsideChanged = updateOutside(camera, phase === 'play' && !landing && !noOutCull);
+    const shadowNow = shadowFrame() || outsideChanged;
     renderer.shadowMap.needsUpdate = shadowNow;
     draw();
     stallReport(shadowNow);

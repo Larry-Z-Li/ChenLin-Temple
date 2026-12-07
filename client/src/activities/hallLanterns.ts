@@ -1,10 +1,9 @@
 import { nameBoard } from '../buildings/signs';
 import * as THREE from 'three';
 import { HALL_WISH_SLOTS, type Wish } from '../../../shared/protocol';
-import { box, cylinder, mat } from '../buildings/materials';
+import { box, mat } from '../buildings/materials';
 import { TWO_DEITY_THANGKA_REACH } from '../buildings/hall';
 import { HALLS, hallYaw, PLATFORM_H } from '../config/layout';
-import { rug } from '../buildings/hallFurnishings';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { hallAt, nearHall } from '../core/interiorCull';
@@ -110,9 +109,11 @@ export class HallLanterns {
     const halfGrid = ((GRID - 1) * COL + 0.7) / 2;
     const baseCx = (2 + hw) / 2;
     const twoDeityInner = TWO_DEITY_THANGKA_REACH + 1.46 + 0.25; // reach + frame half + gap
-    const cx = hall.deities.length === 2
+    const cx0 = hall.deities.length === 2
       ? Math.min(hw - halfGrid - 0.85, Math.max(baseCx, twoDeityInner + halfGrid))
       : baseCx;
+    // (a metre toward its corner, where the writing table stood, room allowing: asked; never in from where it was)
+    const cx = Math.max(cx0, Math.min(hw - halfGrid - 0.85, cx0 + 1));
     // Built in the hall's own space (as if it faced south), then turned with the hall; W() gives world positions.
     const root = (this.root = new THREE.Group());
     root.position.set(hall.x, 0, hall.z);
@@ -122,10 +123,12 @@ export class HallLanterns {
     ctx.scene.add(root);
     const W = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(root.matrixWorld);
     const yawOf = (lx: number, lz: number) => { const v = new THREE.Vector3(lx, 0, lz).transformDirection(root.matrixWorld); return Math.atan2(v.x, -v.z); }; // (world yaw of facing a local direction)
-    // Each grid casts real light into the hall, brighter as it fills.
+    // Each grid casts real light into the hall, brighter as it fills: from out in the room, about 3 m off the wall, so it
+    // washes the whole wall evenly. (It hung 1.2 m off the plaster: a full wall burnt a white blot into the middle, five
+    // times brighter there than at the shelves' ends.)
     this.glow = [-1, 1].map((s) => {
-      const p = lamps ? W(s * (ew - 1.5), F + 3, 0) : W(s * cx, F + 3.4, wall + 1.2);
-      return addLamp({ x: p.x, y: p.y, z: p.z, color: 0xffb27a, intensity: 0, range: 8, decay: 1.6, indoor: true });
+      const p = lamps ? W(s * (ew - TERR - 0.6), F + 3.6, 0) : W(s * cx, F + 3.3, wall + 3.2);
+      return addLamp({ x: p.x, y: p.y, z: p.z, color: 0xffb27a, intensity: 0, range: 10, decay: 1.6, indoor: true });
     });
 
     // ---- The hangers: lacquered rails on the wall with gold hooks, under a 光明燈 board ----
@@ -189,20 +192,19 @@ export class HallLanterns {
       this.bodies.setColorAt(i, DARK);
       halo.push(p.x, p.y + (this.chalices ? 0.47 : -0.55) * this.scale, p.z);
     });
-    this.halos = haloPoints(halo, new Array(halo.length).fill(0), 0.95, 0.85, 0.6, true);
+    // (a small glow at the flame: half a metre across, faint by day. It was nearly a metre and 60% strong in daylight:
+    // a wall of lit lamps was a row of white discs on the plaster, and with the picture's own glow the wall washed out)
+    this.halos = haloPoints(halo, new Array(halo.length).fill(0), 0.48, 0.5, 0.18, true);
     root.add(this.bodies, this.trims, this.halos);
     // Bounds that cover the whole wall: computed lazily from the instances they'd be zero-sized (an unlit lamp has
     // no flame), the lit flames would be culled as off-screen.
     const hookBox = new THREE.Box3().setFromPoints(this.hooks).expandByScalar(0.7);
     this.bodies.boundingSphere = hookBox.getBoundingSphere(new THREE.Sphere());
 
-    // ---- Writing tables in the back corners; table and wall both open that wall's grid ----
+    // ---- Each wall opens its grid (the writing tables that stood in the back corners taken out, every hall: asked) ----
     [-1, 1].forEach((s, side) => {
-      const tx = lamps ? s * (ew - 1.0) : s * (hw - 1.4), tz = lamps ? hall.depth / 2 - 1.1 : wall + 1.5; // (a lamp hall's: in the corners beside the terrace's end)
-      if (!lamps) writingTable(ctx, root, tx, F, tz, W, this.chalices); // (a lamp hall has no table: its terraces are the place)
-      if (!lamps) rug(root, tx, F, tz + 1.05, 1.6, 1.1); // to stand on while you write
-      const ti = W(tx, 0, lamps ? tz - 0.5 : tz + 0.9), wi = lamps ? W(standX(s), 0, 0) : W(s * cx, 0, wall + 1.5);
-      const spots: [string, THREE.Vector3, number][] = lamps ? [['wall', wi, 2.6]] : [['table', ti, 1.2], ['wall', wi, 2.1]];
+      const wi = lamps ? W(standX(s), 0, 0) : W(s * cx, 0, wall + 1.5);
+      const spots: [string, THREE.Vector3, number][] = [['wall', wi, lamps ? 2.6 : 2.1]];
       for (const [key, p, r] of spots)
         ctx.interactions.add({
           id: `hallwish-${hallId}-${key}${s}`, x: p.x, z: p.z, radius: r,
@@ -467,7 +469,7 @@ export class HallLanterns {
 
   private halo(slot: number, c: THREE.Color) {
     const col = this.halos.geometry.attributes.color as THREE.BufferAttribute;
-    col.setXYZ(slot, c.r * 0.8, c.g * 0.8, c.b * 0.8);
+    col.setXYZ(slot, c.r * 0.6, c.g * 0.6, c.b * 0.6);
     col.needsUpdate = true;
   }
 
@@ -654,57 +656,6 @@ const GATE_LAMPS: Record<string, [string, I18nKey]> = {
 export function lampName(hallId: string, _side?: number): { sign: string; key: I18nKey } {
   const [sign, key] = GATE_LAMPS[hallId] ?? ['消災延壽光明燈', 'lamp.longevity'];
   return { sign, key };
-}
-
-/** A small writing table: an unlit butter lamp (or paper lantern), a coil of red string, scissors, a pencil and paper slips. */
-function writingTable(ctx: WorldContext, parent: THREE.Object3D, x: number, F: number, z: number, W: (x: number, y: number, z: number) => THREE.Vector3, chalice: boolean) {
-  const wood = mat(0x5a2b1a, { roughness: 0.55 });
-  const top = F + 0.8;
-  const g = new THREE.Group();
-  g.add(box(1.1, 0.06, 0.62, wood, x, top - 0.06, z));
-  for (const [dx, dz] of [[-0.48, -0.24], [0.48, -0.24], [-0.48, 0.24], [0.48, 0.24]]) g.add(box(0.06, 0.74, 0.06, wood, x + dx, F, z + dz));
-  if (chalice) { // a butter lamp, unlit like the ones on the shelves waiting for a wish
-    const lamp = new THREE.Mesh(chaliceGeometries().trim, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }));
-    lamp.scale.setScalar(0.75);
-    lamp.position.set(x - 0.34, top, z - 0.1);
-    g.add(lamp);
-  }
-  // paper lantern on a little stand, unlit like the ones on the wall waiting for a wish
-  const paper = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8).scale(1, 1.15, 1), mat(DARK.getHex(), { roughness: 0.7 }));
-  paper.position.set(x - 0.34, top + 0.17, z - 0.1);
-  if (!chalice) g.add(paper, cylinder(0.07, 0.07, 0.03, mat(THEME.goldLeaf, { metalness: 0.6, roughness: 0.4 }), x - 0.34, top, z - 0.1, 10));
-  // coil of red string
-  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 18).rotateX(Math.PI / 2), mat(0xc0221a, { roughness: 0.8 }));
-  coil.position.set(x - 0.05, top + 0.012, z + 0.15);
-  g.add(coil);
-  // paper slips
-  g.add(box(0.26, 0.012, 0.18, mat(0xf6efdc, { roughness: 0.9 }), x + 0.12, top, z - 0.1));
-  // pencil
-  const pencil = new THREE.Group();
-  pencil.add(new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.17, 6).rotateZ(Math.PI / 2), mat(0xe7b53a, { roughness: 0.6 })));
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.025, 6).rotateZ(-Math.PI / 2), mat(0x3a2a1a));
-  tip.position.x = 0.097;
-  pencil.add(tip);
-  pencil.position.set(x + 0.14, top + 0.019, z + 0.06);
-  pencil.rotation.y = 0.35;
-  g.add(pencil);
-  // scissors: two blades and two finger loops
-  const steel = mat(0xb9bec4, { metalness: 0.8, roughness: 0.3 }), handle = mat(0x1d1d1d, { roughness: 0.5 });
-  const sc = new THREE.Group();
-  for (const s of [-1, 1]) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.006, 0.014), steel);
-    blade.position.set(0.05, 0, 0);
-    blade.rotation.y = s * 0.18;
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 5, 12).rotateX(Math.PI / 2), handle);
-    loop.position.set(-0.035, 0, s * 0.024);
-    sc.add(blade, loop);
-  }
-  sc.position.set(x + 0.36, top + 0.008, z + 0.14);
-  sc.rotation.y = -0.6;
-  g.add(sc);
-  parent.add(g);
-  const p = W(x, 0, z), turned = Math.abs(Math.sin(parent.rotation.y)) > 0.5;
-  ctx.collisions.addBoxCentered(p.x, p.z, turned ? 0.72 : 1.2, turned ? 1.2 : 0.72);
 }
 
 /** A wooden ladder leaning against the wall beside the lamp shelves (the mock hall's prop). */

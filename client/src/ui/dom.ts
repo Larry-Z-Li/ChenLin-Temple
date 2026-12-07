@@ -35,3 +35,16 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 export function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
+
+/** `box` marked `more-below` while `scroller` in it has more to scroll down to (styles.css: a dark fade over its bottom edge, gone at the end). */
+export function scrollFade(box: HTMLElement, scroller: HTMLElement) {
+  const look = () => box.classList.toggle('more-below', scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 6);
+  scroller.addEventListener('scroll', look, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') { // (shown, the screen turned, its rows longer in another language)
+    const ro = new ResizeObserver(look);
+    ro.observe(scroller);
+    for (const c of scroller.children) ro.observe(c);
+  }
+  addEventListener('resize', look);
+  return look;
+}

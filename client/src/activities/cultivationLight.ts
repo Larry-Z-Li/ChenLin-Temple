@@ -77,6 +77,9 @@ export class CultivationLight {
   /** How far down it has run (0 → 1), from when the beam is full on. */
   private descend = 0;
   private outGlow: THREE.Sprite; private inGlow: THREE.Sprite; private bellyGlow: THREE.Sprite;
+  /** Round all of you as you kneel, once the light is on (not your brow alone: asked); hidden by you where you stand before it. */
+  private bodyGlow: THREE.Sprite;
+  private bodyH = 0;
   private disposables: { dispose(): void }[] = [];
 
   constructor() {
@@ -103,8 +106,8 @@ export class CultivationLight {
     motes.frustumCulled = false;
     motes.renderOrder = 11;
     g.add(motes);
-    const mkGlow = () => {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffffff, ...add, depthTest: false, opacity: 0, fog: false }));
+    const mkGlow = (depthTest = false) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffffff, ...add, depthTest, opacity: 0, fog: false }));
       sp.renderOrder = 12;
       g.add(sp);
       this.disposables.push(sp.material);
@@ -113,6 +116,9 @@ export class CultivationLight {
     this.outGlow = mkGlow();
     this.inGlow = mkGlow();
     this.bellyGlow = mkGlow();
+    this.bodyGlow = mkGlow(true);
+    this.bodyGlow.material.color.set(0xfff0d8);
+    this.bodyGlow.renderOrder = 9;
     this.disposables.push(bg, bm, mg, mm);
     g.visible = false;
   }
@@ -124,6 +130,12 @@ export class CultivationLight {
     this.uniforms.uLen.value = a.distanceTo(b);
     this.outGlow.position.copy(a);
     this.inGlow.position.copy(b);
+  }
+
+  /** Your body's middle (in the world) and its height as you kneel: the glow round all of you. */
+  setBody(c: THREE.Vector3, h: number) {
+    this.bodyGlow.position.copy(c);
+    this.bodyH = h;
   }
 
   /** Your navel (in the world): where the stream down from your brow comes to rest. */
@@ -159,6 +171,8 @@ export class CultivationLight {
     this.bellyGlow.position.copy(d.uB.value); // (its head as it runs down, then the navel's glow)
     this.bellyGlow.material.opacity = k > 0.01 ? fade * (0.22 + 0.22 * k) * (0.7 + 0.3 * pulse) : 0;
     this.bellyGlow.scale.setScalar(0.45 + 0.35 * k + 0.2 * pulse);
+    this.bodyGlow.material.opacity = this.bodyH ? fade * (0.34 + 0.1 * pulse) : 0;
+    this.bodyGlow.scale.setScalar(this.bodyH * (1.9 + 0.12 * pulse));
   }
 
   dispose() {

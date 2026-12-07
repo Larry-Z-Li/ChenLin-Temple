@@ -1,6 +1,6 @@
 import type { Anim } from '../../../shared/protocol';
 import type { Seat, WorldContext } from '../core/context';
-import { t } from '../i18n';
+import { onLocaleChange, t } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { CameraRig } from '../player/cameraRig';
 import type { LocalPlayer } from '../player/localPlayer';
@@ -81,6 +81,7 @@ export class SeatSession {
   onProstration: () => void = () => {};
 
   constructor(private d: Deps) {
+    onLocaleChange(() => this.seatPrompt()); // (the language changed while seated: "View the deity" kept the one you sat down in, set once as it is)
     for (const s of d.ctx.seats.values()) {
       d.ctx.interactions.add({
         id: s.id, x: s.x, z: s.z, radius: s.kind === 'bench' ? 1.0 : 0.9,
@@ -184,19 +185,29 @@ export class SeatSession {
     player.anchor(s.x, s.y, s.z, s.yaw, 'seated', kind.anim.none);
     ctx.interactions.enabled = false;
     this.deityView?.setSeat(s);
-    const view = !!this.deityView?.canView(s);
-    hud.setPrompt(view ? t('deity.view.prompt') : null, false, false, 'Q', false, true); // two buttons: Q looks at the deities (gold), E stands you up
-    hud.setStandPrompt(view);
+    this.seatPrompt();
     hud.showSeatBar(s.kind);
     this.liveRoom?.setHall(s.hallId);
     rig.lookAlong(s.yaw, kind.camPitch, kind.camDist);
     this.setFocus('none');
   }
 
-  /** E (or the prompt) on a hall cushion: pan in to the altar's deities. */
+  /**
+   * The seated buttons: two, Q looking at the deities (gold) and E standing you up (none where there are no deities to
+   * look at: the seat bar's own stand button); in a live session's Zoom meeting E alone, centred (the view of the altar
+   * would cover the meeting: game.ts asks again as you go in and come out).
+   */
+  seatPrompt() {
+    if (!this.seat) return;
+    const can = !!this.deityView?.canView(this.seat);
+    this.d.hud.setPrompt(can && !this.liveRoom?.inMeeting ? t('deity.view.prompt') : null, false, false, 'Q', false, true);
+    this.d.hud.setStandPrompt(can);
+  }
+
+  /** E (or the prompt) on a hall cushion: pan in to the altar's deities (not in a Zoom meeting: seatPrompt). */
   viewDeity() {
     const v = this.deityView;
-    if (!this.seat || !v || !v.canView(this.seat) || v.active) return false;
+    if (!this.seat || !v || !v.canView(this.seat) || v.active || this.liveRoom?.inMeeting) return false;
     this.setFocus('none');
     return v.open(this.seat);
   }

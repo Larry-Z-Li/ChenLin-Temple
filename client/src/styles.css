@@ -195,6 +195,14 @@ body.reading .minimap { display: none; }
 
 .help { top: 64px; right: 16px; width: min(380px, calc(100vw - 32px)); }
 .help-list { margin: 0; padding: 12px 16px 16px 32px; display: grid; gap: 6px; font-size: 14px; }
+/* Help and settings never taller than the screen under the top buttons (a phone on its side is 390 px high, the settings 560): the title stays, the rest scrolls. */
+.help, .settings { max-height: calc(100vh - 76px); max-height: calc(100dvh - 76px - env(safe-area-inset-bottom)); }
+/* (more below to scroll to: a dark fade over the bottom edge, gone at the end; asked. dom.ts scrollFade, the meeting's own in meetingPanel.ts) */
+.panel.more-below::after, .meet.more-below::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 48px; border-radius: 0 0 var(--radius) var(--radius); background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8)); pointer-events: none; z-index: 5; }
+.meet.big.more-below::after { border-radius: 0; }
+/* (every other scroller, the class on the scroller itself: ui/scrollFades.ts. A strip stuck to its bottom edge, the last thing in it, taking no room; let out over the scroller's own padding) */
+.more-below:not(.panel):not(.meet)::after { content: ''; display: block; flex: none; grid-column: 1 / -1; position: sticky; bottom: calc(-1 * var(--fade-b, 0px)); height: 48px; margin: -48px calc(-1 * var(--fade-r, 0px)) calc(-1 * var(--fade-b, 0px)) calc(-1 * var(--fade-l, 0px)); background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8)); pointer-events: none; z-index: 2; }
+.help-list, .settings-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgba(243, 220, 170, 0.4) transparent; }
 
 /* ---------- Entry ---------- */
 /* Entry: the title column sits left over a grey tint on the mountain intro, which fades in from white. */
@@ -203,12 +211,12 @@ body.intro .hud { z-index: 11; }
 body.intro .hud > :not(.topbar):not(.panel), body.intro .brand .title { display: none !important; }
 body.intro .minimap, body.intro .minimap-btn, body.intro .joystick { display: none !important; }
 .entry {
-  position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; box-sizing: border-box; overflow-y: auto;
+  position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-start; box-sizing: border-box; overflow-y: auto; /* (the panel in the middle by its own margins: taller than the screen, it starts at the top and scrolls; centred by the row, its top was cut off and couldn't be reached) */
   padding: 24px clamp(20px, 6.5vw, 128px); pointer-events: none; transition: opacity 1s ease;
   background: linear-gradient(90deg, rgba(16, 20, 26, 0.62) 0%, rgba(16, 20, 26, 0.38) 34%, rgba(16, 20, 26, 0.08) 62%, transparent 80%), rgba(70, 80, 90, 0.22);
 }
 .entry.out { opacity: 0; }
-.entry-panel { pointer-events: auto; width: min(440px, 100%); min-width: 0; /* may shrink below its longest line, so nothing runs off a narrow phone */ display: grid; gap: 18px; text-align: left; color: #f6efe0; }
+.entry-panel { pointer-events: auto; margin: auto 0; width: min(440px, 100%); min-width: 0; /* may shrink below its longest line, so nothing runs off a narrow phone */ display: grid; gap: 18px; text-align: left; color: #f6efe0; }
 .entry-kicker { font: 500 12px var(--caps); letter-spacing: 0.32em; text-transform: uppercase; color: #dcbc84; }
 .entry-title { margin: 0; font: 600 clamp(46px, 7vw, 80px)/1.12 var(--display); letter-spacing: 0.08em; color: #fbf6ea; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
 .entry-titlerow { display: flex; align-items: flex-start; gap: 14px; }
@@ -256,13 +264,31 @@ html[lang='en'] .entry-hall { letter-spacing: 0.02em; white-space: nowrap; overf
 }
 /* Portrait phones: the panel sits at the bottom so the monk shows above it. */
 @media (orientation: portrait) and (max-width: 640px) {
-  .entry { align-items: flex-end; padding-bottom: 28px; background: linear-gradient(0deg, rgba(16, 20, 26, 0.72) 0%, rgba(16, 20, 26, 0.5) 38%, rgba(16, 20, 26, 0.1) 58%, transparent 70%); }
+  .entry-panel { margin: auto 0 0; }
+  .entry { padding-bottom: 28px; background: linear-gradient(0deg, rgba(16, 20, 26, 0.72) 0%, rgba(16, 20, 26, 0.5) 38%, rgba(16, 20, 26, 0.1) 58%, transparent 70%); }
 }
 @media (max-height: 520px) {
   .entry-panel { gap: 10px; }
   .entry-title { font-size: 40px; }
   .entry-sub { font-size: 20px; }
   .entry-go { height: 46px; }
+}
+/* A phone held sideways: two columns (the name and robe left; the account, server and ways in right), all of it on the
+   screen at once, under the top bar; the latest changes' button up in that bar's row, clear of both. (One column, the
+   title ran off the top and the buttons off the bottom.) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .entry { padding-top: calc(max(12px, env(safe-area-inset-top)) + 44px); padding-bottom: 10px; }
+  .entry-panel { display: block; width: min(760px, 100%); column-count: 2; column-gap: 28px; }
+  .entry-panel > * { margin: 0 0 9px; -webkit-column-break-inside: avoid; break-inside: avoid; }
+  .entry-panel > .entry-acctgroup { -webkit-column-break-before: always; break-before: column; }
+  .entry-panel > :last-child, .entry-panel > .entry-robe { margin-bottom: 0; }
+  .entry-title, html[lang='en'] .entry-title { font-size: 32px; }
+  .entry-panel > .entry-sub { margin: -4px 0 14px; font-size: 17px; }
+  html[lang='en'] .entry-sub { letter-spacing: 0.04em; } /* (on one line) */
+  .entry-seal { width: 26px; }
+  .entry-go { height: 42px; }
+  .entry-log { top: max(12px, env(safe-area-inset-top)); right: calc(158px + env(safe-area-inset-right)); }
+  .entry-log-body { max-height: 62vh; }
 }
 .field { display: grid; gap: 8px; text-align: left; font-size: 14px; color: var(--muted); }
 .text-input { height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--panel-border); background: rgba(0, 0, 0, 0.3); color: var(--ink); font-size: 16px; }
@@ -353,7 +379,9 @@ body.touch .minimap-btn { display: grid; place-items: center; position: fixed; r
 /* Wish lanterns */
 .wish-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(10, 8, 6, 0.5); }
 .wish-overlay.hidden { display: none; }
+body:has(.wish-overlay:not(.hidden)) .merit { z-index: 29; } /* (a card open: the merit tab under its veil, not over the card's left edge, as it lay over the lamp wall's squares on a phone on its side) */
 .wish-card { width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 18px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(10px); }
+.wish-card { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; } /* (never taller than the screen, a phone on its side least of all: scrolled) */
 .wish-heading { font: 600 20px var(--serif); color: var(--accent); text-align: center; letter-spacing: 0.06em; }
 .wish-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--panel-border); background: rgba(255, 248, 235, 0.08); color: var(--ink); font: 15px var(--serif); }
 .wish-text { resize: vertical; }
@@ -476,6 +504,7 @@ body.touch .bead-btns { gap: 10px; }
 /* 洞瀑 recess: meditation music (short / 1 hour / stop) */
 .cave-music { position: absolute; left: 50%; bottom: 176px; transform: translateX(-50%); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); max-width: calc(100vw - 24px); pointer-events: auto; } /* above the E prompt (110px) */
 .cave-music.hidden { display: none; }
+body.reading .cave-music { display: none; } /* (the sutra open: its text not covered; the music plays on, Stop there again once it closes) */
 .cave-music-title { font: 600 13px var(--serif); color: var(--accent, #f0d58a); letter-spacing: 0.04em; }
 .cave-music-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .cave-music-btn { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--panel-border); background: transparent; color: var(--ink); font: 600 13px var(--sans); cursor: pointer; touch-action: manipulation; }
@@ -495,6 +524,9 @@ body.cinematic .cave-music { display: none !important; }
 /* A message over the whole screen (ui/hallCard.ts: walking into 千燈殿) */
 .hall-card { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: radial-gradient(ellipse at center, rgba(28, 18, 8, 0.84), rgba(8, 5, 2, 0.95)); color: #f3e3bd; opacity: 0; transition: opacity 0.6s ease; touch-action: manipulation; }
 .hall-card.shown { opacity: 1; }
+.hall-card { justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; } /* (in the middle by its ends' own margins: taller than the screen, it starts at the top and scrolls; centred by the column, its title was cut off and couldn't be reached) */
+.hall-card > :first-child { margin-top: auto; }
+.hall-card > :last-child { margin-bottom: auto; }
 .hall-card-title { font: 700 clamp(30px, 8vw, 58px)/1.25 "Noto Serif TC", "Songti TC", serif; color: #f0d58a; letter-spacing: 0.08em; text-shadow: 0 0 28px rgba(255, 190, 90, 0.5); }
 .hall-card-text { font: 400 clamp(16px, 4.4vw, 23px)/1.75 "Noto Serif TC", "Songti TC", serif; max-width: 640px; }
 .hall-card-close { margin-top: 18px; min-width: 120px; }
@@ -743,7 +775,12 @@ body.touch .dv-desc-body { font-size: 15.5px; line-height: 1.8; }
 /* the cultivation: the surroundings dark, clear round the deity and you, a few stars in the dark (core/ at every graphics level, no shader) */
 .dv-exit { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 11px 26px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.14); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: #fff; font: 600 16px var(--sans); letter-spacing: 0.05em; cursor: pointer; }
 .dv-exit.hidden { display: none; }
-body.cultivating #ui > *:not(.deity-viewer):not(.chant-panel) { display: none !important; } /* (the chants list stays: the deity's mantra is chosen there) */
+body.cultivating #ui > *:not(.deity-viewer):not(.chant-panel):not(.hud) { display: none !important; } /* (the chants list stays: the deity's mantra is chosen there) */
+/* (and the top right buttons, asked: music, settings, help, restart, with the panels they open and the notes; the rest of the HUD put away) */
+body.cultivating .hud > *:not(.topbar):not(.settings):not(.help):not(.toasts) { display: none !important; }
+body.cultivating .topbar { z-index: 13; }
+body.cultivating .topbar .brand { visibility: hidden; }
+body.cultivating .hud > .settings, body.cultivating .hud > .help { z-index: 14; }
 .dv-cultbar { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: max-content; max-width: calc(100vw - 20px); }
 .dv-beadbar { position: absolute; left: 50%; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 62px); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; }
 .dv-beadbar.hidden { display: none; }
@@ -772,8 +809,8 @@ body.touch .dv-guide-steps { font-size: 15px; line-height: 1.55; }
 .prompt.gold { background: linear-gradient(180deg, #f8da7e, #dba73f); color: #3a2604; border-color: rgba(255, 238, 190, 0.95); font-weight: 600; box-shadow: 0 2px 14px rgba(217, 164, 65, 0.55); }
 .prompt.gold kbd { background: #3a2604; color: #ffe7a6; border-color: #3a2604; }
 /* seated on a hall cushion: View the deity (Q) and Stand up (E) side by side, centred as a pair */
-.prompt.seat-stand { transform: translateX(6px); }
-body.prompt-pair .prompt:not(.seat-stand):not(.wheel-off):not(.circle-hint) { transform: translateX(calc(-100% - 6px)); }
+.prompt.seat-stand { transform: translateX(calc(6px + var(--pair-shift, 0px))); }
+body.prompt-pair .prompt:not(.seat-stand):not(.wheel-off):not(.circle-hint) { transform: translateX(calc(-100% - 6px + var(--pair-shift, 0px))); } /* (--pair-shift: the two centred as one, ui/hud.ts centrePair) */
 body.touch.prompt-pair .prompt { max-width: calc(50vw - 22px); }
 /* < > beside the name in the viewer's card */
 .dv-namerow { display: flex; align-items: center; justify-content: center; gap: 14px; }
@@ -788,12 +825,13 @@ body.touch .dv-btn kbd { display: none; }
 .room-pill { position: fixed; bottom: 162px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 7px 16px; border-radius: 999px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 14px; white-space: nowrap; max-width: calc(100vw - 24px); pointer-events: auto; }
 .room-pill.open { padding: 5px 5px 5px 16px; }
 .room-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); flex: none; }
-.room-pill.open .room-dot { background: #46c97a; box-shadow: 0 0 0 3px rgba(70, 201, 122, 0.28); }
+.room-pill.live .room-dot { background: #46c97a; box-shadow: 0 0 0 3px rgba(70, 201, 122, 0.28); }
 .room-name { font: 600 14px var(--serif); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .room-state { color: var(--muted); }
-.room-pill.open .room-state { color: #7ee0a4; }
+.room-pill.live .room-state { color: #7ee0a4; }
 .room-join { height: 34px; padding: 0 18px; border-radius: 999px; font-size: 14px; }
 .room-join:disabled { opacity: 0.55; cursor: default; }
+.room-pill:not(.live) .room-join { background: rgba(255, 255, 255, 0.14); color: rgba(255, 255, 255, 0.6); opacity: 1; } /* (greyed till the meeting's on) */
 .room-dev { font: 11px var(--sans); padding: 4px 9px; border-radius: 999px; background: transparent; border: 1px dashed var(--panel-border); color: var(--muted); cursor: pointer; }
 body.touch .room-pill { bottom: 286px; }
 @media (orientation: landscape) and (max-height: 540px) { body.touch .room-pill { bottom: 122px; } }
@@ -810,6 +848,10 @@ body.touch .meet-head { cursor: default; }
 .meet-btn .ico { width: 18px; height: 18px; }
 .meet-min { width: 30px; height: 30px; background: transparent; }
 .meet-min:hover { background: rgba(255, 255, 255, 0.1); }
+.meet-exit { display: none; color: #ff8a7a; }
+.meet.zoom .meet-exit { display: inline-flex; } /* (its own Leave: Zoom's asks to be sure in a menu that could be hidden) */
+.meet.zoom-wait .meet-exit { display: none; } /* (waiting: Leave's under the line) */
+.meet-exit:hover { background: rgba(255, 110, 90, 0.18); }
 .meet-stage { position: relative; background: #0b0c0f; }
 .meet-main { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #2a2f38, #121418 75%); }
 .meet-avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: #7a4a2a; font: 600 26px var(--serif); color: #fff; }
@@ -850,15 +892,163 @@ body.deity-view .meet .meet-stage, body.deity-view .meet .meet-bar { display: no
 .meet.big { z-index: 33; } /* (over the merit tab and the rest of the HUD; under dialogs) */
 .meet.big { max-height: calc(100vh - 20px); }
 .meet.big .meet-stage { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
+/* not in Zoom's meeting yet: waiting for its host (or it couldn't join): a line over the stage, and Leave under it */
+.meet-zoom-wait { display: none; }
+.meet.zoom.zoom-wait .meet-zoom { min-height: 190px; overflow: hidden; }
+.meet.zoom.zoom-wait .meet-zoom-wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; position: absolute; inset: 0; z-index: 2; padding: 18px 22px; background: #0b0c0f; text-align: center; }
+.meet-zoom-wait-text { margin: 0; max-width: 34em; text-wrap: balance; font: 600 14px/1.5 var(--sans); color: #f2efe8; }
+.meet-zoom-wait-dot { width: 10px; height: 10px; border-radius: 50%; background: #e8c76a; animation: meet-wait 1.6s ease-in-out infinite; }
+.meet.zoom-failed .meet-zoom-wait-dot { background: #d9694f; animation: none; }
+.meet .meet-zoom-retry { display: none; height: 38px; padding: 0 18px; font-size: 14px; }
+.meet.zoom-failed .meet-zoom-retry { display: inline-block; }
+.meet.zoom.zoom-wait:not(.folded) .meet-bar { display: flex; }
+/* big, a screen shared: the whole screen, the shared screen scaled to fill the stage (meetingPanel.ts fit) */
+.meet.big.share-fit { height: calc(100vh - 20px); }
+/* (the whole window, edge to edge: no margin round it, no border or corners; asked. A phone or tablet too, upright or on
+   its side, asked: kept clear of its notch and its home bar) */
+.meet.big.share-fit, .meet.big.zoom-in { top: 0 !important; left: 0 !important; right: 0 !important; margin: 0 !important; width: 100vw !important; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; box-sizing: border-box; }
+body.touch .meet.big.share-fit, body.touch .meet.big.zoom-in { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* (no screen shared, the cameras alone: the whole window too, asked; Zoom's view in its middle, as big as fits: fitZoom) */
+.meet.big .meet-head { cursor: default; }
+/* (Zoom's box at the stage's top, as it is in the small panel, where its view's measured and fitted; its width the view's, in the middle across; let down to the middle by fitZoom once it's fitted) */
+.meet.zoom.big.zoom-in:not(.share-fit) .meet-stage { border-radius: 0 !important; overflow: hidden auto; overscroll-behavior: contain; } /* (a view that can't be made small enough for the window, as on a small phone on its side: scrolled to its buttons, never cut off) */
+.meet.big.zoom-in:not(.share-fit) .meet-zoom { margin-left: auto; margin-right: auto; max-width: 100%; }
+body.deity-view .meet.big { height: auto !important; } /* (its title bar alone there: not a whole screen of it) */
+.meet.share-fit .meet-stage { overflow: hidden; max-height: none; }
+body.touch .meet-big { display: none; } /* (a phone or tablet: its panel's the screen's width already) */
+body.touch .meet.sharing.zoom-in:not(.folded) .meet-big { display: inline-flex; } /* (...but a screen shared: it switches the shared screen alone and Zoom's whole view, its bars and view switch) */
+.meet.share-fit .meet-zoom { transform-origin: 0 0; }
+/* in Zoom's meeting: its view sized to fit (no scrolling: meetingPanel.ts fitZoom), and nothing of it cut off, its menus
+   (Leave's "are you sure") included */
+.meet.zoom.zoom-in:not(.share-fit) { overflow: visible; }
+.meet.zoom.zoom-in:not(.share-fit) .meet-stage { overflow: visible; max-height: none; border-radius: 0 0 13px 13px; }
+/* (Zoom's view is placed absolutely in it, from its top left: not centred, which centred a box of no width, the view
+   hanging from the middle off to the right. Its height, the view's: meetingPanel.ts sizeStage) */
+.meet.zoom.zoom-in .meet-zoom { min-height: 0; }
+/* Zoom's pop-ups put on the page itself (its menus, its notes): over the panel, not under it */
+body > [class*="Mui"], body > [class*="zmwebsdk"] { z-index: 60 !important; }
+/* ...and none of their frosted glass (a blur of everything behind: the temple, Zoom's video, each frame; on an iPhone
+   in a meeting, its memory near the end already, opening Zoom's More menu killed the page): plain and dark instead */
+body > [class*="Mui"], body > [class*="Mui"] *, .meet-zoom * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body > [class*="MuiPopper-root"] [class*="MuiPaper-root"] { background-color: rgba(36, 36, 38, 0.98) !important; } /* (Zoom's classes go "zoom-Mui…") */
+/* Zoom's pop-ups (its chat, its people, its settings, its questions, its dialogs): over its view, from its top right
+   corner (meetingPanel.ts pinPops), not beside it, off the screen's edge. (Its menus off its buttons stay by them.) */
+body > [class*="MuiPopper"][role="dialog"] { position: fixed !important; top: var(--zp-top, 84px) !important; right: var(--zp-right, 22px) !important; left: auto !important; bottom: auto !important; transform: none !important; max-width: var(--zp-w, calc(100vw - 12px)); max-height: var(--zp-h, calc(100vh - 96px)); overflow: hidden auto; box-sizing: border-box; }
+body > [class*="MuiDialog-root"] { top: var(--zp-top, 84px) !important; right: var(--zp-right, 22px) !important; left: auto !important; bottom: auto !important; width: var(--zp-w, calc(100vw - 12px)) !important; height: var(--zp-h, calc(100vh - 96px)) !important; }
+/* Zoom's "Join Audio", blinking till it's pressed (its sound's joined by itself when it can be: meetingPanel.ts autoAudio) */
+[data-gone] { display: none !important; } /* (Zoom's Share Screen, captions, Report Problem: ui/meetingPanel.ts ZOOM_HIDE) */
+.meet-audio-hint { margin: 4px 24px 16px; padding: 8px 12px; border-left: 3px solid #e8c76a; font: 600 14px/1.5 var(--sans); color: inherit; }
+.meet-zoom button[data-blink] { border-radius: 8px; animation: zoom-audio-blink 1.1s ease-in-out infinite; }
+@keyframes zoom-audio-blink { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 199, 106, 0); background-color: rgba(232, 199, 106, 0); } 50% { box-shadow: 0 0 0 3px rgba(232, 199, 106, 0.95); background-color: rgba(232, 199, 106, 0.4); } }
+@media (prefers-reduced-motion: reduce) { .meet-zoom button[data-blink] { animation: none; box-shadow: 0 0 0 3px rgba(232, 199, 106, 0.95); } }
+.meet.zoom.zoom-wait .meet-mic, .meet.zoom.zoom-wait .meet-cam-btn { display: none; }
+@keyframes meet-wait { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .meet-zoom-wait-dot { animation: none; } }
 .meet.folded .meet-big { display: none; }
 body.intro .meet { display: none; }
 /* phones: docked along the top, the full width; the buttons as icons */
 body.touch .meet { top: 64px; left: 8px; right: 8px; width: auto; }
 body.touch .meet.folded { left: auto; width: 230px; }
 body.touch .meet-bar .meet-btn span { display: none; }
+body.touch .meet.zoom-wait .meet-bar .meet-leave span { display: inline; } /* (alone there, waiting: its word too) */
 @media (orientation: landscape) and (max-height: 540px) {
   body.touch .meet { top: 8px; left: auto; right: 8px; width: min(46vw, 420px); }
+  body.touch .meet.zoom.share-fit { width: min(46vw, 420px); } /* (a screen shared: a width of its own, not what's in it: Zoom's row is laid out to the panel's width, and the panel as wide as its row was each waiting on the other) */
   body.touch .meet .meet-strip { display: none; }
 }
 /* an upright phone in a meeting: the merit tab just under the docked meeting panel (it was under the panel's title) */
-@media (orientation: portrait) and (max-width: 640px) { body.touch.in-meeting .merit { top: calc(var(--meet-bottom, 450px) + 10px); } }
+@media (orientation: portrait) and (max-width: 640px) { body.touch.in-meeting .merit { display: none; } } /* (an upright phone in the meeting: its panel fills the top, the seated buttons below; no room for the merit tab) */
+
+/* The compass when standing still (ui/wayfinder.ts; Settings, off unless turned on): the nearest places each way */
+.wayfinder-chip { position: fixed; left: 0; top: 0; max-width: 44vw; padding: 5px 11px; border-radius: 999px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(6px); color: var(--ink); font: 13px/1.3 var(--serif); letter-spacing: 0.02em; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.wayfinder-chip.wf-left { left: 10px; transform: translateY(-50%); }
+.wayfinder-chip.wf-right { left: auto; right: 10px; transform: translateY(-50%); }
+.wayfinder-chip.wf-front, .wayfinder-chip.wf-back { max-width: 80vw; }
+body.touch .wayfinder-chip { font-size: 12.5px; padding: 4px 9px; }
+
+/* Add to Home Screen (ui/install.ts): a quiet line under the start page's ways in; a button of its own in the settings */
+.entry-install { position: absolute; z-index: 3; top: calc(var(--brand-b, 28px) + 13px); left: calc(16px + env(safe-area-inset-left)); display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 13px; border-radius: 999px; border: 1px solid rgba(255, 244, 210, 0.95); background: linear-gradient(110deg, #c8963a 0%, #f0cf7e 28%, #fff8dc 44%, #f0cf7e 60%, #c8963a 100%); background-size: 240% 100%; color: #3a2604; font: 700 13px var(--sans); letter-spacing: 0.03em; white-space: nowrap; cursor: pointer; pointer-events: auto; animation: install-sheen 2.8s linear infinite, install-glow 2.2s ease-in-out infinite; }
+.entry-install:active { transform: scale(0.96); }
+.entry-install::before { content: '✦'; font-size: 15px; line-height: 1; animation: install-twinkle 1.6s ease-in-out infinite; }
+@keyframes install-sheen { from { background-position: 130% 0; } to { background-position: -110% 0; } } /* (a light passing over the gold) */
+@keyframes install-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 214, 120, 0), 0 4px 14px rgba(217, 164, 65, 0.45); } 50% { box-shadow: 0 0 0 6px rgba(255, 214, 120, 0.24), 0 4px 28px rgba(255, 200, 90, 0.9); } }
+@keyframes install-twinkle { 0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.65; } 50% { transform: scale(1.3) rotate(90deg); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .entry-install, .entry-install::before { animation: none; box-shadow: 0 4px 18px rgba(217, 164, 65, 0.6); } }
+/* (top left, under the server's line, asked. The start page begins below it: on a computer's window too short for the page, and on a phone on its side, its first line would be under the button; taller, it's in the middle as before) */
+@media (min-width: 641px) and (min-height: 521px) { .entry:has(.entry-install:not(.hidden)) { padding-top: 90px; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .entry-install { top: calc(var(--brand-b, 28px) + 10px); height: 30px; padding: 0 12px 0 10px; font-size: 12px; }
+  .entry:has(.entry-install:not(.hidden)) { padding-top: calc(var(--brand-b, 28px) + 48px); }
+}
+.settings-install { justify-self: start; height: 36px; padding: 0 14px; font-size: 14px; }
+.install-how { margin: 0; font: 16px/1.6 var(--serif); color: var(--ink); }
+.install-overlay { z-index: 70; }
+
+/* ---------- A phone on its side (about 390 px high): what was laid out for height ---------- */
+@media (orientation: landscape) and (max-height: 540px) {
+  /* a hall's message: its words sized to the screen's height, wider lines */
+  .hall-card { gap: 8px; padding: 12px max(24px, env(safe-area-inset-right)) 12px max(24px, env(safe-area-inset-left)); }
+  .hall-card-title { font-size: clamp(22px, 8vh, 34px); }
+  .hall-card-text { font-size: clamp(14px, 4.4vh, 17px); line-height: 1.6; max-width: min(780px, 100%); }
+  .hall-card .hall-card-close { margin-top: 8px; }
+  /* the lamp wall: its 49 squares as tall as the screen at the left, its title, note and Close beside them: no scrolling */
+  .lantern-card { width: auto; max-width: calc(100vw - 24px); grid-template-columns: auto minmax(170px, 250px); grid-template-rows: auto 1fr auto; column-gap: 16px; padding: 12px; align-items: start; }
+  .lantern-card .lantern-grid { grid-row: 1 / 4; grid-column: 1; width: min(calc(100vh - 50px), 56vw); width: min(calc(100dvh - 50px), 56vw); gap: 3px; }
+  .lantern-card .wish-heading { font-size: 17px; }
+  .lantern-card .wish-actions { align-self: end; }
+  .lantern-card .lg-cell { border-radius: 6px; gap: 0; padding: 1px; }
+  .lantern-card .lg-num { font-size: 12px; }
+  .lantern-card .lg-name { font-size: 9px; }
+  /* the deities close up: its menu one slim row along the bottom, the figure left in view */
+  .dv-card, body.touch .dv-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; bottom: max(8px, env(safe-area-inset-bottom)); padding: 6px 12px; border-radius: 14px; }
+  .dv-namerow { gap: 8px; }
+  .dv-name, body.touch .dv-name { font-size: 17px; }
+  .dv-cnav { width: 32px; height: 32px; font-size: 19px; }
+  .dv-dots { display: none; }
+  .dv-btn, .dv-back { padding: 7px 14px; font-size: 13px; }
+  /* the void: its bar one row at the very bottom; its how-to and the description the screen's own height, over the bar (each has its own way out) */
+  .dv-cultbar { gap: 6px; bottom: max(8px, env(safe-area-inset-bottom)); }
+  .dv-cultbar .dv-exit { padding: 8px 13px; font-size: 13px; letter-spacing: 0.02em; }
+  .dv-beadbar { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); }
+  .dv-desc, body.cultivating .dv-desc, body.touch .dv-desc { top: 50%; width: min(720px, calc(100vw - 24px)); max-height: calc(100% - 16px); padding-top: 12px; padding-bottom: 8px; z-index: 6; }
+  .dv-desc-title, body.touch .dv-desc-title { font-size: 20px; }
+  .dv-desc-sub { font-size: 13px; }
+  .dv-orn { margin: 4px 0 6px; }
+  .dv-guide, body.touch .dv-guide { top: 8px; width: min(700px, calc(100vw - 24px)); max-height: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 10px 18px; z-index: 6; }
+  .dv-guide-title { font-size: 17px; }
+  .dv-guide-steps, body.touch .dv-guide-steps { margin: 6px 0 8px; font-size: 14px; line-height: 1.5; }
+  /* the chants: the list the panel's own height at the left (it was one row high under the controls), the controls beside it */
+  body.touch .chant-panel { left: max(12px, env(safe-area-inset-left)); top: 8px; bottom: 72px; max-height: none; width: min(620px, calc(100vw - 24px)); display: grid; grid-template-columns: minmax(0, 1fr) 236px; grid-template-rows: auto 1fr auto auto auto; grid-template-areas: "head head" "list ." "list prog" "list trans" "list vol"; }
+  body.touch .chant-panel > .panel-head { grid-area: head; padding: 6px 8px 6px 14px; }
+  body.touch .chant-panel > .list { grid-area: list; min-height: 0; border-right: 1px solid var(--panel-border); }
+  body.touch .chant-panel > .chant-progress { grid-area: prog; }
+  body.touch .chant-panel > .transport { grid-area: trans; }
+  body.touch .chant-panel > .chant-volume { grid-area: vol; }
+  /* the merit tab: up under the temple's name (asked), not across the screen's middle */
+  body.touch .merit { top: 84px; bottom: auto; transform: none; }
+  /* making perfume: a slim card, two columns (the steps left; what to do now and the ways out right), the mortar left in view */
+  .perfume-card { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "title act" "needs hint" "steps ways" "bar bar"; column-gap: 14px; row-gap: 4px; align-items: center; bottom: max(8px, env(safe-area-inset-bottom)); width: min(700px, calc(100vw - 24px)); padding: 8px 12px; }
+  .perfume-card.hidden { display: none; }
+  .perfume-title { grid-area: title; font-size: 14px; }
+  .perfume-needs { grid-area: needs; font-size: 12px; }
+  .perfume-steps { grid-area: steps; font-size: 10px; }
+  .perfume-steps li { padding: 2px 1px; }
+  .perfume-steps li::before { font-size: 12px; }
+  .perfume-bar { grid-area: bar; height: 5px; }
+  .perfume-card .perfume-act, body.touch .perfume-card .perfume-act { grid-area: act; height: 36px; font-size: 14px; }
+  .perfume-hint { grid-area: hint; font-size: 12px; line-height: 1.3; }
+  .perfume-ways { grid-area: ways; }
+  .perfume-ways .icon-btn { height: 30px; min-width: 0; font-size: 12px; padding: 0 10px; }
+  /* buttons all round a size smaller (asked): the top right ones as on an upright phone, the cards' own */
+  body.touch .topbar .icon-btn, body.touch .panel-head .icon-btn { min-width: 34px; height: 34px; padding: 0 8px; font-size: 14px; } /* (not the hotbar's: a picture over a word, taller) */
+  body.touch .primary-btn { height: 40px; font-size: 15px; }
+  body.touch .pill-btn { height: 36px; padding: 0 14px; font-size: 14px; }
+  body.touch .topbar .row { gap: 6px; }
+}
+/* An upright phone: the deity menu's buttons and the void's a size smaller too (asked) */
+@media (orientation: portrait) and (max-width: 640px) {
+  body.touch .dv-btn, body.touch .dv-back { padding: 8px 15px; font-size: 14px; }
+  body.touch .dv-cnav { width: 36px; height: 36px; font-size: 21px; }
+  body.touch .dv-cultbar .dv-exit { padding: 8px 12px; }
+  body.touch .primary-btn { height: 44px; }
+}

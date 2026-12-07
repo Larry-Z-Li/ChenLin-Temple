@@ -5,8 +5,6 @@ import { surface } from '../buildings/surfaces';
 import { FLOWER_GARDEN as G, FLOWER_GARDEN_GATES, FLOWER_PLOT_BEDS, FLOWER_PLOT_SPOTS } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
-import { waterfallTexture } from '../core/textures';
-import { farFromViewer } from '../core/viewer';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { nameBoard } from '../buildings/signs';
 import { mulberry32 } from '../core/math';
@@ -77,19 +75,19 @@ export function buildMoonGate(ctx: WorldContext, x: number, z: number, name: () 
 
 /**
  * 花園: a low plaster-and-stone walled garden north of the orchard. Two flagstone walks cross at a round pool, meeting its
- * rim (GARDEN_WALKS: world/paths.ts lays them with the footpaths; a fountain stands in the pool, where a stone lantern did,
+ * rim (GARDEN_WALKS: world/paths.ts lays them with the footpaths; the pool by itself now, its fountain taken out,
  * the two benches at the walks' ends BENCHES entries: each built with the rest of theirs), a moon gate (月洞門) in the west
  * wall faces the walk in from the bridge (the garden's name over it) and a plain gate in the south wall opens into the
- * tree garden. Four beds of soil with low stone edging, a mound at each plot: the people plant them (activities/garden.ts
+ * tree garden. Nine beds of soil with low stone edging, a mound at each plot: the people plant them (activities/garden.ts
  * grows what they plant); path lights glow after dark.
  */
 export function buildFlowerGarden(ctx: WorldContext) {
-  const { minX, maxX, minZ, maxZ, axisX, axisZ } = G;
+  const { minX, maxX, minZ, maxZ, axisX, axisZ, axisX2, axisZ2 } = G;
   const h = (x: number, z: number) => ctx.ground.heightAt(x, z);
   const rimStone = surface('stone', THEME.platformStone), plain = plaster();
   const tiles = mat(THEME.roof, { roughness: 0.75 });
 
-  // ---- the round pool: a stone rim (the lantern stands in the middle), dark water
+  // ---- the round pool: a stone rim, dark water
   const y0 = h(axisX, axisZ);
   const rim = new THREE.Mesh(new THREE.LatheGeometry([[G.poolR, 0], [G.poolR + 0.42, 0], [G.poolR + 0.42, 0.4], [G.poolR, 0.4], [G.poolR, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 36), rimStone);
   rim.position.set(axisX, y0 - 0.02, axisZ);
@@ -97,44 +95,7 @@ export function buildFlowerGarden(ctx: WorldContext) {
   const water = new THREE.Mesh(new THREE.CircleGeometry(G.poolR + 0.02, 36).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24444c, roughness: 0.12, metalness: 0.15 }));
   water.position.set(axisX, y0 + 0.27, axisZ);
   ctx.scene.add(rim, water);
-  // The fountain in the middle of it (a stone lantern stood here): a stem rising out of the pool, a wide bowl, a
-  // narrower stem, a small bowl and a bud on top. Water wells in the top bowl, spills over its lip into the wide one,
-  // and over that one's into the pool: two thin sheets of falling water, their streaks running down.
-  const lathe = (pts: number[][], seg = 28) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-  const stoneAt = (geo: THREE.BufferGeometry, y: number) => {
-    const m = new THREE.Mesh(geo, rimStone);
-    m.position.set(axisX, y0 + y, axisZ);
-    m.castShadow = m.receiveShadow = true;
-    return m;
-  };
-  const LOW = 1.02, TOP = 1.72, LOW_R = 0.95, TOP_R = 0.5, POOL = 0.27; // the bowls' lips (height, radius), and the pool's water
-  ctx.scene.add(
-    stoneAt(lathe([[0, 0], [0.42, 0], [0.42, 0.12], [0.26, 0.2], [0.2, 0.5], [0.24, 0.78], [0.34, 0.86], [0, 0.86]], 16), 0), // the foot and lower stem
-    stoneAt(lathe([[0, 0.84], [0.3, 0.84], [0.62, 0.9], [LOW_R - 0.04, LOW - 0.02], [LOW_R, LOW], [LOW_R - 0.05, LOW], [0.6, 0.95], [0, 0.93]]), 0), // the wide bowl
-    stoneAt(lathe([[0, 0.93], [0.17, 0.93], [0.13, 1.2], [0.16, 1.5], [0.24, 1.58], [0, 1.58]], 14), 0), // the upper stem
-    stoneAt(lathe([[0, 1.56], [0.2, 1.56], [0.36, 1.62], [TOP_R - 0.03, TOP - 0.02], [TOP_R, TOP], [TOP_R - 0.04, TOP], [0.32, 1.66], [0, 1.64]]), 0), // the small bowl
-    stoneAt(lathe([[0, 1.64], [0.09, 1.64], [0.07, 1.78], [0.13, 1.9], [0.11, 2.02], [0, 2.14]], 12), 0), // the bud
-  );
-  const still = new THREE.MeshStandardMaterial({ color: 0x3c6f7c, roughness: 0.1, metalness: 0.15 });
-  for (const [r, y] of [[LOW_R - 0.05, LOW - 0.015], [TOP_R - 0.04, TOP - 0.012]]) {
-    const w = new THREE.Mesh(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2), still);
-    w.position.set(axisX, y0 + y, axisZ);
-    ctx.scene.add(w);
-  }
-  const streaks = waterfallTexture();
-  streaks.repeat.set(5, 1);
-  const falling = new THREE.MeshStandardMaterial({ map: streaks, color: 0xdff1f8, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, roughness: 0.2 });
-  for (const [r, from, to] of [[TOP_R, TOP, LOW - 0.02], [LOW_R, LOW, POOL]]) {
-    // (a sheet off the lip, falling a little outward; kept out of the static merge: its streaks move)
-    const fall = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.005, r + 0.05, from - to, 32, 1, true), falling);
-    fall.position.set(axisX, y0 + (from + to) / 2, axisZ);
-    fall.userData.dynamic = true;
-    ctx.scene.add(fall);
-  }
-  ctx.updaters.push((dt) => {
-    if (farFromViewer(axisX, y0 + 1, axisZ, 60)) return; // (nobody near enough to see it run)
-    streaks.offset.y = (streaks.offset.y + dt * 1.1) % 1;
-  });
+  // (a fountain stood in the middle of it, and a stone lantern before that: taken out, asked; the pool by itself now)
   ctx.collisions.addCircle(axisX, axisZ, G.poolR + 0.42);
 
   // ---- low walls: stone course, plaster, tiled coping (3 m lengths following the ground)
@@ -176,7 +137,7 @@ export function buildFlowerGarden(ctx: WorldContext) {
     ctx.collisions.addBox(x - 0.22, x + 0.22, maxZ - 0.22, maxZ + 0.22);
   }
 
-  // ---- four beds of turned soil, each edged in low stone: the people plant them (shared/garden.ts; FLOWER_PLOT_SPOTS:
+  // ---- nine beds of turned soil, each edged in low stone: the people plant them (shared/garden.ts; FLOWER_PLOT_SPOTS:
   // a small mound at each plot, in rows). Nothing grows here by itself any more.
   const edgeRows: [number, number, number, number][] = []; // x, z, w, d
   const soilGeo: THREE.BufferGeometry[] = [];
@@ -246,8 +207,11 @@ export function buildFlowerGarden(ctx: WorldContext) {
     [axisX - 1.2, axisZ - 8], [axisX + 1.2, axisZ + 8], [axisX + 1.2, axisZ - 8], [axisX - 1.2, axisZ + 8],
     [axisX - 8, axisZ - 1.2], [axisX + 8, axisZ + 1.2], [axisX + 8, axisZ - 1.2], [axisX - 8, axisZ + 1.2],
     [minX - 1.6, gateZ - 2.6], [minX - 1.6, gateZ + 2.6],
-    // the north part: either side of the walk up it, and on the strip of grass between the first beds and the new
-    [axisX - 1.2, minZ + 6.5], [axisX + 1.2, minZ + 6.5], [axisX - 8, minZ + 13.6], [axisX + 8, minZ + 13.6],
+    // the north part: either side of the walk up it, and along the walk across it between the first beds and the new
+    [axisX - 1.2, minZ + 6.5], [axisX + 1.2, minZ + 6.5], [axisX - 8, axisZ2 - 1.2], [axisX + 8, axisZ2 + 1.2],
+    // the east part: the second walk up (in the north bed's row, and by the pool's), the walks across it carried on east
+    [axisX2 - 1.2, minZ + 6.5], [axisX2 + 1.2, minZ + 6.5], [axisX2 - 1.2, axisZ - 8], [axisX2 + 1.2, axisZ + 8],
+    [axisX2 + 8, axisZ - 1.2], [axisX2 + 8, axisZ + 1.2], [axisX2 + 8, axisZ2 - 1.2],
   ];
   const haloPos: number[] = [], haloCol: number[] = [];
   for (const [x, z] of spots) {

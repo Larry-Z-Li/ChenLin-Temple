@@ -8,6 +8,8 @@ export type DeityId =
   | 'manjushri'
   | 'avalokiteshvara'
   | 'cintamanicakra'
+  | 'chenrezig'
+  | 'qianshou'
   | 'cundi'
   | 'daikokuten'
   | 'marici'
@@ -45,6 +47,8 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   manjushri: { nameKey: 'deity.manjushri', height: 2.8 },
   avalokiteshvara: { nameKey: 'deity.avalokiteshvara', height: 2.8 },
   cintamanicakra: { nameKey: 'deity.cintamanicakra', height: 2.8 },
+  chenrezig: { nameKey: 'deity.chenrezig', height: 2.8 }, // 四臂觀音 (Chenrezig)
+  qianshou: { nameKey: 'deity.qianshou', height: 2.8 }, // 千手千眼觀世音菩薩
   cundi: { nameKey: 'deity.cundi', height: 3.4 },
   daikokuten: { nameKey: 'deity.daikokuten', height: 2.8 },
   marici: { nameKey: 'deity.marici', height: 3.0 }, // (the hall's patron, a little taller than the two either side)

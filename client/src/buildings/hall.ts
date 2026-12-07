@@ -392,7 +392,9 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   // through it in flickering bands)
   const plaqueW = Math.min(width * 0.6, 7, isShrine ? 7 : (H - doorH - 0.35) / 0.1875); // (fits between the door and the eaves)
   const plaque = nameBoard(() => inscription(t(def.nameKey as I18nKey)), { w: plaqueW, h: plaqueW * 0.1875, tone: 'blue', texW: 1024, texH: 192 });
-  plaque.position.set(hx, isShrine ? F + H - 0.25 : F + doorH + (H - doorH) / 2 - (skirt ? 0.2 : 0), (isShrine ? front - 0.2 : front) + T / 2 + 0.2);
+  // (a shrine's on the eave beam: out past its face, front + 0.27, as a hall's is; it had sat a centimetre behind it, the
+  // beam's face through its lettering in broken, flickering patches, only its frame standing out)
+  plaque.position.set(hx, isShrine ? F + H - 0.25 : F + doorH + (H - doorH) / 2 - (skirt ? 0.2 : 0), front + T / 2 + 0.2);
   g.add(plaque);
 
   // ---- Altar + statue slots (none in a lamp hall: only its terraces of chalices, built by HallLanterns) ----
@@ -495,11 +497,14 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   if (def.lamps) hangPalaceLanterns(g, [[hx - 2.2, hz - 1.8], [hx + 2.2, hz - 1.8], [hx - 2.2, hz + 1.8], [hx + 2.2, hz + 1.8]], F, H, [hx, hz]);
 
   // ---- Kneeling cushions, then the furnishings around them ----
-  const thangkaZs = Array.from({ length: def.thangkas }, (_, i) => back + 4 + (i * (depth - 8)) / Math.max(1, def.thangkas - 1));
+  // (the row nearest the back 5.5 m in from it, clear of the corner where the 光明燈 shelves and their ladder stand: asked; the
+  // entrance end's row 4 m in, as before)
+  const thangkaZs = Array.from({ length: def.thangkas }, (_, i) => back + 5.5 + (i * (depth - 9.5)) / Math.max(1, def.thangkas - 1));
+  const frontThangkaX = Math.min(6.5, hw - 3); // (the entrance wall's two, either side of the door: slots 9–10 below)
   if (def.seats > 0) {
     const block = buildCushions(ctx, g, def, hx, F, tableZ + (wideAltar || def.width > 24 ? 2.6 : 3.6), front - T / 2); // one-deity gate halls: a metre more before the altar
     if (!isShrine) {
-      furnishHall(ctx, g, { def, hx, hz, hw, F, H, front, back, frontInner: front - T / 2, altarX, altarZ, altarW, tableZ, tableLen, thangkaZs }, block);
+      furnishHall(ctx, g, { def, hx, hz, hw, F, H, front, back, frontInner: front - T / 2, altarX, altarZ, altarW, tableZ, tableLen, thangkaZs, frontThangkaX }, block);
     }
   }
 
@@ -572,7 +577,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
     // Slots 9–10: the entrance wall, one each side of the door (9 on the left as you face the altar, 10 on the right),
     // facing the altar, where the sutra shelves stood (they're in its corners now: hallFurnishings.ts)
-    const frontZ = front - T / 2 - 0.05, fx = Math.min(6.5, hw - 3);
+    const frontZ = front - T / 2 - 0.05, fx = frontThangkaX;
     for (const [slot, s] of [[9, -1], [10, 1]] as const) {
       const entry = bySlot.get(slot);
       if (!entry) continue;

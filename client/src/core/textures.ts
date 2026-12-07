@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { canvasScale } from './phoneMemory';
 
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d')!);
+  const c = document.createElement('canvas'), k = canvasScale(w, h); // (a phone on low: drawn smaller, core/phoneMemory.ts; drawn in the same measures, scaled)
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext('2d')!;
+  if (k !== 1) g.scale(c.width / w, c.height / h);
+  draw(g);
   const tex = new THREE.CanvasTexture(c);
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;

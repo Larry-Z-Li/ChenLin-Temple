@@ -9,16 +9,20 @@ export interface Settings {
   /** True once the visitor picks a language themselves; until then the default locale applies. */
   langChosen: boolean;
   /**
-   * 'auto' = phones boot low (then may probe up to high); desktop starts high and may fall to low.
+   * 'auto' = phones boot low (then may probe up to high); desktop starts high and may fall to medium, then low.
    * Manual 'high' / 'low' skip the probe.
    */
   graphics: 'auto' | 'high' | 'medium' | 'low';
   /** Set when 'auto' found this device too slow for high (kept, so it won't probe again). */
   autoLow: boolean;
+  /** A computer on 'auto' found too slow for high: medium from then on (and low only if medium is too much as well). */
+  autoMedium: boolean;
   /** Set when a phone's high probe settled successfully (next visit still boots low, then promotes sooner). */
   autoHigh: boolean;
   /** Frame rate and draw calls under the headcount (also `?fps` in the address). */
   showFps: boolean;
+  /** Standing still (in a hall too): a compass ring round you and the nearest places each way (ui/wayfinder.ts). Off unless turned on. */
+  showCompass: boolean;
   /** A local run only: your own figure drawn or not (for looking at the place, or pictures of it, without you in them). */
   showAvatar: boolean;
   /** Most frames a second (0: as many as the screen shows), once picked (`fpsCapChosen`); till then the device's
@@ -28,6 +32,8 @@ export interface Settings {
   /** 'temple' = sky follows the temple's clock (day and night); 'day' / 'night' = locked. */
   timeOfDay: 'temple' | 'day' | 'night';
   musicOn: boolean;
+  /** The music turned back on for everyone, once (MUSIC_FIX): a live session's meeting had switched it off, and saved so. */
+  musicFix: number;
   musicVolume: number;
   chantVolume: number;
   sfxVolume: number;
@@ -39,6 +45,8 @@ export interface Settings {
 }
 
 const KEY = 'temple.settings.v1';
+/** See Settings.musicFix (an account's copy without it has its music turned on too: ui/account.ts). */
+export const MUSIC_FIX = 1;
 /** Session flag: high probe started but not settled — if the tab dies, next boot sticks to low. */
 const PROBE_KEY = 'temple.highProbe';
 
@@ -49,13 +57,16 @@ const DEFAULTS: Settings = {
   langChosen: false,
   graphics: 'auto',
   autoLow: false,
+  autoMedium: false,
   autoHigh: false,
   showFps: false,
+  showCompass: false,
   showAvatar: true,
   fpsCap: 60,
   fpsCapChosen: false,
   timeOfDay: 'temple',
   musicOn: true,
+  musicFix: MUSIC_FIX,
   musicVolume: 0.5,
   chantVolume: 0.8,
   sfxVolume: 0.6,
@@ -71,6 +82,7 @@ function load(): Settings {
       const saved = JSON.parse(raw) as Partial<Settings>;
       const s: Settings = { ...DEFAULTS, ...saved };
       if (!s.langChosen) s.lang = DEFAULTS.lang;
+      if (saved.musicFix !== MUSIC_FIX) (s.musicOn = true), (s.musicFix = MUSIC_FIX); // (once: on again, as by default)
       // (saved before a cap had to be picked: anything but the old default of 60 was picked, and stays)
       if (saved.fpsCapChosen === undefined && typeof saved.fpsCap === 'number' && saved.fpsCap !== 60) s.fpsCapChosen = true;
       return s;
@@ -104,9 +116,9 @@ export function saveSettings() {
 export const isTouchDevice = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 /** This visit only: after a successful/failed probe, or cleared on manual High/Low. */
-let sessionLevel: 'high' | 'low' | null = null;
+let sessionLevel: 'high' | 'medium' | 'low' | null = null;
 
-export function setSessionGraphics(level: 'high' | 'low' | null) {
+export function setSessionGraphics(level: 'high' | 'medium' | 'low' | null) {
   sessionLevel = level;
 }
 
@@ -203,9 +215,12 @@ export function graphicsLevel(): 'high' | 'medium' | 'low' {
   if (settings.graphics !== 'auto') return settings.graphics;
   if (sessionLevel) return sessionLevel;
   // Auto: a strong phone starts high; a mid one starts high once a try at it has held (see game.ts), else low; a weak
-  // one stays low. Desktop starts high. Any of them low for good once high proved too much (autoLow). Starting high
-  // matters: switching to it rebuilds every shader at once, a freeze of seconds on a phone (half a minute, first visit).
+  // one stays low. Desktop starts high, and steps down to medium once high proves too much (autoMedium: it keeps the
+  // grass, all the lamps and the surfaces' wear, and gives up the two dearest things, the sun's shadows and the shade
+  // in corners), and to low only if medium does too. Any of them low for good once that's proved (autoLow). Starting
+  // high matters: switching to it rebuilds every shader at once, a freeze of seconds on a phone (half a minute, first visit).
   if (settings.autoLow) return 'low';
+  if (settings.autoMedium && !isTouchDevice) return 'medium';
   if (isTouchDevice) return phoneTier === 'strong' || (phoneTier === 'mid' && settings.autoHigh) ? 'high' : 'low';
   return 'high';
 }

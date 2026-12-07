@@ -1,5 +1,6 @@
 import type { Flower, Fruit } from '../../../shared/protocol';
 import { fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from '../config/settings';
+import { zoomReloadReason } from '../config/zoomCrumb';
 import { FRUIT_TYPES } from '../config/theme';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
 import type { NetStatus } from '../net/netClient';
@@ -7,7 +8,8 @@ import { refreshSky } from '../world/sky';
 import { isTreeSeed, type Seed } from '../../../shared/garden';
 import { flowerColour } from '../world/flowerBeds';
 import { account } from './account';
-import { h } from './dom';
+import { h, scrollFade } from './dom';
+import { installButton } from './install';
 import { icon } from './icons';
 
 export type Focus = 'none' | 'beads' | 'sutra' | 'prostrate';
@@ -55,6 +57,7 @@ export class Hud {
   private settingsPanel: HTMLElement;
   private gfxBtns: Record<'high' | 'medium' | 'low', HTMLButtonElement>;
   private fpsBtns: Record<'on' | 'off', HTMLElement>;
+  private compassBtns: Record<'on' | 'off', HTMLElement>;
   private avatarBtns: Record<'on' | 'off', HTMLElement>;
   private capBtns: [number, HTMLElement][] = [];
   private fpsEl = h('div', { class: 'fps hidden' });
@@ -118,6 +121,14 @@ export class Hud {
         this.renderFps();
       } });
     this.fpsBtns = { on: fps(true, 'settings.show'), off: fps(false, 'settings.hide') };
+    // the compass when standing still (off unless turned on)
+    const compass = (on: boolean, key: I18nKey) =>
+      h('button', { class: 'seg-btn', i18n: key, onclick: () => {
+        settings.showCompass = on;
+        saveSettings();
+        this.renderFps();
+      } });
+    this.compassBtns = { on: compass(true, 'settings.show'), off: compass(false, 'settings.hide') };
     // a local run only: your own figure drawn or not
     const figure = (on: boolean, key: I18nKey) =>
       h('button', { class: 'seg-btn', i18n: key, onclick: () => {
@@ -179,18 +190,23 @@ export class Hud {
         row('settings.graphics', h('div', { class: 'seg' }, this.gfxBtns.high, this.gfxBtns.medium, this.gfxBtns.low)),
         row('settings.timeOfDay', h('div', { class: 'seg' }, this.todBtns.temple, this.todBtns.day, this.todBtns.night)),
         row('settings.fps', h('div', { class: 'seg' }, this.fpsBtns.on, this.fpsBtns.off)),
+        row('settings.compass', h('div', { class: 'seg' }, this.compassBtns.on, this.compassBtns.off)),
         ...(import.meta.env.DEV ? [row('settings.avatar', h('div', { class: 'seg' }, this.avatarBtns.on, this.avatarBtns.off))] : []), // (a local run only)
         row('settings.fpsCap', h('div', { class: 'seg' }, ...this.capBtns.map(([, b]) => b))),
         row('settings.ambientVolume', slider('musicVolume')),
         row('settings.effectsVolume', slider('sfxVolume')),
         row('hud.language', lang),
         h('div', { class: 'setting-row account-row' }, h('span', { i18n: 'account.title' }), h('div', { class: 'seg' }, resendBtn, acctBtn), acctInfo),
+        installButton('pill-btn settings-install'), // (the temple on a phone's home screen; hidden where it can't be)
         h('div', { class: 'setting-row bug-row' }, h('span', { i18n: 'bug.title' }), h('div', { class: 'seg' }, bugSend), bugText, bugNote),
         // Back to the start menu (in the temple only: the start page is where it goes). The page is loaded afresh, as
         // signing out does: you leave the temple, and come in again by name, robe, hall and server.
         h('div', { class: 'setting-row start-menu-row' }, h('span', { i18n: 'settings.startMenu' }), h('div', { class: 'seg' }, h('button', { class: 'seg-btn account-btn', type: 'button', i18n: 'settings.toStartMenu', onclick: () => location.reload() }))),
       ),
     );
+    // (a phone on its side: both taller than the screen, scrolled; a dark fade at the bottom while there's more below, asked)
+    scrollFade(this.settingsPanel, this.settingsPanel.querySelector<HTMLElement>('.settings-body')!);
+    scrollFade(this.help, this.help.querySelector<HTMLElement>('.help-list')!);
 
     const top = h(
       'header',
@@ -220,6 +236,7 @@ export class Hud {
     this.standPrompt = h('button', { class: 'prompt seat-stand hidden', onclick: () => cb.onSeatAction('stand') }, h('kbd', {}, 'E'), h('span', { i18n: 'seat.stand' }));
     this.wheelOff = h('button', { class: 'prompt wheel-off hidden', onclick: () => cb.onWheelOff() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.gwOff' })); // (red: the way off, apart from the gold "mash E")
     this.circleHint = h('button', { class: 'prompt circle-hint hidden', onclick: () => cb.onCircle?.() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.circle' })); // (a small hint in the stupa court; E stays the incense's)
+    onLocaleChange(() => this.centrePair()); // (the pair's words, and so their widths, change)
     this.toasts = h('div', { class: 'toasts' });
 
     // a line icon over its label (by mouse or touch: no number keys)
@@ -328,6 +345,8 @@ export class Hud {
     this.fpsBtns.on.classList.toggle('active', settings.showFps);
     this.fpsBtns.off.classList.toggle('active', !settings.showFps);
     this.fpsEl.classList.toggle('hidden', !settings.showFps);
+    this.compassBtns.on.classList.toggle('active', settings.showCompass);
+    this.compassBtns.off.classList.toggle('active', !settings.showCompass);
     this.avatarBtns.on.classList.toggle('active', settings.showAvatar);
     this.avatarBtns.off.classList.toggle('active', !settings.showAvatar);
   }
@@ -358,11 +377,13 @@ export class Hud {
     this.merit.after(pop);
     const x1 = open ? n_.left + n_.width / 2 : edge - 22, x0 = edge + 40 + pop.offsetWidth / 2; // a little clear of the drawer
     const at = (x: number, y: number, s: number) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${s})`;
+    const phone = document.body.classList.contains('touch'), lift = phone ? 1 : -1, slide = phone ? 22 : 0;
     const a = pop.animate(
       [
-        { transform: at(x0 + 6, y - 6, 0.5), opacity: 0 },
-        { transform: at(x0, y - 34, 1.15), opacity: 1, offset: 0.12 },
-        { transform: at(x0, y - 44, 1), opacity: 1, offset: 0.72, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' },
+        // (a phone: out low and to the side, a diagonal down from the drawer, asked; up, it rose into the names at the screen's top)
+        { transform: at(x0 + 6, y + lift * 6, 0.5), opacity: 0 },
+        { transform: at(x0 + slide, y + lift * 34, 1.15), opacity: 1, offset: 0.12 },
+        { transform: at(x0 + slide * 1.4, y + lift * 44, 1), opacity: 1, offset: 0.72, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' },
         { transform: at(x1, y, 0.6), opacity: 0 },
       ],
       { duration: 2400, fill: 'forwards' },
@@ -432,21 +453,35 @@ export class Hud {
   }
 
   setPrompt(text: string | null, busy = false, mash = false, key = 'E', label = false, gold = false) {
-    if (!text) return this.prompt.classList.add('hidden');
+    const was = this.prompt.classList.contains('hidden');
+    if (!text) return void (was || (this.prompt.classList.add('hidden'), this.centrePair())); // (E beside it re-centred alone)
     this.prompt.classList.remove('hidden');
     this.prompt.classList.toggle('busy', busy && !label);
     this.prompt.classList.toggle('mash', mash); // (the great wheel's: gold)
     this.prompt.classList.toggle('gold', gold); // (the deity viewer's: yellow)
     this.prompt.classList.toggle('label', label); // name-only (thangka / mural): no E key
-    if (this.prompt.dataset.text === `${busy}|${label}|${key}|${text}`) return; // avoid rebuilding every frame (keeps taps reliable)
+    if (this.prompt.dataset.text === `${busy}|${label}|${key}|${text}`) return void (was && this.centrePair()); // avoid rebuilding every frame (keeps taps reliable)
     this.prompt.dataset.text = `${busy}|${label}|${key}|${text}`;
     this.prompt.replaceChildren(...(busy || label ? [] : [h('kbd', {}, key)]), h('span', {}, text));
+    this.centrePair();
   }
 
   /** The Stand up (E) button beside the prompt: the two side by side, centred together. */
   setStandPrompt(v: boolean) {
     this.standPrompt.classList.toggle('hidden', !v);
     document.body.classList.toggle('prompt-pair', v);
+    this.centrePair();
+  }
+
+  /**
+   * The pair centred as one: the gap between them stood in the screen's middle, so the wider (观瞻圣像 beside 起身)
+   * leant them off it, and off the live session's pill above. Each moved by half the difference of their widths.
+   */
+  private centrePair() {
+    requestAnimationFrame(() => {
+      const q = this.prompt.offsetWidth, d = document.body.classList.contains('prompt-pair') ? (q - this.standPrompt.offsetWidth) / 2 - (q ? 0 : 6) : 0; // (E alone, Q put away in a Zoom meeting: no gap)
+      document.body.style.setProperty('--pair-shift', `${Math.round(d)}px`);
+    });
   }
 
   /** The three offer buttons: what you carry of each (shown before a hall's table), or null to put them away. */
@@ -692,6 +727,7 @@ export class Hud {
     if (this.reloading) return;
     this.reloading = true;
     const reload = () => {
+      zoomReloadReason('an update, the page reloaded');
       this.beforeReload();
       location.reload();
     };
@@ -700,10 +736,13 @@ export class Hud {
     document.body.appendChild(h('div', { class: 'notice-banner', role: 'status' }, text, now));
     let left = 20;
     const writing = () => !!document.querySelector('.wish-overlay:not(.hidden)');
+    // (in a meeting: not thrown out of it by an update; reloaded once it's left, or by the button. Zoom's sound goes on in
+    // a page in the background too: not then either)
+    const meeting = () => !!document.querySelector('.meet:not(.hidden)');
     const tick = () => {
-      if (document.hidden && !writing()) return reload();
-      text.textContent = t('notice.reload', { s: String(Math.max(0, left)) });
-      if (left-- <= 0 && !writing()) reload();
+      if (document.hidden && !writing() && !meeting()) return reload();
+      text.textContent = meeting() ? t('notice.reloadAfterMeeting') : t('notice.reload', { s: String(Math.max(0, left)) });
+      if (left-- <= 0 && !writing() && !meeting()) reload();
     };
     tick();
     setInterval(tick, 1000);

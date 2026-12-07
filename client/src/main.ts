@@ -2,18 +2,35 @@ import './styles.css';
 
 // iOS Safari ignores user-scalable=no: stop its page pinch/double-tap zoom so rapid taps (bead counting) don't zoom.
 for (const ev of ['gesturestart', 'gesturechange', 'dblclick'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+// Browsers a few years old (Safari before 16, Firefox before 112) have no roundRect: the map's seals and the name tags
+// are drawn with it, and there the temple never opened (the reports: "roundRect is not a function").
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect)
+  CanvasRenderingContext2D.prototype.roundRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radii: number | DOMPointInit | (number | DOMPointInit)[] = 0) {
+    const first = Array.isArray(radii) ? radii[0] : radii, r = Math.max(0, Math.min(typeof first === 'number' ? first : (first?.x ?? 0), Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y, x + w, y + h, r);
+    this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r);
+    this.arcTo(x, y, x + w, y, r);
+    this.closePath();
+  };
 import { notePhase, patchBreadcrumb, reportOomBreadcrumb, startBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
+import { reportZoomRestart } from './config/zoomCrumb';
 import { settings } from './config/settings';
 import { setLocale, t } from './i18n';
 import { showEntry } from './ui/entry';
+import { watchScrollFades } from './ui/scrollFades';
 import { account } from './ui/account';
 import { takeResume } from './ui/resume';
+
+watchScrollFades(); // (a dark fade at the foot of whatever scrolls and has more below)
 
 const app = document.getElementById('app')!;
 const ui = document.getElementById('ui')!;
 
 // Last visit died in view (OOM): send its breadcrumb once, then keep writing a new one for this visit.
 reportOomBreadcrumb();
+reportZoomRestart(); // (and the last page in this tab, gone while in a Zoom meeting: how and why, sent in too)
 startBreadcrumb();
 notePhase('loading');
 

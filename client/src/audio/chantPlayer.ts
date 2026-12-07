@@ -145,7 +145,8 @@ export class ChantPlayer {
     const v = Math.min(1, Math.max(0, this.level));
     if (Math.abs(v - this.lastVol) > 0.005 * Math.max(v, this.lastVol) + 1e-4 || (v === 0 && this.lastVol !== 0)) { // (only on a real change)
       this.lastVol = v;
-      if (this.gain) this.gain.gain.value = v;
+      // (glided to, a few hundredths of a second: set outright each frame, the level went in steps as it rose or fell, and a step is a click: a held note crackled while the volume was dragged or a chant faded)
+      if (this.gain) this.gain.gain.setTargetAtTime(v, audioCtx().currentTime, 0.03);
       else this.el.volume = v;
     }
     if (this.fadingOut && this.level < 0.01) {
