@@ -1,5 +1,5 @@
 import type { AccountPublic } from '../../../shared/protocol';
-import { MUSIC_FIX, saveSettings, settings, onSettingsSaved } from '../config/settings';
+import { MUSIC_FIX, isTouchDevice, saveSettings, settings, onSettingsSaved } from '../config/settings';
 import { getLocale, t, type I18nKey } from '../i18n';
 import { h } from './dom';
 
@@ -20,10 +20,17 @@ type Human = { token: string; unavailable?: boolean };
 let refreshing: Promise<void> | null = null;
 let refreshTries = 0;
 
-/** In-app browsers (WeChat, QQ, Weibo, DingTalk, Alipay, Feishu, Douyin, Xiaohongshu, Facebook, Instagram, LINE…):
- * Google's sign-in popup can't hand its result back to the page there (WeChat leaves it white), so Google's button
- * takes the whole page there and back instead (see googleReturn in server/src/auth.ts). */
-const IN_APP = /MicroMessenger|WeChat|\bQQ\/|Weibo|DingTalk|AlipayClient|Lark\/|Feishu|aweme|BytedanceWebview|XiaoHongShu|baiduboxapp|FBAN|FBAV|Instagram|\bLine\//i.test(navigator.userAgent);
+/** In-app browsers (WeChat, QQ, Weibo, DingTalk, Alipay, Feishu, Douyin, Xiaohongshu, Facebook, Instagram, LINE,
+ * KakaoTalk, Naver, Zalo, Threads, the Google app, X, LinkedIn, Snapchat, Discord, Telegram, TikTok, Pinterest…), and the
+ * temple added to a phone's home screen (its popup opens in a browser apart, with no way back): Google's sign-in popup
+ * can't hand its result back to the page there and is left white, so Google's button takes the whole page there and
+ * back instead (see googleReturn in server/src/auth.ts). */
+const IN_APP = /MicroMessenger|WeChat|\bQQ\/|Weibo|DingTalk|AlipayClient|Lark\/|Feishu|aweme|BytedanceWebview|XiaoHongShu|baiduboxapp|FBAN|FBAV|Instagram|\bLine\/|KAKAOTALK|NAVER\(inapp|Zalo|Barcelona|\bGSA\/|Twitter|LinkedInApp|Snapchat|Discord|Telegram|musical_ly|Pinterest/i.test(navigator.userAgent)
+  || (navigator as { standalone?: boolean }).standalone === true || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches);
+/** Google's sign-in as a whole-page trip: in those, and on every phone. In Safari on an iPhone too the popup, a tab of
+ * its own, was left white once the account was picked, and nobody signed in (2026-12-08); the trip there and back
+ * always comes home (the page loads again, signed in). Computers keep the popup. */
+const WHOLE_PAGE = IN_APP || isTouchDevice;
 const GSI_RETURN = 'temple.gsi', GSI_NONCE = 'temple.gsiNonce'; // (the server's GOOGLE_RETURN_KEY; the nonce we made)
 
 const emit = (kind: AuthChange) => listeners.forEach((fn) => fn(current, kind));
@@ -575,10 +582,10 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
     try { await loadGsi(); } catch { return; }
     const g = (window as unknown as { google?: { accounts: { id: { initialize(o: unknown): void; renderButton(el: HTMLElement, o: unknown): void } } } }).google;
     if (!g || !overlay.isConnected) return;
-    // In an in-app browser the button takes the whole page to Google and back (see IN_APP), with a nonce kept here
-    // that the credential must come back carrying. (No storage: the popup, as everywhere else.)
+    // On a phone or in an in-app browser the button takes the whole page to Google and back (see WHOLE_PAGE), with a
+    // nonce kept here that the credential must come back carrying. (No storage: the popup, as on a computer.)
     let nonce = '';
-    if (IN_APP) {
+    if (WHOLE_PAGE) {
       try {
         nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
         localStorage.setItem(GSI_NONCE, nonce);

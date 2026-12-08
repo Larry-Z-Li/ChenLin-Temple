@@ -7,6 +7,18 @@ export interface ChangeDay { date: string; items: Record<string, string[]> & { e
 
 export const CHANGELOG: ChangeDay[] = [
   {
+    date: '2026-12-08',
+    items: {
+      en: ["240 flowers in each hall, in 24 vases.", "A smoother Kalachakra statue.", "A sharp night sky on phones.", "No freeze when changing graphics.", "Google sign-in works on phones."],
+      'zh-Hant': ["每座殿可供 240 枝花，花瓶增至 24 個。", "時輪金剛像更完整細緻。", "手機上的夜空更清晰。", "切換畫質不再卡住。", "手機可用 Google 登入。"],
+      'zh-Hans': ["每座殿可供 240 枝花，花瓶增至 24 个。", "时轮金刚像更完整细致。", "手机上的夜空更清晰。", "切换画质不再卡住。", "手机可用 Google 登录。"],
+      ja: ["各お堂に花240本、花瓶24個。", "時輪金剛像がより滑らかに。", "スマートフォンの夜空がくっきり。", "画質の切り替えで止まらなくなりました。", "スマートフォンで Google ログインが使えます。"],
+      ko: ["법당마다 꽃 240송이, 꽃병 24개.", "시륜금강상이 더 매끄러워졌습니다.", "휴대폰의 밤하늘이 선명해졌습니다.", "그래픽을 바꿔도 멈추지 않습니다.", "휴대폰에서 Google 로그인이 됩니다."],
+      vi: ["240 bông hoa mỗi điện, trong 24 bình.", "Tượng Thời Luân Kim Cang mượt hơn.", "Bầu trời đêm sắc nét trên điện thoại.", "Đổi đồ họa không còn bị đứng hình.", "Đăng nhập Google trên điện thoại đã hoạt động."],
+      th: ["ดอกไม้ 240 ดอกต่อวิหาร ในแจกัน 24 ใบ", "พระรูปกาลจักรเรียบเนียนขึ้น", "ท้องฟ้ากลางคืนคมชัดบนโทรศัพท์", "เปลี่ยนกราฟิกโดยไม่ค้าง", "ลงชื่อเข้าใช้ Google บนโทรศัพท์ได้แล้ว"],
+    },
+  },
+  {
     date: '2026-12-07',
     items: {
       en: ["The Kalachakra Hall, behind the Guanyin Hall.", "A taps-per-second gauge under the “Tap fast” button.", "Vajrapani now stands in 西密苑.", "Fruit trees bear 20 fruit; the planter earns 10 merit for each one picked.", "Fewer crashes on phones.", "iPhone sound plays even with the silent switch on."],

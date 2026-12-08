@@ -88,19 +88,32 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
       slots.push({ x: tx, y: top + ty + 0.035, z: tz, pile: TIER_PILE });
     }
   };
-  // Left to right: candle [stand stand] [4 vases] bowl, the seven chalices behind it [4 vases] [stand stand] candle: the
-  // fruit and vases measured in from the ends
+  // Left to right: candle [stand stand] [12 vases] tray, bowl, the seven chalices behind it, tray [12 vases] [stand stand]
+  // candle: the fruit and vases measured in from the ends
   const end = length / 2;
   for (const s of [-1, 1]) for (const d of [0.72, 1.3]) stand(x + s * (end - d), z + 0.08); // (the plates clear the candles and each other)
 
-  // Eight vases, two rows of two each side of the middle, empty (flowers come from the flower beds)
+  // Twenty-four vases (VASES), twelve each side between the fruit stands and the perfume tray: four across and three
+  // deep, the middle row on a red-lacquer step and the back row on a higher one (like the chalices'), so the back bunches
+  // show over the front ones from where one kneels. Empty here: flowers come from the flower beds (offerings.ts).
+  const lacquer = mat(0x9c1f17, { roughness: 0.35 });
   const vases: { x: number; y: number; z: number }[] = [];
   const vg: THREE.BufferGeometry[] = [];
+  const VASE_D = [1.8, 2.1, 2.4, 2.7], VASE_ROWS = [{ dz: 0.02, h: 0 }, { dz: -0.27, h: 0.1 }, { dz: -0.55, h: 0.2 }]; // (in from the ends; 30 cm apart: a full bunch is ~26 cm across)
   for (const s of [-1, 1]) {
-    const row: { x: number; y: number; z: number }[] = [];
-    for (const dz of [-0.42, -0.12]) for (const d of [1.88, 2.1]) row.push({ x: x + s * (end - d), y: top + VASE_H, z: z + dz });
-    row.sort((a, b) => a.x - b.x);
-    for (const v of row) { vg.push(vaseGeometry().clone().translate(v.x, top, v.z)); vases.push(v); }
+    const cx = x + s * (end - (VASE_D[0] + VASE_D[3]) / 2), w = VASE_D[3] - VASE_D[0] + 0.28;
+    for (const r of VASE_ROWS) {
+      if (r.h) { // the step under this row, running to the table's back edge
+        const back = zc - D / 2 + 0.04, front = z + r.dz + 0.14;
+        g.add(box(w, r.h, front - back, lacquer, cx, top, (front + back) / 2, false));
+        g.add(box(w + 0.02, 0.012, 0.01, gold, cx, top + r.h - 0.012, front, false)); // gilt front edge
+      }
+      for (const d of VASE_D) {
+        const v = { x: x + s * (end - d), y: top + r.h + VASE_H, z: z + r.dz };
+        vg.push(vaseGeometry().clone().translate(v.x, top + r.h, v.z));
+        vases.push(v);
+      }
+    }
   }
   vases.sort((a, b) => a.x - b.x || a.z - b.z);
   const vaseMesh = new THREE.Mesh(mergeGeometries(vg)!, mat(0x8fb8a4, { roughness: 0.22, metalness: 0.05 }));
@@ -111,7 +124,6 @@ export function buildOfferingTable(ctx: WorldContext, hallId: string, x: number,
   // 供水: seven gilt chalices in a row behind the incense bowl, on a low red-lacquer step with gilt edges (so they stand
   // clear of the bowl, seen from the front). Empty here: their water is the hall's (offerings.ts), a fifth fuller for
   // every jug poured along them.
-  const lacquer = mat(0x9c1f17, { roughness: 0.35 });
   const STEP_W = 1.96, STEP_D = 0.24, STEP_H = 0.2, STEP_Z = z - 0.5, GAP = 0.28; // (the chalices 23 cm across: 28 cm apart, clear of the bowl in front and the vases either side)
   g.add(box(STEP_W, STEP_H, STEP_D, lacquer, x, top, STEP_Z, false));
   g.add(box(STEP_W + 0.02, 0.012, STEP_D + 0.01, gold, x, top + STEP_H - 0.004, STEP_Z, false)); // gilt top edge

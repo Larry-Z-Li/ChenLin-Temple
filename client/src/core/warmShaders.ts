@@ -19,8 +19,9 @@ const LOT = 24; // things asked for at a time (most share a shader already built
  * graphics up as hung. A black screen at the start of the flight in, and again after every reload.)
  * `onProgress`: 0–1, as it goes. `around`: each lot is asked for inside it (things set another way just for that moment,
  * for the shaders of that variant, and put back before anything is drawn: so it can run with the temple on screen).
+ * `inPlay`: with the temple being played, a frame drawn after each lot that built something.
  */
-export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, skip?: ReadonlySet<THREE.Object3D>, onProgress?: (f: number) => void, around: (ask: () => void) => void = (ask) => ask()) {
+export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, skip?: ReadonlySet<THREE.Object3D>, onProgress?: (f: number) => void, around: (ask: () => void) => void = (ask) => ask(), inPlay = false) {
   const gl = renderer.getContext();
   const programs = (renderer.info.programs ?? []) as unknown as Program[];
   const known = new Set(programs);
@@ -37,8 +38,12 @@ export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Sc
   let sliceAt = performance.now();
   for (let i = 0; i < things.length; i += LOT) {
     if (gl.isContextLost()) return;
+    const these = things.slice(i, i + LOT);
     try {
-      around(() => renderer.compile(lot(things.slice(i, i + LOT)), camera, scene));
+      around(() => renderer.compile(lot(these), camera, scene));
+      // (in play, `around` another graphics level: compile left each material on that level's shader, which some don't
+      // check again by themselves; picked afresh at the next draw, from the ones each already has, nothing built)
+      if (inPlay) for (const o of these) for (const m of [(o as Drawable).material].flat() as { needsUpdate: boolean }[]) if (m) m.needsUpdate = true;
     } catch (e) {
       // (the graphics lost mid-lot: three's compile throws 'shaderSource must be an instance of WebGLShader', and the
       // start said it couldn't open; the loss's own handler reloads the page, game.ts. Anything else is a real fault)
@@ -59,7 +64,10 @@ export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Sc
       }
     }
     onProgress?.(Math.min(1, (i + LOT) / things.length));
-    if (performance.now() - sliceAt > 30) { // (the loading screen keeps moving)
+    if (inPlay && fresh.length) { // (in play: a frame drawn after every lot that built something, so it's hitches, not one freeze)
+      await new Promise<void>((r) => requestAnimationFrame(() => void nextTask().then(r)));
+      sliceAt = performance.now();
+    } else if (performance.now() - sliceAt > 30) { // (the loading screen keeps moving)
       await nextTask();
       sliceAt = performance.now();
     }

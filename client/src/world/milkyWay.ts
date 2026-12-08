@@ -17,15 +17,17 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   // ---- the Milky Way: ESO's 360° panorama (ESO/S. Brunier, CC BY 4.0) wrapped round the sky ----
   // It's in galactic coordinates (the band along its middle, the core at its centre): turned so the core stands low
   // in the north, above the halls, and the band climbs the sky on a slant. Added over our dark sky; night only.
-  // A phone starts with the half-size copy, quick to come; and three shrinks it once more to the phone's picture cap
-  // (core/phoneMemory.ts: 1024 across, 512 on low), which over a whole sky is soft: a quarter of a computer's sharpness.
-  // So the first night it's seen there, a sharp copy takes its place (sharpen, below): KTX2, kept on the chip in its own
-  // compressed kind, a quarter of plain pixels' memory and not shrunk by the cap. On high the full 4096 (11 MB of
-  // graphics memory: what a computer shows, which keeps its own as plain pixels, 43 MB); on medium 2048 (3 MB: what the
-  // soft one took, at twice its sharpness). Low keeps the soft one: the phones shortest of memory.
-  const pano = firstTexture(assetUrl('sky', isTouchDevice ? 'milkyway-eso.2k.jpg' : 'milkyway-eso.jpg'));
+  // A computer shows the full 4096 as plain pixels (43 MB of graphics memory). A phone can't: three shrinks a plain
+  // picture to its cap (core/phoneMemory.ts: 1024 across, 512 on low), and over a whole sky that's slush (512 across
+  // 360°: some eight times softer than the screen). So a phone shows only a sharp copy, KTX2, kept on the chip in its
+  // own compressed kind (a quarter of plain pixels' memory, not shrunk by the cap): the full 4096 on high and medium
+  // (11 MB: what a computer shows), 2048 on low (3 MB, the phones shortest of memory). Asked for the first night seen,
+  // out of the flight in (sharpen, below); the band fades in when it's come. The plain half-size copy only for a chip
+  // that keeps no compressed pictures, or if neither server had the sharp one.
+  const pano = isTouchDevice ? new THREE.Texture() : firstTexture(assetUrl('sky', 'milkyway-eso.jpg'));
   pano.colorSpace = THREE.SRGBColorSpace;
   pano.wrapS = THREE.RepeatWrapping;
+  let shown = isTouchDevice ? 0 : 1, arrived = !isTouchDevice; // (a phone's band: none till its picture has come, then faded in)
   // (looked up per pixel from the direction, not from the sphere's own UVs, so it doesn't smear where they pinch
   // at the sphere's poles, and with the seam-free trick for the wrap-around)
   const band = new THREE.ShaderMaterial({
@@ -71,23 +73,27 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   scene.add(dome);
   const bandFull = new THREE.Color(0.75, 0.75, 0.75); // its brightness at full night
 
-  // (a phone's sharp copy: asked for once, the first night seen, and not in the flight in, where a phone's memory is tightest)
+  // (a phone's picture: asked for once, the first night seen, and not in the flight in, where a phone's memory is tightest)
   const builtAt = performance.now();
   let sharpAsked = !isTouchDevice;
   const sharpen = () => {
     sharpAsked = true;
-    const level = graphicsLevel();
-    if (level === 'low') return;
-    const url = assetUrl('sky', level === 'high' ? 'milkyway-eso.ktx2' : 'milkyway-eso.2k.ktx2'), own = ownServerUrl(url);
+    const url = assetUrl('sky', graphicsLevel() === 'low' ? 'milkyway-eso.2k.ktx2' : 'milkyway-eso.ktx2'), own = ownServerUrl(url);
     queueLoad(async () => { // (a big download: in its turn)
-      // (null: a chip that keeps no compressed pictures, the soft one stays; from the CDN and it failed: from our own server)
+      // (null: a chip that keeps no compressed pictures; from the CDN and it failed: from our own server)
       const t = await (loadCompressedPicture(url)?.catch(() => (own ? loadCompressedPicture(own) : null)) ?? null)?.catch(() => null);
-      if (!t) return;
-      t.wrapS = THREE.RepeatWrapping;
-      t.needsUpdate = true;
-      band.uniforms.uMap.value = t;
-      band.uniforms.uFlip.value = 1;
-      pano.dispose();
+      if (t) {
+        t.wrapS = THREE.RepeatWrapping;
+        t.needsUpdate = true;
+        band.uniforms.uMap.value = t;
+        band.uniforms.uFlip.value = 1;
+      } else { // (the plain half-size copy after all: soft, but a sky)
+        const soft = firstTexture(assetUrl('sky', 'milkyway-eso.2k.jpg'));
+        soft.colorSpace = THREE.SRGBColorSpace;
+        soft.wrapS = THREE.RepeatWrapping;
+        band.uniforms.uMap.value = soft;
+      }
+      arrived = true;
     });
   };
 
@@ -125,9 +131,10 @@ export function buildMilkyWay(scene: THREE.Object3D) {
 
   return {
     update(night: number, time: number) {
-      band.uniforms.uColor.value.copy(bandFull).multiplyScalar(night);
-      dome.visible = night > 0.01;
-      if (!sharpAsked && dome.visible && performance.now() - builtAt > 20000) sharpen();
+      if (arrived && shown < 1) shown = Math.min(1, shown + 1 / 150); // (a phone's band fades in over a few seconds once its picture is in)
+      band.uniforms.uColor.value.copy(bandFull).multiplyScalar(night * shown);
+      dome.visible = night * shown > 0.01;
+      if (!sharpAsked && night > 0.01 && performance.now() - builtAt > 20000) sharpen();
       field.update(night, time);
     },
   };

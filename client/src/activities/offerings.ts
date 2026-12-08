@@ -2,7 +2,7 @@ import { PERFUME_ON_TABLE } from '../buildings/offeringTable';
 import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import * as THREE from 'three';
 import {
-  FLOWER_REGROW_MS, FLOWERS_PER_VASE, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, offeringLive,
+  FLOWER_REGROW_MS, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, offeringLive,
   type Anim, type Flower, type Fruit, type Offering,
 } from '../../../shared/protocol';
 import { isTreeSeed } from '../../../shared/garden';
@@ -13,7 +13,7 @@ import { getLocale, t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Hud } from '../ui/hud';
-import { buildBouquets, flowerColour, type FlowerPlant } from '../world/flowerBeds';
+import { flowerColour, vaseBouquets, type FlowerPlant } from '../world/flowerBeds';
 import type { FruitSpot, Orchard } from '../world/vegetation';
 import { pour as pourSound } from '../audio/sfx';
 import { PERFUME_TINTS, perfumeBottleKit } from './perfumeKit';
@@ -891,19 +891,7 @@ export class Offerings {
     vis.bouquets = [];
     const vases = vis.table.vases;
     if (!vases?.length) return; // (no vases: the flowers are offered all the same, just not drawn)
-    // a flower's spot fills the vases round-robin: spot % vases = its vase, spot / vases = which stem in it (up to
-    // FLOWERS_PER_VASE). The stems make a dome: one in the middle, then rings of 6, 10 and 13 further out and a little
-    // lower, so a vase fills out into a full arrangement as people add to it. Past the first ring only the blooms are
-    // drawn (the leaves are hidden among them anyway): a full hall stays cheap.
-    const n = vases.length, RINGS = [1, 6, 10, 13], RADII = [0, 0.035, 0.07, 0.1];
-    const items = [...vis.flowers.values()].filter((f) => f.vase < n * FLOWERS_PER_VASE).map((f) => {
-      const v = vases[f.vase % n], stem = Math.floor(f.vase / n);
-      let ring = 0, i = stem;
-      while (ring < RINGS.length - 1 && i >= RINGS[ring]) (i -= RINGS[ring]), ring++;
-      const a = (i / RINGS[ring]) * Math.PI * 2 + (f.vase % n) * 0.7 + ring * 0.4, r = RADII[ring];
-      return { kind: f.flower, x: v.x + Math.cos(a) * r, y: v.y + 0.02 - ring * 0.02, z: v.z + Math.sin(a) * r, yaw: (f.vase % n) * 2.4 + stem * 1.3, bloomOnly: ring >= 2 };
-    });
-    vis.bouquets = buildBouquets(items);
+    vis.bouquets = vaseBouquets(vases, vis.flowers.values());
     const layers = (vis.fruitMesh ?? vis.waterMesh)?.layers; // (on the hall's interior layer, like the rest of its table: see interiorCull)
     for (const m of vis.bouquets) (layers && m.layers.mask !== layers.mask && (m.layers.mask = layers.mask), this.ctx.scene.add(m));
   }

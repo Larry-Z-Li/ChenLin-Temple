@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Flower } from '../../../shared/protocol';
+import { FLOWERS_PER_VASE, type Flower } from '../../../shared/protocol';
 import type { WorldContext } from '../core/context';
 import { mulberry32, noise2, type Rng } from '../core/math';
 import { applyNightLight } from './lightPool';
@@ -921,4 +921,21 @@ export function buildBouquets(items: { kind: FlowerKind; x: number; y: number; z
     mesh.name = p === 0 ? 'bouquets-blooms' : 'bouquets-leaves';
     return mesh;
   });
+}
+
+/** The bunches in a table's vases (activities/offerings.ts; dev/hallMocks.ts ?flowers=N), from each offered flower's spot. */
+export function vaseBouquets(vases: { x: number; y: number; z: number }[], flowers: Iterable<{ flower: Flower; vase: number }>): THREE.InstancedMesh[] {
+  // a flower's spot fills the vases round-robin: spot % vases = its vase, spot / vases = which stem in it (up to
+  // FLOWERS_PER_VASE). The stems make a dome: one in the middle, then rings of 6, 10 and 13 further out and a little
+  // lower, so a vase fills out into a full arrangement as people add to it. Past the first ring only the blooms are
+  // drawn (the leaves are hidden among them anyway): a full hall stays cheap.
+  const n = vases.length, RINGS = [1, 6, 10, 13], RADII = [0, 0.035, 0.07, 0.1];
+  const items = [...flowers].filter((f) => f.vase < n * FLOWERS_PER_VASE).map((f) => {
+    const v = vases[f.vase % n], stem = Math.floor(f.vase / n);
+    let ring = 0, i = stem;
+    while (ring < RINGS.length - 1 && i >= RINGS[ring]) (i -= RINGS[ring]), ring++;
+    const a = (i / RINGS[ring]) * Math.PI * 2 + (f.vase % n) * 0.7 + ring * 0.4, r = RADII[ring];
+    return { kind: f.flower, x: v.x + Math.cos(a) * r, y: v.y + 0.02 - ring * 0.02, z: v.z + Math.sin(a) * r, yaw: (f.vase % n) * 2.4 + stem * 1.3, bloomOnly: ring >= 2 };
+  });
+  return buildBouquets(items);
 }

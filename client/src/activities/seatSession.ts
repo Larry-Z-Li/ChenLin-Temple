@@ -269,6 +269,12 @@ export class SeatSession {
     player.setAnchorAnim(this.pose());
   }
 
+  /** At rest where you are (on the cushion or bench, or on your feet, with what's in hand), never part-way through a
+   * prostration or a bow; null when not seated or standing at practice. */
+  restPose(): Anim | null {
+    return this.seat || this.standing ? this.pose() : null;
+  }
+
   /** The pose for what's in hand now. */
   private pose(): Anim {
     const kind = this.kind();

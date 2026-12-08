@@ -494,6 +494,14 @@ export class LightPool {
     try { ask(); } finally { this.slots.forEach((s, i) => (s.light.visible = was[i])); }
   }
 
+  /** `ask` run as if `n` real lights were in use (the count low or high graphics keep, see setActive), then as it was:
+   * for building that level's shaders ahead, with nothing drawn in between and no lamp let go. */
+  asIfActive(n: number, ask: () => void) {
+    const was = this.slots.map((s) => s.light.visible);
+    this.slots.forEach((s, i) => (s.light.visible = this.on && i < n));
+    try { ask(); } finally { this.slots.forEach((s, i) => (s.light.visible = was[i])); }
+  }
+
   private level(l: Lamp) {
     return l.intensity * (1 + 0.9 * this.night); // lamplight carries further after dark
   }

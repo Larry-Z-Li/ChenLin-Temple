@@ -2,6 +2,8 @@
 # its layout saved in client/public/mock/kalachakra/saved.json), each piece reduced to its share of the triangles and its
 # picture to its size, and written as one .glb (then: node scripts/ktx2-model.mjs, for the game's KTX2 copy).
 #   blender -b --python scripts/bake-kalachakra.py -- <pieces dir> <out.glb> <full|lod>
+# The pieces must come from their originals welded first (imported with merge_vertices, then reduced): reduced as glTF
+# splits them, at every texture seam, each patch shrank on its own and the lotus throne came out in torn shards.
 # The mock's frame is three.js's (y up, z to the front); Blender's is z up, y to the back: every placement is turned from
 # the one to the other. The garment is bent here as the mock bends it (shapeDrape), the feet's figures mirrored as there.
 import bpy, bmesh, json, math, os, sys
@@ -17,7 +19,8 @@ SHARE = {
     'full': {'figure': (110000, 2048), 'platform': (12000, 1024), 'red-corpse': (14000, 1024), 'white-corpse': (14000, 1024),
              'white-head': (10000, 512), 'red-head': (10000, 512), 'yellow-head': (10000, 512), 'consort-head': (10000, 512), 'drape': (4000, 512)},
     # (the throne's petals are thin shells: at 1500 the light copy's lotus broke into shards, seen from 20 m on; the heads, small that far off, give it theirs)
-    'lod': {'figure': (14000, 512), 'platform': (6000, 256), 'red-corpse': (1400, 256), 'white-corpse': (1400, 256),
+    # (the corpses' thin limbs broke into shards at 1400: the light copy is also what shows while the full one comes)
+    'lod': {'figure': (14000, 512), 'platform': (6000, 256), 'red-corpse': (3000, 256), 'white-corpse': (3000, 256),
             'white-head': (700, 256), 'red-head': (700, 256), 'yellow-head': (700, 256), 'consort-head': (700, 256), 'drape': (400, 256)},
 }[KIND]
 

@@ -1,6 +1,8 @@
 /**
  * Dev page (npm run dev → http://localhost:5173/hall-mocks.html?hall=chengjiu):
- * one real hall interior via buildHall. Default 成就苑; ?hall=… & optional ?lang=…, ?view=outside for its front, ?lod=light for the statues' light copies
+ * one real hall interior via buildHall. Default 成就苑; ?hall=… & optional ?lang=…, ?view=outside for its front, ?lod=light for the statues' light copies,
+ * ?flowers=N for N flowers in the table's vases, ?table=d,h for an eye on the table (d m in front, h m above its top),
+ * ?cam=x,y,z,tx,ty,tz for an eye and its target placed from the table
  * Deity name buttons open the cultivation-scoped 梵唄 list for that statue.
  */
 import * as THREE from 'three';
@@ -26,6 +28,8 @@ import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Hud } from '../ui/hud';
 import '../styles.css';
+import { FLOWERS, MAX_FLOWERS_PER_HALL } from '../../../shared/protocol';
+import { vaseBouquets } from '../world/flowerBeds';
 
 const params = new URLSearchParams(location.search);
 const hallId = params.get('hall') || 'chengjiu';
@@ -75,6 +79,9 @@ const ctx: WorldContext = {
 
 const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
 buildHall(ctx, def, models, thangkas);
+// ?flowers=N: the table's vases with N flowers in them, filled as the game fills them (?flowers=240: a full table)
+const flowerCount = Math.min(MAX_FLOWERS_PER_HALL, Number(params.get('flowers')) || 0), vases = ctx.offeringTables[0]?.vases;
+if (flowerCount && vases) for (const m of vaseBouquets(vases, Array.from({ length: flowerCount }, (_, i) => ({ flower: FLOWERS[i % 9], vase: i })))) scene.add(m);
 
 // 光明燈 walls (visual only — no net / wish UI). Placed at the mock origin with the hall.
 if (def.kind === 'hall') {
@@ -164,6 +171,21 @@ const lookDoor = () => placeEye(0, hd - 1.5, 0, 0);
 const lookOutside = () => placeEye(0, hd + 9, 0, hd);
 if (params.get('view') === 'outside') lookOutside();
 else lookAltar();
+// ?table=d,h: the eye d m in front of the offering table and h m above its top, on it (?table=1.3,-0.05: kneeling at it)
+const tv = params.get('table')?.split(',').map(Number), tb = ctx.offeringTables[0];
+if (tv?.length === 2 && tb) {
+  const dx = -tb.x, dz = hd * 0.2 - tb.z, l = Math.hypot(dx, dz) || 1;
+  camera.position.set(tb.x + (dx / l) * tv[0], tb.y + tv[1], tb.z + (dz / l) * tv[0]);
+  controls.target.set(tb.x, tb.y, tb.z);
+  controls.update();
+}
+// ?cam=x,y,z,tx,ty,tz: the eye and what it looks at, in metres from the middle of the offering table's top
+const cv = params.get('cam')?.split(',').map(Number);
+if (cv?.length === 6 && tb) {
+  camera.position.set(tb.x + cv[0], tb.y + cv[1], tb.z + cv[2]);
+  controls.target.set(tb.x + cv[3], tb.y + cv[4], tb.z + cv[5]);
+  controls.update();
+}
 
 altarBtn.onclick = lookAltar;
 doorBtn.onclick = lookDoor;

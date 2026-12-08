@@ -3,7 +3,7 @@ import { cacheSunShadow } from './core/shadowCache';
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
 import type { Flower, Fruit } from '../../shared/protocol';
-import { FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_MEETING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX, WORLDS } from '../../shared/protocol';
+import { ANIMS, type Anim, FLAG_CIRCLE, FLAG_CLOUD, FLAG_INCENSE, FLAG_INCENSE_LIT, FLAG_LISTENING, FLAG_MEETING, FLAG_TRAIL_SHIFT, FLAG_WATER, FLAG_WHEEL, SNAPSHOT_HZ, WHEEL_MAX, WORLDS } from '../../shared/protocol';
 import { VIEW_R_OUT } from '../../shared/view';
 import { Circumambulation } from './activities/circumambulation';
 import { CircleWalk } from './activities/circleWalk';
@@ -311,6 +311,32 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     writeBreadcrumb();
   };
   applyGraphics();
+  // Another level picked (by hand, or by Auto): its shaders built first, a few at a time with the temple still drawn at
+  // the old level, then switched to. Switching outright built every one of them in the one frame: a phone on Low that
+  // had never built the sun's shadow variants froze ten seconds on High. (Only two things change a shader between
+  // levels: the sun's shadows, and how many real lights there are; the rest is values, or things shown and hidden.)
+  let gfxWant = 0, gfxSwitching = false;
+  const asLevel = (level: 'high' | 'medium' | 'low', ask: () => void) => {
+    const shadows = level === 'high', was = [renderer.shadowMap.enabled, sky.sun.castShadow, sky.wide.visible] as const;
+    renderer.shadowMap.enabled = sky.sun.castShadow = shadows;
+    sky.wide.visible = shadows && !isTouchDevice;
+    try { lights.asIfActive(level === 'low' ? 4 : 8, ask); } finally { [renderer.shadowMap.enabled, sky.sun.castShadow, sky.wide.visible] = was; }
+  };
+  const changeGraphics = (say = false) => {
+    const want = ++gfxWant, level = graphicsLevel();
+    gfxSwitching = true;
+    const slow = say ? setTimeout(() => gfxSwitching && hud.toast(t('settings.preparing'), 4000), 500) : 0; // (only if it takes a moment)
+    void (async () => {
+      try {
+        await warmShaders(renderer, scene, camera, level === 'low' ? new Set<THREE.Object3D>(ctx.detailMeshes) : undefined, undefined, (ask) => asLevel(level, ask), true);
+      } catch { /* (the graphics lost meanwhile: the page's own handler takes it from there; else switched all the same) */ }
+      if (want !== gfxWant) return; // (another picked meanwhile: that one's turn)
+      clearTimeout(slow);
+      applyGraphics();
+      gfxSwitching = false;
+      void warmOthers(true); // (this level's other variants, the lights on or off, the lamps' night ones: as at the start)
+    })();
+  };
 
   // ---------- Systems ----------
   const input = new Input();
@@ -383,7 +409,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     onOffer: (kind) => offerings.offer(kind),
     onBow: () => bow(),
     onBeadStep: (dir) => mala.step(dir),
-    onGraphics: () => applyGraphics(),
+    onGraphics: () => changeGraphics(true),
   });
   // an update's reload: keep where you stand (in the temple, not in the model gallery) to come straight back to it
   hud.beforeReload = () => {
@@ -812,6 +838,17 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // things as they are now (the start page, the flight in); the other variants of each (the hall lights on or off, the
   // lamps' night versions clear of the fog) once the start page shows, with the temple on screen: they were a third of
   // the loading screen's time. Still no freeze at dusk or in a hall, built long before either comes.
+  /** The shaders of the variants not on screen now (the hall lights on or off, the lamps' night versions clear of the
+   * fog), at this graphics level: a pass at a time. `inPlay`: after a level switch, the temple being played. */
+  async function warmOthers(inPlay: boolean, lit = lights.isOn, clear = nightGlow.clear) {
+    const t0 = performance.now(), skip = graphicsLevel() === 'low' ? new Set<THREE.Object3D>(ctx.detailMeshes) : undefined, want = gfxWant;
+    for (const [on, night] of [[!lit, clear], [lit, !clear], [!lit, !clear]] as const) {
+      if (renderer.getContext().isContextLost() || want !== gfxWant) return; // (another level picked meanwhile: its own)
+      await warmShaders(renderer, scene, camera, skip, undefined, (ask) => nightGlow.asIf(night, () => lights.asIf(on, ask)), inPlay);
+      if (isTouchDevice) await new Promise((r) => setTimeout(r, 1500));
+    }
+    if (import.meta.env.DEV) console.info(`[shaders] the other variants built in ${Math.round(performance.now() - t0)} ms`);
+  }
   patchBreadcrumb({ step: 'shaders' });
   bootT.shaders = performance.now();
   writeBreadcrumb();
@@ -822,15 +859,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     // (on a phone, not in the start page's first seconds: there it doubled the shaders in under a second while the temple
     // was still being sent in, and the strong iPhones on High lost their graphics just then, the reports say; so a few
     // seconds on, a pass at a time. After a start whose graphics were lost (gentleStart): not here at all, built as needed)
-    if (!gentleStart) setTimeout(async () => { // (once the loading screen's circle has closed: main.ts)
-      const t0 = performance.now();
-      for (const [on, night] of [[!lit, clear], [lit, !clear], [!lit, !clear]] as const) {
-        if (renderer.getContext().isContextLost()) return;
-        await warmShaders(renderer, scene, camera, skip, undefined, (ask) => nightGlow.asIf(night, () => lights.asIf(on, ask)));
-        if (isTouchDevice) await new Promise((r) => setTimeout(r, 1500));
-      }
-      if (import.meta.env.DEV) console.info(`[shaders] the other variants built on the start page in ${Math.round(performance.now() - t0)} ms`);
-    }, isTouchDevice ? 6000 : 1200);
+    if (!gentleStart) setTimeout(() => void warmOthers(false, lit, clear), isTouchDevice ? 6000 : 1200); // (once the loading screen's circle has closed: main.ts)
   }
   patchBreadcrumb({ step: 'ready' });
   bootT.ready = performance.now();
@@ -1062,6 +1091,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // ---------- Loop ----------
   const clock = new THREE.Clock();
   let sendAcc = 0, mapAcc = 0, lastSent = '';
+  /** What the avatar shows besides its pose (headphones, incense, the cloud…), as sent with each move. */
+  const moveFlags = () => (chants.playing || caveMeditation.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0) | (seat.liveRoom?.inMeeting ? FLAG_MEETING : 0);
   const intro = new Intro(ctx, camera, player, ridge);
   const lookDir = new THREE.Vector3();
   let landYaw = SPAWN.yaw;
@@ -1121,6 +1152,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     if (seat.liveRoom?.inMeeting) return void ((sagFor = slowFor = easyFor = cpuFor = warmFor = probeFailFor = 0), (trial = null), (fpsHist.length = 0));
     // (a computer's chip being stepped back up, see core/chipFill.ts: the slow frames of those seconds aren't the graphics' doing)
     if (chipFill?.settling) return void (sagFor = slowFor = 0);
+    // (another graphics level's shaders being built, a few at a time: those seconds' hitches aren't the level's doing)
+    if (gfxSwitching) return void (sagFor = slowFor = easyFor = cpuFor = warmFor = 0);
     // Any graphics: drop the render resolution a step when the frame rate sags, raise it again when
     // there's room. Only once it's at 1× does desktop 'auto' fall back to low graphics.
     if (span <= 2) {
@@ -1186,7 +1219,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
             holdFor = probeFailFor = 0;
             beginHighProbe();
             setSessionGraphics('high');
-            applyGraphics();
+            changeGraphics();
             hud.renderGraphics();
           }
         } else {
@@ -1197,7 +1230,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
             probeDone = true;
             setSessionGraphics('low');
             endHighProbe(false);
-            applyGraphics();
+            changeGraphics();
             hud.renderGraphics();
             hud.toast(t('settings.autoLow'));
           } else if (holdFor >= holdNeed) {
@@ -1222,7 +1255,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       settings.autoMedium = true;
       setSessionGraphics('medium');
       saveSettings();
-      applyGraphics();
+      changeGraphics();
       hud.renderGraphics();
       hud.toast(t('settings.autoMedium'));
       playedFor = 0; // (medium judged afresh, from when the rebuild's freeze has passed)
@@ -1232,7 +1265,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     settings.autoHigh = false;
     setSessionGraphics('low');
     saveSettings();
-    applyGraphics();
+    changeGraphics();
     hud.renderGraphics();
     hud.toast(t('settings.autoLow'));
   };
@@ -1586,7 +1619,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     sendAcc += dt;
     if (sendAcc >= 1 / SNAPSHOT_HZ) {
       sendAcc = 0;
-      const flags = (chants.playing || caveMeditation.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0) | (seat.liveRoom?.inMeeting ? FLAG_MEETING : 0);
+      const flags = moveFlags();
       const tr = player.transform(flags), key = tr.join(',');
       if (key !== lastSent && net.sendMove(tr)) lastSent = key; // (not before the server's welcome: it would be lost)
     }
@@ -1642,6 +1675,18 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
 
   /** Go online (others start seeing you) — only once you're standing at the gate. */
   net.on('welcome', () => (lastSent = '')); // (re)connected: tell everyone where we are at once
+  // Hidden (the phone locked, another app or tab): the page stops, and everyone else saw the last pose sent held till
+  // the connection went, minutes later (a locked iPhone still answers the server's pings): a player frozen on their
+  // knees mid-prostration, or walking on the spot. So as it hides, one last move with a pose at rest: on the cushion or
+  // bench, on your feet. Back, the next move is the real one again.
+  const RESTLESS = new Set<Anim>(['walk', 'run', 'bow', 'kneelBow', 'sitBow', 'crossBow', 'reach', 'offerUp', 'pCrown', 'pMouth', 'pHeart', 'pKneelUp', 'pDown', 'pUp', 'pForehead', 'pFlat', 'pFlatHands', 'pRise', 'pPush']);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || phase !== 'play') return;
+    const tr = player.transform(moveFlags());
+    if (!RESTLESS.has(ANIMS[tr[4]])) return;
+    tr[4] = ANIMS.indexOf(seat.restPose() ?? 'idle');
+    if (net.sendMove(tr)) lastSent = ''; // (sent again as it really is, the moment it's back)
+  });
   function join() {
     if (!joinAs) return;
     net.connect(joinAs.name, joinAs.color);

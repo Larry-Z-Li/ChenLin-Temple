@@ -162,10 +162,11 @@ export const FLOWERS = ['peony', 'chrysanthemum', 'camellia', 'iris', 'hydrangea
 export type Flower = (typeof FLOWERS)[number];
 /** A plant whose flowers were picked blooms again after this long. */
 export const FLOWER_REGROW_MS = 15 * 60 * 1000;
-/** Each hall's table has eight vases. */
-/** Stems one vase holds: offered flowers fill the 8 vases evenly, a stem in each, then a second… (80 a hall) */
-export const FLOWERS_PER_VASE = 10; // (eighty a hall in its eight vases; it was thirty a vase)
-export const MAX_FLOWERS_PER_HALL = 8 * FLOWERS_PER_VASE;
+/** Each hall's table has this many vases (buildings/offeringTable.ts: twelve either side). */
+export const VASES = 24;
+/** Stems one vase holds: offered flowers fill the vases evenly, a stem in each, then a second… */
+export const FLOWERS_PER_VASE = 10; // (it was thirty a vase in eight vases, then ten)
+export const MAX_FLOWERS_PER_HALL = VASES * FLOWERS_PER_VASE; // 240, as many as the fruit (MAX_FRUIT_PER_HALL)
 /** A plant's id: `<bed>:<plant>` (the flower garden's bed, and the plant's place in it). */
 export const FLOWER_ID_RE = /^(\d{1,2}):(\d{1,4})$/;
 
