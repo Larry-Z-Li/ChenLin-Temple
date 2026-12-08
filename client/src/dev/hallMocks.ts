@@ -1,14 +1,19 @@
 /**
  * Dev page (npm run dev → http://localhost:5173/hall-mocks.html?hall=chengjiu):
  * one real hall interior via buildHall. Default 成就苑; ?hall=… & optional ?lang=…, ?view=outside for its front, ?lod=light for the statues' light copies
+ * Deity name buttons open the cultivation-scoped 梵唄 list for that statue.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { ChantPanel } from '../activities/chantPanel';
 import { HallLanterns } from '../activities/hallLanterns';
 import type { LanternBlessing } from '../activities/lanternBlessing';
+import { ChantPlayer } from '../audio/chantPlayer';
 import { buildHall } from '../buildings/hall';
 import { updateStatueDetail } from '../buildings/statue';
+import { updateThangkas } from '../buildings/thangka';
+import { DEITIES } from '../config/deities';
 import { HALLS } from '../config/layout';
 import { loadModelMap, loadThangkas } from '../content/manifest';
 import type { WorldContext } from '../core/context';
@@ -20,6 +25,7 @@ import { DEFAULT_LOCALE, getLocale, LOCALES, onLocaleChange, setLocale, t, type 
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Hud } from '../ui/hud';
+import '../styles.css';
 
 const params = new URLSearchParams(location.search);
 const hallId = params.get('hall') || 'chengjiu';
@@ -81,7 +87,19 @@ const altarBtn = document.getElementById('altar') as HTMLButtonElement;
 const doorBtn = document.getElementById('door') as HTMLButtonElement;
 const nightBtn = document.getElementById('night') as HTMLButtonElement;
 const langSel = document.getElementById('lang') as HTMLSelectElement;
+const chantsEl = document.getElementById('chants') as HTMLElement;
 const hallsEl = document.getElementById('halls') as HTMLElement;
+const uiEl = document.getElementById('ui') as HTMLElement;
+
+const chants = new ChantPlayer();
+const chantPanel = new ChantPanel(uiEl, chants);
+void chants.init();
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && chantPanel.isOpen) {
+    e.preventDefault();
+    chantPanel.show(false);
+  }
+});
 
 langSel.replaceChildren(
   ...Object.entries(LOCALES).map(([code, { label }]) => {
@@ -104,6 +122,17 @@ const paintChrome = () => {
   doorBtn.textContent = zh ? '門口' : 'Door';
   nightBtn.textContent = night ? (zh ? '日' : 'Day') : (zh ? '夜' : 'Night');
   langSel.value = getLocale();
+  // Second row: 「梵唄 · 聖號」 — opens that deity's scoped chant list (same as cultivation).
+  const chantLabel = t('hud.chants');
+  chantsEl.replaceChildren(
+    ...def.deities.map((id) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = `${chantLabel} · ${t(DEITIES[id].nameKey as I18nKey)}`;
+      b.onclick = () => (chantPanel.isOpen ? chantPanel.show(false) : chantPanel.showForDeity(id));
+      return b;
+    }),
+  );
   hallsEl.replaceChildren(
     ...HALLS.filter((h) => h.kind === 'hall').map((h) => {
       const a = document.createElement('a');
@@ -186,6 +215,7 @@ renderer.setAnimationLoop((t) => {
   last = t;
   const time = t * 0.001;
   for (const u of ctx.updaters) u(dt, time);
+  updateThangkas(dt, camera.position); // (same as game.ts: paintings load when the eye comes near)
 
   if (held.size) {
     // Keep yaw from the orbit look when the mouse moved; keys turn on top of that.
@@ -212,5 +242,6 @@ renderer.setAnimationLoop((t) => {
 
   if (params.get('lod') !== 'light') updateStatueDetail(dt, camera.position); // (the full statues near, as in the game; ?lod=light keeps the light copies)
   controls.update();
+  chants.update(dt);
   renderer.render(scene, camera);
 });

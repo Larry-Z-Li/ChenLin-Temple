@@ -7,15 +7,6 @@
         "en": "Avalokiteśvara (four-armed)",
         "zh-Hant": "四臂觀音"
       },
-      "slot": 3
-    },
-    {
-      "file": "avalokiteshvara-eleven-faced.webp",
-      "hall": "guanyin",
-      "title": {
-        "en": "Avalokiteśvara (eleven-faced)",
-        "zh-Hant": "十一面觀音"
-      },
       "slot": 9
     },
     {
@@ -34,7 +25,7 @@
         "en": "Cintāmaṇicakra Avalokiteśvara (gold on black)",
         "zh-Hant": "如意輪觀音（金線）"
       },
-      "slot": 2
+      "slot": 8
     },
     {
       "file": "avalokiteshvara-padmapani.webp",
@@ -87,16 +78,17 @@
       "title": {
         "en": "Avalokiteśvara with retinue",
         "zh-Hant": "觀音與眷屬"
-      }
-    },
-    {
-      "file": "avalokiteshvara-thousand-armed.webp",
-      "hall": "guanyin",
-      "title": {
-        "en": "Thousand-armed Avalokiteśvara",
-        "zh-Hant": "千手千眼觀音"
       },
       "slot": 1
+    },
+    {
+      "file": "avalokiteshvara-thousand-armed-gold.webp",
+      "hall": "guanyin",
+      "title": {
+        "en": "Thousand-armed Avalokiteśvara (gold)",
+        "zh-Hant": "千手觀音（金）"
+      },
+      "slot": 2
     },
     {
       "file": "avalokiteshvara-four-armed-red.webp",
@@ -230,16 +222,16 @@
     },
     {
       "file": "manjushri-snow-lion.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on snow lion",
         "zh-Hant": "文殊騎獅"
       },
-      "slot": 1
+      "slot": 3
     },
     {
       "file": "yamantaka.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Yamāntaka",
         "zh-Hant": "大威德金剛"
@@ -247,17 +239,17 @@
       "slot": 6
     },
     {
-      "file": "manjushri-blue.webp",
-      "hall": "guoxue",
+      "file": "manjushri-torana.webp",
+      "hall": "wenshu",
       "title": {
-        "en": "Mañjuśrī (navy ground)",
-        "zh-Hant": "文殊菩薩（藍底）"
+        "en": "Mañjuśrī on torana throne",
+        "zh-Hant": "文殊菩薩（寶座）"
       },
       "slot": 4
     },
     {
       "file": "manjushri-red-retinue.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī with Avalokiteśvara and Vajrapāṇi",
         "zh-Hant": "文殊菩薩三怙主（紅底）"
@@ -266,7 +258,7 @@
     },
     {
       "file": "manjushri-retinue.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī with retinue",
         "zh-Hant": "文殊菩薩眷屬圖"
@@ -275,7 +267,7 @@
     },
     {
       "file": "manjushri-lion-retinue.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on lion with retinue",
         "zh-Hant": "文殊菩薩騎獅（眷屬）"
@@ -539,15 +531,6 @@
       "slot": 8
     },
     {
-      "file": "avalokiteshvara-thousand-armed-attendants.webp",
-      "hall": "baosheng",
-      "title": {
-        "en": "Thousand-armed Avalokiteśvara with attendants",
-        "zh-Hant": "千手觀音與眷屬"
-      },
-      "slot": 5
-    },
-    {
       "file": "marici-sow-face.webp",
       "hall": "baosheng",
       "title": {
@@ -572,15 +555,6 @@
         "zh-Hant": "愛染明王（金線）"
       },
       "slot": 3
-    },
-    {
-      "file": "buddha-palace-mandala.webp",
-      "hall": "yangsheng",
-      "title": {
-        "en": "Buddha palace mandala",
-        "zh-Hant": "佛國壇城"
-      },
-      "slot": 4
     },
     {
       "file": "kalachakra-mandala-4.webp",
@@ -654,7 +628,7 @@
     },
     {
       "file": "buddha-eyes-1.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Buddha eyes (red)",
         "zh-Hant": "佛眼（紅）"
@@ -663,7 +637,7 @@
     },
     {
       "file": "buddha-eyes-2.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Buddha eyes (blue)",
         "zh-Hant": "佛眼（藍）"
@@ -672,7 +646,7 @@
     },
     {
       "file": "manjushri-five-buddhas.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Mañjuśrī with Five Wisdom Buddhas",
         "zh-Hant": "文殊菩薩與五方佛"
@@ -681,7 +655,7 @@
     },
     {
       "file": "shakyamuni-disciples.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha with two disciples",
         "zh-Hant": "釋迦牟尼佛與二弟子"
@@ -690,7 +664,7 @@
     },
     {
       "file": "shakyamuni-red.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha (red ground)",
         "zh-Hant": "釋迦牟尼佛（紅底）"
@@ -699,7 +673,7 @@
     },
     {
       "file": "shakyamuni-blue.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha (navy ground)",
         "zh-Hant": "釋迦牟尼佛（藍底）"
@@ -708,7 +682,7 @@
     },
     {
       "file": "samantabhadra.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Samantabhadra on white elephant",
         "zh-Hant": "普賢菩薩"
@@ -731,20 +705,20 @@
         "en": "Avalokiteśvara amid peonies",
         "zh-Hant": "四臂觀音（牡丹）"
       },
-      "slot": 8
-    },
-    {
-      "file": "manjushri-six-armed.webp",
-      "hall": "guoxue",
-      "title": {
-        "en": "Manjuśrī (six-armed)",
-        "zh-Hant": "文殊菩薩（六臂）"
-      },
       "slot": 3
     },
     {
+      "file": "manjushri-yamari.webp",
+      "hall": "wenshu",
+      "title": {
+        "en": "Yamāntaka (Mañjuśrī Yamāri)",
+        "zh-Hant": "文殊焰魔敌"
+      },
+      "slot": 1
+    },
+    {
       "file": "simhamukha.webp",
-      "hall": "guoxue",
+      "hall": "wenshu",
       "title": {
         "en": "Siṃhamukhā",
         "zh-Hant": "獅面空行母"
@@ -834,14 +808,6 @@
       }
     },
     {
-      "file": "amitayus-peony.webp",
-      "hall": "chengjiu",
-      "title": {
-        "en": "Amitāyus amid peonies",
-        "zh-Hant": "無量壽佛（牡丹）"
-      }
-    },
-    {
       "file": "vairocana.webp",
       "hall": "dongmi",
       "title": {
@@ -875,7 +841,7 @@
         "en": "Kṣitigarbha on lion throne",
         "zh-Hant": "地藏王菩薩（獅座）"
       },
-      "slot": 2
+      "slot": 4
     },
     {
       "file": "ksitigarbha-gold-standing.webp",
@@ -884,7 +850,7 @@
         "en": "Kṣitigarbha (gold on black)",
         "zh-Hant": "地藏王菩薩（金線）"
       },
-      "slot": 4
+      "slot": 2
     },
     {
       "file": "vajrasattva.webp",
@@ -958,13 +924,6 @@
       }
     },
     {
-      "file": "acala-garuda.webp",
-      "title": {
-        "en": "Acala with Garuda",
-        "zh-Hant": "不動明王（迦樓羅）"
-      }
-    },
-    {
       "file": "acala-retinue.webp",
       "title": {
         "en": "Acala with retinue",
@@ -989,7 +948,7 @@
     },
     {
       "file": "manjushri-peony.webp",
-      "hall": "wenshu",
+      "hall": "xukongzang",
       "title": {
         "en": "Mañjuśrī amid peonies",
         "zh-Hant": "文殊菩薩（牡丹）"
@@ -1092,13 +1051,6 @@
       }
     },
     {
-      "file": "avalokiteshvara-thousand-armed-gold.webp",
-      "title": {
-        "en": "Thousand-armed Avalokiteśvara (gold)",
-        "zh-Hant": "千手觀音（金）"
-      }
-    },
-    {
       "file": "padmasambhava-portrait.webp",
       "title": {
         "en": "Padmasambhava",
@@ -1113,27 +1065,13 @@
       }
     },
     {
-      "file": "vajra-mandala-lotus.webp",
-      "title": {
-        "en": "Vajra mandala (lotus)",
-        "zh-Hant": "金剛曼荼羅（蓮）"
-      }
-    },
-    {
       "file": "buddha-palace-mandala-alt.webp",
-      "hall": "wenshu",
       "title": {
         "en": "Buddha palace mandala",
         "zh-Hant": "佛宮曼荼羅"
       },
-      "slot": 10
-    },
-    {
-      "file": "bhaisajyaguru-pure-land.webp",
-      "title": {
-        "en": "Medicine Buddha Pure Land",
-        "zh-Hant": "藥師佛淨土"
-      }
+      "hall": "baosheng",
+      "slot": 5
     },
     {
       "file": "marici-standing-sow.webp",
@@ -1170,7 +1108,9 @@
       "title": {
         "en": "Parṇaśavarī",
         "zh-Hant": "葉衣佛母"
-      }
+      },
+      "hall": "xukongzang",
+      "slot": 10
     },
     {
       "file": "marici-boar-ride.webp",
@@ -1184,13 +1124,6 @@
       "title": {
         "en": "Five Jambhalas",
         "zh-Hant": "五姓財神"
-      }
-    },
-    {
-      "file": "kurukulla-standing.webp",
-      "title": {
-        "en": "Kurukullā",
-        "zh-Hant": "作明佛母"
       }
     },
     {
@@ -1318,12 +1251,12 @@
     },
     {
       "file": "thirty-five-buddhas-palace.webp",
-      "hall": "wenshu",
       "title": {
         "en": "Thirty-five Confession Buddhas",
         "zh-Hant": "三十五佛"
       },
-      "slot": 9
+      "hall": "yangsheng",
+      "slot": 4
     },
     {
       "file": "green-tara-twenty-one-gold.webp",
@@ -1407,13 +1340,6 @@
       }
     },
     {
-      "file": "vaishravana-mandala.webp",
-      "title": {
-        "en": "Vaiśravaṇa mandala",
-        "zh-Hant": "毘沙門天壇城"
-      }
-    },
-    {
       "file": "vaishravana-torana.webp",
       "title": {
         "en": "Vaiśravaṇa under torana",
@@ -1478,7 +1404,9 @@
       "title": {
         "en": "Padmasambhava amid peonies (gold on black)",
         "zh-Hant": "蓮花生大士（牡丹·金線）"
-      }
+      },
+      "hall": "xukongzang",
+      "slot": 9
     },
     {
       "file": "white-tara-lion-throne-alt.webp",
@@ -1524,27 +1452,27 @@
     },
     {
       "file": "manjushri-floral-circle.webp",
-      "hall": "guoxue",
       "title": {
         "en": "Mañjuśrī in floral circle",
         "zh-Hant": "文殊菩薩（花環）"
       },
+      "hall": "wenshu",
       "slot": 10
     },
     {
-      "file": "manjushri-torana.webp",
+      "file": "manjushri-blue.webp",
       "title": {
-        "en": "Mañjuśrī on torana throne",
-        "zh-Hant": "文殊菩薩（寶座）"
+        "en": "Mañjuśrī (navy ground)",
+        "zh-Hant": "文殊菩薩（藍底）"
       }
     },
     {
       "file": "manjushri-torana-gold.webp",
-      "hall": "guoxue",
       "title": {
         "en": "Mañjuśrī on torana throne (gold on black)",
         "zh-Hant": "文殊菩薩（寶座·金線）"
       },
+      "hall": "wenshu",
       "slot": 9
     }
   ]

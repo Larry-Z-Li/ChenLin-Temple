@@ -1,12 +1,24 @@
 import { saveSettings, settings } from '../config/settings';
-import { audioAltUrl, audioUrl, loadChants, type AudioEntry, type ListFolder } from '../content/manifest';
+import { audioAltUrl, audioUrl, loadChantLibrary, type AudioCatalog, type AudioEntry, type ListFolder } from '../content/manifest';
 import { damp } from '../core/math';
 import { audioCtx, elementGain } from './sfx';
 
-/** Chant playback. Runs alongside silence / beads / sutra reading. */
+/** A top-level section of the 梵唄 panel: chants, or rituals. */
+export type ChantSection = {
+  id: 'chants' | 'rituals';
+  /** i18n key for the section heading */
+  titleKey: 'chant.section.chants' | 'chant.section.rituals';
+  folders: ListFolder[];
+};
+
+export type ChantTrack = AudioEntry & { section: ChantSection['id'] };
+
+/** Chant + ritual playback. Runs alongside silence / beads / sutra reading. */
 export class ChantPlayer {
-  /** The chants, in the list's order: those in no folder, then folder by folder (so next and previous go down the list as shown). */
-  tracks: AudioEntry[] = [];
+  /** Flat list in panel order: chants (by folder), then rituals (by folder). */
+  tracks: ChantTrack[] = [];
+  sections: ChantSection[] = [];
+  /** @deprecated Prefer `sections`; kept as the union of section folders for older callers. */
   folders: ListFolder[] = [];
   index = -1;
   /** Repeat the current chant (on by default: a mantra goes round and round). */
@@ -41,11 +53,30 @@ export class ChantPlayer {
   }
 
   async init() {
-    const { folders, items } = await loadChants();
-    const at = new Map(folders.map((f, i) => [f.id, i]));
-    const rank = (e: AudioEntry) => at.get(e.folder ?? '') ?? -1;
-    this.folders = folders;
-    this.tracks = [...items].sort((a, b) => rank(a) - rank(b)); // (a stable sort: each folder's stay in the order given)
+    const lib = await loadChantLibrary();
+    const pack = (id: ChantSection['id'], titleKey: ChantSection['titleKey'], cat: AudioCatalog): ChantSection & { tracks: ChantTrack[] } => ({
+      id,
+      titleKey,
+      folders: cat.folders,
+      tracks: cat.items.map((e) => ({ ...e, section: id })),
+    });
+    const a = pack('chants', 'chant.section.chants', lib.chants);
+    const b = pack('rituals', 'chant.section.rituals', lib.rituals);
+    this.sections = [a, b].filter((s) => s.tracks.length > 0).map(({ id, titleKey, folders }) => ({ id, titleKey, folders }));
+    // Panel order: deity by deity; under each, rituals first then chants (flat — no kind headers).
+    const folderById = new Map<string, ListFolder>();
+    for (const f of [...a.folders, ...b.folders]) if (!folderById.has(f.id)) folderById.set(f.id, f);
+    this.folders = [...folderById.values()];
+    const byFolder = (tracks: ChantTrack[], folder: string | undefined) => tracks.filter((tr) => (tr.folder ?? '') === (folder ?? ''));
+    const ordered: ChantTrack[] = [];
+    for (const f of this.folders) {
+      ordered.push(...byFolder(b.tracks, f.id), ...byFolder(a.tracks, f.id));
+    }
+    ordered.push(...byFolder(b.tracks, undefined).filter((tr) => !tr.folder), ...byFolder(a.tracks, undefined).filter((tr) => !tr.folder));
+    // (items whose folder id isn't in either catalogue still appear, after the named folders)
+    const seen = new Set(ordered);
+    for (const tr of [...b.tracks, ...a.tracks]) if (!seen.has(tr)) ordered.push(tr);
+    this.tracks = ordered;
     this.changed();
   }
 
@@ -114,11 +145,19 @@ export class ChantPlayer {
     }
   }
 
+  /** While set (the chant panel opened for one deity, in cultivation), the tracks that next and prev, and a chant's end, move among. */
+  scope: number[] | null = null;
   next() {
-    this.play(this.index + 1);
+    this.step(1);
   }
   prev() {
-    this.play(this.index - 1);
+    this.step(-1);
+  }
+  private step(dir: 1 | -1) {
+    const sc = this.scope;
+    if (!sc?.length) return this.play(this.index + dir);
+    const at = sc.indexOf(this.index);
+    this.play(sc[(at < 0 ? 0 : at + dir + sc.length) % sc.length]);
   }
 
   setVolume(v: number) {

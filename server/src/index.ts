@@ -1463,9 +1463,25 @@ async function createWorld(W: number): Promise<World> {
   const own = ({ owner: _o, reports: _r, ...w }: StoredWish): Wish => (w.anon ? { ...w, name: '' } : w);
   /** Only once the saved lanterns are in may we save: saving after a failed load would wipe them. */
   let wishesLoaded = false;
+  // (2026-12: 國學殿's id became wenshu, and the old wenshu, 虛空藏殿, xukongzang. Lanterns saved under the old ids are
+  // renamed once, as they're first loaded by a server that knows the new ones: none were hung under the new ids before
+  // it. A marker for each world stops a second run, which would move the south hall's on to the south-east; the list
+  // as it was is kept beside it for 60 days.)
+  const HALL_RENAME: Record<string, string> = { wenshu: 'xukongzang', guoxue: 'wenshu' }, RENAMED = `migrated-hall-ids-2026-12.w${W}`;
   for (let attempt = 1; attempt <= 5 && !wishesLoaded; attempt++) {
     try {
-      const list = JSON.parse((await store.load(WISHES_KEY)) ?? '[]') as StoredWish[];
+      const raw = (await store.load(WISHES_KEY)) ?? '[]', list = JSON.parse(raw) as StoredWish[];
+      const rename = !(await store.load(RENAMED)) && !(await store.load('migrated-hall-ids-2026-12'));
+      let moved = 0;
+      if (rename) for (const w of list) { const to = w?.board ? HALL_RENAME[w.board] : undefined; if (to) (w.board = to as StoredWish['board']), moved++; }
+      if (rename) { // (the marker even with none to move: any hung from now on are under the new ids)
+        if (moved) {
+          await store.save(`${WISHES_KEY}.before-hall-rename`, raw, 60 * 86400);
+          await store.save(WISHES_KEY, JSON.stringify(list));
+        }
+        await store.save(RENAMED, new Date().toISOString());
+        console.log(`[world ${W}] hall ids renamed on ${moved} saved lanterns`);
+      }
       for (const w of list) if (w && typeof w.id === 'string' && Date.now() - w.at < wishTtlMs(w.board === 'hall' ? 'baosheng' : w.board)) wishes.set(w.id, w.board === 'hall' ? { ...w, board: 'baosheng' } : w); // the first wall was baosheng's
       wishesLoaded = true;
       console.log(`[world ${W}] loaded ${wishes.size} wish lanterns from ${store.kind}`);

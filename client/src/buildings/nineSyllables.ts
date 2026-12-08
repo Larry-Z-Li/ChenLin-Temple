@@ -8,8 +8,8 @@ import { COURT_CARPET, HALLS, PLATFORM_H, hallYaw } from '../config/layout';
  * character follows the roof's curve so it never sinks into the tiles. Same map is used on the temple map.
  */
 export const NINE_SYLLABLE_ON_HALL: Record<string, string> = {
-  wenshu: '者', // 杜門
-  guoxue: '前', // 景門
+  xukongzang: '者', // 杜門
+  wenshu: '前', // 景門
   dizang: '兵', // 死門
   zangmi: '列', // 驚門
   dongmi: '鬥', // 傷門
@@ -27,11 +27,11 @@ export const NINE_SYLLABLE_ARTICLE: Record<string, string> = {
   yangsheng: '01.lin', // 臨
   dizang: '02.bin', // 兵
   dongmi: '03.dou', // 鬥
-  wenshu: '04.Zhe', // 者
+  xukongzang: '04.Zhe', // 者
   guanyin: '06.Zhen', // 陣
   zangmi: '07.lie', // 列
   caishen: '08.zai', // 在
-  guoxue: '09.qian', // 前
+  wenshu: '09.qian', // 前
 };
 export const NINE_SYLLABLE_MIDDLE_ARTICLE = '05.Jie'; // 皆
 /** Shared so qimen.one can tell traffic came from the Chenlin temple (九字 doors + lander). */
