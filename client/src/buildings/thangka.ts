@@ -6,6 +6,13 @@ import { box, cylinder, mat } from './materials';
 import { hallAt, viewThrough } from '../core/interiorCull';
 
 const loader = new THREE.TextureLoader();
+/**
+ * Computers: a painting fetched and unpacked off the page (an ImageBitmap, flipped as it's unpacked), so sending it to
+ * the graphics chip is a plain copy. Sent as a photo it cost 25-90 ms a painting on the page (the browser converted,
+ * and often unpacked again, the 700 × 1024 picture there and then): walking into a hall, several in one frame, the
+ * spikes in the walk log of 2026-12-07. (Phones keep the photo: they shrink it through a canvas first, below.)
+ */
+const bitmaps = !isTouchDevice && typeof createImageBitmap === 'function' ? new THREE.ImageBitmapLoader().setCrossOrigin('anonymous').setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none' }) : null;
 /** On a phone a painting is drawn at most this many pixels on its long side (a scroll 2.3 m tall needs no more; the
  * full 1280 × 1900 is some 13 MB of graphics memory each). */
 const PHONE_MAX_PX = 768;
@@ -13,6 +20,18 @@ const PHONE_MAX_PX = 768;
 const paintings = new Map<string, Promise<THREE.Texture>>();
 function painting(file: string) {
   let p = paintings.get(file);
+  if (!p && bitmaps) {
+    p = new Promise<ImageBitmap>((resolve, reject) => bitmaps.load(assetUrl('thangkas', file), resolve, undefined, reject)).then((bmp) => {
+      const tex = new THREE.Texture(bmp as unknown as HTMLImageElement);
+      tex.flipY = false; // (flipped already)
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+      return tex;
+    });
+    p.catch(() => paintings.delete(file));
+    paintings.set(file, p);
+  }
   if (!p) {
     p = new Promise<THREE.Texture>((resolve, reject) => loader.load(assetUrl('thangkas', file), resolve, undefined, reject)).then(async (tex) => {
       const img = tex.image as HTMLImageElement;

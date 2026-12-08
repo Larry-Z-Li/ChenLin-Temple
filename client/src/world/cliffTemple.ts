@@ -8,7 +8,7 @@ import { addLamp } from './lightPool';
 import { nightGlow } from './nightGlow';
 import { nameBoard } from '../buildings/signs';
 import { getLocale, inscription, t } from '../i18n';
-import { dzongKit, NORTH_PATH, NORTH_TEMPLE, ntIn, ntOut } from './cliffTempleDzong';
+import { dzongKit, NORTH_HOUSE, NORTH_PATH, NORTH_TEMPLE, WING_DROP, ntIn, ntOut } from './cliffTempleDzong';
 import { firstTexture } from '../core/loadQueue';
 import { assetUrl } from '../content/manifest';
 
@@ -44,7 +44,7 @@ export const TERRACE = { x0: 80.5, z0: -28, z1: -13.6, y: 37, bay: { x0: 76.8, x
  */
 const COURT: [number, number][] = (() => {
   const N = NORTH_TEMPLE, T = TERRACE, w = NORTH_PATH.half + 1, ps: [number, number][] = [[T.x0, T.z0], [T.x0, T.z1]];
-  for (const [x, z] of [[N.x0 - 2, N.z0 - 1.8], [N.x1 + 1.6, N.z0 - 1.8], [N.x1 + 1.6, N.z1 + 0.9], [N.x0 - 2, N.z1 + 0.9]]) ps.push(ntOut(x, z));
+  for (const [x, z] of [[N.x0 - 2, N.z0 - 1.8], [NORTH_HOUSE.x1 + 1.6, N.z0 - 1.8], [NORTH_HOUSE.x1 + 1.6, N.z1 + 0.9], [N.x0 - 2, N.z1 + 0.9]]) ps.push(ntOut(x, z)); // (on past the temple's north end round the house there, NORTH_HOUSE)
   for (const [x, z] of NORTH_PATH.pts) for (const o of [-w, w]) if (x > T.x0 + 0.5) ps.push([x, z + o]);
   // the hull (monotone chain), then cut to the bay's side
   ps.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -86,6 +86,7 @@ const terraceOut = (lx: number, lz: number) => {
 function northTempleTop(lx: number, lz: number): number | null {
   const N = NORTH_TEMPLE, [x, z] = ntIn(lx, lz), W = NORTH_PATH, L = W.landing;
   if (x > N.x0 && x < N.x1 && z > N.z0 && z < N.z1) return N.top;
+  { const H = NORTH_HOUSE; if (x > H.x0 && x < H.x1 && z > H.z0 && z < H.z1) return H.top; if (Math.abs(z - (H.walls.z0 + H.walls.z1) / 2) < 1.4 && x >= H.x1 && x < H.x1 + 0.5) return N.step.top; }
   if (Math.abs(z - N.path.cz) < N.path.half && x > N.step.x0 && x <= N.x0) return N.step.top;
   if (lx > L.x0 && lx < L.x1 && lz > L.z0 && lz < L.z1) return L.top;
   let d = Infinity;
@@ -186,6 +187,20 @@ export function cliffTempleGround(lx: number, lz: number, h: number) {
     const run = 7 + 3 * (0.5 + 0.5 * nz(lx * 0.2, lz * 0.2)), bay = 1.2 * nz(lx * 0.35 + 4, lz * 0.35 + 9) * smoothstep(0, 3, e);
     y = Math.max(y, e <= 0 ? Math.max(h, r.top) : lerp(h, Math.max(h, r.top), fall(e - bay, run)));
   }
+  // the rock that stood up past the terrace's east edge, along the temple (asked for at world −234.4, 39.6, −82.4: removed):
+  // under the terrace's floor there, falling away to the gorge
+  if (lx > COURT_BOX.x0 - 12 && lx < COURT_BOX.x1 + 12 && lz > COURT_BOX.z0 - 12 && lz < COURT_BOX.z1 + 16) {
+    const [x, z] = ntIn(lx, lz), z0 = NORTH_TEMPLE.z1 + 0.9;
+    const k = smoothstep(84, 88, x) * (1 - smoothstep(113, 116, x)) * smoothstep(z0 - 0.5, z0 + 0.3, z);
+    if (k > 0 && terraceOut(lx, lz) > 0) y = Math.min(y, lerp(y, TERRACE.y - 0.6 - 0.9 * Math.max(0, z - z0), k));
+  }
+  // the level cut into the hill for the house's west section (NORTH_HOUSE.wing), 3 m over the terrace: under its podium
+  // and a little round it, its walls sheer (built up where the ground fell short)
+  if (lx > COURT_BOX.x0 && lx < COURT_BOX.x1 + 20 && lz > COURT_BOX.z0 - 24 && lz < COURT_BOX.z1 + 12) {
+    const H = NORTH_HOUSE, G = H.wing, [x, z] = ntIn(lx, lz);
+    const e = Math.hypot(Math.max(H.x0 - 0.9 - x, 0, x - H.x1 - 0.9), Math.max(G.z0 - 0.9 - z, 0, z - H.z0));
+    if (e < 0.8) y = lerp(G.ground, y, smoothstep(0, 0.8, e));
+  }
   // the terrace behind the tower: level, cut down into the rock (built up in the bay), its walls sheer
   if (lx > COURT_BOX.x0 - 1 && lx < COURT_BOX.x1 + 1 && lz > COURT_BOX.z0 - 1 && lz < COURT_BOX.z1 + 1) {
     const e = terraceOut(lx, lz);
@@ -194,7 +209,7 @@ export function cliffTempleGround(lx: number, lz: number, h: number) {
   return y;
 }
 /** The rock under the new wings: [tall wing's platform extension east, right wing's mound]. */
-const MOUNDS = [{ x0: 63, x1: 73.5, z0: -12.4, z1: -5.8, top: 37 }];
+const MOUNDS = [{ x0: 63, x1: 73.5, z0: -12.4, z1: -5.8, top: 37 - WING_DROP }];
 
 /** On any of its ground (the platform and its faces, the stair and its flank), give or take `margin` m: plants keep off. */
 export function onCliffTemple(lx: number, lz: number, margin = 0) {
@@ -202,6 +217,7 @@ export function onCliffTemple(lx: number, lz: number, margin = 0) {
   if (lx > P.x0 - 9 - margin && lx < P.x1 + 9 + margin && lz > P.zb - margin && lz < P.zf + 13 + margin) return true;
   if (lx > 50 - margin && lx < 97 + margin && lz > P.zb - margin && lz < 14 + margin) return true; // (the new wings' rock)
   if (terraceOut(lx, lz) < 3 + margin) return true; // (the terrace behind the tower, and its walls)
+  { const H = NORTH_HOUSE, [x, z] = ntIn(lx, lz); if (x > H.x0 - 3 - margin && x < H.x1 + 3 + margin && z > H.wing.z0 - 3 - margin && z < H.z0 + margin) return true; } // (the cut for the house's west section)
   if (lx < WAY_BOX.x0 - margin || lx > WAY_BOX.x1 + margin || lz < WAY_BOX.z0 - margin || lz > WAY_BOX.z1 + margin) return false;
   return nearWay(lx, lz).edge < 5 + margin;
 }
@@ -285,7 +301,7 @@ export function buildCliffTemple(ctx: WorldContext) {
   // round its edge, at the foot of its rock walls and along the rim on its east
   {
     const T = TERRACE, B = T.bay, N = NORTH_TEMPLE, y = N.floor, S = 2.3, sh = 0.025;
-    const underPlinth = (x: number, z: number) => { const [u, v] = ntIn(x, z); return u > N.x0 + 0.1 && u < N.x1 - 0.1 && v > N.z0 + 0.1 && v < N.z1 - 0.1; };
+    const underPlinth = (x: number, z: number) => { const [u, v] = ntIn(x, z), H = NORTH_HOUSE; return (u > N.x0 + 0.1 && u < N.x1 - 0.1 && v > N.z0 + 0.1 && v < N.z1 - 0.1) || (u > H.x0 + 0.1 && u < H.x1 - 0.1 && v > H.wing.z0 + 0.1 && v < H.z1 - 0.1); };
     /** A flat stone, its outline convex. */
     const flat = (poly: [number, number][], shade: number) => {
       let a = 0;

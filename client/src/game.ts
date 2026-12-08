@@ -100,6 +100,8 @@ import { warmShaders } from './core/warmShaders';
 import { FrameLog } from './core/frameLog';
 import { ChipFill } from './core/chipFill';
 import { walkLog } from './dev/walkLog';
+import { takeGl, timeGl } from './dev/glTiming';
+import { splitMaterialKinds } from './core/materialKinds';
 import { GradualReveal } from './core/gradualReveal';
 import { viewer } from './core/viewer';
 import { assignInteriors, assignOutside, hallAt, INSIDE_BITS, interiorLayer, isGlow, updateInteriors, updateOutside, viewInto } from './core/interiorCull';
@@ -144,6 +146,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       return new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' });
     }
   })();
+  if (import.meta.env.DEV) timeGl(renderer.getContext() as WebGL2RenderingContext); // (a local run: the graphics calls timed for the walk's log, dev/glTiming.ts)
   initModelLoading(renderer); // (the models' KTX2 textures: transcoded to what this GPU keeps compressed)
   capRendererPictures(renderer); // (a phone: pictures sent no larger than 1024, on low 512, core/phoneMemory.ts)
   // (each new shader's error logs asked for, three's check, are waits on the graphics process: four a shader, hundreds
@@ -1099,6 +1102,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
         gfx: graphicsLevel(), picked: settings.graphics, night: r2(lighting.night), indoors: !!player.indoors, phase: landing ? 'landing' : phase, meeting: !!seat.liveRoom?.inMeeting, panel: !!document.querySelector('.meet:not(.hidden)'),
         deity: !!seat.deityView?.active, hidden: document.hidden, focus: document.hasFocus(), tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, progs: renderer.info.programs?.length ?? 0,
         heap: Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576),
+        ...takeGl(),
       });
     }
     workMs = 0;
@@ -1244,7 +1248,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const frameLog = new FrameLog(renderer.getContext(), () => [`${graphicsLevel()} (${settings.graphics === 'auto' ? 'auto' : 'picked'})`, `night ${lighting.night.toFixed(1)}`, player.indoors ? 'indoors' : 'outdoors', `at ${player.pos.x.toFixed(0)} ${player.pos.z.toFixed(0)}`,
     seat.liveRoom?.inMeeting ? 'in a meeting' : document.querySelector('.meet:not(.hidden)') ? 'meeting panel open' : '', seat.deityView?.active ? 'deity view' : '', `${navigator.hardwareConcurrency ?? '?'} cores`].filter(Boolean).join(' · '),
     (text) => hud.reportProblem(text));
-  slowNote = () => frameLog.note() + (chipFill?.count ? ` · chip filled ${chipFill.count}× (${chipFill.ended || 'on'})` : '');
+  slowNote = () => [frameLog.note(), frameLog.spikeNote()].filter(Boolean).join(' | ') + (chipFill?.count ? ` · chip filled ${chipFill.count}× (${chipFill.ended || 'on'})` : '');
+  // a spike's cause, as far as the game can tell: what it newly sent to the graphics chip over that frame (spikePrev: the
+  // counts the frame before), and what it was at
+  const spikePrev = [0, 0, 0];
+  frameLog.spikeWhat = () => {
+    const m = renderer.info.memory, pr = renderer.info.programs?.length ?? 0, d = [m.textures - spikePrev[0], m.geometries - spikePrev[1], pr - spikePrev[2]];
+    return [d[0] > 0 ? `pictures +${d[0]}` : '', d[1] > 0 ? `meshes +${d[1]}` : '', d[2] > 0 ? `shaders +${d[2]}` : '', phase !== 'play' ? phase : landing ? 'landing' : ''].filter(Boolean).join(', ');
+  };
   const chipFill = isTouchDevice || (import.meta.env.DEV && location.search.includes('nofill')) ? null : new ChipFill();
   /** The device itself holds frames to ~30 (Low Power Mode, a hot phone), as the dry frames found; null: not looked yet. */
   let phoneCapped: boolean | null = null;
@@ -1349,8 +1360,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     reveal.after();
     frameLog.drawEnd();
   };
+  let kindsGeo = -1;
   const frame = (now: number) => {
     frameLog.call();
+    spikePrev[0] = renderer.info.memory.textures, spikePrev[1] = renderer.info.memory.geometries, spikePrev[2] = renderer.info.programs?.length ?? 0;
     if (stall) {
       // (with the JS heap before and after: a big drop during the gap means it was garbage collection)
       const heap = ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576;
@@ -1528,6 +1541,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     offerings.update(dt);
     planted.update(dt);
     blessing.update(dt);
+    // (whenever new meshes have come in: their stand-in materials for instanced and skinned kinds, core/materialKinds.ts)
+    if (renderer.info.memory.geometries !== kindsGeo) { kindsGeo = renderer.info.memory.geometries; splitMaterialKinds(scene); }
     lap('lights, culling, activities');
     remotes.update(dt, camera);
     lap('other players');

@@ -170,7 +170,9 @@ for (const [i, img] of (json.images ?? []).entries()) {
   const ext = img.mimeType === 'image/png' && !opaque ? 'png' : 'jpg', src = join(tmp, `in${i}.${img.mimeType === 'image/png' ? 'png' : 'jpg'}`), dst = join(tmp, `out${i}.jpg`);
   if (ext === 'jpg') img.mimeType = 'image/jpeg';
   writeFileSync(src, view(img.bufferView));
-  const size = baseImages.has(i) ? +baseArg : +otherArg;
+  // (never made bigger: a picture already under its size keeps its own, as a model of many pieces has, each its own size)
+  const own = Math.max(...[...execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', src]).toString().matchAll(/pixel(?:Width|Height): (\d+)/g)].map((m) => +m[1]));
+  const size = Math.min(baseImages.has(i) ? +baseArg : +otherArg, own || Infinity);
   execFileSync('sips', ['-Z', String(size), '-s', 'format', ext === 'png' ? 'png' : 'jpeg', ...(ext === 'png' ? [] : ['-s', 'formatOptions', '82']), src, '--out', ext === 'png' ? dst.replace('.jpg', '.png') : dst], { stdio: 'ignore' });
   const data = readFileSync(ext === 'png' ? dst.replace('.jpg', '.png') : dst);
   img.bufferView = push(new Uint8Array(data));

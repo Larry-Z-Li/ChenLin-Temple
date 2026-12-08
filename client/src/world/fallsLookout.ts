@@ -110,7 +110,7 @@ const onNicheDeck = (lx: number, lz: number, m = 0) => { const { u, v } = nicheF
  * before it. East of the cliff stair's foot the cliff stands further out: there the ledge reaches out on the rock as
  * far as the deck's front (`deckU1` on), and the deck ends against it.)
  */
-const HUNG = { s: 11.67, t: -6.75, level: 25, u0: -8.6, u1: 8.2, v0: -2.75, v1: 2.45, deck: 5.6, deckU1: 5.7 } as const;
+const HUNG = { s: 11.67, t: -6.75, level: 25, u0: -8.6, u1: 8.2, v0: -2.75, v1: 2.45, deck: 5.6, deckU1: 6.6 } as const; // (deckU1 6.6, the rock's face 1.6 m past the cliff stair's last tread: it stood 0.8 m past, too narrow a way onto it, asked at world −223.4, 9.3, 25.8)
 /** How far outside the hung patio's ledge (0 on it): its middle, and its east end out on the rock as far as the deck's front. */
 const hungLedgeOut = (u: number, v: number) => {
   const H = HUNG, a = Math.hypot(Math.max(0, H.u0 - u, u - H.u1), Math.max(0, H.v0 - v, v - H.v1));
@@ -175,7 +175,7 @@ const HANG2 = hangStair({ pts: ([[-7.5, -10.6], [-4, -10.1], [-0.8, -9.2], [1.8,
  * beams, braced back to the rock and set on legs where it is clear, from the floor (`foot`) up to the lookout's top,
  * railed, its lanterns strung between iron posts as before. A layer: people on the floor walk under it.
  */
-const FRONT = hangStair({ pts: ([[LOOKOUT.stair.s, LOOKOUT.deep + LOOKOUT.stair.run + 0.2], [LOOKOUT.stair.s, LOOKOUT.deep + 4.6], [LOOKOUT.stair.s, LOOKOUT.deep + 0.6], [LOOKOUT.stair.s, LOOKOUT.deep - 0.4]] as [number, number][]).map(([s, t]) => lookoutPoint(s, t)), top: 2, half: 1.1, from: LOOKOUT.stair.foot, to: LOOKOUT.level, carve: false, layer: true });
+const FRONT = hangStair({ pts: ([[LOOKOUT.stair.s, LOOKOUT.deep + LOOKOUT.stair.run + 0.2], [LOOKOUT.stair.s, LOOKOUT.deep + 4.6], [LOOKOUT.stair.s, LOOKOUT.deep + 0.6], [LOOKOUT.stair.s, LOOKOUT.deep - 0.4]] as [number, number][]).map(([s, t]) => lookoutPoint(s, t)), top: 2, half: 1.1, from: LOOKOUT.stair.foot, to: LOOKOUT.level + 0.07, carve: false, layer: true }); // (its landing's planks on the lookout's grass, not level with it: the grass showed through them, asked at world −212.6, 8, 26.1)
 /**
  * The cliff stair, hanging too (the stone stair, its retaining wall and its bank are gone): from the lookout's top by
  * the fall (`s0` + 1.7, level with the walk there) up along the cliff, cut into it where it stands out and out over the
@@ -224,11 +224,8 @@ export const FIRE_PIT = { lx: -58.06, lz: 3.02, face: Math.atan2(1.2, 4), len: 2
 /** Paved walks (falls' frame, from `a` to `b`, `w` wide, at `y`): the steps' heads to the patios, and the patio below to the cliff stair's foot. */
 const WALKS: { a: [number, number]; b: [number, number]; w: number; y: number }[] = [
   { a: lookoutPoint(9, 7.6), b: lookoutPoint(9, 5.0), w: 2.4, y: LOOKOUT.level }, // (the floor's steps to the patio's front)
-  { a: lookoutPoint(13.1, 3.4), b: lookoutPoint(17.6, 3.4), w: 1.6, y: LOOKOUT.level }, // (from its end, round to the cliff stair's foot)
-  // (in past the stair's foot, not beside its lowest treads, and a landing 2 m longer under it: there was no room at its foot,
-  // the rock a metre past its last tread, asked at world −224.3, 9, 26.8)
-  { a: lookoutPoint(17.6, 4.2), b: lookoutPoint(17.6, -1.5), w: 2, y: LOOKOUT.level },
-  { a: lookoutPoint(18.6, -2.6), b: lookoutPoint(14.55, -2.6), w: 2.4, y: LOOKOUT.level },
+  // (the walk from its end round to the cliff stair's foot, and the two on from there in past the foot and under its
+  // lowest treads, taken up: grass all the way to the stair, as asked at world −223.4, 25.8)
   { a: [-32.3, 1.35], b: [-36.1, 1.75], w: 1.8, y: UPPER.level }, // (the cliff stair's head to the patio above)
 ];
 /** Under a patio (with its eaves), or on a walk, give or take `m`. */
@@ -670,6 +667,15 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
         railing(pts);
         for (let q = 0; q <= Math.ceil(Math.abs(vb - va) / 0.4); q++) ring(...fromFrame(HF, ue, lerp(va, vb, q / Math.ceil(Math.abs(vb - va) / 0.4))), 0.24, [hy - 1.5, hy + 2.2]);
       }
+      // (asked for at world -219.8, 24.8, 40.1: the hanging stair's outer railing stopped 0.6 m short of its head, the
+      // ledge's own began a metre on, and between them the grass ran out to the drop) a railing across, from the stair's
+      // last post on its outer side to the ledge railing's first, and its circles
+      const H2 = HANG2, posts2 = Math.round((H2.len - 1.1) / 1.05), k2 = Math.floor(((H2.len - 0.6 - 1) * posts2) / (H2.len - 1.1)), c2 = H2.at(1 + (k2 * (H2.len - 1.1)) / posts2), d2 = H2.half - 0.05;
+      const [ex2, ez2] = [c2.x - c2.tz * d2, c2.z + c2.tx * d2], [sx2, sz2] = fromFrame(HF, ue, gap), gl2 = Math.hypot(sx2 - ex2, sz2 - ez2);
+      const n3 = Math.max(1, Math.round(gl2 / 1.1)), pts2: THREE.Vector3[] = [];
+      for (let q = 0; q <= n3; q++) pts2.push(V(lerp(ex2, sx2, q / n3), hy, lerp(ez2, sz2, q / n3)));
+      railing(pts2);
+      for (let q = 0, m = Math.ceil(gl2 / 0.4); q <= m; q++) ring(lerp(ex2, sx2, q / m), lerp(ez2, sz2, q / m), 0.22, [hy - 1.5, hy + 2.2]);
     }
 
     // red paper lanterns (提灯) on the stairs' walls: on the rock beside the steps, every few metres where it stands high
@@ -732,7 +738,9 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
       if (H === FRONT) return;
       const n = Math.max(1, Math.round((H.len - 0.6) / 3.5)), gap = (H.len - 0.6) / n, nodes: Node[] = [];
       for (let k = 0; k <= n; k++) {
-        const a = 0.3 + k * gap, p = H.at(a), y = H.treadTop(a), nx = p.tz, nz = -p.tx, d = face(p.x, p.z, nx, nz, H.half - 0.1, H.half + 2.2, y + 2.7);
+        // (the first a way up the treads: a post at the very foot stood where people step on, narrowing the stair's mouth,
+        // world (-223.4, 25.8) on the cliff stair, 2026-12-07)
+        const a = k === 0 ? Math.min(1.6, gap * 0.5) : 0.3 + k * gap, p = H.at(a), y = H.treadTop(a), nx = p.tz, nz = -p.tx, d = face(p.x, p.z, nx, nz, H.half - 0.1, H.half + 2.2, y + 2.7);
         if (d !== null) nodes.push({ post: false, at: bracketAnchor(p.x + nx * d, p.z + nz * d, -nx, -nz, y), tread: y });
         else nodes.push({ post: true, at: anchorPost(p.x + nx * (H.half + 0.2), p.z + nz * (H.half + 0.2), y - 0.45, y + HOOK, -nx, -nz), tread: y });
       }

@@ -11,6 +11,9 @@ import { flowerColour } from '../world/flowerBeds';
 import { account } from './account';
 import { h, scrollFade } from './dom';
 import { icon } from './icons';
+import { confirmRestart, confirmSignOut } from './confirm';
+/** On the live site, not this computer's copy (localhost or the local network). */
+const LIVE = typeof location !== 'undefined' && !/^(localhost|127\.|192\.168\.|10\.|\[::1\])/.test(location.hostname);
 
 export type Focus = 'none' | 'beads' | 'sutra' | 'prostrate';
 export type SeatAction = 'beads' | 'sutra' | 'prostrate' | 'stand';
@@ -41,6 +44,12 @@ export class Hud {
   readonly root: HTMLElement;
   private status: HTMLElement;
   private prompt: HTMLElement;
+  /** Under the gold "tap fast" button: a little speedometer of how many taps a second we're making. */
+  private mashMeter: HTMLElement;
+  private mashNum: HTMLElement;
+  private mashTaps: number[] = [];
+  private mashRateShown = -1;
+  private mashFill: Element | null = null;
   private offerBar: HTMLElement;
   private offerBtns: { el: HTMLButtonElement; n: HTMLElement }[] = [];
   private offersShown = '';
@@ -149,7 +158,7 @@ export class Hud {
     // Account: who you're signed in as (with Sign out), or a guest (signing in is on the start screen only).
     const acctInfo = h('span', { class: 'account-who' });
     const acctBtn = h('button', { class: 'seg-btn account-btn', type: 'button' });
-    const resendBtn = h('button', { class: 'seg-btn account-btn', type: 'button', i18n: 'account.resend', onclick: () => void account.resend() });
+    const resendBtn = account.resendButton('seg-btn account-btn');
     const renderAcct = () => {
       const a = account.current;
       acctInfo.textContent = a ? t('account.signedInAs', { name: a.name }) + (a.email ? ` · ${a.email}` : a.google ? ' · Google' : '') + (account.unverified ? ` · ${t('account.unverified')}` : '') : t('account.guestHere');
@@ -159,7 +168,7 @@ export class Hud {
     };
     // (signed out in the temple: back to the start page, to come in again as a guest or someone else; on the start page
     // itself its account row just changes)
-    acctBtn.addEventListener('click', () => void (account.current && account.signOut().then(() => document.body.classList.contains('intro') || location.reload())));
+    acctBtn.addEventListener('click', () => account.current && confirmSignOut(() => void account.signOut().then(() => document.body.classList.contains('intro') || location.reload())));
     renderAcct();
     account.onChange(renderAcct);
     onLocaleChange(renderAcct);
@@ -202,7 +211,7 @@ export class Hud {
         h('div', { class: 'setting-row bug-row' }, h('span', { i18n: 'bug.title' }), h('div', { class: 'seg' }, bugSend), bugText, bugNote),
         // Back to the start menu (in the temple only: the start page is where it goes). The page is loaded afresh, as
         // signing out does: you leave the temple, and come in again by name, robe, hall and server.
-        h('div', { class: 'setting-row start-menu-row' }, h('span', { i18n: 'settings.startMenu' }), h('div', { class: 'seg' }, h('button', { class: 'seg-btn account-btn', type: 'button', i18n: 'settings.toStartMenu', onclick: () => location.reload() }))),
+        h('div', { class: 'setting-row start-menu-row' }, h('span', { i18n: 'settings.startMenu' }), h('div', { class: 'seg' }, h('button', { class: 'seg-btn account-btn', type: 'button', i18n: 'settings.toStartMenu', onclick: () => confirmRestart() }))),
       ),
     );
     // (a phone on its side: both taller than the screen, scrolled; a dark fade at the bottom while there's more below, asked)
@@ -225,6 +234,11 @@ export class Hud {
 
     this.info = h('div', { class: 'info hidden' });
     this.prompt = h('button', { class: 'prompt hidden', onclick: () => cb.onPrompt() });
+    // (an arc filling gold up to ten taps a second, the count in it rounded up, and the unit under it)
+    const dial = h('div', { class: 'mm-dial' });
+    dial.innerHTML = '<svg viewBox="0 0 76 42" aria-hidden="true"><path class="mm-track" d="M8 38 A30 30 0 0 1 68 38" pathLength="100"/><path class="mm-fill" d="M8 38 A30 30 0 0 1 68 38" pathLength="100"/></svg>';
+    this.mashNum = h('b', { class: 'mm-num' }, '0');
+    this.mashMeter = h('div', { class: 'mash-meter hidden', 'aria-hidden': 'true' }, dial, this.mashNum, h('span', { class: 'mm-unit', i18n: 'mash.rate' }));
     // Before a hall's offering table: offer fruit, offer flowers, offer water (G, H, J on a keyboard), each with how
     // much of it you carry; one you've none of is dimmed, and says where to get it when pressed.
     this.offerBar = h('div', { class: 'offer-bar hidden' }, ...([['fruit', 'offer.btnFruit', 'G'], ['flower', 'offer.btnFlowers', 'H'], ['water', 'offer.btnWater', 'J'], ['perfume', 'offer.btnPerfume', 'K']] as const).map(([kind, key, k]) => {
@@ -238,6 +252,7 @@ export class Hud {
     this.wheelOff = h('button', { class: 'prompt wheel-off hidden', onclick: () => cb.onWheelOff() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.gwOff' })); // (red: the way off, apart from the gold "mash E")
     this.circleHint = h('button', { class: 'prompt circle-hint hidden', onclick: () => cb.onCircle?.() }, h('kbd', {}, 'Q'), h('span', { i18n: 'prompt.circle' })); // (a small hint in the stupa court; E stays the incense's)
     onLocaleChange(() => this.centrePair()); // (the pair's words, and so their widths, change)
+    addEventListener('resize', () => document.body.classList.contains('mashing') && this.placeMeter());
     this.toasts = h('div', { class: 'toasts' });
 
     // a line icon over its label (by mouse or touch: no number keys)
@@ -307,7 +322,7 @@ export class Hud {
       ),
     );
 
-    this.root = h('div', { class: 'hud' }, top, this.info, this.prompt, this.standPrompt, this.offerBar, this.wheelOff, this.circleHint, this.seatBar, this.beadBtns, this.bag, quick, this.toasts, this.help, this.settingsPanel);
+    this.root = h('div', { class: 'hud' }, top, this.info, this.prompt, this.mashMeter, this.standPrompt, this.offerBar, this.wheelOff, this.circleHint, this.seatBar, this.beadBtns, this.bag, quick, this.toasts, this.help, this.settingsPanel);
     parent.append(this.root, this.merit); // the drawer outside the HUD layer, so it can sit over the menus' backdrops
     this.renderMusic();
     this.renderFps();
@@ -402,6 +417,7 @@ export class Hud {
   setFps(fps: number, draws: number, pixelRatio?: number, work?: number, tail = '', why = '') {
     if (!settings.showFps) return;
     this.fpsMain.textContent = `${Math.round(fps)} fps · ${draws} draws${pixelRatio ? ` · ${pixelRatio.toFixed(2).replace(/\.?0+$/, '')}×` : ''}${work !== undefined ? ` · ${work.toFixed(1)} ms` : ''}${tail}`;
+    if (LIVE) why = ''; // (on the live site the readout keeps to its figures: what a drop was put down to is for here, asked; still logged and sent in)
     if (this.fpsWhy.textContent !== why) this.fpsWhy.textContent = why; // (`tail`: the graphics chip's time and the cap in force; `why`: what a drop is put down to, see core/frameLog.ts)
   }
 
@@ -457,10 +473,17 @@ export class Hud {
 
   setPrompt(text: string | null, busy = false, mash = false, key = 'E', label = false, gold = false) {
     const was = this.prompt.classList.contains('hidden');
-    if (!text) return void (was || (this.prompt.classList.add('hidden'), this.centrePair())); // (E beside it re-centred alone)
+    if (!text) {
+      this.mashMeter.classList.add('hidden');
+      document.body.classList.remove('mashing');
+      return void (was || (this.prompt.classList.add('hidden'), this.centrePair())); // (E beside it re-centred alone)
+    }
     this.prompt.classList.remove('hidden');
     this.prompt.classList.toggle('busy', busy && !label);
     this.prompt.classList.toggle('mash', mash); // (the great wheel's: gold)
+    if (mash && !document.body.classList.contains('mashing')) this.placeMeter();
+    this.mashMeter.classList.toggle('hidden', !mash);
+    document.body.classList.toggle('mashing', mash); // (the button raised over its meter)
     this.prompt.classList.toggle('gold', gold); // (the deity viewer's: yellow)
     this.prompt.classList.toggle('label', label); // name-only (thangka / mural): no E key
     if (this.prompt.dataset.text === `${busy}|${label}|${key}|${text}`) return void (was && this.centrePair()); // avoid rebuilding every frame (keeps taps reliable)
@@ -504,14 +527,51 @@ export class Hud {
   /** The great wheel's "mash" button: glowing brighter the faster you press (0 … 1). */
   private mashShown = '';
   setMash(level: number) {
+    this.tickMashMeter();
     const v = level.toFixed(2);
     if (v === this.mashShown) return; // (a style write every frame makes the page restyle every frame)
     this.mashShown = v;
     this.prompt.style.setProperty('--mash', v);
   }
 
+  /**
+   * Where the meter and the buttons over it go (as it shows, and on a resize while it shows): the meter 8 px under the
+   * gold button, the button where it always is unless the meter would then be in the hotbar (taller than it looks: an
+   * icon over each label; two rows in a narrow window), then raised to clear it; the red way-off button over the button.
+   */
+  private placeMeter() {
+    const b = document.body, was = b.classList.contains('mashing');
+    b.classList.remove('mashing'); // (the buttons' own places, to start from)
+    const px = (el: Element) => parseFloat(getComputedStyle(el).bottom) || 0;
+    const bar = this.root.querySelector('.quick-actions')?.getBoundingClientRect();
+    const barTop = bar && bar.height ? innerHeight - bar.top : 0;
+    const p = Math.max(px(this.prompt), barTop + 8 + 52 + 8), q = Math.max(px(this.wheelOff), p + 52);
+    b.style.setProperty('--mm-b', `${Math.round(p - 60)}px`);
+    b.style.setProperty('--mm-p', `${Math.round(p)}px`);
+    b.style.setProperty('--mm-q', `${Math.round(q)}px`);
+    if (was) b.classList.add('mashing');
+  }
+
+  /**
+   * The meter's count: taps a second over the last 1.5 s, from the gaps between them (so a steady five reads 5, not 4 or 6
+   * as a plain count in a window would), falling away once you stop (never more than one over the time since the last),
+   * rounded up. Asked every frame the button shows; the page touched only when the number changes.
+   */
+  private tickMashMeter() {
+    const now = performance.now(), taps = this.mashTaps;
+    while (taps.length && now - taps[0] > 1500) taps.shift();
+    const n = taps.length, last = taps[n - 1] ?? 0;
+    const rate = n === 0 ? 0 : n === 1 ? 1 : Math.min((n - 1) / Math.max(0.001, (last - taps[0]) / 1000), 1 / Math.max(0.001, (now - last) / 1000), 15);
+    const shown = Math.ceil(rate - 1e-6);
+    if (shown === this.mashRateShown) return;
+    this.mashRateShown = shown;
+    this.mashNum.textContent = String(shown);
+    ((this.mashFill ??= this.mashMeter.querySelector('.mm-fill')) as SVGElement | null)?.style.setProperty('stroke-dashoffset', String(100 - 100 * Math.min(1, shown / 10)));
+  }
+
   /** …and a bounce for each press. */
   bumpMash() {
+    this.mashTaps.push(performance.now());
     // (the Web Animations API restarts it without forcing a layout, as toggling a class would)
     this.prompt.animate(
       [{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.14)', offset: 0.4 }, { transform: 'translateX(-50%) scale(1)' }],
@@ -760,25 +820,4 @@ export class Hud {
     setTimeout(() => el.classList.add('out'), ms);
     setTimeout(() => el.remove(), ms + 600);
   }
-}
-
-/**
- * The top bar's ↻ (once landed): asks first, then reloads the page, which opens on the start screen again (a reload of
- * your own starts afresh: only an update's reload goes straight back, see resume.ts). Esc, the backdrop or Cancel: nothing.
- */
-function confirmRestart() {
-  if (document.querySelector('.restart-overlay')) return;
-  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', onKey, true);
-  const cancel = h('button', { class: 'pill-btn', type: 'button', i18n: 'restart.cancel', onclick: close });
-  const go = h('button', { class: 'primary-btn', type: 'button', i18n: 'restart.go', onclick: () => location.reload() });
-  const card = h('div', { class: 'wish-card account-card', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'restart-title', 'aria-describedby': 'restart-body' },
-    h('div', { class: 'wish-heading', id: 'restart-title', i18n: 'restart.title' }),
-    h('p', { class: 'restart-body', id: 'restart-body', i18n: 'restart.body' }),
-    h('div', { class: 'wish-actions' }, cancel, go),
-  );
-  const overlay = h('div', { class: 'wish-overlay account-overlay restart-overlay', onclick: (e: MouseEvent) => e.target === overlay && close() }, card);
-  (document.getElementById('ui') ?? document.body).append(overlay);
-  (cancel as HTMLButtonElement).focus({ preventScroll: true });
 }

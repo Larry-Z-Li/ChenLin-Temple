@@ -28,6 +28,9 @@ const loadTexts = (lang: string) => (TEXTS[lang] ?? TEXTS.en)().catch(() => TEXT
 const RISE = Math.PI / 6, REACH_MIN = 2, REACH_MAX = 4.5;
 /** Where the brow sits on a statue (fractions of its height, and how far forward of its middle), and on the kneeling figure (m). */
 const BROW_Y = 0.86, BROW_FWD = 0.1;
+/** A statue's height above the altar and the plinth under it (hall.ts, statue.ts): a fifth larger than listed on a 0.43 m
+ * plinth, or one with its own throne (時輪金剛) as listed, on none. */
+const frameOf = (id: DeityId) => (DEITIES[id].base !== undefined ? { hgt: DEITIES[id].height, plinth: 0 } : { hgt: DEITIES[id].height * 1.2, plinth: 0.43 });
 /** Seconds of the opening (dark → figure → pan → light); the way out runs it backwards a little faster. */
 const CULT_T = 5.4, EXIT_T = 3.2;
 const ease = (x: number) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
@@ -280,10 +283,11 @@ export class DeityViewer {
       if (d < bd) [best, bd] = [o, d];
     });
     this.statue = best;
-    const hgt = DEITIES[id].height * 1.2; // (a fifth larger on the altars: hall.ts)
+    const { hgt, plinth } = frameOf(id);
     if (best) (best as THREE.Object3D).getWorldPosition(this.base);
     else this.base.set(seat.x - Math.sin(seat.yaw) * 6, seat.y, seat.z - Math.cos(seat.yaw) * 6);
-    _to.set(this.base.x, this.base.y + 0.43 + hgt * 0.5, this.base.z);
+    // (a tenth of its height below its middle: the name card covers the screen's foot, and aimed at its middle it sat low: asked)
+    _to.set(this.base.x, this.base.y + plinth + hgt * 0.4, this.base.z);
     if (!this.haveLook) this.look.copy(_to);
     this.lookGoal.copy(_to);
     this.haveLook = true;
@@ -514,13 +518,13 @@ export class DeityViewer {
   /** The figure kneeling before the deity, the light between the two brows, and the side view's frame, worked out on the real statue. */
   private buildCult() {
     const id = this.ids[this.index], seat = this.seat!;
-    const hgt = DEITIES[id].height * 1.2, fx = Math.sin(seat.yaw), fz = Math.cos(seat.yaw); // (from the statue out to the seat)
+    const { hgt, plinth } = frameOf(id), fx = Math.sin(seat.yaw), fz = Math.cos(seat.yaw); // (from the statue out to the seat)
     // (the brow measured on the model when it loaded: statue.ts; until then a fraction of its height, which is a guess)
     const brow = this.statue?.userData.brow as { y: number; z: number } | undefined;
     const fwd = brow ? brow.z : BROW_FWD * hgt, floor = seat.y - 0.17; // (the rug the cushions lie on: hall.ts)
     // (in the void you sit higher, level with the deity's base (asked for: on the hall's floor you sat far below it); the cushion and its glow with you)
     const up = Math.max(floor + 0.6, this.base.y);
-    const browY = this.base.y + (brow ? brow.y : 0.43 + BROW_Y * hgt);
+    const browY = this.base.y + (brow ? brow.y : plinth + BROW_Y * hgt);
     // (you, as you sit in the hall: cross-legged on your cushion, the same pose; your brow measured on the figure once it has settled)
     const fig = (this.fig = new Avatar(this.avatar.robeColor));
     fig.anim = 'cross';
@@ -561,7 +565,7 @@ export class DeityViewer {
     }
     vw.scene.add(this.light.group);
     // the picture: from the statue's far side to just past you, the floor to above the statue's head; seen from the side that puts the deity on the left
-    const half = hgt * 0.34, span = fwd + reach + 0.07 + half + 0.5, top = this.base.y + 0.43 + hgt + 0.3, lo = Math.min(up, this.base.y) - 0.1;
+    const half = hgt * 0.34, span = fwd + reach + 0.07 + half + 0.5, top = this.base.y + plinth + hgt + 0.3, lo = Math.min(up, this.base.y) - 0.1;
     const c = span / 2 - half;
     this.focus.set(this.base.x + fx * c, (top + lo) / 2, this.base.z + fz * c);
     this.sideDir.set(-fz, 0, fx);

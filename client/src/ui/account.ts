@@ -135,6 +135,37 @@ function flushNow() {
 addEventListener('pagehide', flushNow);
 document.addEventListener('visibilitychange', () => document.hidden && flushNow());
 
+/**
+ * The mail buttons' cooldown (a reset link, the confirmation again): once one is sent, a minute before the next, its
+ * seconds shown on the button (asked). Kept in the browser's storage, so closing the card or reloading doesn't end it.
+ */
+type MailKind = 'forgot' | 'resend';
+const MAIL_COOLDOWN_MS = 60_000;
+const cooldownKey = (k: MailKind) => `temple.mailSent.${k}`;
+function cooldownLeft(k: MailKind) {
+  try { return Math.max(0, Number(localStorage.getItem(cooldownKey(k)) || 0) + MAIL_COOLDOWN_MS - Date.now()); } catch { return 0; }
+}
+function startCooldown(k: MailKind) {
+  try { localStorage.setItem(cooldownKey(k), String(Date.now())); } catch { /* (no storage: the server's own limits only) */ }
+}
+const cooldownTimers = new WeakMap<HTMLButtonElement, number>();
+/** `btn` shows the cooldown: disabled, its label with the seconds left, till it's over; then itself again. `still`: whether
+ * the button is still that mail's (the sign-in card's one button is also "Sign in"): no longer, and it's left alone. */
+function showCooldown(btn: HTMLButtonElement, k: MailKind, label: I18nKey, still: () => boolean = () => true) {
+  clearTimeout(cooldownTimers.get(btn));
+  let first = true;
+  const step = () => {
+    const left = cooldownLeft(k), gone = !first && !btn.isConnected;
+    first = false;
+    if (gone || !still()) return;
+    if (left <= 0) { btn.disabled = false; btn.textContent = t(label); return; }
+    btn.disabled = true;
+    btn.textContent = `${t(label)} (${Math.ceil(left / 1000)})`;
+    cooldownTimers.set(btn, window.setTimeout(step, (left % 1000) + 30));
+  };
+  step();
+}
+
 export const account = {
   get current() { return current; },
   onChange(fn: Listener) {
@@ -180,10 +211,22 @@ export const account = {
   get unverified() { return !!current && (current as AccountPublic & { verified?: boolean }).verified === false; },
   /** Email the confirmation link again; shows the outcome as a notice. Returns an error code or null. */
   async resend(): Promise<string | null> {
+    if (cooldownLeft('resend') > 0) return 'slow';
     const r = await api('POST', '/api/auth/resend', { lang: getLocale() });
     const code = r.status === 200 ? null : typeof r.data.error === 'string' ? r.data.error : r.status === 0 ? 'network' : 'generic';
+    if (!code) startCooldown('resend');
     notice(t(code ? (ERR[code] ?? 'account.err.generic') : 'account.resent'));
     return code;
+  },
+  /** A "send the confirmation again" button (class `cls`), its minute's cooldown shown on it. */
+  resendButton(cls: string): HTMLButtonElement {
+    const b = h('button', { class: cls, type: 'button', i18n: 'account.resend' });
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      void account.resend().then(() => showCooldown(b, 'resend', 'account.resend'));
+    });
+    showCooldown(b, 'resend', 'account.resend');
+    return b;
   },
   async forgot(email: string, human: Human = { token: '' }): Promise<string | null> {
     const r = await api('POST', '/api/auth/forgot', { email, lang: getLocale(), turnstile: human.token, noCheck: human.unavailable || undefined });
@@ -422,6 +465,8 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
     const k2: I18nKey = on ? 'account.forgotSend' : k;
     heading.dataset.i18n = k; heading.textContent = t(k);
     submit.dataset.i18n = k2; submit.textContent = t(k2);
+    submit.disabled = busy;
+    if (on) showCooldown(submit, 'forgot', 'account.forgotSend', () => forgetting); // (a link sent within the minute)
     showErr(null);
   };
   forgot.firstElementChild!.addEventListener('click', () => setForgot(true));
@@ -448,7 +493,7 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
 
   const close = () => { overlay.remove(); if (open === overlay) open = null; };
   const closeBtn = h('button', { class: 'pill-btn', type: 'button', i18n: 'wish.close', onclick: close });
-  const resendBtn = h('button', { class: 'account-link hidden', type: 'button', i18n: 'account.resend', onclick: () => void account.resend() });
+  const resendBtn = account.resendButton('account-link hidden');
   const done = () => { close(); opts.onDone?.(); };
   const go = async () => {
     if (busy) return;
@@ -460,6 +505,8 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
       freshToken();
       busy = false; submit.disabled = false;
       if (c) return showErr(c);
+      startCooldown('forgot');
+      if (forgetting) showCooldown(submit, 'forgot', 'account.forgotSend', () => forgetting);
       msg.textContent = t('account.forgotSent'); msg.classList.remove('hidden');
       return;
     }

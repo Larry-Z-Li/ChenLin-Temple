@@ -15,7 +15,9 @@ export const C = {
   WHITE: 0xece6d8, MAROON: 0x7a2c20, GOLD: 0xd6a21e, BROWN: 0x5b3a24, TIMBER: 0x7d3d26, STONE: 0x9a9285, DARK: 0x1d1815, RED: 0xa8402c,
   ROOF: 0x3b3e43, BLUE: 0x2a5a9a, GREEN: 0x2f7a4a, DOOR: 0x3a2316,
 };
-const TONES = [C.RED, C.RED, C.RED]; // (the painted frames: red, blue and green once; all red now, as asked)
+const TONES = [C.RED, C.RED, C.RED];
+/** How far the right wing and its balcony were let down from where they were first built (asked at world −233.1, 46.2, −54.7: lower). */
+export const WING_DROP = 1; // (the painted frames: red, blue and green once; all red now, as asked)
 /**
  * The temple behind the tower (asked for: 20 by 10 m, long north–south, at the end of a path from a new door in the
  * tower's back), on the terrace cut into the rock there (cliffTemple.ts's TERRACE), falls' frame, as drawn before it
@@ -26,6 +28,16 @@ const TONES = [C.RED, C.RED, C.RED]; // (the painted frames: red, blue and green
 export const NORTH_TEMPLE = {
   x0: 87.6, x1: 108.4, z0: -26.2, z1: -15.4, top: 37.6, walls: { x0: 88, x1: 108, z0: -25.8, z1: -15.8 }, floor: 37.06,
   path: { x0: 77.5, cz: -20.8, half: 1.3, top: 37.14 }, step: { x0: 87.1, x1: 87.6, top: 37.37 },
+} as const;
+/**
+ * The house past the temple's north end (asked for at world −239.9, 50.2, −96.3: 10 by 10 m, a metre on from it, a
+ * little taller), as drawn like the temple and turned with it: its plinth (a metre from the temple's), its walls' foot
+ * (10 by 10), how high its walls stand, and its door's step (on its west side, the terrace's walk).
+ */
+export const NORTH_HOUSE = {
+  x0: 109.4, x1: 120.2, z0: -26.2, z1: -15.4, top: 37.6, walls: { x0: 109.8, x1: 119.8, z0: -25.8, z1: -15.8 }, hw: 10.0, // (3 m taller than first built, asked at world −235.6, 55.9, −98.5)
+  /** Its west section, joined on (asked for there: 10 m on, on its west, the hill's side, standing 3 m higher, as tall): on a level cut into the hill at `ground`, its podium's top `top`. */
+  wing: { z0: -36.2, walls: { z0: -35.8, z1: -25.8 }, top: 40.6, ground: 40 },
 } as const;
 /**
  * The temple turned 30° clockwise, seen from above, about its middle (asked for): its north end toward the valley,
@@ -297,16 +309,16 @@ export function dzongKit(k: Kit) {
 
     // ---- the right wing (a red roof): reaches out over the drop, joined to the tall block behind it and to the house's roofs (no slot between)
     {
-      const cx = 66.75, w = 11.5, z0 = -17.2, z1 = -2.8, cz = (z0 + z1) / 2, d = z1 - z0, yb = 37.2, hw = 5.2, hb = 1.0;
-      frus(cx, cz, 35.6, 1.6, w + 1.3, d + 1.3, w + 0.5, d + 0.5, STONE);
+      const cx = 66.75, w = 11.5, z0 = -17.2, z1 = -2.8, cz = (z0 + z1) / 2, d = z1 - z0, dn = WING_DROP, yb = 37.2 - dn, hw = 5.2, hb = 1.0;
+      frus(cx, cz, 35.6 - dn, 1.6, w + 1.3, d + 1.3, w + 0.5, d + 0.5, STONE);
       const b = block(cx, cz, w, d, yb, hw, hb);
       medals(b.W, z0 + 3.4, z1 - 0.8, b.band);
       medals(b.S, cx - w / 2 + 0.8, cx + w / 2 - 0.8, b.band);
       medals(b.E, -14 + 0.8, z1 - 0.8, b.band);
-      [63.3, 66.75, 70.2].forEach((u, i) => { rabsel(b.S, u, 38.3, 1.5, 1.7, TONES[i % 3]); smallWin(b.S, u, 40.9, TONES[(i + 1) % 3]); });
-      [-11.2, -6.6].forEach((u, i) => { rabsel(b.E, u, 38.3, 1.5, 1.7, TONES[(i + 1) % 3]); smallWin(b.E, u, 40.9, TONES[i % 3]); });
-      door(b.W, -9.6, 37.3, 1.6, 3.1, RED);
-      [-12.6, -6.4].forEach((u, i) => rabsel(b.W, u, 38.3, 1.4, 1.7, TONES[(i + 2) % 3]));
+      [63.3, 66.75, 70.2].forEach((u, i) => { rabsel(b.S, u, 38.3 - dn, 1.5, 1.7, TONES[i % 3]); smallWin(b.S, u, 40.9 - dn, TONES[(i + 1) % 3]); });
+      [-11.2, -6.6].forEach((u, i) => { rabsel(b.E, u, 38.3 - dn, 1.5, 1.7, TONES[(i + 1) % 3]); smallWin(b.E, u, 40.9 - dn, TONES[i % 3]); });
+      door(b.W, -9.6, 37.3 - dn, 1.6, 3.1, RED);
+      [-12.6, -6.4].forEach((u, i) => rabsel(b.W, u, 38.3 - dn, 1.4, 1.7, TONES[(i + 2) % 3]));
       cornice(cx, cz, w + 0.16, d + 0.16, b.top);
       const r = roofHip(cx, cz, b.top, w + 0.16, d + 0.16, 2.0, 0xa8352a); // (red, the house's roofs' red, its lip a deep gold: asked for; it was gold, and dark before that)
       const ridge = (r.dt - 0.7) / 2;
@@ -314,29 +326,29 @@ export function dzongKit(k: Kit) {
       pinnacle(cx, r.top - 0.05, cz - ridge, 1);
       put(new THREE.CylinderGeometry(0.07, 0.09, 1.2, 6).translate(cx, r.top + 0.55, cz), GOLD);
       put(new THREE.SphereGeometry(0.25, 8, 6).translate(cx, r.top + 1.1, cz), GOLD, 1.05);
-      keepOut(cx - w / 2 - 1.4, cx + w / 2 + 1.4, 35.2, r.top + 1.5, z0 - 0.5, z1 + 1.4);
+      keepOut(cx - w / 2 - 1.4, cx + w / 2 + 1.4, 35.2 - dn, r.top + 1.5, z0 - 0.5, z1 + 1.4);
       // the podium: stone from the platform up under the wing's back, its front the rock's own
-      box(60.5, 73, 30.3, 35.8, -13.4, -11.6, STONE, 0.88);
-      box(60.5, 73, 35.8, 37.4, -13.4, -11.6, STONE, 1.0);
+      box(60.5, 73, 30.3, 35.8 - dn, -13.4, -11.6, STONE, 0.88);
+      box(60.5, 73, 35.8 - dn, 37.4 - dn, -13.4, -11.6, STONE, 1.0);
       for (let z = -13.5; z <= -11.9; z += 0.5) circle(60.1, z, 0.4);
       // the front third out over the drop on stout timber beams let into the rock, with struts
       for (const x of [62.2, 65.0, 67.8, 70.6]) {
-        box(x - 0.26, x + 0.26, 34.95, 35.6, -9.0, -2.4, TIMBER);
-        const fz = -5.2, fy = Math.min(gy(x, fz), 34.6) - 0.8, tz = -2.6, ty = 35.0, L = Math.hypot(ty - fy, tz - fz);
+        box(x - 0.26, x + 0.26, 34.95 - dn, 35.6 - dn, -9.0, -2.4, TIMBER);
+        const fz = -5.2, fy = Math.min(gy(x, fz), 34.6 - dn) - 0.8, tz = -2.6, ty = 35.0 - dn, L = Math.hypot(ty - fy, tz - fz);
         put(new THREE.BoxGeometry(0.36, L, 0.36).rotateX(Math.atan2(tz - fz, ty - fy)).translate(x, (fy + ty) / 2, (fz + tz) / 2), TIMBER, 0.9);
       }
     }
 
     // ---- the balcony: a timber deck out from the house's upper floor, half over the drop, on three stout beams (two braced back to the wall); railed. Not walkable (nothing reaches it).
     {
-      const bx0 = 54.6, bx1 = 60.9, bz0 = -14.4, bz1 = -5.5, by = 37.3;
+      const bx0 = 54.6, bx1 = 60.9, bz0 = -14.4, bz1 = -5.5, by = 37.3 - WING_DROP; // (1 m lower with the wing, its door onto it: asked; lower still and it sits on the side door's penthouse under it)
       box(bx0, bx1, by - 0.35, by, bz0, bz1, TIMBER, 1.08);
       for (let x = bx0 + 0.55; x < bx1 - 0.2; x += 0.6) box(x - 0.01, x + 0.01, by, by + 0.012, bz0, bz1, C.BROWN, 0.8);
       box(bx0 - 0.1, bx1, by - 0.7, by - 0.35, bz0, bz1 + 0.1, RED);
       box(bx0 - 0.12, bx1, by - 0.74, by - 0.7, bz0, bz1 + 0.12, GOLD);
       for (const x of [55.3, 58.0, 60.2]) box(x - 0.25, x + 0.25, by - 1.1, by - 0.7, -14.0, bz1 + 0.6, TIMBER);
       for (const x of [55.3, 60.2]) {
-        const fz = -13.45, fy = 33.5, tz = -9.4, ty = by - 1.05, L = Math.hypot(ty - fy, tz - fz);
+        const fz = -13.45, fy = 33.5 - WING_DROP, tz = -9.4, ty = by - 1.05, L = Math.hypot(ty - fy, tz - fz);
         put(new THREE.BoxGeometry(0.34, L, 0.34).rotateX(Math.atan2(tz - fz, ty - fy)).translate(x, (fy + ty) / 2, (fz + tz) / 2), TIMBER, 0.9);
       }
       const brail = (ax: number, az: number, bx: number, bz: number) => {
@@ -415,6 +427,54 @@ export function dzongKit(k: Kit) {
       // nobody walks into its walls (the door is shut): circles round their foot
       for (let x = Wl.x0; x <= Wl.x1 + 0.01; x += 0.8) { circle(x, Wl.z0 - 0.45, 0.45); circle(x, Wl.z1 + 0.45, 0.45); }
       for (let z = Wl.z0; z <= Wl.z1 + 0.01; z += 0.8) { circle(Wl.x0 - 0.45, z, 0.45); circle(Wl.x1 + 0.45, z, 0.45); }
+      // the house past its north end (NORTH_HOUSE), built as the temple is: the plinth, battered whitewash under the
+      // kemar, two rows of windows each side (a row of slits low, rabsel over them), a red roof (square, so it rises to
+      // a point) and on it the lantern storey under a gold roof and spire; its door, shut, to the walk on its west
+      {
+        const H = NORTH_HOUSE, Hw = H.walls, bt2 = BATTER * H.hw, hx = (Hw.x0 + Hw.x1) / 2, hz = (Hw.z0 + Hw.z1) / 2, w2 = Hw.x1 - Hw.x0 - 2 * bt2, d2 = Hw.z1 - Hw.z0 - 2 * bt2;
+        box(H.x0, H.x1, fl - 0.2, H.top - 0.1, H.z0, H.z1, STONE, 0.9);
+        box(H.x0 - 0.04, H.x1 + 0.04, H.top - 0.1, H.top, H.z0 - 0.04, H.z1 + 0.04, STONE, 1.05);
+        box(H.x1 - 0.05, H.x1 + 0.5, fl - 0.1, N.step.top, hz - 1.4, hz + 1.4, STONE, 0.96); // (the step up at its door)
+        const b2 = block(hx, hz, w2, d2, H.top, H.hw, 1.0), lo2 = H.top + 1.3, hi2 = H.top + 4.2, top2 = H.top + 7.4;
+        // (its west face is the west section's: no windows there; its door, shut, on its north end, the terrace's room there)
+        door(b2.E, hz, H.top, 2.0, 3.2, RED);
+        for (const u of [hz - 2.7, hz + 2.7]) smallWin(b2.E, u, lo2, RED);
+        for (const f of [b2.S, b2.W]) for (const u of [-2.7, 0, 2.7]) smallWin(f, (f.ax === 'z' ? hx : hz) + u, lo2, RED);
+        for (const f of [b2.S, b2.W, b2.E]) for (const u of [-2.9, 0, 2.9]) { rabsel(f, (f.ax === 'z' ? hx : hz) + u, hi2, 1.4, 1.6, RED); rabsel(f, (f.ax === 'z' ? hx : hz) + u, top2, 1.4, 1.7, RED); }
+        medals(b2.S, hx - w2 / 2 + 0.7, hx + w2 / 2 - 0.7, b2.band);
+        for (const f of [b2.W, b2.E]) medals(f, hz - d2 / 2 + 0.7, hz + d2 / 2 - 0.7, b2.band);
+        cornice(hx, hz, w2 + 0.16, d2 + 0.16, b2.top);
+        const r2 = roofHip(hx, hz, b2.top, w2 + 0.16, d2 + 0.16, 2.6, 0xa8352a);
+        box(hx - 1.25, hx + 1.25, r2.top - 0.9, r2.top + 0.75, hz - 1.25, hz + 1.25, WHITE);
+        box(hx - 1.33, hx + 1.33, r2.top + 0.75, r2.top + 1.05, hz - 1.33, hz + 1.33, MAROON);
+        for (const f of [{ ax: 'x', s: -1, at: hx - 1.25 }, { ax: 'x', s: 1, at: hx + 1.25 }, { ax: 'z', s: -1, at: hz - 1.25 }, { ax: 'z', s: 1, at: hz + 1.25 }] as Face[]) fbox(f, (f.ax === 'z' ? hx : hz) - 0.35, (f.ax === 'z' ? hx : hz) + 0.35, r2.top - 0.1, r2.top + 0.55, 0, 0.04, DARK);
+        frus(hx, hz, r2.top + 1.05, 0.2, 3.6, 3.6, 3.4, 3.4, GOLD_EDGE);
+        frus(hx, hz, r2.top + 1.23, 1.0, 3.4, 3.4, 0.3, 0.3, GOLD);
+        pinnacle(hx, r2.top + 2.15, hz, 1.2);
+        keepOut(hx - w2 / 2 - 0.9, hx + w2 / 2 + 0.9, fl, r2.top + 3.5, hz - d2 / 2 - 0.9, hz + d2 / 2 + 0.9);
+        for (let x = Hw.x0; x <= Hw.x1 + 0.01; x += 0.8) { circle(x, Hw.z0 - 0.45, 0.45); circle(x, Hw.z1 + 0.45, 0.45); }
+        for (let z = Hw.z0; z <= Hw.z1 + 0.01; z += 0.8) { circle(Hw.x0 - 0.45, z, 0.45); circle(Hw.x1 + 0.45, z, 0.45); }
+        // its west section: a stone podium from the terrace up to 3 m over the house's floor, on a level cut into the hill
+        // (cliffTemple.ts), and on it walls as tall as the house's, three rows of windows on its three open sides, its own
+        // red roof (to a point, a gold finial on it), 3 m over the house's
+        {
+          const G = H.wing, gz = (G.walls.z0 + G.walls.z1) / 2, gd = G.walls.z1 - G.walls.z0 - 2 * bt2;
+          box(H.x0, H.x1, fl - 0.2, G.top - 0.1, G.z0, Hw.z0 + 0.05, STONE, 0.9);
+          box(H.x0 - 0.04, H.x1 + 0.04, G.top - 0.1, G.top, G.z0 - 0.04, Hw.z0 + 0.05, STONE, 1.05);
+          const b3 = block(hx, gz, w2, gd, G.top, H.hw, 1.0);
+          for (const f of [b3.N, b3.W, b3.E]) for (const u of [-2.7, 0, 2.7]) smallWin(f, (f.ax === 'z' ? hx : gz) + u, G.top + 1.3, RED);
+          for (const f of [b3.N, b3.W, b3.E]) for (const u of [-2.9, 0, 2.9]) { rabsel(f, (f.ax === 'z' ? hx : gz) + u, G.top + 4.2, 1.4, 1.6, RED); rabsel(f, (f.ax === 'z' ? hx : gz) + u, G.top + 7.4, 1.4, 1.7, RED); }
+          medals(b3.N, hx - w2 / 2 + 0.7, hx + w2 / 2 - 0.7, b3.band);
+          for (const f of [b3.W, b3.E]) medals(f, gz - gd / 2 + 0.7, gz + gd / 2 - 0.7, b3.band);
+          cornice(hx, gz, w2 + 0.16, gd + 0.16, b3.top);
+          const r3 = roofHip(hx, gz, b3.top, w2 + 0.16, gd + 0.16, 2.6, 0xa8352a);
+          put(new THREE.CylinderGeometry(0.5, 0.28, 0.24, 10).translate(hx, r3.top - 0.02, gz), GOLD);
+          pinnacle(hx, r3.top + 0.08, gz, 1.3);
+          keepOut(hx - w2 / 2 - 0.9, hx + w2 / 2 + 0.9, fl, r3.top + 2.5, gz - gd / 2 - 0.9, Hw.z0);
+          for (let x = H.x0; x <= H.x1 + 0.01; x += 0.8) circle(x, G.z0 - 0.45, 0.45);
+          for (let z = G.z0; z <= Hw.z0; z += 0.8) { circle(H.x0 - 0.45, z, 0.45); circle(H.x1 + 0.45, z, 0.45); }
+        }
+      }
       k.frame.m = null;
     }
 

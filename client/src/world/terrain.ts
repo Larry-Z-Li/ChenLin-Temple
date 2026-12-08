@@ -8,14 +8,14 @@ import { lookoutGround, onLookout, onLookoutTop } from './fallsLookout';
 import { cliffTempleGround, onCliffTemple, onCliffTempleTop } from './cliffTemple';
 import { footprint as caveFallsFootprint, landAt as caveFallsLand, patchSink, POOL_LEVEL as FALLS_POOL_LEVEL } from './caveFalls';
 import { RIVERS, type RiverDef } from '../config/layout';
-import { asPlanted, nearestOn, nearestOnStream, nearestRiver, nearStream, riverFrame, riverHalfWidth, riverLength } from './stream';
+import { asPlanted, nearestOn, nearestOnStream, nearestRiver, nearestRiverNow, nearStream, riverFrame, riverHalfWidth, riverLength } from './stream';
 
 /**
  * Valley floor is flat; the ring of mountains rises beyond BASIN.radius.
  * Mountains are lower to the south so the view behind the spawn opens into a distant valley.
  */
 export function terrainHeight(x: number, z: number) {
-  const base = baseHeight(x, z), q = nearestRiver(x, z);
+  const base = baseHeight(x, z), q = nearestRiverNow(x, z);
   const hw = riverHalfWidth(q.def, q.s);
   return q.d < hw + BANK_OUT ? bankHeight(q.d, hw, riverLevelAt(q.def, q.s, x, z), base) : base;
 }
@@ -256,7 +256,7 @@ export function coarseHeightAt(x: number, z: number) {
  */
 const dampGrass = new THREE.Color(0x4d7034), bankEarth = new THREE.Color(0x76694a), pebble = new THREE.Color(0x8f8877), bedTone = new THREE.Color(0x5c5844);
 export function riverBankTint(x: number, y: number, z: number, c: THREE.Color) {
-  const q = nearestRiver(x, z), hw = riverHalfWidth(q.def, q.s);
+  const q = nearestRiverNow(x, z), hw = riverHalfWidth(q.def, q.s); // (read before anything else asks: riverFrame and riverLevelAt don't)
   if (q.d > hw + 3.2) return c;
   const f = riverFrame(q.def, q.s), side = (x - f.x) * f.nx + (z - f.z) * f.nz > 0, wl = riverLevelAt(q.def, q.s, x, z);
   const above = y - wl + (noise2(x * 0.9, z * 0.9) - 0.5) * 0.3 + (noise2(x * 0.23, z * 0.23) - 0.5) * 0.4;
@@ -389,7 +389,7 @@ export function rawTerrainHeight(x: number, z: number) {
 
   // The other rivers: a shallow swale on the valley floor; outside it, a gorge whose bed climbs
   // upstream (water comes down into the valley) or drops downstream (water leaves it).
-  const q = nearestRiver(x, z);
+  const q = nearestRiverNow(x, z); // (all read in the next lines, before anything asks again)
   if (!q.def.falls && !q.def.garden && q.d < 40) { // (the garden's channels are cut by their banks alone)
     const R0 = BASIN.radius - 8;
     const out = Math.max(0, Math.hypot(q.px - BASIN.x, q.pz - BASIN.z) - R0);

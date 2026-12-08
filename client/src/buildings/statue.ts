@@ -81,11 +81,14 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
   g.position.set(x, y, z);
   g.name = `statue-${id}`;
 
-  const plinth = new THREE.Group();
-  // (2.5 m wide, 1.8 deep, asked wider than its 1.7 × 1.5: in a hall each deity has 4.4 m of altar, its water bowls 1.15 m before the middle)
-  plinth.add(box(2.5, 0.35, 1.8, mat(THEME.altar, { roughness: 0.6 })));
-  plinth.add(box(2.3, 0.08, 1.6, mat(THEME.altarTrim, { metalness: 0.7, roughness: 0.35 }), 0, 0.35));
-  g.add(plinth);
+  const own = DEITIES[id].base !== undefined; // (its own lotus in the model: no plinth, it stands where it's put)
+  if (!own) {
+    const plinth = new THREE.Group();
+    // (2.5 m wide, 1.8 deep, asked wider than its 1.7 × 1.5: in a hall each deity has 4.4 m of altar, its water bowls 1.15 m before the middle)
+    plinth.add(box(2.5, 0.35, 1.8, mat(THEME.altar, { roughness: 0.6 })));
+    plinth.add(box(2.3, 0.08, 1.6, mat(THEME.altarTrim, { metalness: 0.7, roughness: 0.35 }), 0, 0.35));
+    g.add(plinth);
+  }
 
   if (modelFile) {
     // A light copy (…lod.glb: ~25 000 triangles, small textures) for anything but close up, the full model within LOD_NEAR
@@ -101,7 +104,7 @@ export function buildStatueSlot(id: DeityId, x: number, y: number, z: number, mo
       model.scale.setScalar((DEITIES[id].height * sizeK) / Math.max(size.y, 1e-3));
       bbox.setFromObject(model);
       const c = bbox.getCenter(new THREE.Vector3());
-      model.position.set(-c.x, 0.43 - bbox.min.y, -c.z);
+      model.position.set(-c.x, (own ? 0 : 0.43) - bbox.min.y, -c.z);
       model.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; // (both copies: past LOD_NEAR the light one casts it, at a fraction of the cost)
       });
@@ -250,7 +253,7 @@ const HEAD_AT: Partial<Record<DeityId, number>> = {
   akshobhya: 0.82, amitabha: 0.8, amoghasiddhi: 0.82, ratnasambhava: 0.83, vairocana: 0.81, samantabhadra: 0.8,
   akashagarbha: 0.78, cintamanicakra: 0.68, avalokiteshvara: 0.86, cundi: 0.76, sarvanivarana: 0.78, manjushri: 0.8, daikokuten: 0.86,
 };
-function headOf(g: THREE.Group, model: THREE.Object3D, id?: DeityId) {
+function headOf(g: THREE.Group, model: THREE.Object3D, id?: DeityId, bodyFrom = 0) {
   g.updateMatrixWorld(true);
   const toG = new THREE.Matrix4(), inv = g.matrixWorld.clone().invert(), v = new THREE.Vector3(), pts: THREE.Vector3[] = [];
   const box = new THREE.Box3();
@@ -268,7 +271,10 @@ function headOf(g: THREE.Group, model: THREE.Object3D, id?: DeityId) {
   if (at !== undefined) top = box.min.y + (at + 0.09) * H; // (so `top − 0.09 H`, the head's middle, falls where it is)
   let back = Infinity, front = -Infinity;
   for (const q of pts) if (Math.abs(q.x - cx) < 0.08 * H && q.y > top - 0.16 * H) (back = Math.min(back, q.z)), (front = Math.max(front, q.z));
-  return { H, cx, top, back, front, z: (back + front) / 2, bottom: box.min.y, rear: box.min.z };
+  // (the back of the figure itself, above `bodyFrom` of its height: his rock can reach further back than he does)
+  let bodyRear = Infinity;
+  for (const q of pts) if (q.y > box.min.y + bodyFrom * H) bodyRear = Math.min(bodyRear, q.z);
+  return { H, cx, top, back, front, z: (back + front) / 2, bottom: box.min.y, rear: box.min.z, bodyRear: Math.min(bodyRear, box.max.z) };
 }
 
 /**
@@ -384,7 +390,7 @@ const HALO_NUDGE: Partial<Record<DeityId, [number, number, number]>> = { ksitiga
  * they start (× its height: at his feet, on the top of his rock). */
 const HALO_BODY: Partial<Record<DeityId, { tall: number; from: number }>> = { acala: { tall: 1.2, from: 0.2 } };
 function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge: [number, number, number] = [0, 0, 0], body?: { tall: number; from: number }, rig?: StatueRig) {
-  const { H, cx, top, back, bottom, rear } = headOf(g, model);
+  const { H, cx, top, back, bottom, bodyRear } = headOf(g, model, undefined, body ? body.from + 0.08 : 0);
   loader.load(
     assetUrl('models', haloFile),
     (gltf) => {
@@ -393,7 +399,8 @@ function addHalo(g: THREE.Group, model: THREE.Object3D, haloFile: string, nudge:
       halo.scale.setScalar(k);
       hb.setFromObject(halo);
       const hc = hb.getCenter(new THREE.Vector3());
-      if (body) halo.position.set(cx - hc.x + nudge[0], bottom + body.from * H - hb.min.y + nudge[1], rear - 0.04 - hb.max.z + nudge[2]); // (from his feet, behind it all)
+      // (from his feet, just behind his back: behind his rock as well, they stood 0.27 m off him (asked closer); their foot in the rock)
+      if (body) halo.position.set(cx - hc.x + nudge[0], bottom + body.from * H - hb.min.y + nudge[1], bodyRear - 0.04 - hb.max.z + nudge[2]);
       else halo.position.set(cx - hc.x + nudge[0], top - 0.02 * H - hc.y + nudge[1], back - 0.02 * H - hb.max.z + nudge[2]);
       halo.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
       g.add(halo);

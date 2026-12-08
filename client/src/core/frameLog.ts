@@ -59,7 +59,9 @@ interface Episode {
   state: string;
 }
 
-const KEY = 'temple.frameLog', SENT = 'temple.slowSent', KEPT = 20;
+const KEY = 'temple.frameLog', SENT = 'temple.slowSent', SPIKES_SENT = 'temple.spikesSent', KEPT = 20;
+const two = (n: number) => String(n).padStart(2, '0');
+const heapMB = () => ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576;
 const MEASURING = 'measuring';
 
 export class FrameLog {
@@ -93,6 +95,18 @@ export class FrameLog {
   private saidUntil = 0;
   private sent = false;
   private battery: Battery | null = null;
+  /**
+   * Spikes: a frame 100 ms or more after the last, the page in view all the while. Counted over the visit, the worst
+   * kept with what changed over it (spikeWhat: what the game sent to the graphics chip then; the page's memory before
+   * and after, a big fall in it meaning the browser stopped to clear garbage), and one summary a day from a device sent
+   * in once it has been in five minutes and had one of a quarter second or more (read with the complaints).
+   */
+  private spikes = { n100: 0, n250: 0, n1000: 0, worst: 0, line: '', since: performance.now() };
+  private spikesSent = false;
+  private shownAt = 0;
+  private heapWas = 0;
+  /** What changed over a long frame (the game's: pictures, meshes and shaders newly on the chip, and what it was at). */
+  spikeWhat: () => string = () => '';
 
   /** `state`: what the game is at (graphics, hour, place, meeting), for the line; `report`: sends a line in. */
   constructor(private gl: WebGLRenderingContext | WebGL2RenderingContext, private state: () => string, private report: (text: string) => void) {
@@ -103,6 +117,7 @@ export class FrameLog {
       if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExt | null;
     } catch { /* (no GPU times then) */ }
     gl.canvas.addEventListener('webglcontextlost', () => ((this.pending = null), (this.timing = false)));
+    document.addEventListener('visibilitychange', () => (this.shownAt = performance.now())); // (a gap with the page out of view is no spike)
     // other code's long frames, with the script behind each (Chrome); else its long tasks, unnamed
     const types = typeof PerformanceObserver !== 'undefined' ? PerformanceObserver.supportedEntryTypes ?? [] : [];
     const type = types.includes('long-animation-frame') ? 'long-animation-frame' : types.includes('longtask') ? 'longtask' : '';
@@ -151,7 +166,11 @@ export class FrameLog {
   call() {
     this.calls++;
     const t = performance.now();
-    if (this.lastCall) this.gapMax = Math.max(this.gapMax, t - this.lastCall);
+    if (this.lastCall) {
+      const g = t - this.lastCall;
+      this.gapMax = Math.max(this.gapMax, g);
+      if (g >= 100 && g < 60000 && !document.hidden && this.shownAt < this.lastCall) this.spike(g);
+    }
     this.lastCall = t;
     const gl = this.gl as WebGL2RenderingContext, ext = this.ext;
     if (!ext || !this.pending || this.timing) return;
@@ -202,6 +221,7 @@ export class FrameLog {
   /** Twice a second. Returns what the readout adds: the graphics chip's time, the cap, and why it's slow. */
   sample(s: FrameSample): { tail: string; why: string } {
     const now = performance.now(), calls = this.calls, other = this.otherMs, by = this.by;
+    this.spikesDue(now);
     const gpu = this.gpuN ? this.gpuSum / this.gpuN : null, busyNow = this.probes ? this.lates / this.probes : this.busyWas;
     const busy = (busyNow + this.busyWas) / 2; // (a dozen timers a reading: over two readings, steadier)
     this.busyWas = busyNow;
@@ -264,7 +284,7 @@ export class FrameLog {
     return found ? found[0] : MEASURING;
   }
   private line(ep: Episode): string {
-    const t = Math.max(ep.t, 0.001), gl = this.gl, d = new Date(ep.at), two = (n: number) => String(n).padStart(2, '0');
+    const t = Math.max(ep.t, 0.001), gl = this.gl, d = new Date(ep.at);
     const top = [...ep.top].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${k} ${Math.round(v / t)} ms/s`).join(', ');
     return [
       `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`, `${Math.round(ep.t)} s`, `${Math.round(ep.fps / t)} fps (low ${Math.round(ep.low)})`, this.cause(ep),
@@ -273,6 +293,36 @@ export class FrameLog {
       `${ep.draws} draws`, `${Math.round(ep.tris / 1000)}k tris`, `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`, ep.state,
       document.hasFocus() ? '' : 'window not in front', this.battery ? `battery ${Math.round(this.battery.level * 100)}%${this.battery.charging ? ' charging' : ' unplugged'}` : '',
     ].filter(Boolean).join(' · ');
+  }
+  private spike(ms: number) {
+    const k = this.spikes;
+    k.n100++;
+    if (ms >= 250) k.n250++;
+    if (ms >= 1000) k.n1000++;
+    if (ms <= k.worst) return;
+    const d = new Date(), heap = heapMB(), what = this.spikeWhat();
+    k.worst = ms;
+    k.line = [`${Math.round(ms)} ms at ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`, what || 'nothing new on the chip',
+      heap ? `memory ${Math.round(this.heapWas)} → ${Math.round(heap)} MB` : '', document.hasFocus() ? '' : 'window not in front', this.state()].filter(Boolean).join(' · ');
+    console.info(`[spike] ${k.line}`);
+  }
+  /** Asked with each reading: the day's summary of spikes, once a visit has had enough of them to tell. */
+  private spikesDue(now: number) {
+    this.heapWas = heapMB();
+    const k = this.spikes;
+    if (this.spikesSent || k.n250 === 0 || now - k.since < 300000) return;
+    this.spikesSent = true;
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      if (localStorage.getItem(SPIKES_SENT) === day) return;
+      localStorage.setItem(SPIKES_SENT, day);
+    } catch { /* (no storage: once a visit then) */ }
+    this.report(`[auto] spikes: ${Math.round((now - k.since) / 60000)} min · ${k.n100} over 0.1 s · ${k.n250} over 0.25 s · ${k.n1000} over 1 s · worst ${k.line}`);
+  }
+  /** For a bug report: the visit's spikes so far. */
+  spikeNote(): string {
+    const k = this.spikes;
+    return k.n100 ? `spikes ${k.n100}/${k.n250}/${k.n1000} (0.1/0.25/1 s), worst ${k.line.slice(0, 160)}` : '';
   }
   /** The first of a visit, one a day from a device: sent in, to be read with the complaints. */
   private send(ep: Episode) {

@@ -11,11 +11,11 @@
 import type { MailLang } from '../../shared/protocol';
 
 const DEFAULT_FROM = '辰霖學院 Chenlin Academy <no-reply@chenlin9.com>';
-/** All mail, across the server: a ceiling a day (the sending plan's: Resend's free plan allows 100; on a paid plan set
- * MAIL_PER_DAY, and MAIL_PER_HOUR, in Render's environment), and an hour (so a burst can't spend the whole day's) — abuse
- * from many addresses runs into these, not through the plan or our name. */
-const MAX_PER_DAY = Math.max(1, Number(process.env.MAIL_PER_DAY) || 100);
-const MAX_PER_HOUR = Math.max(1, Math.min(MAX_PER_DAY, Number(process.env.MAIL_PER_HOUR) || Math.min(40, MAX_PER_DAY)));
+/** All mail, across the server: a ceiling a day and an hour (so a burst can't spend the whole day's) — abuse from many
+ * addresses runs into these, not through the plan or our name. Resend Pro since 7 Dec (50,000 a month, no ceiling a day):
+ * 1,600 a day keeps a month inside it. MAIL_PER_DAY and MAIL_PER_HOUR in Render's environment, to change them. */
+const MAX_PER_DAY = Math.max(1, Number(process.env.MAIL_PER_DAY) || 1600);
+const MAX_PER_HOUR = Math.max(1, Math.min(MAX_PER_DAY, Number(process.env.MAIL_PER_HOUR) || Math.min(400, MAX_PER_DAY)));
 
 export const MAIL_LANGS: readonly MailLang[] = ['zh-Hant', 'zh-Hans', 'en', 'ja', 'ko', 'vi', 'th'];
 export const mailLang = (v: unknown): MailLang => (MAIL_LANGS.includes(v as MailLang) ? (v as MailLang) : 'zh-Hant');

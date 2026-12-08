@@ -550,8 +550,8 @@ export function createAuth(opts: AuthOptions) {
     await saveJson(`${kind}:${sha256(token)}`, rec, ttlTo(rec.exp, 7 * DAY_S)); // (kept a week past its end: opened late, it says "expired", not "unknown")
     return token;
   }
-  /** Mail to one account at most once a minute and five times a day (sign-up's counts). */
-  const mailAllowed = (id: string) => allow(`mail-min:${id}`, 1, 60_000) && allow(`mail-day:${id}`, 5, 24 * 3600_000);
+  /** Mail to one account at most once a minute and five times an hour (sign-up's counts; no ceiling a day: asked, 7 Dec). */
+  const mailAllowed = (id: string) => allow(`mail-min:${id}`, 1, 60_000) && allow(`mail-hour:${id}`, 5, 3600_000);
   async function mailVerify(req: http.IncomingMessage, a: StoredAccount, lang: unknown) {
     if (!a.email) return;
     const token = await newToken('verify', { acct: a.id, exp: Date.now() + VERIFY_MS });
@@ -860,10 +860,13 @@ export function createAuth(opts: AuthOptions) {
     const body = await readJson(req);
     forgotSeen.asked++;
     if (!(await human(req, body.turnstile, body.noCheck === true, 'forgot'))) throw (forgotSeen.robot++, new HttpError(400, 'bot')); // (says nothing about the address)
-    reply(res, 200, {}); // (before any lookup: neither the answer nor its timing tells whether the address has an account)
     const email = cleanEmail(body.email);
-    if (!email || !allow(`forgot-ip:${ip}`, 10, 3600_000)) return void forgotSeen.limited++;
-    if (!allow(`forgot-email:${email}`, 3, 3600_000) || !allow(`forgot-email-day:${email}`, 10, 24 * 3600_000)) return void forgotSeen.limited++;
+    // Too many asks, from here or for this address: said ("too many tries"), not dropped in silence behind "we've sent a
+    // link" as before. Counted the same whether the address has an account or not, so it tells nothing of that.
+    if (email && (!allow(`forgot-ip:${ip}`, 10, 3600_000) || !allow(`forgot-email:${email}`, 5, 3600_000))) // (5 an hour an address, none a day: asked)
+      throw (forgotSeen.limited++, new HttpError(429, 'slow'));
+    reply(res, 200, {}); // (before any lookup: neither the answer nor its timing tells whether the address has an account)
+    if (!email) return;
     try {
       const id = await store.load(`acct-email:${email}`);
       const a = id ? await loadAccount(id) : null;

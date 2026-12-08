@@ -6,6 +6,7 @@ import { getLocale, onLocaleChange, t } from '../i18n';
 import { CHANGELOG } from '../content/changelog';
 import { assetUrl } from '../content/manifest';
 import { account } from './account';
+import { confirmSignOut } from './confirm';
 import { openProfile } from './profile';
 import { h } from './dom';
 import { QIMEN_FROM } from '../buildings/nineSyllables';
@@ -60,10 +61,10 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
       h('span', { class: 'entry-chip-dot', style: `background:${a.color || color}` }),
       h('span', { class: 'entry-chip-who' },
         h('span', { class: 'entry-chip-name', title: a.email ?? a.name }, h('span', { class: 'entry-chip-label' }, t('account.signedInLabel')), h('span', { class: 'entry-chip-email' }, a.email ?? a.name)), // (the account is its email, shown whole; the name is just what you're called inside)
-        ...(account.unverified ? [h('span', { class: 'entry-chip-warn' }, t('account.unverified') + ' · ', h('button', { class: 'entry-link', type: 'button', i18n: 'account.resend', onclick: () => void account.resend() }))] : [])),
+        ...(account.unverified ? [h('span', { class: 'entry-chip-warn' }, t('account.unverified') + ' · ', account.resendButton('entry-link'))] : [])),
       h('span', { class: 'entry-chip-btns' }, // (on a phone, a row of their own under the address: it stays whole on one line)
         h('button', { class: 'entry-chip-out', type: 'button', i18n: 'profile.open', onclick: () => openProfile() }),
-        h('button', { class: 'entry-chip-out', type: 'button', i18n: 'account.signOut', onclick: () => void account.signOut() })),
+        h('button', { class: 'entry-chip-out', type: 'button', i18n: 'account.signOut', onclick: () => confirmSignOut(() => void account.signOut()) })),
     );
     acct.replaceChildren(chip);
   };

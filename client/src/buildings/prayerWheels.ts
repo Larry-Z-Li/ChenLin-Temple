@@ -118,8 +118,9 @@ export class PrayerWheels {
     const drumMap = drumTexture();
     const capMat = mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.35 });
     const wood = surface('darkWood', THEME.wood);
-    // One drum material for all: its glow (emissive) is a per-instance 0..1 level, scaled by emissiveIntensity (1.2 at full)
-    const drumMat = new THREE.MeshStandardMaterial({ map: drumMap, metalness: 0.55, roughness: 0.4, emissive: new THREE.Color(0xffc45a), emissiveIntensity: 1.2 });
+    // One drum material for all: its glow (emissive) is a per-instance 0..1 level, scaled by emissiveIntensity (0.55 at
+    // full: 1.2 was too bright turning, on High and on Low alike, 2026-12-07)
+    const drumMat = new THREE.MeshStandardMaterial({ map: drumMap, metalness: 0.55, roughness: 0.4, emissive: new THREE.Color(0xffc45a), emissiveIntensity: 0.55 });
     drumMat.onBeforeCompile = (sh) => {
       applyNightLight(sh); // (this replaces the lamplight patch every standard material gets: keep it)
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLevel;\nvarying float vLevel;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLevel = aLevel;');
@@ -304,7 +305,7 @@ export class PrayerWheels {
       const set = this.drumSets[w.set];
       if (set.level.array[w.idx] !== level) (set.level.array as Float32Array)[w.idx] = level, (set.level.needsUpdate = true);
       const gi = w.glowIdx!, on = level > 0.01; // (a resting wheel's glow isn't drawn at all: size 0)
-      const gs = on ? (0.6 + level * 3.2) * (w.size ?? 1) : 0, go = on ? level * 0.75 : 0;
+      const gs = on ? (0.5 + level * 2.2) * (w.size ?? 1) : 0, go = on ? level * 0.38 : 0; // (the halo: about half what it was)
       if (this.glowAttr.array[gi * 2] !== gs || this.glowAttr.array[gi * 2 + 1] !== go) {
         (this.glowAttr.array as Float32Array)[gi * 2] = gs, (this.glowAttr.array as Float32Array)[gi * 2 + 1] = go;
         this.glowAttr.needsUpdate = true;

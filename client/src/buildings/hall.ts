@@ -6,7 +6,8 @@ import { THEME } from '../config/theme';
 import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/context';
 import { groundShadow } from '../world/groundShadows';
 import { ceilingTexture } from '../core/textures';
-import { assetUrl, type ThangkaEntry } from '../content/manifest';
+import { assetUrl, ownServerUrl, type ThangkaEntry } from '../content/manifest';
+import { canvasScale, chipKeepsCanvas } from '../core/phoneMemory';
 import { showThangka } from '../ui/thangkaView';
 import { inscription, localized, t, type I18nKey } from '../i18n';
 import { clamp } from '../core/math';
@@ -20,6 +21,7 @@ import { surface } from './surfaces';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { roofTileNormal } from '../core/surfaceDetail';
 import { buildOfferingTable, TABLE_LENGTH } from './offeringTable';
+import { doorPlaque, doorPlaqueHeight } from './doorPlaques';
 import { buildStatueSlot } from './statue';
 import { nameBoard } from './signs';
 import { haloPoints, nightGlow } from '../world/nightGlow';
@@ -258,6 +260,10 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         g.add(box(rw + 0.2, 0.16, 0.16, mat(THEME.goldLeaf, { metalness: 0.7, roughness: 0.35 }), hx, y - 0.08, hz + s * rd / 2, false));
         g.add(box(0.16, 0.16, rd + 0.2, mat(THEME.goldLeaf, { metalness: 0.7, roughness: 0.35 }), hx + s * rw / 2, y - 0.08, hz, false));
       }
+    } else if (def.ceiling) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: paintedCeiling(def.ceiling, width / depth), roughness: 0.8, side: THREE.DoubleSide }));
+      m.position.set(hx, F + H - 0.02, hz);
+      g.add(blocker(m));
     } else ceilPlane(width, depth, hx, hz, F + H - 0.02);
   }
 
@@ -315,6 +321,19 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         win.rotation.y = s * Math.PI / 2;
         g.add(win);
       }
+  }
+
+  // ---- Door plaques (時輪金剛殿's 十相自在): either side of the door, each centred on the plaster between the door and the
+  // next post, hung over the tie beam with its middle a little above your eyes ----
+  if (def.doorPlaques && !isShrine) {
+    const nX = Math.max(3, Math.round(width / 3.2)), posts = Array.from({ length: nX + 1 }, (_, i) => hx - hw + (i * width) / nX);
+    const near = Math.min(...posts.filter((x) => x > hx + fd / 2 + 0.2)) - hx - 0.13; // (the first post past the door: its near edge)
+    const w = Math.min(2.05, near - fd / 2 - 0.3), ph = doorPlaqueHeight(w); // (all but filling the plaster: 15 cm clear each side)
+    for (const s of [-1, 1]) {
+      const p = doorPlaque(w);
+      p.position.set(hx + (s * (fd / 2 + near)) / 2, F + 2.6 - ph / 2, front + T / 2 + 0.085); // (clear of the tie beam's face)
+      g.add(p);
+    }
   }
 
   // ---- Roof ----
@@ -417,14 +436,22 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     sideSpread = altarW / 2 - endPad; // table unchanged
   }
   const altarX = hx + mariciInset / 2;
-  const altarD = isShrine ? 2 : 2.6;
+  // A statue with its own throne, alone in its hall (時輪金剛), gets an altar as deep as the throne plus a metre for its
+  // name and bowls, set further back (its back walkway half a metre narrower): on the floor the offering table hid its throne
+  const throne = n === 1 ? DEITIES[def.deities[0]].base : undefined;
+  const ownBase = throne !== undefined;
+  const altarD = isShrine ? 2 : ownBase ? throne + 1 : 2.6;
   const altarH = isShrine ? 0.9 : 1.1;
   // A wide altar (two or three deities) would stand in front of the lantern grids on the back wall (see
   // hallLanterns: each grid's inner edge is (2 + hw) / 2 − 3.2 from the middle; two-deity halls push
   // further out to clear slots 1–2 at ±TWO_DEITY_THANGKA_REACH), so it keeps further off.
   const wideAltar = altarW / 2 > (2 + hw) / 2 - 3.2;
-  const walkway = def.backDoor ? 3.2 : wideAltar ? 2.6 : 0.8;
+  const walkway = def.backDoor ? 3.2 : wideAltar ? 2.6 : ownBase ? 0.3 : 0.8;
   const altarZ = back + T / 2 + walkway + altarD / 2 + (isShrine ? 0.6 : 0);
+  // statue, name plate and bowls front to back (an own throne at the altar's back, 0.15 in)
+  const statueZ = ownBase ? altarZ - altarD / 2 + 0.15 + throne / 2 : altarZ - 0.2;
+  const plateZ = ownBase ? statueZ + throne / 2 + 0.3 : altarZ + 0.68;
+  const bowlZ = ownBase ? plateZ + 0.3 : altarZ + 0.95;
   if (!def.lamps) {
     const altar = lacquerAltar(altarW, altarH, altarD);
     altar.position.set(altarX, F, altarZ);
@@ -444,21 +471,22 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         : altarX - altarW / 2 + (i + 0.5) * (altarW / n);
     // Marīcī reads wider than Acala; seat her a step closer so both flanks match.
     if (sideSpread != null && id === 'marici') sx += mariciInset;
-    g.add(buildStatueSlot(id, sx, F + altarH + 0.1, altarZ - 0.2, models[id], 1.2, models[`${id}.halo`], models[`${id}.foot`])); // (a fifth larger than their listed height, on the altars)
+    // (a fifth larger than their listed height on the altars; one on its own throne at its height, which the throne is in)
+    g.add(buildStatueSlot(id, sx, F + altarH + 0.1, statueZ, models[id], ownBase ? 1 : 1.2, models[`${id}.halo`], models[`${id}.foot`]));
     for (let k = 0; k < 7; k++) {
-      const bx = sx + (k - 3) * 0.27, by = F + altarH + 0.1, bz = altarZ + 0.95;
+      const bx = sx + (k - 3) * 0.27, by = F + altarH + 0.1, bz = bowlZ;
       bowlMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by, bz));
       waterMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by + 0.06, bz));
     }
     // Hanging canopy (華蓋) centred over the statue's head.
     if (!isShrine) {
       const c = buildCanopy();
-      c.position.set(sx, F + H - 0.9, altarZ - 0.2);
+      c.position.set(sx, F + H - 0.9, statueZ);
       g.add(c);
     }
     // Name plate, standing on the altar between the statue's plinth and the water bowls (up where it reads over the
     // offering table)
-    const frame = mat(0x3a120c, { roughness: 0.6 }), pz = altarZ + 0.68, py = F + altarH + 0.1 + 0.08;
+    const frame = mat(0x3a120c, { roughness: 0.6 }), pz = plateZ, py = F + altarH + 0.1 + 0.08;
     const plate = new THREE.Group();
     const plateBoard = nameBoard(() => inscription(t(DEITIES[id].nameKey as I18nKey)), { w: 1.2, h: 0.3, tone: 'lacquer', texW: 512, texH: 128 });
     plateBoard.position.y = 0.15;
@@ -669,6 +697,69 @@ export function buildRedLantern(cord = 0.55, tassel = true) {
 }
 
 /** Hanging canopy (華蓋): gilded top, red skirt with fringe, on a rod from the ceiling. */
+/**
+ * A painting over a whole ceiling (assets/ceilings/<file>) `aspect` (the ceiling's width over its depth) wide: the painting
+ * as deep as the ceiling in its middle, the rest rainbow ribbons round it. Its top over the door: facing the deity and
+ * looking up, the door's end is the top of what you see (checked). The ribbons until the painting comes in.
+ */
+function paintedCeiling(file: string, aspect: number) {
+  const W = Math.round(2048 * canvasScale(2048, 2048 / aspect)), H = Math.round(W / aspect);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  const m = Math.round(H * 0.02), dh = H - 2 * m, lw = Math.max(2, Math.round(H * 0.003)), gold = '#d9a441';
+  /**
+   * The ground round it: rainbow ribbons, one after another round the painting out to the ceiling's edges (so the
+   * strips either side show them as stripes), each a band of colour lit along its inner edge and shaded along its outer,
+   * a fine gold line between one rainbow and the next. The first fills the margin over and under the painting.
+   */
+  const ground = (dw: number) => {
+    const x0 = (W - dw) / 2, rw = m, n = Math.ceil((W - dw) / 2 / rw) + 1;
+    for (let k = n; k >= 0; k--) {
+      const e = k * rw, col = RAINBOW[k % RAINBOW.length];
+      g.fillStyle = col;
+      g.fillRect(x0 - e - rw, m - e - rw, dw + 2 * (e + rw), dh + 2 * (e + rw));
+      g.strokeStyle = 'rgba(0, 0, 0, 0.28)'; // (shade along its outer edge)
+      g.lineWidth = rw * 0.3;
+      g.strokeRect(x0 - e - rw * 0.85, m - e - rw * 0.85, dw + 2 * (e + rw * 0.85), dh + 2 * (e + rw * 0.85));
+      g.strokeStyle = 'rgba(255, 255, 255, 0.22)'; // (light along its inner)
+      g.lineWidth = rw * 0.22;
+      g.strokeRect(x0 - e - rw * 0.11, m - e - rw * 0.11, dw + 2 * (e + rw * 0.11), dh + 2 * (e + rw * 0.11));
+      if (k % RAINBOW.length === RAINBOW.length - 1) {
+        g.strokeStyle = gold; // (between one rainbow and the next)
+        g.lineWidth = Math.max(1, rw * 0.12);
+        g.strokeRect(x0 - e - rw, m - e - rw, dw + 2 * (e + rw), dh + 2 * (e + rw));
+      }
+    }
+  };
+  ground(dh * 1.01); // (the painting's shape until it comes in: near enough square)
+  let done = false;
+  const tex = chipKeepsCanvas(new THREE.CanvasTexture(c), () => done);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const img = new Image();
+  img.crossOrigin = 'anonymous'; // (from the CDN: allowed into the canvas)
+  img.onload = () => {
+    // (a gold line and a thin cream one round it as on the painting: its own border was cut off at the foot of the
+    // photo, so the file is cropped to inside it)
+    const dw = (dh * img.naturalWidth) / Math.max(1, img.naturalHeight), x = (W - dw) / 2;
+    ground(dw);
+    g.fillStyle = gold;
+    g.fillRect(x - 3 * lw, m - 3 * lw, dw + 6 * lw, dh + 6 * lw);
+    g.fillStyle = '#efe4cc';
+    g.fillRect(x - lw, m - lw, dw + 2 * lw, dh + 2 * lw);
+    g.drawImage(img, x, m, dw, dh);
+    done = true;
+    tex.needsUpdate = true;
+  };
+  img.onerror = () => { const own = ownServerUrl(img.src); if (own && img.src !== own) img.src = own; else done = true; }; // (CDN failed: our own server)
+  img.src = assetUrl('ceilings', file);
+  return tex;
+}
+/** The ribbons' rainbow, from the painting outwards (a little deeper than a spectrum's, as painted on the beams). */
+const RAINBOW = ['#c4302a', '#df7a2c', '#e6bd3e', '#3e9650', '#2f6fae', '#5b3f8e'];
+
 function buildCanopy() {
   const g = new THREE.Group();
   const gold = mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.3 });

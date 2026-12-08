@@ -1041,3 +1041,22 @@ body.touch .wayfinder-chip { font-size: 12.5px; padding: 4px 9px; }
   body.touch .dv-cultbar .dv-exit { padding: 8px 12px; }
   body.touch .primary-btn { height: 44px; }
 }
+
+/* (a mail button in its minute's cooldown: the seconds on it, and faded) */
+.account-link:disabled, .entry-link:disabled, .account-btn:disabled, .primary-btn:disabled { opacity: 0.55; cursor: default; filter: none; }
+
+/* Under the gold "tap fast" button: a little speedometer of taps a second (ui/hud.ts tickMashMeter). Placed when it
+   shows (hud.ts placeMeter: --mm-b, --mm-p, --mm-q): 8 px under the button, the button raised as far as it takes to
+   clear the hotbar (whatever its height on this screen), and the red way-off button over it. */
+.mash-meter { position: absolute; left: 50%; bottom: var(--mm-b, 66px); transform: translateX(-50%); width: 84px; height: 52px; box-sizing: border-box; padding: 3px 4px 0;
+  border-radius: 14px 14px 10px 10px; background: var(--panel); border: 1px solid var(--panel-border); pointer-events: none; text-align: center; color: var(--text, #f6efe0);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.mm-dial svg { display: block; width: 76px; height: 42px; }
+.mm-track, .mm-fill { fill: none; stroke-width: 6; stroke-linecap: round; }
+.mm-track { stroke: rgba(246, 239, 224, 0.18); }
+.mm-fill { stroke: #f0c14f; stroke-dasharray: 100 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.2s ease-out; filter: drop-shadow(0 0 3px rgba(255, 205, 90, 0.6)); }
+.mm-num { position: absolute; left: 0; right: 0; top: 17px; font: 700 20px/1 var(--sans); font-variant-numeric: tabular-nums; color: #ffe7a6; }
+.mm-unit { position: absolute; left: 0; right: 0; bottom: 3px; font: 10px/1 var(--sans); opacity: 0.8; white-space: nowrap; }
+body.mashing .prompt.mash { bottom: var(--mm-p, 126px); }
+body.mashing .prompt.wheel-off { bottom: var(--mm-q, 178px); }
+body.deity-view .mash-meter, body.cinematic .mash-meter { display: none; }

@@ -79,6 +79,8 @@ export class Garden {
   private tag: HTMLElement;
   private tagText = '';
   private tagAt = 0;
+  /** The plot the tag's words are about: another plot underfoot, they're written again at once (they lagged a second behind the tag) */
+  private tagId = '';
   private panel: HTMLElement;
   private panelBody: HTMLElement;
   private panelTitle: HTMLElement;
@@ -328,8 +330,9 @@ export class Garden {
       this.ring.scale.set(r, 1, r);
     }
     if (s && pl) {
-      if (now - this.tagAt > 1000 || !this.tagText) {
+      if (now - this.tagAt > 1000 || !this.tagText || s.id !== this.tagId) {
         this.tagAt = now;
+        this.tagId = s.id;
         const text = this.describe(s.id, pl, now);
         if (text !== this.tagText) {
           this.tagText = text;

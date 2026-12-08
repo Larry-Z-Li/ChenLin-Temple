@@ -56,6 +56,7 @@ export class ChipFill {
   private rest = 0; // s before it may be tried again
   private top = 0; // the best rate seen this visit: a screen slower than 60 isn't a slow chip
   private backoff = 60;
+  private codeRest = 20; // s left alone after its frames turned out the code's: re-armed at once it went on and off every 2 s, each start a burst on the chip
 
   constructor() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.set(false, 'hidden'); });
@@ -84,8 +85,8 @@ export class ChipFill {
     this.onFor += span;
     this.best = Math.max(this.best, fps);
     this.fineFor = fps >= target * 0.97 ? this.fineFor + span : 0;
-    if (this.fineFor >= 2) { this.backoff = 60; this.rest = 3; return this.set(false, `back at ${Math.round(fps)} after ${Math.round(this.onFor)} s`); }
-    if (!chipBound) return this.set(false, 'code, not the chip');
+    if (this.fineFor >= 2) { this.backoff = 60; this.codeRest = 20; this.rest = 3; return this.set(false, `back at ${Math.round(fps)} after ${Math.round(this.onFor)} s`); }
+    if (!chipBound) { this.rest = this.codeRest; this.codeRest = Math.min(300, this.codeRest * 2); return this.set(false, 'code, not the chip'); }
     // (no better for it after 12 s: the chip is at its limit, or this computer doesn't work that way; left alone for a while, longer each time)
     if (this.onFor >= 12 && this.best < this.fpsAtStart * 1.2) { this.rest = this.backoff; this.backoff = Math.min(900, this.backoff * 2); this.set(false, 'no help'); }
   }

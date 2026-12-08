@@ -83,6 +83,12 @@ export interface HallDef {
   facing?: 'south' | 'north' | 'east' | 'west';
   /** A hall of nothing but stepped terraces of butter-lamp chalices (光明燈): no deity, altar, cushions or thangkas. */
   lamps?: boolean;
+  /** A picture on a plaque of its own shape on the front wall either side of the door (時輪金剛殿: the 十相自在 symbol;
+   * buildings/doorPlaques.ts). Its prayer wheels stand a little further out than other halls', just clear of the plaques. */
+  doorPlaques?: 'kalachakra';
+  /** One painting over the whole ceiling (its file in assets/ceilings): as deep as the hall, in its middle, the rest red
+   * (時輪金剛殿: the Kālacakra mandala). Halls with a raised bay (roofTiers 2) keep their coffers. */
+  ceiling?: string;
 }
 
 /** Rotation applied to a hall built facing south (Three.js Y rotation). */
@@ -141,8 +147,8 @@ export const HALLS: HallDef[] = [
     couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
   }, 30, 23.5),
   // 時輪金剛殿: north-west, behind 觀音殿, where the brook ran before it was brought round the north-west (asked, at world
-  // (-68.6, -105.4), facing south): 觀音殿 again, its size and all, but no statues yet and its thangka frames empty
-  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: -105.4, width: 30, depth: 21, wallHeight: 6.2, deities: [], frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
+  // (-68.6, -105.4), facing south): 觀音殿 again, its size and all; 時輪金剛 on the floor where the altar would be, on his own lotus
+  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: -105.4, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.jpg', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
@@ -614,9 +620,12 @@ const FALLS_CROSSING = (() => { const [x, z] = streamMap([-163, -9]); return { x
 /** Stone lanterns (石燈籠). */
 /** A pair of stone lanterns beside a hall's front (or back) steps, turned with the hall. */
 /** Beside a hall's steps (k −1 on the visitor's left, 1 the right; `back`: its back steps). */
+/** How far out to the side of the middle a hall's front prayer wheels stand: beside its steps, or with plaques by its door
+ * a bay further out, in the middle of the next gap between its porch columns (8.4 on a 30 m hall). */
+const wheelLat = (h: HallDef) => (h.doorPlaques ? 6.4 : (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2); // (時輪殿's just clear of its plaques, seen from the front)
 const stairSpot = (h: HallDef, k: -1 | 1, back = false): [number, number] => {
   const yaw = hallYaw(h), c = Math.cos(yaw), s = Math.sin(yaw);
-  const lz = (h.depth / 2 + 1.6 + 1.2) * (back ? -1 : 1), half = (back ? 5 : h.kind === 'shrine' ? 4 : 7) / 2 + 1.2;
+  const lz = (h.depth / 2 + 1.6 + 1.2) * (back ? -1 : 1), half = back ? 5 / 2 + 1.2 : wheelLat(h);
   return [h.x + k * half * c + lz * s, h.z - k * half * s + lz * c];
 };
 // (the front steps' lanterns gave way to the hall's prayer wheels; the back steps keep theirs)
@@ -631,7 +640,7 @@ export const HALL_WHEELS = HALLS.flatMap((h) =>
 /** 說明台 before every hall: on your right as you come up to its door, just past its right-hand prayer wheel (生門's at (81, -45)), facing you. */
 export const HALL_LECTERNS = HALLS.map((h) => {
   const yaw = hallYaw(h), c = Math.cos(yaw), s = Math.sin(yaw);
-  const lz = h.depth / 2 + 3.8, lat = (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2 + 2.4;
+  const lz = h.depth / 2 + 3.8, lat = wheelLat(h) + 2.4;
   return { x: h.x + lat * c + lz * s, z: h.z - lat * s + lz * c, yaw, nameKey: h.nameKey, deities: h.deities, lamps: !!h.lamps }; // (the lamp hall's explains its lamps)
 });
 /** 說明台 for the prayer flags (風馬旗), just before the table hut where they're written, facing the paved road 4 m east. */
@@ -998,7 +1007,7 @@ export function inFallsGarden(x: number, z: number, margin = 0) {
   return lz > 9 - margin && Math.hypot((lx + 4) / (44 + margin), (lz - 30) / (30 + margin)) < 1;
 }
 export const PICNIC_TABLES = [
-  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board)
+  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t.x === -52 && t.z === 80 ? { ...t, x: -45.9, z: 86.7 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board; the south-west one up the bank, 2026-12-07)
     (t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2) && !inFallsGarden(t.x, t.z)),
   (() => { const t = FALLS_GARDEN.table, [x, z] = caveFallsAt(t.lx, t.lz); return { x, z, yaw: t.yaw + CAVE_FALLS.yaw }; })(), // (the falls garden's: the one its pond displaced, set down again)
 ];

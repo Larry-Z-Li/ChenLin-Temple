@@ -1,6 +1,6 @@
 /**
  * Dev page (npm run dev → http://localhost:5173/hall-mocks.html?hall=chengjiu):
- * one real hall interior via buildHall. Default 成就苑; ?hall=… & optional ?lang=…
+ * one real hall interior via buildHall. Default 成就苑; ?hall=… & optional ?lang=…, ?view=outside for its front, ?lod=light for the statues' light copies
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -8,6 +8,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { HallLanterns } from '../activities/hallLanterns';
 import type { LanternBlessing } from '../activities/lanternBlessing';
 import { buildHall } from '../buildings/hall';
+import { updateStatueDetail } from '../buildings/statue';
 import { HALLS } from '../config/layout';
 import { loadModelMap, loadThangkas } from '../content/manifest';
 import type { WorldContext } from '../core/context';
@@ -130,7 +131,10 @@ const placeEye = (x: number, z: number, lookX: number, lookZ: number) => {
 };
 const lookAltar = () => placeEye(0, hd * 0.2, 0, -hd + 2);
 const lookDoor = () => placeEye(0, hd - 1.5, 0, 0);
-lookAltar();
+/** From the forecourt, 9 m out from the front wall (?view=outside): the front, its door and what hangs beside it. */
+const lookOutside = () => placeEye(0, hd + 9, 0, hd);
+if (params.get('view') === 'outside') lookOutside();
+else lookAltar();
 
 altarBtn.onclick = lookAltar;
 doorBtn.onclick = lookDoor;
@@ -206,6 +210,7 @@ renderer.setAnimationLoop((t) => {
     controls.target.set(camera.position.x + Math.sin(yaw) * 4, camera.position.y, camera.position.z + Math.cos(yaw) * 4);
   }
 
+  if (params.get('lod') !== 'light') updateStatueDetail(dt, camera.position); // (the full statues near, as in the game; ?lod=light keeps the light copies)
   controls.update();
   renderer.render(scene, camera);
 });

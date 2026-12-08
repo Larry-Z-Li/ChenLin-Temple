@@ -35,12 +35,16 @@ export type DeityId =
   | 'vaisravana'
   | 'jambhala'
   | 'mahasthamaprapta'
-  | 'shakyamuni';
+  | 'shakyamuni'
+  | 'kalachakra';
 
 export interface DeityDef {
   nameKey: string;
   /** Target height (m) a loaded model is scaled to, excluding the plinth. */
   height: number;
+  /** Its own base in the model (a throne), this many metres across at its height: no plinth, `height` its whole height
+   * with that base, and alone in a hall its altar is made as deep as the throne plus a metre (see hall.ts). */
+  base?: number;
 }
 
 export const DEITIES: Record<DeityId, DeityDef> = {
@@ -76,4 +80,5 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   jambhala: { nameKey: 'deity.jambhala', height: 2.6 }, // 黃財神 (藏巴拉)
   mahasthamaprapta: { nameKey: 'deity.mahasthamaprapta', height: 2.8 }, // 大勢至菩薩
   shakyamuni: { nameKey: 'deity.shakyamuni', height: 3.0 }, // 釋迦如來
+  kalachakra: { nameKey: 'deity.kalachakra', height: 3.2, base: 2.9 }, // 時輪金剛 with 毘濕縛母, on his own lotus (pieced together in the mock: scripts/bake-kalachakra.py)
 };

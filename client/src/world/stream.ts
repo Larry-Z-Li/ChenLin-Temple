@@ -100,7 +100,7 @@ export function nearestOn(def: RiverDef, x: number, z: number) {
   let bd = Infinity, bs = 0;
   for (const g of r.segs) {
     const t = Math.min(1, Math.max(0, ((x - g.x0) * g.dx + (z - g.z0) * g.dz) / (g.len * g.len)));
-    const d = Math.hypot(x - g.x0 - g.dx * t, z - g.z0 - g.dz * t);
+    const ex = x - g.x0 - g.dx * t, ez = z - g.z0 - g.dz * t, d = Math.sqrt(ex * ex + ez * ez);
     if (d < bd) { bd = d; bs = g.start + t * g.len; }
   }
   return { d: bd, s: bs };
@@ -117,23 +117,32 @@ function testSeg(x: number, z: number, r: (typeof rivers)[number], g: Seg, i: nu
   const raw = ((x - g.x0) * g.dx + (z - g.z0) * g.dz) / (g.len * g.len);
   const t = Math.min(1, Math.max(0, raw));
   const px = g.x0 + g.dx * t, pz = g.z0 + g.dz * t;
-  const d = Math.hypot(x - px, z - pz);
+  const ex = x - px, ez = z - pz, d = Math.sqrt(ex * ex + ez * ez); // (not Math.hypot: it makes garbage each call, and this is asked thousands of times a second)
   if (d < _nb.d) { _nb.d = d; _nb.s = (g.start + t * g.len) * scale; _nb.len = r.length; _nb.px = px; _nb.pz = pz; _nb.behind = i === 0 ? Math.min(0, raw * g.len) : 0; _nb.def = r.def; }
 }
 
-/** Closest point on any river (skipping rivers whose bounding box is far away). */
+/** Closest point on any river (skipping rivers whose bounding box is far away): a copy, to keep. */
 export function nearestRiver(x: number, z: number) {
+  return { ...nearestRiverNow(x, z) };
+}
+
+/**
+ * The same, without a copy: one shared answer, overwritten by the next ask, so read it at once. For the ground's
+ * height and colour (asked thousands of times a second: a copy each time was a good part of the page's garbage, and
+ * the pauses to clear it away, 2026-12-07).
+ */
+export function nearestRiverNow(x: number, z: number): Readonly<typeof _nb> {
   _nb.d = Infinity; _nb.s = 0; _nb.len = 0; _nb.px = 0; _nb.pz = 0; _nb.behind = 0; _nb.def = RIVERS[0];
   const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
   for (const r of rivers) {
     if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ || (asPlanted.on && r.def.garden)) continue;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const ks = r.grid.get(cellKey(cx + i, cz + j)); if (ks) for (const k of ks) testSeg(x, z, r, r.segs[k], k, 1); }
   }
-  if (_nb.d <= CELL) return { ..._nb };
+  if (_nb.d <= CELL) return _nb;
   for (const r of rivers) { // further off: the straight legs are near enough
     if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ || (asPlanted.on && r.def.garden)) continue;
     const sc = r.length / r.coarseLength;
     for (let i = 0; i < r.coarse.length; i++) testSeg(x, z, r, r.coarse[i], i, sc);
   }
-  return { ..._nb };
+  return _nb;
 }
