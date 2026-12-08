@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { ALMOND_TREES, TREE_PLOT_SPOTS, FLAG_LABEL, FLAG_TABLES, ABBOT, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
+import { ALMOND_TREES, TREE_PLOT_SPOTS, FLAG_LABEL, FLAG_TABLES, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -146,7 +146,6 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
     const [hx, hz] = hallHalf(h);
     roofed(h.x, h.z, hx, hz);
   }
-  roofed(ABBOT.x, ABBOT.z, 4.5, 3.5);
   const d = DORM;
   for (const [x0, x1, z0, z1] of [[d.minX, d.maxX, d.minZ, d.minZ + d.wing], [d.minX, d.maxX, d.maxZ - d.wing, d.maxZ], [d.maxX - d.wing, d.maxX, d.minZ, d.maxZ]])
     roofed((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2);

@@ -11,6 +11,17 @@ import { join, relative, sep } from 'node:path';
 export const skipAsset = (rel) =>
   /(^|\/)\.|\.raw\.glb$|\.zip$|\.pdf$| /.test(rel) || rel.startsWith('texture-mocks/');
 
+/**
+ * The image transcoder (public/basis/: three's KTX2 transcoder, a script and its WebAssembly that are asked for side by
+ * side): one fingerprint for the pair, 'basis-<hash>' its folder on the CDN. Shared by the build and the upload as above.
+ */
+export const BASIS_FILES = ['basis_transcoder.js', 'basis_transcoder.wasm'];
+export function basisKey(publicDir) {
+  const h = createHash('sha256');
+  for (const f of BASIS_FILES) h.update(readFileSync(join(publicDir, 'basis', f)));
+  return `basis-${h.digest('hex').slice(0, 10)}`;
+}
+
 /** Every asset file under `root` (relative, '/'-separated), or just `only` if given. */
 export function assetHashes(root, only) {
   const out = {};

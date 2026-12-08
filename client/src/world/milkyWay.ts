@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { firstTexture } from '../core/loadQueue';
+import { firstTexture, queueLoad } from '../core/loadQueue';
+import { loadCompressedPicture } from '../core/modelLoader';
 import { mulberry32 } from '../core/math';
 import { twinkleStars } from './skyChart';
-import { assetUrl } from '../content/manifest';
-import { isTouchDevice } from '../config/settings';
+import { assetUrl, ownServerUrl } from '../content/manifest';
+import { graphicsLevel, isTouchDevice } from '../config/settings';
 
 /**
  * A dark-sky night: the Milky Way (ESO's all-sky panorama, wrapped round the sky) and a field of faint twinkling
@@ -16,7 +17,12 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   // ---- the Milky Way: ESO's 360° panorama (ESO/S. Brunier, CC BY 4.0) wrapped round the sky ----
   // It's in galactic coordinates (the band along its middle, the core at its centre): turned so the core stands low
   // in the north, above the halls, and the band climbs the sky on a slant. Added over our dark sky; night only.
-  // (a phone's is the half-size copy: 11 MB of graphics memory, not 43)
+  // A phone starts with the half-size copy, quick to come; and three shrinks it once more to the phone's picture cap
+  // (core/phoneMemory.ts: 1024 across, 512 on low), which over a whole sky is soft: a quarter of a computer's sharpness.
+  // So the first night it's seen there, a sharp copy takes its place (sharpen, below): KTX2, kept on the chip in its own
+  // compressed kind, a quarter of plain pixels' memory and not shrunk by the cap. On high the full 4096 (11 MB of
+  // graphics memory: what a computer shows, which keeps its own as plain pixels, 43 MB); on medium 2048 (3 MB: what the
+  // soft one took, at twice its sharpness). Low keeps the soft one: the phones shortest of memory.
   const pano = firstTexture(assetUrl('sky', isTouchDevice ? 'milkyway-eso.2k.jpg' : 'milkyway-eso.jpg'));
   pano.colorSpace = THREE.SRGBColorSpace;
   pano.wrapS = THREE.RepeatWrapping;
@@ -24,7 +30,7 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   // at the sphere's poles, and with the seam-free trick for the wrap-around)
   const band = new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { uMap: { value: pano }, uColor: { value: new THREE.Color(0, 0, 0) } },
+    uniforms: { uMap: { value: pano as THREE.Texture }, uColor: { value: new THREE.Color(0, 0, 0) }, uFlip: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -33,13 +39,13 @@ export function buildMilkyWay(scene: THREE.Object3D) {
         gl_Position.z = gl_Position.w; // at the sky's distance
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uMap; uniform vec3 uColor;
+      uniform sampler2D uMap; uniform vec3 uColor; uniform float uFlip; // (uFlip: a compressed picture's first row is its top one)
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         float u = -atan(d.z, -d.x) / 6.2831853, v = 1.0 - acos(clamp(d.y, -1.0, 1.0)) / 3.14159265;
         float uA = fract(u), uB = fract(u + 0.5) - 0.5;
-        vec2 uv = vec2(fwidth(uA) <= fwidth(uB) + 1e-5 ? uA : uB, v);
+        vec2 uv = vec2(fwidth(uA) <= fwidth(uB) + 1e-5 ? uA : uB, mix(v, 1.0 - v, uFlip));
         vec3 c = textureGrad(uMap, uv, dFdx(uv), dFdy(uv)).rgb;
         // Round the galactic poles the panorama's stars are smeared into streaks: there, a patch of another part of
         // the sky (an ordinary starfield well off the band) laid on true to size, faded in at its edge.
@@ -47,6 +53,7 @@ export function buildMilkyWay(scene: THREE.Object3D) {
         vec2 off = d.xz / max(length(d.xz), 1e-5) * rho;
         float lat = 0.785 + off.y;
         vec2 puv = vec2((d.y > 0.0 ? 0.0556 : 0.222) + off.x / cos(lat) / 6.2831853, 0.5 + lat / 3.14159265);
+        puv.y = mix(puv.y, 1.0 - puv.y, uFlip);
         vec3 capC = textureGrad(uMap, puv, dFdx(puv), dFdy(puv)).rgb;
         c = mix(c, capC, smoothstep(0.86, 0.93, abs(d.y))) * uColor;
         gl_FragColor = vec4(c, 1.0);
@@ -63,6 +70,26 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   dome.renderOrder = -0.9;
   scene.add(dome);
   const bandFull = new THREE.Color(0.75, 0.75, 0.75); // its brightness at full night
+
+  // (a phone's sharp copy: asked for once, the first night seen, and not in the flight in, where a phone's memory is tightest)
+  const builtAt = performance.now();
+  let sharpAsked = !isTouchDevice;
+  const sharpen = () => {
+    sharpAsked = true;
+    const level = graphicsLevel();
+    if (level === 'low') return;
+    const url = assetUrl('sky', level === 'high' ? 'milkyway-eso.ktx2' : 'milkyway-eso.2k.ktx2'), own = ownServerUrl(url);
+    queueLoad(async () => { // (a big download: in its turn)
+      // (null: a chip that keeps no compressed pictures, the soft one stays; from the CDN and it failed: from our own server)
+      const t = await (loadCompressedPicture(url)?.catch(() => (own ? loadCompressedPicture(own) : null)) ?? null)?.catch(() => null);
+      if (!t) return;
+      t.wrapS = THREE.RepeatWrapping;
+      t.needsUpdate = true;
+      band.uniforms.uMap.value = t;
+      band.uniforms.uFlip.value = 1;
+      pano.dispose();
+    });
+  };
 
   const dir = new THREE.Vector3();
 
@@ -100,6 +127,7 @@ export function buildMilkyWay(scene: THREE.Object3D) {
     update(night: number, time: number) {
       band.uniforms.uColor.value.copy(bandFull).multiplyScalar(night);
       dome.visible = night > 0.01;
+      if (!sharpAsked && dome.visible && performance.now() - builtAt > 20000) sharpen();
       field.update(night, time);
     },
   };

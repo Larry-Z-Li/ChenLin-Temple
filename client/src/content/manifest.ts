@@ -116,6 +116,17 @@ export const ownServerUrl = (url: string) => {
   const rest = url.slice(CDN_HOME.length + 1).split('?')[0]; // <hash>/<folder>/<file>
   return bust(`${BASE}/${rest.slice(rest.indexOf('/') + 1)}`);
 };
+/**
+ * A phone's copy of a model (scripts/phoneModels.mjs): its pictures without the sizes larger than the phone keeps (cap:
+ * core/phoneMemory.ts pictureCap), a third to a half the download, and the same to see. Null where there's none: a
+ * computer, a model with no pictures that large, or not from the CDN (which alone keeps them; in local dev, the dev
+ * server makes them).
+ */
+export function phoneModelUrl(url: string, cap: number) {
+  const m = cap ? /^(.*\/models\/)([^/?]+)\.glb(\?.*)?$/.exec(url) : null;
+  if (!m || !((__PHONE_MODELS__[`models/${m[2]}.glb`] ?? 0) > cap) || !(url.startsWith(`${CDN_HOME}/`) || import.meta.env.DEV)) return null;
+  return `${m[1]}${m[2]}.p${cap}.glb${m[3] ?? ''}`;
+}
 /** fetch() an asset, from our own server if the CDN fails. */
 export async function fetchAsset(url: string) {
   const r = await fetch(url).catch(() => null);

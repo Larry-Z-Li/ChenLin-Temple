@@ -3,6 +3,7 @@ import { ABBOT, BASIN, DORM, FLOWER_GARDEN, HALLS, ORCHARD, PAGODAS, PERFUME_HUT
 import { graphicsLevel, isTouchDevice } from '../config/settings';
 import { phoneTier } from '../config/device';
 import type { WorldContext } from '../core/context';
+import { perchesFound } from '../core/phoneMemory';
 import { lighting } from './sky';
 
 /**
@@ -153,7 +154,6 @@ export function buildBirds(ctx: WorldContext, camera: THREE.Camera, suspend: () 
     const c = Math.cos(yaw), s = Math.sin(yaw), xr = W / 2 - 0.3 * D;
     addSpec({ x: x + zoff * s, z: z + zoff * c, dx: c, dz: -s, ts: xr > 2.5 ? [-0.7 * xr, 0, 0.7 * xr] : [-0.5 * xr, 0.5 * xr], half: 0.4, minRise: 2, maxRise: 9, b: specs.length });
   };
-  hut(ABBOT.x, ABBOT.z, 0, 8, 7.6, 0.55);
   for (const t of FLAG_TABLES) if (t.hut) hut(t.x, t.z, t.yaw, 6.4, 6.0);
   hut(PERFUME_HUT.x, PERFUME_HUT.z, PERFUME_HUT.yaw, 6.4, 6.0);
   hut(SEED_HUT.x, SEED_HUT.z, SEED_HUT.yaw, 4.7, 4.1);
@@ -223,6 +223,7 @@ export function buildBirds(ctx: WorldContext, camera: THREE.Camera, suspend: () 
         if (top > 0) ob.top[o] = top;
       });
       perchesReady = true;
+      perchesFound(); // (the roofs' geometry isn't read again: a phone lets its copy go, core/phoneMemory.ts)
       if (import.meta.env.DEV) console.info(`[birds] ${perches.length} perches on ${new Set(perches.map((p) => p.b)).size} roof groups`);
     }
   };

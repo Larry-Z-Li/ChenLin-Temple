@@ -1,4 +1,4 @@
-import { canvasScale } from '../core/phoneMemory';
+import { canvasScale, chipKeepsCanvas } from '../core/phoneMemory';
 import * as THREE from 'three';
 import { onLocaleChange } from '../i18n';
 import { mat } from './materials';
@@ -133,8 +133,12 @@ export function signTexture(text: string, o: { w?: number; h?: number; tone?: Si
   paint();
   // (drawn before the web font has these glyphs it would keep the fallback face: draw again once they're in)
   const fontSpec = o.font ?? `700 40px ${SERIF}`;
-  if (typeof document !== 'undefined' && document.fonts && !document.fonts.check(fontSpec, text)) document.fonts.load(fontSpec, text).then(paint, () => {});
-  return tex;
+  let pending = false; // (its font still coming: drawn again then, so the canvas kept till that's sent)
+  if (typeof document !== 'undefined' && document.fonts && !document.fonts.check(fontSpec, text)) {
+    pending = true;
+    document.fonts.load(fontSpec, text).then(() => ((pending = false), paint()), () => void (pending = false));
+  }
+  return chipKeepsCanvas(tex, () => !pending);
 }
 
 const FRAME = mat(0x2c150b, { roughness: 0.6 });

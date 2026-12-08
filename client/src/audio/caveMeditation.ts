@@ -1,6 +1,7 @@
 import { settings } from '../config/settings';
 import { audioAltUrl, audioUrl, loadChants, type AudioEntry } from '../content/manifest';
 import { damp } from '../core/math';
+import { audioCtx, elementGain, elementVolumeIgnored } from './sfx';
 
 export type CaveTrack = 'short' | 'full';
 
@@ -34,6 +35,11 @@ export class CaveMeditation {
   })();
   private level = 0;
   private lastVol = -1;
+  private gain: GainNode | null = null;
+  private setLevel(v: number) {
+    if (this.gain) this.gain.gain.setTargetAtTime(v, audioCtx().currentTime, 0.03); // (glided to: a step is a click)
+    else this.el.volume = v;
+  }
   private active = false;
   track: CaveTrack | null = null;
   /** Multiplier set by other audio (e.g. 0.3 while a chant plays). */
@@ -44,6 +50,9 @@ export class CaveMeditation {
   constructor() {
     this.el.preload = 'auto';
     this.el.volume = 0;
+    // (an iPhone ignores the element's volume: the music played as loud at any setting, and on under a chant; so
+    // through a volume of ours there, as chants are. Elsewhere the element's own, as ever)
+    if (elementVolumeIgnored) (this.el.crossOrigin = 'anonymous'), (this.gain = elementGain(this.el));
     void this.listed();
   }
 
@@ -96,7 +105,7 @@ export class CaveMeditation {
     const target = this.active && settings.musicOn ? settings.musicVolume * this.duck : 0;
     this.level = damp(this.level, target, 2, dt);
     const v = Math.min(1, Math.max(0, this.level));
-    if (Math.abs(v - this.lastVol) > 0.005 * Math.max(v, this.lastVol) + 1e-4) this.el.volume = this.lastVol = v;
+    if (Math.abs(v - this.lastVol) > 0.005 * Math.max(v, this.lastVol) + 1e-4) this.setLevel((this.lastVol = v));
     if ((!this.active || !settings.musicOn) && this.level < 0.005 && !this.el.paused) this.el.pause();
     if (!settings.musicOn && this.active) this.stop();
   }

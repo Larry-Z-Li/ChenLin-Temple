@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chipKeepsCanvas } from '../core/phoneMemory';
 import { assetUrl } from '../content/manifest';
 import { isTouchDevice } from '../config/settings';
 
@@ -197,7 +198,8 @@ export function buildSkyChart(scene: THREE.Object3D) {
   const shown = isTouchDevice ? Object.assign(document.createElement('canvas'), { width: S / 2, height: S / 2 }) : canvas;
   const fit = () => { if (shown !== canvas) shown.getContext('2d')!.clearRect(0, 0, S / 2, S / 2), shown.getContext('2d')!.drawImage(canvas, 0, 0, S / 2, S / 2); };
   fit();
-  const map = new THREE.CanvasTexture(shown);
+  let charted = false; // (the copy kept till the Four Symbols are drawn in and sent)
+  const map = chipKeepsCanvas(new THREE.CanvasTexture(shown), () => charted);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   // the Four Symbols arrive as images: redraw the chart with them once they're in
@@ -206,6 +208,7 @@ export function buildSkyChart(scene: THREE.Object3D) {
     drawChart(canvas, images);
     fit();
     if (shown !== canvas) canvas.width = canvas.height = 0; // (the full-size drawing isn't needed again: let it go)
+    charted = true;
     map.needsUpdate = true;
   });
   // the mansions' stars, on the dome just inside the chart: canvas → the direction it maps to

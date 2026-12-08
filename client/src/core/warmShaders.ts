@@ -37,7 +37,14 @@ export async function warmShaders(renderer: THREE.WebGLRenderer, scene: THREE.Sc
   let sliceAt = performance.now();
   for (let i = 0; i < things.length; i += LOT) {
     if (gl.isContextLost()) return;
-    around(() => renderer.compile(lot(things.slice(i, i + LOT)), camera, scene));
+    try {
+      around(() => renderer.compile(lot(things.slice(i, i + LOT)), camera, scene));
+    } catch (e) {
+      // (the graphics lost mid-lot: three's compile throws 'shaderSource must be an instance of WebGLShader', and the
+      // start said it couldn't open; the loss's own handler reloads the page, game.ts. Anything else is a real fault)
+      if (gl.isContextLost()) return;
+      throw e;
+    }
     const fresh = programs.filter((p) => !known.has(p));
     if (fresh.length) {
       for (const p of fresh) known.add(p);

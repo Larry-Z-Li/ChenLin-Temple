@@ -4,12 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>辰霖學院 · Chenlin Academy</title>
-    <!-- what you see first, fetched before the scripts ask for it (see src/core/loadQueue.ts) -->
-    <link rel="preload" as="image" href="/assets/sky/milkyway-eso.jpg" fetchpriority="high" crossorigin="anonymous" />
+    <!-- what you see first, fetched before the scripts ask for it (see src/core/loadQueue.ts): the very links the game
+         asks for (on Render the build points these at the CDN's: vite.config.ts), or each came twice, the first from our
+         own server; and the sky's smaller copy on a phone (world/milkyWay.ts), the large one fetched there for nothing -->
+    <link rel="preload" as="image" href="/assets/sky/milkyway-eso.jpg" media="not all and (pointer: coarse)" fetchpriority="high" crossorigin="anonymous" />
+    <link rel="preload" as="image" href="/assets/sky/milkyway-eso.2k.jpg" media="(pointer: coarse)" fetchpriority="high" crossorigin="anonymous" />
     <link rel="preload" as="image" href="/assets/flags/lungta.jpg" fetchpriority="high" crossorigin="anonymous" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500&family=Noto+Serif+TC:wght@500;600&display=swap" />
+    <!-- (the fonts not waited for: where Google is blocked or slow, mainland China, a stylesheet in the head held the whole
+         page blank until its connection gave up; the text shows in the system's serif meanwhile, as display=swap had it) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500&family=Noto+Serif+TC:wght@500;600&display=swap" media="print" onload="this.media='all'" />
     <!-- added to a phone's home screen by hand: its name and its icon (opened in the browser, as ever) -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#1c1a18" />

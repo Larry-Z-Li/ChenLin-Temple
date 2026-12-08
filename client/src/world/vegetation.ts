@@ -9,9 +9,15 @@ import { mulberry32, pick, range, type Rng } from '../core/math';
 import { plantedTerrainHeight, terrainHeight } from './terrain';
 import { buildOrchardGrounds } from './orchardGrounds';
 import { basinDist, builtSince, inStreamVista, isReserved as reservedNow } from './zones';
+import { plantedAnswers } from './plantingRecord';
 
-/** The scatter's question: reserved as the valley was planted (zones.ts builtSince says why); what's built since is left out after the drawing. */
+/** The scatter's question, where no answer is kept as the valley was planted (plantingRecord.ts); what's built since is left out after the drawing. */
 const isReserved = (x: number, z: number, margin?: number, includeOrchard?: boolean) => reservedNow(x, z, margin, includeOrchard, true);
+/** How far the ground leans from level (0 flat, 1 a wall), as the valley was planted on it. */
+function tilt(x: number, z: number, e = 3) {
+  const gx = (plantedTerrainHeight(x + e, z) - plantedTerrainHeight(x - e, z)) / (2 * e), gz = (plantedTerrainHeight(x, z + e) - plantedTerrainHeight(x, z - e)) / (2 * e);
+  return 1 - 1 / Math.sqrt(1 + gx * gx + gz * gz);
+}
 
 // ---------- Instancing helper ----------
 
@@ -152,12 +158,14 @@ export interface Orchard {
 
 export function buildVegetation(ctx: WorldContext) {
   const rng = mulberry32(20261117);
+  const planted = plantedAnswers('trees'); // (every yes or no as the valley was planted: plantingRecord.ts)
   const broad = broadleaf(); // (cherry and maple are the same shape, tinted per tree: one species, not three)
   const sp = { pine: pine(), broad, cypress: cypress(), cherry: broad, maple: broad, bamboo: bamboo(), bush: bush() };
 
-  const place = (s: Species, x: number, z: number, scale: number, tint?: THREE.Color, collide = true) => {
+  /** `margin`: a scattered tree's, kept off the ground as it is now by that much (what's built since it was planted). */
+  const place = (s: Species, x: number, z: number, scale: number, tint?: THREE.Color, collide = true, margin?: number) => {
     const turn = rng() * Math.PI * 2;
-    if (builtSince(x, z, 3)) return; // (drawn, as it always was; not planted)
+    if (builtSince(x, z, 3) || (margin != null && reservedNow(x, z, margin))) return; // (drawn, as it always was; not planted)
     s.add(x, terrainHeight(x, z) - 0.1, z, scale, turn, tint);
     if (collide && basinDist(x, z) < BASIN.radius + 15) ctx.collisions.addCircle(x, z, 0.35 * scale, false, true);
   };
@@ -167,28 +175,29 @@ export function buildVegetation(ctx: WorldContext) {
     const a = rng() * Math.PI * 2;
     const r = BASIN.radius - 18 + Math.pow(rng(), 1.4) * 170;
     const x = BASIN.x + Math.sin(a) * r, z = BASIN.z + Math.cos(a) * r;
-    if (isReserved(x, z, 3) || inStreamVista(x, z)) continue;
-    // (by the ground as the valley was planted on it: raising the falls moved no tree, see zones.ts builtSince)
-    const h = plantedTerrainHeight(x, z), e = 3;
-    const gx = (plantedTerrainHeight(x + e, z) - plantedTerrainHeight(x - e, z)) / (2 * e), gz = (plantedTerrainHeight(x, z + e) - plantedTerrainHeight(x, z - e)) / (2 * e);
-    if (1 - 1 / Math.sqrt(1 + gx * gx + gz * gz) > 0.2 + rng() * 0.06 || h > 100 + rng() * 30) continue; // not on the rock (steep, or high up)
+    if (planted.ask(() => isReserved(x, z, 3) || inStreamVista(x, z))) continue;
+    // not on the rock (steep, or high up), by the ground as the valley was planted on it: raising the falls moved no tree, see zones.ts builtSince
+    const steep = 0.2 + rng() * 0.06;
+    if (planted.ask(() => tilt(x, z) > steep)) continue;
+    const high = 100 + rng() * 30;
+    if (planted.ask(() => plantedTerrainHeight(x, z) > high)) continue;
     const roll = rng();
-    if (roll < 0.5) place(sp.pine, x, z, range(rng, 0.9, 1.7), pick(rng, PINE_GREENS));
-    else if (roll < 0.75) place(sp.broad, x, z, range(rng, 0.9, 1.5), pick(rng, GREENS));
-    else if (roll < 0.9) place(sp.cypress, x, z, range(rng, 0.8, 1.3), pick(rng, PINE_GREENS));
-    else place(sp.maple, x, z, range(rng, 0.9, 1.3), pick(rng, MAPLE));
+    if (roll < 0.5) place(sp.pine, x, z, range(rng, 0.9, 1.7), pick(rng, PINE_GREENS), true, 3);
+    else if (roll < 0.75) place(sp.broad, x, z, range(rng, 0.9, 1.5), pick(rng, GREENS), true, 3);
+    else if (roll < 0.9) place(sp.cypress, x, z, range(rng, 0.8, 1.3), pick(rng, PINE_GREENS), true, 3);
+    else place(sp.maple, x, z, range(rng, 0.9, 1.3), pick(rng, MAPLE), true, 3);
   }
 
   // Scattered meadow trees and bushes inside the valley.
   for (let i = 0; i < 950; i++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * (BASIN.radius - 12);
     const x = BASIN.x + Math.sin(a) * r, z = BASIN.z + Math.cos(a) * r;
-    if (isReserved(x, z, 4) || inStreamVista(x, z)) continue;
+    if (planted.ask(() => isReserved(x, z, 4) || inStreamVista(x, z))) continue;
     const roll = rng();
-    if (roll < 0.3) place(sp.cherry, x, z, range(rng, 0.8, 1.1), pick(rng, BLOSSOM));
-    else if (roll < 0.45) place(sp.maple, x, z, range(rng, 0.8, 1.1), pick(rng, MAPLE));
-    else if (roll < 0.65) place(sp.broad, x, z, range(rng, 0.8, 1.2), pick(rng, GREENS));
-    else place(sp.bush, x, z, range(rng, 0.7, 1.4), pick(rng, GREENS), false);
+    if (roll < 0.3) place(sp.cherry, x, z, range(rng, 0.8, 1.1), pick(rng, BLOSSOM), true, 4);
+    else if (roll < 0.45) place(sp.maple, x, z, range(rng, 0.8, 1.1), pick(rng, MAPLE), true, 4);
+    else if (roll < 0.65) place(sp.broad, x, z, range(rng, 0.8, 1.2), pick(rng, GREENS), true, 4);
+    else place(sp.bush, x, z, range(rng, 0.7, 1.4), pick(rng, GREENS), false, 4);
   }
 
   // Rows of trees down the plaza's east side (as on the site plan; the sand garden is on the west).
@@ -199,8 +208,8 @@ export function buildVegetation(ctx: WorldContext) {
   for (let k = 0; k < 70; k++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * CHERRY_GROVE.r;
     const x = CHERRY_GROVE.x + Math.cos(a) * r, z = CHERRY_GROVE.z + Math.sin(a) * r;
-    if (isReserved(x, z, 1.2) || basinDist(x, z) > BASIN.radius - 3) continue;
-    place(sp.cherry, x, z, range(rng, 0.85, 1.2), pick(rng, BLOSSOM));
+    if (planted.ask(() => isReserved(x, z, 1.2) || basinDist(x, z) > BASIN.radius - 3)) continue;
+    place(sp.cherry, x, z, range(rng, 0.85, 1.2), pick(rng, BLOSSOM), true, 1.2);
   }
 
   // Groves in the open lawns so there's greenery between the buildings, as on the plan.
@@ -212,20 +221,21 @@ export function buildVegetation(ctx: WorldContext) {
   for (const [gx, gz] of GROVES)
     for (let k = 0; k < 8; k++) {
       const x = gx + range(rng, -8, 8), z = gz + range(rng, -8, 8);
-      if (isReserved(x, z, 2.5) || inStreamVista(x, z)) continue;
+      if (planted.ask(() => isReserved(x, z, 2.5) || inStreamVista(x, z))) continue;
       const roll = rng();
-      if (roll < 0.3) place(sp.cherry, x, z, range(rng, 0.8, 1.15), pick(rng, BLOSSOM));
-      else if (roll < 0.45) place(sp.maple, x, z, range(rng, 0.8, 1.15), pick(rng, MAPLE));
-      else if (roll < 0.75) place(sp.broad, x, z, range(rng, 0.85, 1.3), pick(rng, GREENS));
-      else if (roll < 0.9) place(sp.pine, x, z, range(rng, 0.8, 1.2), pick(rng, PINE_GREENS));
-      else place(sp.bush, x, z, range(rng, 0.8, 1.3), pick(rng, GREENS), false);
+      if (roll < 0.3) place(sp.cherry, x, z, range(rng, 0.8, 1.15), pick(rng, BLOSSOM), true, 2.5);
+      else if (roll < 0.45) place(sp.maple, x, z, range(rng, 0.8, 1.15), pick(rng, MAPLE), true, 2.5);
+      else if (roll < 0.75) place(sp.broad, x, z, range(rng, 0.85, 1.3), pick(rng, GREENS), true, 2.5);
+      else if (roll < 0.9) place(sp.pine, x, z, range(rng, 0.8, 1.2), pick(rng, PINE_GREENS), true, 2.5);
+      else place(sp.bush, x, z, range(rng, 0.8, 1.3), pick(rng, GREENS), false, 2.5);
     }
 
   // Bamboo clumps behind Chengjiu Court and by the abbot's quarters.
   for (const [gx, gz] of [[-30, -70], [30, -70], [-74, -68]].map(([x, z]) => spreadPoint(x, z))) for (let k = 0; k < 6; k++) {
     const x = gx + range(rng, -6, 6), z = gz + range(rng, -4, 4);
-    if (!isReserved(x, z, 0.5)) place(sp.bamboo, x, z, range(rng, 0.9, 1.2), undefined, true);
+    if (planted.ask(() => !isReserved(x, z, 0.5))) place(sp.bamboo, x, z, range(rng, 0.9, 1.2), undefined, true, 0.5);
   }
+  planted.done();
 
   // Bodhi tree (large broadleaf) beside the Wenchang pagoda.
   place(sp.broad, BODHI_TREE.x, BODHI_TREE.z, 2.4, new THREE.Color(0x4d8a3a));
@@ -324,10 +334,12 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
   const tuftColors: THREE.Color[] = [];
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
 
-  const addFlower = (x: number, z: number, palette: number[], shape: number) => {
+  const planted = plantedAnswers('flowers'); // (every yes or no as the valley was planted: plantingRecord.ts)
+  /** `margin`: a scattered flower's, kept off the ground as it is now by that much (what's built since it was planted). */
+  const addFlower = (x: number, z: number, palette: number[], shape: number, margin?: number) => {
     const y = terrainHeight(x, z);
     const s = range(rng, 0.8, 1.3), turn = rng() * 6, colour = pick(rng, palette), tuftTurn = rng() * 6, green = pick(rng, GREENS);
-    if (builtSince(x, z, 0.4)) return; // (drawn, as it always was; not planted)
+    if (builtSince(x, z, 0.4) || (margin != null && reservedNow(x, z, margin))) return; // (drawn, as it always was; not planted)
     lists[shape].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(s, s, s)));
     colors[shape].push(new THREE.Color(colour));
     tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, tuftTurn), new THREE.Vector3(s, s, s)));
@@ -338,11 +350,11 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
   for (let p = 0; p < 600; p++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * (BASIN.radius - 8);
     const cx = BASIN.x + Math.sin(a) * r, cz = BASIN.z + Math.cos(a) * r;
-    if (isReserved(cx, cz, 1)) continue;
+    if (planted.ask(() => isReserved(cx, cz, 1))) continue;
     const palette = pick(rng, PALETTES), shape = Math.floor(rng() * 3), n = 10 + Math.floor(rng() * 30);
     for (let i = 0; i < n; i++) {
       const x = cx + range(rng, -3, 3), z = cz + range(rng, -3, 3);
-      if (!isReserved(x, z, 0.4)) addFlower(x, z, palette, shape);
+      if (planted.ask(() => !isReserved(x, z, 0.4))) addFlower(x, z, palette, shape, 0.4);
     }
   }
   // Wildflowers along both edges of the mountain walk
@@ -358,7 +370,7 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
     }
   }
   // Borders along the paved courtyard and approach
-  for (let z = PLAZA.z - 13; z < PLAZA.z + 13; z += 0.7) for (const x of [-27.6, 27.6]) if (!isReserved(x + Math.sign(x) * 0.3, z, 0)) addFlower(x + Math.sign(x) * 0.3, z, pick(rng, PALETTES), 0);
+  for (let z = PLAZA.z - 13; z < PLAZA.z + 13; z += 0.7) for (const x of [-27.6, 27.6]) if (planted.ask(() => !isReserved(x + Math.sign(x) * 0.3, z, 0))) addFlower(x + Math.sign(x) * 0.3, z, pick(rng, PALETTES), 0);
 
   heads.forEach((geo, i) => {
     if (!lists[i].length) return;
@@ -371,12 +383,13 @@ function buildFlowers(ctx: WorldContext, rng: Rng) {
   for (let i = 0; i < 7500; i++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * (BASIN.radius + 10);
     const x = BASIN.x + Math.sin(a) * r, z = BASIN.z + Math.cos(a) * r;
-    if (isReserved(x, z, 0.3, false)) continue;
+    if (planted.ask(() => isReserved(x, z, 0.3, false))) continue;
     const s = range(rng, 0.6, 1.4), turn = rng() * 6, tall = range(rng, 0.7, 1.4), green = pick(rng, GREENS);
-    if (builtSince(x, z, 0.3, false)) continue; // (grass grows in the orchard, as it did; not in the hut)
+    if (reservedNow(x, z, 0.3, false)) continue; // (drawn, as it always was; not on ground built on since. It grows in the orchard, as it did; not in the hut)
     tufts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, terrainHeight(x, z), z), q.setFromAxisAngle(up, turn), new THREE.Vector3(s, s * tall, s)));
     tuftColors.push(green);
   }
+  planted.done();
   // (open-ended: a cone's base faces down into the ground, never seen; without it, half the triangles)
   const tuftGeo = merge([
     new THREE.ConeGeometry(0.05, 0.4, 3, 1, true).translate(0, 0.2, 0),

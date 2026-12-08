@@ -1,4 +1,4 @@
-import { capRendererPictures } from './core/phoneMemory';
+import { capRendererPictures, worldLetGo } from './core/phoneMemory';
 import { cacheSunShadow } from './core/shadowCache';
 import * as THREE from 'three';
 import { SKY_PX } from './world/skyChart';
@@ -26,7 +26,8 @@ import { SutraReader } from './activities/sutraReader';
 import { Ambient } from './audio/ambient';
 import { ChantPlayer } from './audio/chantPlayer';
 import { CaveMeditation } from './audio/caveMeditation';
-import { unlockAudio } from './audio/sfx';
+import { audioNote, unlockAudio } from './audio/sfx';
+import { loadNote, noteFirstFrame } from './config/diag';
 import { Soundscape } from './audio/soundscape';
 import { CaveMusicPanel } from './ui/caveMusicPanel';
 import { buildBenches } from './buildings/benches';
@@ -57,7 +58,7 @@ import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, h
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { zoomReloadReason } from './config/zoomCrumb';
 import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
-import { markCrashed, phoneTier } from './config/device';
+import { gentleStart, leavingOnPurpose, markCrashed, markGentle, phoneTier } from './config/device';
 import { loadModelMap, loadThangkas } from './content/manifest';
 import { buildModelGallery } from './world/modelGallery';
 import { buildCourtLights } from './world/courtLights';
@@ -96,6 +97,9 @@ import { cullFar, farCulled, updateFarCull } from './core/farCull';
 import { registerDrawDistance, updateDrawDistance } from './core/drawDistance';
 import { mergeRigid, mergeStatic } from './core/staticMerge';
 import { warmShaders } from './core/warmShaders';
+import { FrameLog } from './core/frameLog';
+import { ChipFill } from './core/chipFill';
+import { walkLog } from './dev/walkLog';
 import { GradualReveal } from './core/gradualReveal';
 import { viewer } from './core/viewer';
 import { assignInteriors, assignOutside, hallAt, INSIDE_BITS, interiorLayer, isGlow, updateInteriors, updateOutside, viewInto } from './core/interiorCull';
@@ -130,7 +134,16 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // (a computer beginning on High: the screen without it, the shade smoothing the picture instead: core/ambientShade.ts
   // plainScreen; fixed for the page, so one that changes level meanwhile keeps the edges smooth by the shade's stand-in)
   const plainScreen = !isTouchDevice && graphicsLevel() === 'high' && !(import.meta.env.DEV && location.search.includes('noshade'));
-  const renderer = new THREE.WebGLRenderer({ antialias: !plainScreen, powerPreference: 'high-performance' });
+  // (refused as asked, smoothed edges on the fast chip, "Error creating WebGL context": once more, plainly, before the
+  // start says 3D is off; the reports had Intel Macs and Windows machines stop there, some only refusing the options)
+  const renderer = (() => {
+    try {
+      return new THREE.WebGLRenderer({ antialias: !plainScreen, powerPreference: 'high-performance' });
+    } catch (e) {
+      console.warn('[gl] the graphics refused as asked: once more, plainly', e);
+      return new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' });
+    }
+  })();
   initModelLoading(renderer); // (the models' KTX2 textures: transcoded to what this GPU keeps compressed)
   capRendererPictures(renderer); // (a phone: pictures sent no larger than 1024, on low 512, core/phoneMemory.ts)
   // (each new shader's error logs asked for, three's check, are waits on the graphics process: four a shader, hundreds
@@ -388,7 +401,16 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const lowestOpen = (list: typeof worlds) => list.findIndex((w) => !w.full) + 1; // (0: none has room)
   // (sent with a bug report from Settings: which server, where you stood, what you were at)
   // `gfx`: what the graphics held (to tell a phone running out of graphics memory from one whose graphics gave up mid-frame).
-  hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase: landing ? 'landing' : phase, gfx: gfxNote(), scale: SCALES[scaleStep], full: fullStatueCount() });
+  hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase: landing ? 'landing' : phase, gfx: gfxNote(), scale: SCALES[scaleStep], full: fullStatueCount(), slow: slowNote(), load: loadNote(), audio: soundNote() });
+  // (the sound as it stood: the audio system, the three volumes, and what was playing; a chant how far in)
+  const soundNote = () => {
+    const on: string[] = [];
+    if (chants.playing) on.push(`chant ${chants.tracks[chants.index]?.id ?? '?'} ${Math.round(chants.time)}/${Math.round(chants.duration)} s`);
+    if (caveMeditation.playing) on.push(`meditation ${caveMeditation.track}`);
+    const v = (n: number) => Math.round(n * 100);
+    return [audioNote(), `vol ambient ${settings.musicOn ? v(settings.musicVolume) : 'off'} chant ${v(settings.chantVolume)} fx ${v(settings.sfxVolume)}`, on.length ? on.join(', ') : 'no chant'].join(' · ');
+  };
+  let slowNote = () => ''; // (the last drops in the frame rate and what each was put down to: set once the frames begin)
   let revealNote = () => ''; // (how the first-time sending went: set once the frames begin)
   // (the start's three parts in seconds: getting the page and its code, building the temple, its shaders)
   const bootNote = () => (bootT.ready ? `boot ${[bootT.start, bootT.shaders - bootT.start, bootT.ready - bootT.shaders].map((ms) => Math.round(ms / 1000)).join('+')} s` : 'boot unfinished');
@@ -400,7 +422,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const gfxNote = () => {
     try {
       const m = renderer.info.memory, lost = Number(sessionStorage.getItem('temple.lostAt') || 0);
-      return [phoneTier ?? 'desktop', graphicsLevel(), `px ${renderer.getPixelRatio()}`, `tex ${m.textures}`, `geo ${m.geometries}`, `progs ${renderer.info.programs?.length ?? '?'}`,
+      return [phoneTier ?? 'desktop', graphicsLevel(), gentleStart ? 'gentle' : '', `px ${renderer.getPixelRatio()}`, `tex ${m.textures}`, `geo ${m.geometries}`, `progs ${renderer.info.programs?.length ?? '?'}`,
         `draws ${renderer.info.render.calls}`, `up ${Math.round(performance.now() / 1000)} s`, `drawn ${livedFor.toFixed(1)} s`, lost ? `lost ${Math.round((Date.now() - lost) / 1000)} s ago` : 'first loss',
         `mem ${(navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? '?'}`, revealNote(), bootNote(), phoneTier ? '' : chipNote()].filter(Boolean).join(' · ');
     } catch {
@@ -748,11 +770,16 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       hud.toast(t('settings.gpuLostMeeting'), 15000);
       const wait = setInterval(() => {
         if (!renderer.getContext().isContextLost()) return clearInterval(wait);
-        if (!meeting()) clearInterval(wait), hud.beforeReload?.(), location.reload();
+        if (!meeting()) clearInterval(wait), hud.beforeReload?.(), leavingOnPurpose(), location.reload();
       }, 1000);
       return;
     }
     if (document.visibilityState === 'visible' && !zoom) { // (taken from a page in the background: not ours running out)
+      // (in the start page's first seconds on a phone: a gentler start from the next load, config/device.ts gentleStart.
+      // `livedFor` is declared further down: lost while the temple was still being built, it counts as early too)
+      let early = true;
+      try { early = livedFor < 3; } catch { /* (before the frames began) */ }
+      if (isTouchDevice && phase === 'intro' && early) markGentle();
       markCrashed();
       dropChosenHigh(); // (high picked by hand stood over the tier lower: it came back on high and was lost again)
     }
@@ -761,12 +788,16 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
         sessionStorage.setItem('temple.lostAt', String(Date.now()));
         zoomReloadReason('the graphics context lost, the page reloaded');
         hud.beforeReload?.();
+        leavingOnPurpose();
         setTimeout(() => location.reload(), 300); // (the report goes first)
         return;
       }
     } catch { /* (no storage: no reload, or it might never stop) */ }
     hud.toast(t('settings.gpuLost'), 20000);
   });
+  // (the graphics given back with no reload, a second loss within minutes: a phone has let go its own copy of the merged
+  // world by then (core/phoneMemory.ts chipKeeps), so there's nothing to send the chip again: the page reloads)
+  renderer.domElement.addEventListener('webglcontextrestored', () => { if (worldLetGo()) hud.beforeReload?.(), leavingOnPurpose(), location.reload(); });
   // Every shader the temple needs, built a few at a time (see warmShaders): built as each thing first came into view, a
   // phone froze for seconds on its first visit, mid-flight or turning a corner. Behind the loading screen, those for
   // things as they are now (the start page, the flight in); the other variants of each (the hall lights on or off, the
@@ -779,12 +810,18 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     const skip = graphicsLevel() === 'low' ? new Set<THREE.Object3D>(ctx.detailMeshes) : undefined; // (not drawn on low)
     await warmShaders(renderer, scene, camera, skip, onProgress);
     const lit = lights.isOn, clear = nightGlow.clear;
-    setTimeout(async () => { // (once the loading screen's circle has closed: main.ts)
+    // (on a phone, not in the start page's first seconds: there it doubled the shaders in under a second while the temple
+    // was still being sent in, and the strong iPhones on High lost their graphics just then, the reports say; so a few
+    // seconds on, a pass at a time. After a start whose graphics were lost (gentleStart): not here at all, built as needed)
+    if (!gentleStart) setTimeout(async () => { // (once the loading screen's circle has closed: main.ts)
       const t0 = performance.now();
-      for (const [on, night] of [[!lit, clear], [lit, !clear], [!lit, !clear]] as const)
+      for (const [on, night] of [[!lit, clear], [lit, !clear], [!lit, !clear]] as const) {
+        if (renderer.getContext().isContextLost()) return;
         await warmShaders(renderer, scene, camera, skip, undefined, (ask) => nightGlow.asIf(night, () => lights.asIf(on, ask)));
+        if (isTouchDevice) await new Promise((r) => setTimeout(r, 1500));
+      }
       if (import.meta.env.DEV) console.info(`[shaders] the other variants built on the start page in ${Math.round(performance.now() - t0)} ms`);
-    }, 1200);
+    }, isTouchDevice ? 6000 : 1200);
   }
   patchBreadcrumb({ step: 'ready' });
   bootT.ready = performance.now();
@@ -1049,7 +1086,21 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     const fps = fpsFrames / span, work = workMs / fpsFrames;
     fpsFrames = 0;
     fpsT = now;
-    hud.setFps(fps, renderer.info.render.calls, renderer.getPixelRatio(), work);
+    const said = frameLog.sample({ fps, work, span, cap: capNow(), draws: renderer.info.render.calls, tris: renderer.info.render.triangles, judge: phase === 'play' && !landing && playedFor >= 8 });
+    hud.setFps(fps, renderer.info.render.calls, renderer.getPixelRatio(), work, said.tail, said.why);
+    // (a computer's chip slowed down by its own power saving on a heavy view: stepped back up, see core/chipFill.ts)
+    chipFill?.tick(fps, Math.min(capNow() || 60, 60), work, frameLog.last.busy, span, phase === 'play' && !landing && playedFor >= 4 && !document.hidden && !seat.liveRoom?.inMeeting && !dry);
+    if (import.meta.env.DEV) { // (a local run: the walk written down, see dev/walkLog.ts)
+      const r1 = (n: number) => Math.round(n * 10) / 10, r2 = (n: number) => Math.round(n * 100) / 100, L = frameLog.last, d = camera.getWorldDirection(lookDir);
+      walkLog({
+        t: Date.now(), fps: r1(fps), work: r1(work), gap: Math.round(L.gap), offered: Math.round(L.offered), busy: r2(L.busy), gpu: L.gpu === null ? null : r1(L.gpu), cause: L.cause, why: said.why, fill: chipFill?.on ? 1 : 0, fills: chipFill?.count ?? 0, fillEnd: chipFill?.ended ?? '',
+        draws: renderer.info.render.calls, tris: renderer.info.render.triangles, px: renderer.getPixelRatio(), w: innerWidth, h: innerHeight, cap: capNow(),
+        x: r1(player.pos.x), y: r1(player.pos.y), z: r1(player.pos.z), cx: r1(camera.position.x), cy: r1(camera.position.y), cz: r1(camera.position.z), dx: r2(d.x), dy: r2(d.y), dz: r2(d.z), yaw: r2(rig.yaw), pitch: r2(rig.pitch),
+        gfx: graphicsLevel(), picked: settings.graphics, night: r2(lighting.night), indoors: !!player.indoors, phase: landing ? 'landing' : phase, meeting: !!seat.liveRoom?.inMeeting, panel: !!document.querySelector('.meet:not(.hidden)'),
+        deity: !!seat.deityView?.active, hidden: document.hidden, focus: document.hasFocus(), tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, progs: renderer.info.programs?.length ?? 0,
+        heap: Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576),
+      });
+    }
     workMs = 0;
     if (!saidDropped && phase === 'play' && !landing) { // (not in the flight in: nothing is said there)
       saidDropped = true;
@@ -1058,6 +1109,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     // (in a Zoom meeting nothing is judged: Zoom shares the chip, and a phone draws the temple at 20 a second on purpose,
     // so a slow frame there says nothing about the graphics; it pushed phones to Low for good. Counted afresh once left.)
     if (seat.liveRoom?.inMeeting) return void ((sagFor = slowFor = easyFor = cpuFor = warmFor = probeFailFor = 0), (trial = null), (fpsHist.length = 0));
+    // (a computer's chip being stepped back up, see core/chipFill.ts: the slow frames of those seconds aren't the graphics' doing)
+    if (chipFill?.settling) return void (sagFor = slowFor = 0);
     // Any graphics: drop the render resolution a step when the frame rate sags, raise it again when
     // there's room. Only once it's at 1× does desktop 'auto' fall back to low graphics.
     if (span <= 2) {
@@ -1184,7 +1237,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   };
   let frameStart = 0, workMs = 0;
   let lastFrameAt = -Infinity, prevCallAt = 0, gapTick = 0, refreshMs = 1000 / 60, throttledFor = 0, toldThrottled = false;
-  let dry: { left: number; gaps: number[] } | null = null;
+  let dry: { left: number; gaps: number[]; first: boolean; log: boolean } | null = null;
+  /** The frame cap in force now (a phone in a Zoom meeting: the temple, still behind it, at 20 a second; the phone's power and memory left to Zoom). */
+  const capNow = () => (isTouchDevice && seat.liveRoom?.inMeeting ? Math.min(20, fpsCapNow() || 20) : fpsCapNow());
+  // Why a drop in the frame rate happened, as it happens (core/frameLog.ts): in the readout, with a bug report, and the first of a visit sent in.
+  const frameLog = new FrameLog(renderer.getContext(), () => [`${graphicsLevel()} (${settings.graphics === 'auto' ? 'auto' : 'picked'})`, `night ${lighting.night.toFixed(1)}`, player.indoors ? 'indoors' : 'outdoors', `at ${player.pos.x.toFixed(0)} ${player.pos.z.toFixed(0)}`,
+    seat.liveRoom?.inMeeting ? 'in a meeting' : document.querySelector('.meet:not(.hidden)') ? 'meeting panel open' : '', seat.deityView?.active ? 'deity view' : '', `${navigator.hardwareConcurrency ?? '?'} cores`].filter(Boolean).join(' · '),
+    (text) => hud.reportProblem(text));
+  slowNote = () => frameLog.note() + (chipFill?.count ? ` · chip filled ${chipFill.count}× (${chipFill.ended || 'on'})` : '');
+  const chipFill = isTouchDevice || (import.meta.env.DEV && location.search.includes('nofill')) ? null : new ChipFill();
   /** The device itself holds frames to ~30 (Low Power Mode, a hot phone), as the dry frames found; null: not looked yet. */
   let phoneCapped: boolean | null = null;
   /** Frames coming every ~33 ms with a cap of 60 or more, and it's (or may be) the device holding them there, not our
@@ -1260,12 +1321,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   }
   // What a frame sends the graphics chip for the first time (vertices, pictures), kept to a share a frame: the first
   // frame of a visit used to send the whole temple at once, and phones gave the graphics up (see GradualReveal).
-  const reveal = new GradualReveal(import.meta.env.DEV && location.search.includes('noreveal') ? Infinity : isTouchDevice ? 6e6 : 32e6); // (?noreveal, local runs only: all at once as before, to compare)
+  const reveal = new GradualReveal(import.meta.env.DEV && location.search.includes('noreveal') ? Infinity : isTouchDevice ? (gentleStart ? 1.5e6 : 6e6) : 32e6); // (gentleStart: a quarter as fast, config/device.ts) // (?noreveal, local runs only: all at once as before, to compare)
   revealNote = () => reveal.note();
   if (import.meta.env.DEV) Object.assign(window, { __reveal: reveal, __renderer: renderer, __scene: scene, __camera: camera, __player: player, __rig: rig, __shade: shade, __seat: seat, __ctx: ctx }); // (for looking at it in a local run)
   const beadHolder = new THREE.Group();
   beadHolder.matrixAutoUpdate = false;
   const draw = () => {
+    frameLog.drawBegin();
     reveal.before(scene, camera);
     // (lamps bleed light into the dark: core/ambientShade.ts. After dark, and in a hall at any hour: its lamps, candles
     // and lit butter lamps glow there by day too; outdoors by day, the sky and white walls would only haze)
@@ -1285,8 +1347,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     } else shade.render(scene, camera); // (to the screen: through the corners' and contacts' shade where that's on, see applyGraphics)
     shade.present();
     reveal.after();
+    frameLog.drawEnd();
   };
   const frame = (now: number) => {
+    frameLog.call();
     if (stall) {
       // (with the JS heap before and after: a big drop during the gap means it was garbage collection)
       const heap = ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576;
@@ -1310,23 +1374,28 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
         // in Low Power Mode, or hot, does this to every page) or our own frames take longer than a refresh (Safari then
         // waits for the next: 30 too). Which one, a few frames drawn with nothing tell (dry, below). Once a visit.
         throttledFor = phase === 'play' && !document.hidden && refreshMs > 27 && refreshMs < 40 && (fpsCapNow() === 0 || fpsCapNow() >= 60) ? throttledFor + 1 : 0;
-        if (throttledFor === 2 && !toldThrottled) (toldThrottled = true), (dry = { left: 8, gaps: [] }); // (soon: the graphics wait on it)
+        if (throttledFor === 2 && !toldThrottled) (toldThrottled = true), (dry = { left: 8, gaps: [], first: true, log: false }); // (soon: the graphics wait on it)
       }
     }
     // A sixth of a second of frames that draw nothing: if they still come only every ~33 ms, the phone is holding it to
     // 30, not our work: say so. (Coming at 60, it's our frames: nothing to say; the sharpness steps handle that.)
     if (dry) {
-      if (prevCallAt && dry.left < 8) dry.gaps.push(now - prevCallAt);
+      if (prevCallAt && !dry.first) dry.gaps.push(now - prevCallAt);
+      dry.first = false;
       prevCallAt = now;
       if (--dry.left > 0) return;
       const mid = dry.gaps.sort((a, b) => a - b)[dry.gaps.length >> 1] ?? 0;
-      phoneCapped = mid > 27;
-      if (phoneCapped && isTouchDevice) hud.toast(t('settings.lowPower'), 7000); // (the note speaks of a phone)
+      frameLog.dryDone(mid);
+      if (!dry.log) {
+        phoneCapped = mid > 27;
+        if (phoneCapped && isTouchDevice) hud.toast(t('settings.lowPower'), 7000); // (the note speaks of a phone)
+      }
       dry = null;
       return;
     }
     prevCallAt = now;
-    const cap = isTouchDevice && seat.liveRoom?.inMeeting ? Math.min(20, fpsCapNow() || 20) : fpsCapNow(); // (a phone in a Zoom meeting: the temple, still behind it, at 20 a second; the phone's power and memory left to Zoom)
+    if (frameLog.takeDry()) return void (dry = { left: 6, gaps: [], first: true, log: true }); // (a drop the numbers don't explain: five frames with nothing drawn tell whose it is)
+    const cap = capNow(); // (a phone in a Zoom meeting: the temple, still behind it, at 20 a second; the phone's power and memory left to Zoom)
     if (cap > 0) {
       if (now - lastFrameAt < 1000 / cap - refreshMs / 2) return;
       lastFrameAt = now;
@@ -1359,6 +1428,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       crumb(() => ({ scale: SCALES[scaleStep], full: fullStatueCount(), world: myWorld }));
       renderer.shadowMap.needsUpdate = shadowFrame();
       draw();
+      if (!livedFor) noteFirstFrame();
       livedFor += dt;
       measure();
       return;
@@ -1379,6 +1449,12 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       scale: SCALES[scaleStep],
       full: fullStatueCount(),
       land: landing,
+      // (what the page held when the browser killed it, for the report sent from the next visit: pictures and
+      // geometries on the chip, minutes in, and how much of its own copy of the world a phone had let go, MB)
+      tex: renderer.info.memory.textures,
+      geo: renderer.info.memory.geometries,
+      up: Math.round(performance.now() / 1000),
+      freed: Math.round(worldLetGo() / 1048576),
     }));
 
     cloud.update(dt);
@@ -1509,6 +1585,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     renderer.shadowMap.needsUpdate = shadowNow;
     draw();
     stallReport(shadowNow);
+    if (!livedFor) noteFirstFrame();
     livedFor += dt;
     playedFor += dt;
     measure();
@@ -1518,6 +1595,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // logged, and the first of a visit is sent in as a bug report (with the build, phone and place), to be found and fixed.
   let frameErrors = 0;
   renderer.setAnimationLoop((now: number) => {
+    // (the graphics lost: nothing can be drawn, and trying only threw: 'shaderSource must be an instance of WebGLShader',
+    // sent in as a second fault after each loss. The loss's own handler reloads the page, or says so.)
+    if (renderer.getContext().isContextLost()) return;
     try {
       frame(now);
     } catch (e) {
@@ -1525,6 +1605,19 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       if (frameErrors === 1) hud.reportProblem(`[auto] frame: ${e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e)}`);
     }
   });
+
+  // Errors outside the frames (a button's handler, a download's ending, a timer): never sent before, so a panel that
+  // broke or a load that stuck was never heard of. The first of each, up to three a visit (hud.reportProblem's cap),
+  // without the noise: a line dropped, a sound not allowed yet, the browser's own, another site's script.
+  const faultsSeen = new Set<string>();
+  const fault = (kind: string, e: unknown) => {
+    const msg = e instanceof Error ? e.message : typeof e === 'string' ? e : (e as { message?: string } | null)?.message ?? String(e);
+    if (!msg || faultsSeen.has(msg) || /ResizeObserver loop|^Script error\.?$|Failed to fetch|NetworkError|Load failed|network error|aborted|AbortError|NotAllowedError|NotSupportedError|The play\(\) request|Importing a module script failed/i.test(msg)) return;
+    faultsSeen.add(msg);
+    hud.reportProblem(`[auto] ${kind}: ${msg}\n${e instanceof Error ? e.stack ?? '' : ''}`);
+  };
+  addEventListener('error', (ev) => fault('error', ev.error ?? ev.message));
+  addEventListener('unhandledrejection', (ev) => fault('promise', ev.reason));
 
   /** Go online (others start seeing you) — only once you're standing at the gate. */
   net.on('welcome', () => (lastSent = '')); // (re)connected: tell everyone where we are at once
@@ -1539,7 +1632,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // For poking at from the console, and for `npm run tour` (scripts/tour.mjs).
   // 九字: on the gate halls' roofs, and 皆 under the great incense burner
   void buildNineSyllables(scene, (x, z) => ctx.ground.heightAt(x, z));
-  (window as unknown as Record<string, unknown>).temple = { scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ, garudaFlags };
+  (window as unknown as Record<string, unknown>).temple = { frameLog, chipFill, scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ, garudaFlags };
 
   return {
     /** The start page's headcount, now and as it changes (with the temple's limit). */

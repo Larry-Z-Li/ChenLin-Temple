@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { leanGeometry, slimGeometry } from './phoneMemory';
+import { chipKeeps, leanGeometry, slimGeometry } from './phoneMemory';
 import { applyNightLight } from '../world/lightPool';
 import { surfaceDetail } from './surfaceDetail';
 
@@ -82,6 +82,7 @@ export function mergeStatic(
       continue;
     }
     if (leanGeometry()) slimGeometry(merged, baked); // (a phone: its normals and colours kept small, core/phoneMemory.ts)
+    chipKeeps(merged); // (and the page's copy let go once the chip has it)
     const out = new THREE.Mesh(merged, mat);
     out.castShadow = meshes[0].castShadow;
     out.receiveShadow = meshes[0].receiveShadow;
@@ -199,6 +200,7 @@ export function mergeRigid(root: THREE.Object3D) {
       }
       if (!geo) continue;
       if (leanGeometry()) slimGeometry(geo, baked);
+      chipKeeps(geo);
       const out = new THREE.Mesh(geo, baked ? plainMaterial(first) : first);
       out.castShadow = meshes[0].castShadow;
       out.receiveShadow = meshes[0].receiveShadow;

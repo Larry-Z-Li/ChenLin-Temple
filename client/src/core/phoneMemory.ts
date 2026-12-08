@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { BufferAttribute } from 'three';
+import { BufferAttribute, type InterleavedBuffer, type InterleavedBufferAttribute } from 'three';
 import { graphicsLevel, isTouchDevice } from '../config/settings';
 
 /**
@@ -36,9 +36,9 @@ export function capRendererPictures(renderer: THREE.WebGLRenderer) {
   if (cap) renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, cap);
 }
 
-/** A compressed picture just loaded: its sizes above the cap dropped (the largest kept is the first at or under it). */
-export function trimCompressed(t: THREE.Texture) {
-  const ct = t as THREE.CompressedTexture, cap = capNow();
+/** A compressed picture just loaded: its sizes above the cap (the phone's, or the one given) dropped (the largest kept is the first at or under it). */
+export function trimCompressed(t: THREE.Texture, cap = capNow()) {
+  const ct = t as THREE.CompressedTexture;
   if (!cap || !ct.isCompressedTexture || !ct.mipmaps || ct.mipmaps.length < 2) return;
   let n = 0;
   while (n < ct.mipmaps.length - 1 && Math.max(ct.mipmaps[n].width, ct.mipmaps[n].height) > cap) n++;
@@ -94,3 +94,97 @@ export function slimGeometry(g: THREE.BufferGeometry, noPictures: boolean) {
   }
   if (noPictures && g.getAttribute('uv')) g.deleteAttribute('uv');
 }
+
+/**
+ * A piece of the merged world, on a phone: once the graphics chip has it, the page's own copy is let go. The page kept
+ * every point of the temple twice (its own arrays, and the chip's copy of them): some 100 MB an iPhone's browser counted
+ * against the page, and killed it for, walking the temple. The merged world never changes and is never sent again (a
+ * lost graphics context reloads the page: game.ts), so only two things read the page's copy after it's sent: the
+ * frustum's bounds (worked out here, before) and the birds, finding their perches on the built roofs by casting rays at
+ * them over their first minutes (world/birds.ts): the copies go once they have (perchesFound). Left empty, not null:
+ * anything that did read one later finds nothing there, and goes on.
+ */
+type Sent = BufferAttribute | InterleavedBuffer;
+const sent = new Set<Sent>();
+let perched = false, letGo = 0;
+const empty = (a: Sent) => {
+  const C = a.array.constructor as new (n: number) => THREE.TypedArray;
+  letGo += a.array.byteLength;
+  a.array = new C(0);
+};
+export function chipKeeps<G extends THREE.BufferGeometry>(g: G): G {
+  if (!isTouchDevice) return g;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  if (!g.boundingBox) g.computeBoundingBox();
+  // (an interleaved attribute's buffer is what the chip is sent, once for every attribute in it: the models' packed
+  // positions and normals, 6 and 3 bytes a point in strides of 8 and 4, are each one of those)
+  const bufs = new Set<Sent>();
+  for (const a of [...Object.values(g.attributes), g.index]) {
+    if (!a) continue;
+    const il = a as InterleavedBufferAttribute;
+    bufs.add(il.isInterleavedBufferAttribute ? il.data : (a as BufferAttribute));
+  }
+  // (three's InterleavedBuffer has onUpload as BufferAttribute does; its types leave it out)
+  for (const b of bufs) (b as BufferAttribute).onUpload(function (this: Sent) { if (perched) empty(this); else sent.add(this); });
+  return g;
+}
+/**
+ * A canvas drawn for good (or drawn again only until `settled` says it's done: a sign's font, a picture coming in): on a
+ * phone, its pixels let go once the chip has them. Held twice before (the page's copy and the chip's): some 80 MB of the
+ * 106 MB of canvases a phone kept, the night light map alone 16. Not for one drawn again later: it would come out blank.
+ * The graphics given back after a loss reload the page (game.ts), as for the geometry: nothing left to send again.
+ */
+export function chipKeepsCanvas<T extends THREE.Texture>(tex: T, settled: () => boolean = () => true): T {
+  if (!isTouchDevice) return tex;
+  const before = tex.onUpdate;
+  tex.onUpdate = () => {
+    before?.call(tex);
+    const c = tex.image as HTMLCanvasElement | undefined;
+    if (!c || typeof c.getContext !== 'function' || !c.width || !settled()) return;
+    letGo += c.width * c.height * 4;
+    c.width = c.height = 0;
+  };
+  return tex;
+}
+
+/**
+ * A compressed (KTX2) picture just loaded: on a phone, its data let go once the chip has it. The page kept each one
+ * twice (the transcoded sizes, and the chip's copy of them): some 20 MB of the statues', bells' and steles' pictures.
+ * Three makes copies of one picture for the materials that use it with other settings (the model loader does, for a
+ * picture used two ways), each sent to the chip by itself from the same data: so the data goes only once every copy
+ * made has been sent. A copy never drawn keeps it, as before. Not for one sent again later (a lost graphics context
+ * reloads the page; a statue let go is fetched afresh: buildings/statue.ts).
+ */
+export function chipKeepsCompressed<T extends THREE.Texture>(tex: T): T {
+  const ct = tex as unknown as THREE.CompressedTexture;
+  if (!isTouchDevice || !ct.isCompressedTexture || !ct.mipmaps?.length) return tex;
+  const mips = ct.mipmaps as { data?: ArrayBufferView }[], waiting = new Set<THREE.Texture>();
+  let gone = false;
+  const keep = (t: THREE.Texture) => {
+    waiting.add(t);
+    const before = t.onUpdate, clone = t.clone;
+    t.onUpdate = () => {
+      before?.call(t);
+      waiting.delete(t);
+      if (waiting.size || gone) return;
+      gone = true;
+      for (const m of mips) if (m.data && m.data.byteLength) (letGo += m.data.byteLength), (m.data = new Uint8Array(0));
+    };
+    t.clone = function (this: THREE.Texture) {
+      const c = clone.call(this);
+      if (!gone) keep(c); // (made after it's gone: as it came, nothing to wait for)
+      return c;
+    } as typeof t.clone;
+  };
+  keep(tex);
+  return tex;
+}
+
+/** The birds have found their perches: what the chip has of the merged world is the only copy from here on. */
+export function perchesFound() {
+  perched = true;
+  sent.forEach(empty);
+  sent.clear();
+}
+/** How much of the page's copy of the world has been let go (bytes; 0 on a computer): it can't be sent to the chip again. */
+export const worldLetGo = () => letGo;

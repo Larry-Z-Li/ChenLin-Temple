@@ -3,6 +3,7 @@ import { BASIN, FOOTPATH_HALF, FOOTPATHS, HALLS, PAVED, hallHalf, CAVE_FALLS, DR
 import { fbm, lerp, noise2, smoothstep } from '../core/math';
 import { shapeRidge } from './ridgeWalk';
 import { groundDetail } from './groundDetail';
+import { chipKeeps } from '../core/phoneMemory';
 import { lookoutGround, onLookout, onLookoutTop } from './fallsLookout';
 import { cliffTempleGround, onCliffTemple, onCliffTempleTop } from './cliffTemple';
 import { footprint as caveFallsFootprint, landAt as caveFallsLand, patchSink, POOL_LEVEL as FALLS_POOL_LEVEL } from './caveFalls';
@@ -456,6 +457,7 @@ export function buildTerrain(scene: THREE.Scene) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
+  chipKeeps(geo); // (nothing reads its points after: the ground's height is terrainHeight's, not a ray's; a phone lets its page copy go once drawn, core/phoneMemory.ts)
   const mesh = new THREE.Mesh(geo, groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })));
   mesh.receiveShadow = true;
   scene.add(mesh);

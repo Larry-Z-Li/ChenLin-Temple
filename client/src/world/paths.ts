@@ -3,6 +3,7 @@ import { caveFallsLocal, FOOTPATH_HALF, bridgeEndOf, bridgeDir, DRAGON_POOL, FOO
 import type { WorldContext } from '../core/context';
 import { mulberry32, type Rng } from '../core/math';
 import { canvasTexture } from '../core/textures';
+import { chipKeeps } from '../core/phoneMemory';
 import { nearestRiver, riverHalfWidth } from './stream';
 import { allBridges, bridgeSpurs } from './bridgePlan';
 import { coarseHeightAt, terrainHeight } from './terrain';
@@ -641,6 +642,7 @@ export function buildPaths(ctx: WorldContext) {
       .setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3))
       .setAttribute('uv', new THREE.BufferAttribute(uv, 2))
       .setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+    chipKeeps(geo); // (a phone lets its page copy go once drawn: core/phoneMemory.ts)
     const mesh = new THREE.Mesh(geo, material);
     mesh.position.set(ox, 0, oz);
     mesh.receiveShadow = true; // (too low to cast one worth drawing)

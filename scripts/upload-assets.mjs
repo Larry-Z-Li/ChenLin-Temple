@@ -7,13 +7,15 @@
 // Credentials from the environment (in ~/.zshrc, never in the repo): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 // R2_SECRET_ACCESS_KEY; R2_BUCKET (default temple-assets). Uploads what git tracks, so local-only files stay local,
 // and the chant library (chants/library/: not in the repository, on the CDN only; see chant-library.mjs) and the canon
-// (sutras/cbeta/: CBETA's texts, written by cbeta-import.py; on the CDN only, under the version sutras/index.json names).
+// (sutras/cbeta/: CBETA's texts, written by cbeta-import.py; on the CDN only, under the version sutras/index.json names), and the models' phone copies
+// (scripts/phoneModels.mjs: made here from each model as it goes up, under its fingerprint; on the CDN only).
 import { createHash, createHmac } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assetHashes, skipAsset } from './assetHashes.mjs';
+import { assetHashes, basisKey, BASIS_FILES, skipAsset } from './assetHashes.mjs';
+import { largestPictures, PHONE_CAPS, phoneCopyName, trimGlb } from './phoneModels.mjs';
 
 const { R2_ACCOUNT_ID: acct, R2_ACCESS_KEY_ID: keyId, R2_SECRET_ACCESS_KEY: secret, R2_BUCKET: bucket = 'temple-assets' } = process.env;
 if (!acct || !keyId || !secret) throw new Error('R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY must be set');
@@ -74,6 +76,25 @@ for (const e of JSON.parse(readFileSync(join(root, 'chants/index.json'), 'utf8')
   hashes[rel] = hash;
 }
 const todo = Object.entries(hashes).map(([rel, h]) => ({ rel, key: `${h}/${rel}` })).filter((f) => !have.has(f.key));
+// the image transcoder: the pair under one fingerprint (assetHashes.mjs basisKey), as the build links it
+{
+  const key = basisKey(join(repo, 'client/public'));
+  for (const f of BASIS_FILES) if (!have.has(`${key}/${f}`)) todo.push({ rel: f, key: `${key}/${f}`, type: f.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', make: () => readFileSync(join(repo, 'client/public/basis', f)) });
+}
+// the models' phone copies (scripts/phoneModels.mjs: made here from the model, under its fingerprint; not in the repository)
+{
+  const big = largestPictures(root);
+  let n = 0;
+  for (const [rel, px] of Object.entries(big)) {
+    if (!hashes[rel]) continue; // (a model git doesn't track: local only)
+    for (const cap of PHONE_CAPS.filter((c) => px > c)) {
+      const key = `${hashes[rel]}/${phoneCopyName(rel, cap)}`;
+      n++;
+      if (!have.has(key)) todo.push({ rel: phoneCopyName(rel, cap), key, make: () => trimGlb(readFileSync(join(root, rel)), cap) });
+    }
+  }
+  console.log(`the models' phone copies: ${n}`);
+}
 // the canon: every file under sutras/cbeta/, as cbeta-<version>/sutras/cbeta/… (a version is written once and not changed:
 // a new import of CBETA's texts takes a new version, named in sutras/index.json)
 const canon = JSON.parse(readFileSync(join(root, 'sutras/index.json'), 'utf8')).cbeta?.version, canonDir = join(root, 'sutras/cbeta');
@@ -96,7 +117,7 @@ if (canon && existsSync(join(canonDir, 'catalog.json'))) {
 } else if (canon && !have.has(`cbeta-${canon}/sutras/cbeta/catalog.json`)) console.warn(`  the canon (CBETA ${canon}) is neither on this computer nor on the CDN: the sutra menu will show our own texts only`);
 console.log(`${Object.keys(hashes).length} assets · ${todo.length} to upload (${have.size} objects already in ${bucket})`);
 if (process.argv.includes('--dry')) { // (what would be sent, without sending it)
-  console.log(`dry run: ${(todo.reduce((n, f) => n + statSync(join(root, f.rel)).size, 0) / 1e6).toFixed(0)} MB to send`);
+  console.log(`dry run: ${(todo.reduce((n, f) => n + (f.make ? f.make().length : statSync(join(root, f.rel)).size), 0) / 1e6).toFixed(0)} MB to send`);
   process.exit(0);
 }
 
@@ -104,7 +125,7 @@ let done = 0, bytes = 0, retried = 0;
 const total = todo.length;
 async function worker() {
   for (let f; (f = todo.shift()); ) {
-    const body = readFileSync(join(root, f.rel));
+    const body = f.make ? f.make() : readFileSync(join(root, f.rel));
     for (let attempt = 1; ; attempt++) { // (the store has its moments: an "internal error" in twenty thousand files stopped the lot)
       try {
         await s3('PUT', f.key, { body, headers: { 'content-type': f.type ?? TYPES[extname(f.rel).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });

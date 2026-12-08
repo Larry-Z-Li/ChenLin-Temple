@@ -14,8 +14,10 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
     this.arcTo(x, y, x + w, y, r);
     this.closePath();
   };
+import './config/diag'; // (counting from the first moment: how the loading goes, for a report)
 import { notePhase, patchBreadcrumb, reportOomBreadcrumb, startBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { reportZoomRestart } from './config/zoomCrumb';
+import { leavingOnPurpose } from './config/device';
 import { settings } from './config/settings';
 import { setLocale, t } from './i18n';
 import { showEntry } from './ui/entry';
@@ -50,6 +52,23 @@ function bootFailed(e: unknown) {
     const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent };
     void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }), keepalive: true }).catch(() => {});
   } catch { /* (the note below still shows) */ }
+  // (a part of the code that didn't come: a new version put up as it loaded, or the line dropped; once, it loads again by
+  // itself, not more than once in two minutes, or a part that never comes would reload it for ever)
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)) {
+    try {
+      if (Date.now() - Number(sessionStorage.getItem('temple.partRetry') || 0) > 120_000) {
+        sessionStorage.setItem('temple.partRetry', String(Date.now()));
+        leavingOnPurpose();
+        return void setTimeout(() => location.reload(), 300); // (the report goes first)
+      }
+    } catch { /* (no storage: the note below, and its button) */ }
+  }
+  // (the graphics lost as it started: the game's own handler reloads the page; no "couldn't open" over it meanwhile)
+  try {
+    const c = document.querySelector<HTMLCanvasElement>('#app canvas'), gl = c && (c.getContext('webgl2') ?? c.getContext('webgl'));
+    if (gl?.isContextLost()) return;
+  } catch { /* (the note below) */ }
   const box = document.createElement('div');
   box.setAttribute('role', 'alert');
   box.style.cssText = 'position:fixed;left:16px;right:16px;bottom:18%;text-align:center;font:15px/1.5 serif;color:#1c1a18;z-index:61';
@@ -57,7 +76,7 @@ function bootFailed(e: unknown) {
   btn.textContent = t('boot.reload');
   btn.style.cssText = 'margin-top:12px;padding:10px 22px;border-radius:999px;border:1px solid #1c1a18;background:#fff;color:#1c1a18;font:600 15px serif';
   btn.onclick = () => location.reload();
-  box.append(t('boot.failed'), document.createElement('br'), btn);
+  box.append(t(/creating WebGL context/i.test(msg) ? 'boot.noWebgl' : 'boot.failed'), document.createElement('br'), btn); // (3D drawing off: say what to turn on)
   document.body.append(box);
 }
 await setLocale(settings.lang).catch(() => setLocale('en').catch(() => {})); // (its words didn't download: English, which is built in)

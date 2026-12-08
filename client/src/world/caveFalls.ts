@@ -5,6 +5,7 @@ import { mulberry32 } from '../core/math';
 import { onLookout, onLookoutTop } from './fallsLookout';
 import { onCliffTemple } from './cliffTemple';
 import { groundDetail } from './groundDetail';
+import { chipKeeps } from '../core/phoneMemory';
 
 const mergeGeometries = (g: THREE.BufferGeometry[]) => (g.length ? mergeAll(g) : new THREE.BufferGeometry());
 
@@ -357,6 +358,7 @@ export function buildCaveFalls(opts: { sky?: THREE.Color; ground?: boolean; plac
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
+    chipKeeps(g); // (a phone lets its page copy go once drawn: core/phoneMemory.ts)
     const mesh = new THREE.Mesh(g, groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { shade: true }));
     mesh.receiveShadow = true;
     group.add(mesh);

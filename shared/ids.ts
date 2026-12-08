@@ -4,7 +4,7 @@
 import { FLOWER_ID_RE, FRUIT_ID_RE, FRUITS } from './protocol';
 
 /** Every hall (config/layout.ts HALLS: a hall's id must be one of these). */
-export const HALL_IDS = ['guanyin', 'yangsheng', 'caishen', 'zangmi', 'dongmi', 'dizang', 'guoxue', 'wenshu', 'chengjiu', 'baosheng', 'qiandeng'] as const;
+export const HALL_IDS = ['guanyin', 'yangsheng', 'caishen', 'zangmi', 'dongmi', 'dizang', 'guoxue', 'wenshu', 'chengjiu', 'baosheng', 'qiandeng', 'shilun'] as const;
 export type HallId = (typeof HALL_IDS)[number];
 /** Halls of nothing but lamps (HALLS' `lamps`: 千燈殿): no offering table. */
 export const LAMP_HALL_IDS: readonly HallId[] = ['qiandeng'];

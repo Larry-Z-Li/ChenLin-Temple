@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chipKeepsCanvas } from '../core/phoneMemory';
 import { BASIN, BODHI_BELL, GREAT_STUPA, hallBay, hallHalf, HALLS, MOUNTAIN_GATE, PAGODAS, PLATFORM_H, STUPA_RIDGE } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { damp, smoothstep } from '../core/math';
@@ -359,7 +360,7 @@ export function buildNightLights() {
   // of light is averaged away into the dark round it, so the lamplight faded out with distance)
   tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
-  NIGHT.nightLightMap.value = tex;
+  NIGHT.nightLightMap.value = chipKeepsCanvas(tex); // (drawn once: on a phone the canvas goes once sent, 16 MB)
   const htex = new THREE.DataTexture(hdata, HN, HN, THREE.RGFormat, THREE.HalfFloatType); // (rows along +z, as the light map's; r: the height, g: the spread)
   htex.colorSpace = THREE.NoColorSpace;
   htex.magFilter = htex.minFilter = THREE.LinearFilter; // (smooth between texels: a height in metres)

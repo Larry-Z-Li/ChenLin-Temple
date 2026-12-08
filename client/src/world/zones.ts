@@ -43,8 +43,9 @@ export function fallsGardenTaken(x: number, z: number, margin = 0) {
  * they are now (a seventh row of trees; the east wall further out). Its own question, apart from isReserved's, because
  * of how the valley is planted: trees, rocks, flowers and grass are scattered from one run of random numbers each, and a
  * place refused takes fewer numbers than a place taken, so reserving one more plot moves every tree drawn after it,
- * all over the valley. So the scatter asks isReserved `asPlanted` (as the valley knew it), draws what it would have
- * drawn, and only then leaves out what stands on ground built on since.
+ * all over the valley. So the scatters play back their answers as the valley was planted (plantingRecord.ts), draw what
+ * they always drew, and only then leave out what stands on ground built on since (this, and whatever isReserved holds
+ * now: a hall, a path, a stream led another way).
  */
 export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   if (Math.abs(x - PERFUME_HUT.x) < PERFUME_HUT.reach + margin && Math.abs(z - PERFUME_HUT.z) < PERFUME_HUT.reach + margin) return true; // (the perfume hut)
@@ -66,8 +67,8 @@ export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
   return orchard && inRect(x, z, { minX: g.west, maxX: g.east, minZ: g.north, maxZ: g.south }, Math.min(margin, 2)); // (the orchard, wall to wall, and a little outside)
 }
 /**
- * `asPlanted`: as the valley was planted (the scatter's question: see builtSince), not counting what's been built
- * since. Otherwise all of it.
+ * `asPlanted`: roughly as the valley was planted, not counting what builtSince lists (the scatters' question once their
+ * kept answers run out: plantingRecord.ts). Otherwise all of it.
  */
 export function isReserved(x: number, z: number, margin = 1.5, includeOrchard = true, asPlanted = false) {
   if (onRidgeTerrace(x, z)) return true;

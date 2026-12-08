@@ -1,7 +1,7 @@
 import { saveSettings, settings } from '../config/settings';
 import { audioAltUrl, audioUrl, loadChants, type AudioEntry, type ListFolder } from '../content/manifest';
 import { damp } from '../core/math';
-import { audioCtx } from './sfx';
+import { audioCtx, elementGain } from './sfx';
 
 /** Chant playback. Runs alongside silence / beads / sutra reading. */
 export class ChantPlayer {
@@ -60,18 +60,12 @@ export class ChantPlayer {
     return !this.el.paused;
   }
 
-  /** Once, from a click: the element through a gain of ours (and, on iOS, played like music, silent switch or not). */
+  /** Once, from a click: the element through a gain of ours. */
   private route() {
     if (this.gain) return;
     try {
-      const nav = navigator as Navigator & { audioSession?: { type: string } };
-      if (nav.audioSession) nav.audioSession.type = 'playback';
-      const ac = audioCtx();
-      this.gain = ac.createGain();
-      this.gain.gain.value = 0;
-      ac.createMediaElementSource(this.el).connect(this.gain).connect(ac.destination);
-      // phones suspend audio in the background: wake it on the next touch
-      addEventListener('pointerdown', () => ac.state !== 'running' && void ac.resume());
+      // (played like music, and woken on the next touch after the background: both set where the context starts, sfx.ts)
+      this.gain = elementGain(this.el);
     } catch {
       this.gain = null; // no Web Audio: the element's own volume will have to do
     }

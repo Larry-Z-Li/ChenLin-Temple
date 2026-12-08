@@ -6,6 +6,7 @@ import { clamp, lerp, mulberry32, noise2, smoothstep } from '../core/math';
 import { shedRoofTop } from '../buildings/patioHall';
 import { addLamp } from './lightPool';
 import { nightGlow } from './nightGlow';
+import { chipKeeps } from '../core/phoneMemory';
 
 /**
  * 觀瀑台, the lookouts under the gorge's west wall (left, facing the falls from the valley), in the falls' own frame
@@ -803,7 +804,7 @@ export function buildFallsLookout(ctx: WorldContext, gorgeCircles: [number, numb
     { const N = CLIFF_NICHE, NF: Frame = { x0: N.lx, z0: N.lz, ux: Math.cos(N.face), uz: -Math.sin(N.face) }; camWall([-N.half, 0, N.half].map((u) => fromFrame(NF, u, -N.back)), () => N.level, 10); }
     { const [hx, hz] = lookoutPoint(HUNG.s, HUNG.t), HF: Frame = { x0: hx, z0: hz, ux: L.ux, uz: L.uz }; camWall([HUNG.u0, 0, HUNG.u1].map((u) => fromFrame(HF, u, HUNG.v0)), () => HUNG.level, 11); } // (the hung patio's ledge's back, up to under the niche's deck)
   }
-  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  const mesh = new THREE.Mesh(chipKeeps(mergeGeometries(parts)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); // (the camera bumps into its own walls above, not this: a phone lets its page copy go once drawn, core/phoneMemory.ts)
   mesh.position.set(CAVE_FALLS.x, 0, CAVE_FALLS.z);
   mesh.rotation.y = CAVE_FALLS.yaw;
   mesh.castShadow = mesh.receiveShadow = true;

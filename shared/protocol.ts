@@ -320,7 +320,8 @@ export type ClientMsg =
   /** Buy `n` seeds of a kind at the seed hut (shared/garden.ts). `merit`: all you've earned so far, as your saves say it (so what you just earned counts). */
   | { t: 'seedBuy'; seed: Seed; n: number; merit: number }
   /** Plant a seed you hold in an empty plot (`f<n>` the flower garden's, `t<n>` the tree garden's). */
-  | { t: 'plant'; plot: string; seed: Seed }
+  /** `tzo`: the planter's own clock, minutes ahead of UTC: the day's plantings are counted by their day, not the temple's. */
+  | { t: 'plant'; plot: string; seed: Seed; tzo?: number }
   /** Pick what a plot has grown: its flower (the plot is empty again), or a fruit off its tree. */
   | { t: 'harvest'; plot: string }
   /** You've been told of (and credited) this many of your flowers plucked and fruit picked: they're off the list kept for you. */

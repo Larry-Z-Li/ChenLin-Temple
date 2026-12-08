@@ -118,11 +118,14 @@ const resized = (h: HallDef, width: number, depth: number): HallDef => ({ ...h, 
 /** How far the side and corner halls' outer walls moved out when they widened (their inner walls stayed). */
 const HALL_OUT = 30 - 24;
 
+/** 開門觀音殿 (時輪金剛殿 stands on its line, behind it: asked). */
+const GUANYIN = resized(gateHall('guanyin', -39.5, -27, ['chenrezig', 'cintamanicakra', 'qianshou']), 30, 21);
+
 export const HALLS: HallDef[] = [
-  resized(gateHall('guanyin', -39.5, -27, ['chenrezig', 'cintamanicakra', 'qianshou']), 30, 21), // 開門觀音殿 NW · 如意輪觀音, 四臂觀音 on the left, 千手觀音 on the right (as you face them)
+  GUANYIN, // 開門觀音殿 NW · 如意輪觀音, 四臂觀音 on the left, 千手觀音 on the right (as you face them)
   resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
   resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
-  resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'mahasthamaprapta']), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 大勢至菩薩 on the right (as you face them)
+  resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'vajrapani']), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 金剛手菩薩 on the right (as you face them; 大勢至菩薩 stood there from 30 Nov to 6 Dec)
   resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
   resized(gateHall('dizang', -39.5, 45, ['ksitigarbha']), 30, 21), // 地藏殿 SW · 地藏王菩薩
   resized(gateHall('guoxue', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
@@ -137,6 +140,9 @@ export const HALLS: HallDef[] = [
     deities: ['marici', 'ratnasambhava', 'acala'], frontDoor: true, backDoor: true, seats: 48, thangkas: 3, roofTiers: 2, // 寶光明殿: 寶生佛, 摩利支天 on the left, 不動明王 on the right (as you face them)
     couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
   }, 30, 23.5),
+  // 時輪金剛殿: north-west, behind 觀音殿, where the brook ran before it was brought round the north-west (asked, at world
+  // (-68.6, -105.4), facing south): 觀音殿 again, its size and all, but no statues yet and its thangka frames empty
+  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: -105.4, width: 30, depth: 21, wallHeight: 6.2, deities: [], frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
@@ -449,8 +455,8 @@ export const STREAM: [number, number][] = [
 /**
  * All rivers, upstream first. All the valley's water comes from the cave waterfall: its stream feeds the release
  * pond; the west river leaves the pond and runs south past the Linggu pagoda; the brook leaves it north, round the
- * halls, to the dragon pool; the east river leaves that across the north meadow and runs south past the monks'
- * quarters and the orchard; the two meet below the arrival plaza and leave through the southern gorge.
+ * north-west corner, to the dragon pool; the east river leaves that, round the north-east corner as the brook came
+ * round the north-west, and runs south past the monks' quarters and the orchard; the two meet below the arrival plaza and leave through the southern gorge.
  */
 export interface RiverDef {
   id: string; points: [number, number][]; halfWidth: number; falls?: boolean;
@@ -461,23 +467,30 @@ export interface RiverDef {
   garden?: boolean; drop?: number;
 }
 const DRAGON_POOL_X = 0, DRAGON_POOL_Z = spreadPoint(0, -80)[1]; // (the dragon pool's middle; DRAGON_POOL itself is declared further down)
+/**
+ * The east river's way out of the dragon pool, across the north meadow and round the north-east corner. The brook comes
+ * in from the north-west as its mirror (x = 0), asked: the rivers round the temple matching (it had cut across diagonally,
+ * close by the halls).
+ */
+const EAST_NORTH: [number, number][] = [[DRAGON_POOL_X + 3.5, DRAGON_POOL_Z], [14, DRAGON_POOL_Z], [28, DRAGON_POOL_Z - 4], [48, DRAGON_POOL_Z - 2], [70, DRAGON_POOL_Z + 8], [92, DRAGON_POOL_Z + 16], [114, DRAGON_POOL_Z + 14], [136, DRAGON_POOL_Z + 22], [157, DRAGON_POOL_Z + 20], [169, DRAGON_POOL_Z + 29], spreadPoint(88, -56)];
 export const RIVERS: RiverDef[] = [
   { id: 'falls', points: STREAM, halfWidth: 1.5, falls: true },
   {
     id: 'west', halfWidth: 2.5,
     points: [[POND.x, POND.z + POND.radius - 1], ...([[-72, 5], [-76, 25], [-77, 45], [-72, 65], [-62, 85], [-46, 102], [-26, 116], [-8, 124], [0, 126], [3, 142], [1, 170], [0, 230]] as [number, number][]).map(([x, z]) => spreadPoint(x, z))],
   },
-  // the brook: out of the release pond's north side, under a footbridge, round the north of the halls and the abbot's, to the dragon pool
+  // the brook: out of the release pond's north-west side, north past Ruyi pagoda and round the north-west corner, then east
+  // across the north meadow to the dragon pool: the east river's way, mirrored (from the north-west corner on, exactly)
   {
-    id: 'brook', halfWidth: 1.95,
-    points: [[POND.x + 2, POND.z - 11], [-120, -74], [-105.3, -77], [-92, -82], [-78, -98], [-64, -116], [-50, -134], [-37, -148], [-26, -155.6], [-14, DRAGON_POOL_Z], [DRAGON_POOL_X - 3.5, DRAGON_POOL_Z]],
+    id: 'brook', halfWidth: 2.15,
+    points: [[POND.x - 8, POND.z - 9], [-149, -72], [-158, -88], ...EAST_NORTH.map(([x, z]) => [-x, z] as [number, number]).reverse()],
   },
   // the east river: out of the dragon pool's east side under a footbridge, on across the north meadow, then south
   // past the monks' quarters and the orchard
   {
     id: 'east', halfWidth: 2.15,
-    points: [[DRAGON_POOL_X + 3.5, DRAGON_POOL_Z], [14, DRAGON_POOL_Z], [28, DRAGON_POOL_Z - 4], [48, DRAGON_POOL_Z - 2], [70, DRAGON_POOL_Z + 8], [92, DRAGON_POOL_Z + 16], [114, DRAGON_POOL_Z + 14], [136, DRAGON_POOL_Z + 22], [157, DRAGON_POOL_Z + 20], [169, DRAGON_POOL_Z + 29],
-      ...([[88, -56], [83, -28], [82, 0], [82, 28], [78, 56], [64, 82], [44, 104], [22, 118], [8, 124], [0, 126]] as [number, number][]).map(([x, z]) => spreadPoint(x, z))],
+    points: [...EAST_NORTH,
+      ...([[83, -28], [82, 0], [82, 28], [78, 56], [64, 82], [44, 104], [22, 118], [8, 124], [0, 126]] as [number, number][]).map(([x, z]) => spreadPoint(x, z))],
   },
   // the falls garden's lotus pond: a channel led off the falls' stream into it, and its spill back to the stream below
   // (none while the pond is taken out: FALLS_GARDEN_OFF)
@@ -706,7 +719,7 @@ export const POND_PAVILION = { x: POND.x + 6.6, z: POND.z, r: 2.6, walkX0: POND.
 
 /** Pagodas at the corners of the grounds. */
 export const PAGODAS = [
-  { id: 'ruyi', nameKey: 'map.ruyi', ...at(-90, -52), stories: 7, height: 24 }, // 如意塔
+  { id: 'ruyi', nameKey: 'map.ruyi', x: -146, z: -106, stories: 7, height: 24 }, // 如意塔 (moved in from at(-90, -52), world (-168.3, -105.1), when the brook was brought round the north-west: it ran over its spot)
   { id: 'duobao', nameKey: 'map.duobao', ...at(55, -48), stories: 0, height: 18 }, // 多寶塔 (a stupa on a high platform)
   { id: 'wenchang', nameKey: 'map.wenchang', x: 101, z: 127, stories: 7, height: 22 }, // 文昌塔 (moved from at(58, 62), world (108.5, 108.1), when asked)
   { id: 'linggu', nameKey: 'map.linggu', x: -116, z: 111, stories: 5, height: 15 }, // 靈骨塔 (moved from at(-58, 68), world (-108.5, 119.3), when asked)
@@ -718,7 +731,7 @@ export const DORM = { ...moved({ minX: 52, maxX: 76, minZ: -2, maxZ: 30 }), wing
 
 /** Lawns where the deer roam (each deer keeps to one). */
 export const DEER_RANGES: Rect[] = [
-  { minX: -56, maxX: -44, minZ: -52, maxZ: -42 }, // between the pond and the abbot
+  { minX: -61, maxX: -49, minZ: -55.5, maxZ: -45.5 }, // west of 時輪金剛殿 (moved out of its way: it stood where the hall is)
   { minX: -34, maxX: -18, minZ: -64, maxZ: -48 }, // west of Chengjiu
   { minX: 18, maxX: 34, minZ: -64, maxZ: -48 }, // east of Chengjiu
   { minX: 64, maxX: 80, minZ: -40, maxZ: -20 }, // north-east lawn
@@ -770,7 +783,7 @@ export const FOOT_BRIDGES: FootBridge[] = [
   { ...at(-68.4, 72), yaw: 0, length: 10.5 }, // west river, by the Linggu pagoda
   { ...at(82.2, -4.25), yaw: 0, length: 9 }, // east river, to the orchard
   { ...at(72.6, 66), yaw: 0, length: 10 }, // east river, by the Wenchang pagoda
-  { x: -105.3, z: -77, yaw: -Math.PI / 2, length: 9 }, // the brook, on the way to the abbot's and Ruyi pagoda
+  { x: -151.03, z: -74.85, yaw: 0.578, length: 9 }, // the brook, on the walk to the waterfall (where the walk crosses its water's middle, square across it)
   { x: -14, z: DRAGON_POOL_Z, yaw: -Math.PI / 2, length: 8.5 }, // the brook, by the dragon pool
   { x: 14, z: DRAGON_POOL_Z, yaw: -Math.PI / 2, length: 8.5 }, // the dragon pool's outflow
   { ...FALLS_CROSSING, yaw: -0.808, length: 8.5 }, // the falls stream, below the cave waterfall's pool (square across it)
@@ -857,13 +870,14 @@ export const FOOTPATHS: [number, number][][] = [
   // footbridge between the halves)
   ...both([[-22, NORTH_Z], [-22, (NORTH_Z + CJ + 21.5) / 2], [-22, CJ + 21.5], [-24, CJ - 18.5], [-14, DRAGON_POOL.z + 3.5]]),
   ...both([[-22 - 0.2, CJ + 17.5], [-6, CJ + 17.5]]),
+  // 時輪金剛殿's door: off the way up beside Chengjiu, west along the hall's front, in square at its door (a T, as at the others)
+  [[-22, hallDoor('shilun')[1] + 2.8], [hallDoor('shilun')[0], hallDoor('shilun')[1] + 2.8]], [[hallDoor('shilun')[0], hallDoor('shilun')[1] + 2.8], hallDoor('shilun')],
   ...both([[-14, DRAGON_POOL.z - 3.5], [-11, DRAGON_POOL.z - 4.2], [-8.5, DRAGON_POOL.z - 4.6]]),
   // north-west: the pond, the abbot, Ruyi pagoda · north-east: Duobao pagoda
   // (on from the north walk's ends, past the halls' corners, with a sharp turn: as one curve with it the turn was loose)
   [[-CORNER_X, NORTH_Z], [-CORNER_X, POND.z + 4.5], [POND_PAVILION.walkX1, POND.z]],
-  // (split where the brook crosses it: a footbridge between the halves)
-  [[-CORNER_X, POND.z + 4.5], bridgeEnd(4, 1)],
-  [bridgeEnd(4, -1), respread(-90, -70), respread(-96, -88), respread(-120, -84), nearP(pagoda('ruyi'), 7, 0)],
+  // (on north to Ruyi pagoda: the brook, round the north-west now, no longer crosses it)
+  [[-CORNER_X, POND.z + 4.5], [-105.3, -71.3], [-105.3, -82.7], respread(-90, -70), respread(-96, -88), nearP(pagoda('ruyi'), 7, 0)],
   [[CORNER_X, NORTH_Z], nearP(pagoda('duobao'), 0, 6.5)], // (straight on to the pagoda: a kink 6 m after the turn had made it untidy)
   // west: the great bell and the west bridge · east: the monks' courtyard and the orchard bridge
   // (straight along z = 30 past the side hall's door walk, then a sharp turn: as one curve it had drifted off z = 30 and left
@@ -880,7 +894,8 @@ export const FOOTPATHS: [number, number][][] = [
   [[hallDoor('wenshu')[0], SOUTH_Z], [hallDoor('wenshu')[0] + 7, SOUTH_Z], bridgeIn(3, -1, 6), bridgeEnd(3, -1)], treeToPagoda,
   // the waterfall: off the way to Ruyi pagoda, west along the falls stream's north side (10 m and more from it) to the
   // foot of the stairs on the pool's right bank
-  [[-113, -94], [-135, -86], [-158, -70], [-178, -50], [-195, -30], [-207, -14], caveFallsAt(13.5, 7), caveFallsAt(13.5, 4)],
+  // (over the brook by its footbridge, since the brook came round the north-west)
+  [[-113, -94], [-135, -86], bridgeEnd(4, 1)], [bridgeEnd(4, -1), [-178, -50], [-195, -30], [-207, -14], caveFallsAt(13.5, 7), caveFallsAt(13.5, 4)],
   // and on from it to the cliff temple's stair (asked: 'extend road'): west from world (−162.7, −65.4), in at the stair's foot along its first flight
   [[-162.7, -65.4], caveFallsAt(48.8, 4.8), caveFallsAt(44.4, 3.6)],
 ].map((p) => snapEnds(p.map(([x, z]) => [x, z] as [number, number])));

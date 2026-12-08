@@ -3,6 +3,7 @@ import { phoneTier } from '../config/device';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { queueLoad } from '../core/loadQueue';
 import { modelLoader } from '../core/modelLoader';
+import { chipKeeps } from '../core/phoneMemory';
 import { DEITIES, type DeityId } from '../config/deities';
 import { HALLS, hallHalf, hallYaw } from '../config/layout';
 import { THEME } from '../config/theme';
@@ -19,6 +20,34 @@ const gltf = { load: (...a: Parameters<GLTFLoader['load']>) => (gltfLoader ??= m
 /** Each model file fetched once however many statues show it (the four Buddhas on the stupa are in their halls too). */
 const fetched = new Map<string, Promise<GLTF>>();
 /**
+ * A model's points as headOf and addAtFeet read them (every third and every seventh, in the mesh's own frame), taken
+ * as it arrives. On a phone its geometry is let go once the graphics chip has it (chipKeeps: some 55 MB of statues a
+ * phone held twice, 4 to 6 MB each); a second statue showing the same model reads these instead, the same points.
+ */
+const samples = new WeakMap<THREE.BufferGeometry, { by3: Float32Array; by7: Float32Array }>();
+function sampleOf(geo: THREE.BufferGeometry) {
+  let s = samples.get(geo);
+  if (s) return s;
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  const take = (step: number) => {
+    const out = new Float32Array(Math.ceil(p.count / step) * 3);
+    for (let i = 0, k = 0; i < p.count; i += step, k += 3) v.fromBufferAttribute(p, i), (out[k] = v.x), (out[k + 1] = v.y), (out[k + 2] = v.z);
+    return out;
+  };
+  samples.set(geo, (s = { by3: take(3), by7: take(7) }));
+  return s;
+}
+/** Read once it's in: its points kept (above), and on a phone its geometry let go once sent (core/phoneMemory.ts). */
+function arrivedModel(g: GLTF) {
+  g.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.attributes.position) return;
+    sampleOf(m.geometry);
+    chipKeeps(m.geometry);
+  });
+  return g;
+}
+/**
  * Load a model in its turn (after what you see first; two at a time: see loadQueue). Each caller gets its own copy of the
  * scene (sharing the geometry and materials), the fetched one kept as it came.
  */
@@ -27,9 +56,9 @@ const loader = {
     let p = fetched.get(url);
     if (!p) fetched.set(url, (p = new Promise<GLTF>((resolve, reject) => queueLoad(() => new Promise<void>((done) => {
       const fail = (e: unknown) => (reject(e), done());
-      gltf.load(url, (g) => (resolve(g), done()), undefined, (e) => { // (from the CDN and it failed: our own server)
+      gltf.load(url, (g) => (resolve(arrivedModel(g)), done()), undefined, (e) => { // (from the CDN and it failed: our own server)
         const own = ownServerUrl(url);
-        if (own) gltf.load(own, (g) => (resolve(g), done()), undefined, fail);
+        if (own) gltf.load(own, (g) => (resolve(arrivedModel(g)), done()), undefined, fail);
         else fail(e);
       });
     })))));
@@ -229,8 +258,8 @@ function headOf(g: THREE.Group, model: THREE.Object3D, id?: DeityId) {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     toG.multiplyMatrices(inv, m.matrixWorld);
-    const p = m.geometry.attributes.position;
-    for (let i = 0; i < p.count; i += 3) { v.fromBufferAttribute(p, i).applyMatrix4(toG); box.expandByPoint(v); pts.push(v.clone()); }
+    const p = sampleOf(m.geometry).by3; // (every third point: kept, the geometry may be let go by now)
+    for (let k = 0; k < p.length; k += 3) { v.fromArray(p, k).applyMatrix4(toG); box.expandByPoint(v); pts.push(v.clone()); }
   });
   const H = box.max.y - box.min.y, cx = (box.min.x + box.max.x) / 2;
   let top = -Infinity;
@@ -392,8 +421,8 @@ function addAtFeet(g: THREE.Group, model: THREE.Object3D, file: string, at?: { x
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     toG.multiplyMatrices(inv, m.matrixWorld);
-    const p = m.geometry.attributes.position;
-    for (let i = 0; i < p.count; i += 7) if (v.fromBufferAttribute(p, i).applyMatrix4(toG).y < bottom + 0.1 * H) front.expandByPoint(v);
+    const p = sampleOf(m.geometry).by7; // (every seventh: kept, as above)
+    for (let k = 0; k < p.length; k += 3) if (v.fromArray(p, k).applyMatrix4(toG).y < bottom + 0.1 * H) front.expandByPoint(v);
   });
   loader.load(
     assetUrl('models', file),

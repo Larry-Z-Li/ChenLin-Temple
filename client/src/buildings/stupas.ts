@@ -15,6 +15,7 @@ import { haloPoints, nightGlow } from '../world/nightGlow';
 import { addLampAt } from '../world/lightPool';
 import { assetUrl } from '../content/manifest';
 import { firstTexture } from '../core/loadQueue';
+import { chipKeeps } from '../core/phoneMemory';
 
 export interface StupaSpot { x: number; z: number; y: number; yaw: number; s: number }
 
@@ -722,6 +723,7 @@ export function buildMountainStupas(ctx: WorldContext) {
     });
     const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.computeVertexNormals();
+    chipKeeps(geo); // (a phone lets its page copy go once drawn: core/phoneMemory.ts)
     const flags = new THREE.Mesh(geo, plainStupaMaterial(true)); // (lit after dark as the chörtens are: the garland shows all the way round, as the ridge walk's lights do in the west)
     flags.name = 'mountain-stupa-flags';
     ctx.scene.add(flags);
@@ -840,6 +842,7 @@ export function buildMountainStupas(ctx: WorldContext) {
   if (solids.length) {
     const g = mergeGeometries(solids);
     g.computeVertexNormals();
+    chipKeeps(g); // (a phone lets its page copy go once drawn: core/phoneMemory.ts)
     const mesh = new THREE.Mesh(g, plainStupaMaterial(false, 0.3)); // (dimmer than the chörtens they carry: those stay the shapes you see)
     mesh.name = 'mountain-stupa-platforms';
     mesh.receiveShadow = true;
@@ -848,6 +851,7 @@ export function buildMountainStupas(ctx: WorldContext) {
   if (walk.length) {
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(walk, 3)).setAttribute('color', new THREE.Float32BufferAttribute(walkCol, 3));
     g.computeVertexNormals();
+    chipKeeps(g); // (a phone lets its page copy go once drawn: core/phoneMemory.ts)
     const paved = plainStupaMaterial(true, 0.5);
     (paved.polygonOffset = true), (paved.polygonOffsetFactor = -2), (paved.polygonOffsetUnits = -4); // (it lies a hand above the ground: far off, never flickering into it)
     const mesh = new THREE.Mesh(g, paved);

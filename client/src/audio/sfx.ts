@@ -3,9 +3,56 @@ import { assetUrl, fetchAsset } from '../content/manifest';
 
 /** Tiny synthesized sound effects (no asset files needed). Replace with samples later if desired. */
 let ac: AudioContext | null = null;
-const ctx = () => (ac ??= new AudioContext());
+const ctx = () => (ac ??= start());
+function start() {
+  // (an iPhone's sound as music, set before anything sounds: it was set at the first chant, the sound already going, and
+  // the phone's audio changed mode under it, a sound that went on changed; music already played with the silent switch on)
+  try {
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession && nav.audioSession.type !== 'playback') nav.audioSession.type = 'playback';
+  } catch { /* (not on this browser) */ }
+  const made = new AudioContext();
+  // (phones stop the sound in the background, or for a call: back on the next touch)
+  addEventListener('pointerdown', () => made.state !== 'running' && void made.resume());
+  return made;
+}
 /** Shared AudioContext (created lazily; resumed by unlockAudio on the entry click). */
 export const audioCtx = ctx;
+
+/** The sound as it stands, for a report (without starting the context if nothing has yet). */
+export function audioNote(): string {
+  const nav = navigator as Navigator & { audioSession?: { type: string; state?: string } };
+  const session = nav.audioSession ? `session ${nav.audioSession.type}${nav.audioSession.state ? '/' + nav.audioSession.state : ''}` : '';
+  if (!ac) return ['no context yet', session].filter(Boolean).join(' · ');
+  const lat = `lat ${(ac.baseLatency ?? 0).toFixed(3)}/${((ac as AudioContext & { outputLatency?: number }).outputLatency ?? 0).toFixed(3)}`;
+  return [`${ac.state} ${ac.sampleRate} Hz`, lat, session, elementVolumeIgnored ? 'element volume ignored' : ''].filter(Boolean).join(' · ');
+}
+
+/** An audio element's own volume ignored (iPhones and iPads: set, it reads back 1): music turned down stayed as loud. */
+export const elementVolumeIgnored = (() => {
+  try {
+    const a = new Audio();
+    a.volume = 0.5;
+    return a.volume === 1;
+  } catch {
+    return false;
+  }
+})();
+
+/**
+ * An audio element's sound through a volume of ours, in the shared context (once per element; the element must be
+ * crossOrigin 'anonymous' before its first link, or a CDN's sound comes through silent). Null with no Web Audio.
+ */
+export function elementGain(el: HTMLMediaElement): GainNode | null {
+  try {
+    const a = ctx(), g = a.createGain();
+    g.gain.value = 0;
+    a.createMediaElementSource(el).connect(g).connect(a.destination);
+    return g;
+  } catch {
+    return null;
+  }
+}
 
 export function unlockAudio() {
   void ctx().resume();

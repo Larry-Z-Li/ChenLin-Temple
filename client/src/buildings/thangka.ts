@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chipKeepsCanvas } from '../core/phoneMemory';
 import { assetUrl, type ThangkaEntry } from '../content/manifest';
 import { isTouchDevice } from '../config/settings';
 import { box, cylinder, mat } from './materials';
@@ -25,7 +26,7 @@ function painting(file: string) {
         c.height = Math.round(img.height * k);
         c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
         tex.dispose();
-        tex = new THREE.CanvasTexture(c);
+        tex = chipKeepsCanvas(new THREE.CanvasTexture(c)); // (drawn once: the canvas goes once sent)
       }
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
@@ -40,10 +41,18 @@ function painting(file: string) {
 /**
  * Scrolls whose painting waits until the camera comes within NEAR m of them: loaded with the world, every hall's 100
  * would be in graphics memory at once (on a phone some 2 MB each, on a computer near 4), flying in and anywhere else.
- * Loaded once there, they stay (a painting is shared by the scrolls that show it).
+ * Loaded once there, they stay on a computer (a painting is shared by the scrolls that show it). On a phone they're let
+ * go again once the camera is FAR off and can't see them through a doorway (hung: below): kept, a phone that went
+ * round the halls held every painting it had passed, some 3 MB each with its smaller sizes, a couple of hundred MB of
+ * graphics memory, and lost its graphics a few minutes into a visit (the reports). Fetched again, from the browser's
+ * cache, on coming back within NEAR.
  */
-const waiting: { at: THREE.Object3D; load: () => void; hall?: number; nx?: number; nz?: number }[] = [];
-const NEAR = 36;
+type Waiting = { at: THREE.Object3D; load: () => void; drop?: () => void; hall?: number; nx?: number; nz?: number };
+const waiting: Waiting[] = [];
+const hung: Waiting[] = [];
+const NEAR = 36, FAR = 70;
+/** Scrolls showing each painting now: none left, its texture is let go. */
+const users = new Map<string, number>();
 const seen = new THREE.Vector3();
 let since = 0;
 const facing = new THREE.Vector3();
@@ -68,8 +77,31 @@ export function updateThangkas(dt: number, eye: THREE.Vector3) {
       const door = w.hall ? viewThrough(w.hall, eye) : null;
       if (!door || door.nx * w.nx! + door.nz * w.nz! < 0.7) continue;
     }
-    waiting.splice(i, 1)[0].load();
+    const w2 = waiting.splice(i, 1)[0];
+    w2.load();
+    if (isTouchDevice && w2.drop) hung.push(w2);
   }
+  // (a phone: those hung far off, and not seen through a doorway, let go and waiting again)
+  for (let i = hung.length - 1; i >= 0; i--) {
+    const w = hung[i];
+    w.at.getWorldPosition(seen);
+    if (seen.distanceToSquared(eye) < FAR * FAR) continue;
+    const door = w.hall ? viewThrough(w.hall, eye) : null;
+    if (door && door.nx * w.nx! + door.nz * w.nz! >= 0.7) continue;
+    hung.splice(i, 1);
+    w.drop!();
+    waiting.push(w);
+  }
+}
+
+/** One scroll fewer shows this painting: the last, and its texture goes (the chip's copy freed; fetched again when wanted). */
+function letGoOf(file: string) {
+  const n = (users.get(file) ?? 1) - 1;
+  if (n > 0) return void users.set(file, n);
+  users.delete(file);
+  const p = paintings.get(file);
+  paintings.delete(file);
+  void p?.then((t) => t.dispose(), () => {});
 }
 
 /**
@@ -102,17 +134,41 @@ export function buildThangka(entry: ThangkaEntry | null, width = 1.5, height = 2
   bottom.position.y = -(height + border * 2.6);
   g.add(top, bottom);
 
-  if (entry) waiting.push({ at: panel, load: () => painting(entry.file).then(
-      (tex) => {
-        // Letterbox inside the frame to preserve the image's aspect ratio.
-        const img = tex.image as { width: number; height: number };
-        const aspect = img.width / img.height, frame = width / height;
-        panel.scale.set(aspect < frame ? aspect / frame : 1, aspect < frame ? 1 : frame / aspect, 1);
-        panelMat.map = tex;
-        panelMat.color.set(0xffffff);
-        panelMat.needsUpdate = true;
+  if (entry) {
+    let shown = false, wanted = false; // (its painting on the silk now; asked for and not let go since)
+    waiting.push({
+      at: panel,
+      load: () => {
+        wanted = true;
+        users.set(entry.file, (users.get(entry.file) ?? 0) + 1);
+        painting(entry.file).then(
+          (tex) => {
+            if (!wanted) return; // (let go again before it came)
+            // Letterbox inside the frame to preserve the image's aspect ratio.
+            const img = tex.image as { width: number; height: number };
+            const aspect = img.width / img.height, frame = width / height;
+            panel.scale.set(aspect < frame ? aspect / frame : 1, aspect < frame ? 1 : frame / aspect, 1);
+            panelMat.map = tex;
+            panelMat.color.set(0xffffff);
+            panelMat.needsUpdate = true;
+            shown = true;
+          },
+          () => console.warn(`[thangka] could not load ${entry.file}`), // (the scroll stays blank silk)
+        );
       },
-      () => console.warn(`[thangka] could not load ${entry.file}`), // (the scroll stays blank silk)
-    ) });
+      drop: () => { // (a phone, far off: blank silk again, and the painting let go if no other scroll shows it)
+        if (!wanted) return;
+        wanted = false;
+        if (shown) {
+          panelMat.map = null;
+          panelMat.color.set(0xe9dfc6);
+          panelMat.needsUpdate = true;
+          panel.scale.set(1, 1, 1);
+          shown = false;
+        }
+        letGoOf(entry.file);
+      },
+    });
+  }
   return g;
 }

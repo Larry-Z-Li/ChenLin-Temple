@@ -28,6 +28,19 @@ let sentTimes: number[] = [];
 /** Whether mail can go out at all (a key is set): shown in /api/auth/config as a yes/no, never the key. */
 export const mailConfigured = () => !!process.env.RESEND_API_KEY?.trim();
 
+/** What became of the mail since the server started, for GET /api/mail (the admin key): counts and the last one's
+ * outcome, Resend's reason when it refused (never an address, never the key). `forgot`: the "forgot my password" asks. */
+const status = { sent: 0, refused: 0, failed: 0, notSent: 0, last: null as null | { at: number; ok: boolean; why: string } };
+export const forgotSeen = { asked: 0, robot: 0, limited: 0, noAccount: 0, mailed: 0 };
+const noted = (ok: boolean, why: string, kind: 'sent' | 'refused' | 'failed' | 'notSent') => (status[kind]++, (status.last = { at: Date.now(), ok, why }), ok);
+export const mailStatus = () => ({
+  configured: mailConfigured(),
+  sender: (process.env.MAIL_FROM?.trim() || DEFAULT_FROM).replace(/^[^<]*</, '<'),
+  ceiling: { perDay: MAX_PER_DAY, perHour: MAX_PER_HOUR, lastDay: sentTimes.filter((t) => Date.now() - t < 24 * 3600_000).length },
+  ...status,
+  forgot: forgotSeen,
+});
+
 /** Send one message. Resolves true if Resend took it; never throws (a failure is logged, without the address). */
 export async function sendMail(to: string, subject: string, html: string, text: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY?.trim();
@@ -36,13 +49,13 @@ export async function sendMail(to: string, subject: string, html: string, text: 
       const link = /https?:\/\/\S+/.exec(text)?.[0] ?? '';
       console.log(`[mail dev] to ${to}: ${subject} ${link}`);
     } else console.warn('[mail] RESEND_API_KEY not set: not sent');
-    return false;
+    return noted(false, 'no key set', 'notSent');
   }
   const now = Date.now();
   sentTimes = sentTimes.filter((t) => now - t < 24 * 3600_000);
   if (sentTimes.length >= MAX_PER_DAY || sentTimes.filter((t) => now - t < 3600_000).length >= MAX_PER_HOUR) {
     console.warn(`[mail] ${sentTimes.length >= MAX_PER_DAY ? 'daily' : 'hourly'} ceiling reached: not sent`);
-    return false;
+    return noted(false, `our ${sentTimes.length >= MAX_PER_DAY ? 'daily' : 'hourly'} ceiling reached`, 'notSent');
   }
   sentTimes.push(now);
   try {
@@ -55,13 +68,14 @@ export async function sendMail(to: string, subject: string, html: string, text: 
     if (!res.ok) {
       // Resend's reason ({ name, message }), any address in it blanked: e.g. a sender domain that isn't verified
       const why = await res.json().then((j) => { const e = j as { name?: string; message?: string }; return `${e.name ?? ''}: ${e.message ?? ''}`; }, () => '');
-      console.warn(`[mail] Resend refused: ${res.status} ${why.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '<address>').slice(0, 200)}`);
-      return false;
+      const said = `${res.status} ${why.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '<address>').slice(0, 200)}`;
+      console.warn(`[mail] Resend refused: ${said}`);
+      return noted(false, `Resend refused: ${said}`, 'refused');
     }
-    return true;
+    return noted(true, 'Resend took it', 'sent');
   } catch (e) {
     console.warn('[mail] send failed:', (e as Error).name);
-    return false;
+    return noted(false, `not reached: ${(e as Error).name}`, 'failed');
   }
 }
 

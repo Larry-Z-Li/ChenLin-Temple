@@ -479,7 +479,7 @@ export class NetClient {
     if (!this.send({ t: 'seedBuy', seed, n, merit })) this.emit('gardenDenied', 'busy');
   }
   plant(plot: string, seed: Seed) {
-    if (!this.send({ t: 'plant', plot, seed })) this.emit('gardenDenied', 'busy');
+    if (!this.send({ t: 'plant', plot, seed, tzo: -new Date().getTimezoneOffset() })) this.emit('gardenDenied', 'busy');
   }
   harvest(plot: string) {
     if (!this.send({ t: 'harvest', plot })) this.emit('gardenDenied', 'busy');

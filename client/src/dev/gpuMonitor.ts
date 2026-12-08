@@ -127,6 +127,7 @@ export function installGpuMonitor(renderer: THREE.WebGLRenderer, scene: THREE.Sc
     for (const c of scene.children) visit(c, null);
 
     rows = [...byOwner.values()];
+    (window as unknown as Record<string, unknown>).__gpuRows = rows.map((r) => ({ label: r.label, tris: r.tris, draws: r.draws, shadowTris: r.shadowTris, screen: r.screen, x: r.at.x, z: r.at.z, owner: r.owner })); // (every row, for a script to read: the table shows thirty)
     total = rows.reduce((t, r) => ({ tris: t.tris + r.tris, draws: t.draws + r.draws, shadowTris: t.shadowTris + r.shadowTris }), { tris: 0, draws: 0, shadowTris: 0 });
     const ri = renderer.info;
     info = { calls: ri.render.calls, triangles: ri.render.triangles, geometries: ri.memory.geometries, textures: ri.memory.textures, programs: ri.programs?.length ?? 0 };

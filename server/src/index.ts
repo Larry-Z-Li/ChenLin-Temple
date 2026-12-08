@@ -78,6 +78,7 @@ import { EARLY_MIN, LIVE_SESSIONS, OVERRUN_MIN, openSitting, sessionHalls, sitti
 import { OFFERING_HALL_IDS, WISH_BOARDS, isWheelId } from '../../shared/ids';
 import { openStore } from './store';
 import { createAuth, type AuthSession } from './auth';
+import { mailStatus } from './mail';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const MAX_MSG_BYTES = 2048;
@@ -153,7 +154,10 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/unban')) return void unban(req, res);
   if (req.method === 'GET' && req.url?.startsWith('/api/bans')) return void listBans(req, res);
+  if (req.method === 'GET' && req.url === '/api/mail') return void (isAdmin(req) ? res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(mailStatus())) : res.writeHead(403).end()); // (what became of the mail: see mail.ts)
+  if (req.method === 'GET' && req.url === '/api/traffic') return void (isAdmin(req) ? res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(trafficReport(), null, 1)) : res.writeHead(403).end());
   if (req.method === 'POST' && req.url?.startsWith('/api/plant')) return plantByHand(req, res);
+  if (req.method === 'POST' && req.url?.startsWith('/api/pull')) return pullByHand(req, res);
   if (req.method === 'GET' && req.url === '/api/profile') return void profile(req, res);
   if (req.method === 'POST' && req.url === '/api/bug') return void bugReport(req, res);
   if (req.method === 'GET' && req.url === '/api/bugs') {
@@ -192,13 +196,13 @@ const server = http.createServer((req, res) => {
   // Let browsers keep what they've had (the free plan's bandwidth is limited): the build's hashed files for good, the
   // rest (models, sounds, pictures) for a day and then only re-checked (an unchanged file answers 304, no body); the
   // page itself always re-checked, so a new deploy is picked up at once.
-  const etag = `W/"${size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, rel = path.relative(STATIC_DIR, file);
+  const etag = etagOf(file, st), rel = path.relative(STATIC_DIR, file);
   // JSON manifests: no-store so a new chant/sutra list isn't stuck behind a disk cache after deploy.
   // Hashed JS/CSS: immutable. Other assets (audio, models): a day, then re-check (URLs also carry ?v=build).
   const cache = rel === 'index.html' || rel.endsWith('.json') ? 'no-store' :
     /^assets[\\/][^\\/]+-[A-Za-z0-9_-]{8}\.(js|css)$/.test(rel) ? 'public, max-age=31536000, immutable' : 'public, max-age=86400, stale-while-revalidate=604800';
   const head = { etag, 'last-modified': st.mtime.toUTCString(), 'cache-control': cache };
-  if (req.headers['if-none-match'] === etag) return void res.writeHead(304, head).end();
+  if (req.headers['if-none-match'] === etag) return void (served.notModified++, res.writeHead(304, head).end());
   // Byte ranges: iPhones won't play audio (the chants) from a server that can't send part of a file.
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
   if (range && (range[1] || range[2])) {
@@ -212,11 +216,13 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(206, { ...head, 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
     if (req.method === 'HEAD') return void res.end();
+    countServed(rel, end - start + 1);
     fs.createReadStream(file, { start, end }).pipe(res);
     return;
   }
   res.writeHead(200, { ...head, 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size });
   if (req.method === 'HEAD') return void res.end();
+  countServed(rel, size);
   fs.createReadStream(file).pipe(res);
 });
 
@@ -300,6 +306,65 @@ const allClients = new Map<string, Client>();
 
 /** What's been sent (for the [load] line in the log). */
 const traffic = { bytes: 0, frames: 0 };
+/**
+ * Everything this server has sent since it started, by kind: Render bills every byte it sends (5 GB a month on Hobby,
+ * then by the GB), the live connections' as well as the files'. The files by folder (and the page's own bundles, the
+ * page), the 50 that sent most, how many were answered "not changed" (no body), and the live connections' (with a
+ * rough allowance for each frame's wrapping on the wire). GET /api/traffic with the admin key; an hourly [traffic] line.
+ */
+const served = { since: Date.now(), kinds: new Map<string, { bytes: number; n: number }>(), files: new Map<string, number>(), notModified: 0, wsBytes: 0, wsFrames: 0 };
+function countServed(rel: string, bytes: number) {
+  const parts = rel.split(/[\\/]/);
+  const kind = rel === 'index.html' ? 'page' : parts[0] === 'assets' && parts.length === 2 ? 'bundles (js, css)' : parts.slice(0, Math.min(2, parts.length - 1)).join('/') || parts[0];
+  const k = served.kinds.get(kind) ?? { bytes: 0, n: 0 };
+  k.bytes += bytes, k.n++;
+  served.kinds.set(kind, k);
+  if (served.files.has(rel) || served.files.size < 2000) served.files.set(rel, (served.files.get(rel) ?? 0) + bytes);
+}
+/** The server's own requests out (the store's saves, Zoom's checks, mail, sign-in checks): billed as sent too. Counted
+ * by where they go: what's sent (the body, the address, and a rough allowance for headers and TLS); answers come in free. */
+const outbound = new Map<string, { bytes: number; n: number }>();
+{
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    try {
+      const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url), b = init?.body;
+      const n = (typeof b === 'string' ? Buffer.byteLength(b) : b instanceof Uint8Array ? b.byteLength : 0) + u.href.length + 400;
+      const o = outbound.get(u.host) ?? { bytes: 0, n: 0 };
+      (o.bytes += n), o.n++;
+      outbound.set(u.host, o);
+    } catch { /* (counting only: never in the way of the request) */ }
+    return realFetch(input, init);
+  }) as typeof fetch;
+}
+const WS_WRAP = 60; // (bytes a frame takes on the wire beyond its payload, roughly: its header, TLS's, TCP/IP's)
+function trafficReport() {
+  const MB = (b: number) => Math.round(b / 1e4) / 100, h = (Date.now() - served.since) / 3.6e6;
+  const files = [...served.kinds.values()].reduce((a, k) => a + k.bytes, 0), ws = served.wsBytes + served.wsFrames * WS_WRAP;
+  const out = [...outbound.values()].reduce((a, o) => a + o.bytes, 0);
+  return {
+    since: new Date(served.since).toISOString(), hours: Math.round(h * 100) / 100,
+    totalMB: MB(files + ws + out), perDayMB: h > 0.05 ? MB(((files + ws + out) / h) * 24) : null,
+    filesMB: MB(files), liveMB: MB(ws), liveFrames: served.wsFrames, outMB: MB(out), notChanged: served.notModified,
+    out: [...outbound].sort((a, b) => b[1].bytes - a[1].bytes).map(([host, o]) => ({ host, MB: MB(o.bytes), n: o.n })),
+    kinds: [...served.kinds].sort((a, b) => b[1].bytes - a[1].bytes).map(([kind, k]) => ({ kind, MB: MB(k.bytes), n: k.n })),
+    top: [...served.files].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([file, b]) => ({ file, MB: MB(b) })),
+  };
+}
+setInterval(() => {
+  const t = trafficReport();
+  console.log(`[traffic] ${t.hours} h since start: ${t.totalMB} MB (files ${t.filesMB}: ${t.kinds.slice(0, 5).map((k) => `${k.kind} ${k.MB}`).join(', ')}; live ${t.liveMB}; own requests ${t.outMB}) · ~${t.perDayMB} MB a day`);
+}, 3600_000);
+/** A file's ETag by its content (kept while its size and time stand): by its time, as before, every deploy (a fresh
+ * copy of every file) made browsers fetch again in full what they already had. */
+const etags = new Map<string, { key: string; tag: string }>();
+function etagOf(file: string, st: fs.Stats) {
+  const key = `${st.size}-${st.mtimeMs}`, had = etags.get(file);
+  if (had?.key === key) return had.tag;
+  const tag = `W/"${createHash('sha1').update(fs.readFileSync(file)).digest('base64url').slice(0, 20)}"`;
+  etags.set(file, { key, tag });
+  return tag;
+}
 // ---------- Wish lanterns (kept in the store: Upstash Redis when configured, else a JSON file; see store.ts) ----------
 const DATA_DIR = process.env.DATA_DIR ?? path.resolve(here, '../data');
 const store = openStore(DATA_DIR);
@@ -549,14 +614,15 @@ setInterval(() => {
   }
 }, 4000);
 savers.add(async () => void (await Promise.allSettled([...handsOf.keys()].map(saveHands))));
-/** Someone else picked what `owner` ('a:<account id>') planted: counted for them, and said at once if they're here (in any world). */
-function gardenPicked(owner: string, tree: boolean) {
-  if (!owner.startsWith('a:')) return;
+/** Someone else picked what `owner` ('a:<account id>') planted (`n` at once: a planting pulled up by hand, what was left on
+ * it paid for): counted for them, and said at once if they're here (in any world). */
+function gardenPicked(owner: string, tree: boolean, n = 1) {
+  if (!owner.startsWith('a:') || n < 1) return;
   const id = owner.slice(2), cur = gardenNews.get(id) ?? [0, 0];
-  cur[tree ? 1 : 0]++;
+  cur[tree ? 1 : 0] += n;
   gardenNews.set(id, cur);
   saveNews();
-  for (const c of allClients.values()) if (c.account?.id === id && c.info) return send(c, { t: 'gardenNews', flowers: tree ? 0 : 1, fruit: tree ? 1 : 0, live: true }); // (one of their tabs: it's credited once)
+  for (const c of allClients.values()) if (c.account?.id === id && c.info) return send(c, { t: 'gardenNews', flowers: tree ? 0 : n, fruit: tree ? n : 0, ...(n === 1 && { live: true as const }) }); // (one of their tabs: it's credited once)
 }
 
 // ---------- Fruit offered today: FRUIT_PER_DAY_PER_HALL a person (`who`) a hall a temple day (midnight to midnight in
@@ -574,20 +640,36 @@ const templeDay = (now = Date.now()) => dayFormat.format(now);
 let fruitDay = templeDay();
 /** `${kind}|${who}|${hall}` -> fruit / flowers / water / incense offered there today. */
 const fruitToday = new Map<string, number>();
-const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL, perfume: PERFUME_PER_DAY_PER_HALL, plantFlower: FLOWER_PLANTS_PER_DAY, plantTree: TREE_PLANTS_PER_DAY, discard: CROPS_BAN_PER_DAY, deer: DEER_MEALS_PER_DAY } as const; // (plantFlower, plantTree: seeds planted, counted under the 'garden' place; deer: a deer's meals, `who` the deer, the place its world, `w<n>`)
+/**
+ * A count kept by a day of its own, not the temple's: its place ends '@YYYY-MM-DD' (the plantings, by the planter's own
+ * day, see 'plant'), and that day isn't long past. Such a count stays through the temple's midnight, and is read back
+ * after a restart whatever the temple's day is by then.
+ */
+const ownDayCount = (key: string, now: number) => {
+  const m = /@(\d{4}-\d{2}-\d{2})$/.exec(key);
+  return !!m && m[1] >= new Date(now - 2 * 86400_000).toISOString().slice(0, 10);
+};
+/**
+ * The planter's own date, from the minutes their clock is ahead of UTC (sent with the planting; any real zone, -12 h to
+ * +14 h), or the temple's where a page from before sends none. The temple's day turns at 4 in the afternoon in Taiwan:
+ * counted by it, flowers planted in the evening still filled "today" the whole next morning.
+ */
+const plantersDay = (tzo: unknown, now: number) => (typeof tzo === 'number' && Number.isInteger(tzo) && tzo >= -720 && tzo <= 840 ? new Date(now + tzo * 60_000).toISOString().slice(0, 10) : templeDay(now));
+const PER_DAY = { fruit: FRUIT_PER_DAY_PER_HALL, flower: FLOWERS_PER_DAY_PER_HALL, water: WATER_PER_DAY_PER_HALL, incense: INCENSE_PER_DAY_PER_HALL, perfume: PERFUME_PER_DAY_PER_HALL, plantFlower: FLOWER_PLANTS_PER_DAY, plantTree: TREE_PLANTS_PER_DAY, discard: CROPS_BAN_PER_DAY, deer: DEER_MEALS_PER_DAY } as const; // (plantFlower, plantTree: seeds planted, counted under the place 'garden@<the planter's own day>', see plantersDay; deer: a deer's meals, `who` the deer, the place its world, `w<n>`)
 let fruitLoaded = false;
 try {
   const saved = JSON.parse((await loadSure('fruit-today.json', 'fruit')) ?? '{}') as { day?: string; counts?: Record<string, number> } | null;
-  if (saved?.day === fruitDay && saved.counts && typeof saved.counts === 'object') for (const [k, n] of Object.entries(saved.counts)) if (Number.isFinite(n) && n > 0) fruitToday.set(k, n);
+  if (saved?.counts && typeof saved.counts === 'object') for (const [k, n] of Object.entries(saved.counts)) if (Number.isFinite(n) && n > 0 && (saved.day === fruitDay || ownDayCount(k, Date.now()))) fruitToday.set(k, n);
   fruitLoaded = true;
 } catch (e) {
   console.warn('[fruit] daily counts load failed: today starts afresh this run, and is not saved (what is kept stays)', (e as Error).message);
 }
 const saveFruitToday = keeper(() => 'fruit-today.json', 'fruit', () => JSON.stringify({ day: fruitDay, counts: Object.fromEntries(fruitToday) }), () => fruitLoaded, (stored) => {
   const saved = parsed<{ day?: string; counts?: Record<string, unknown> }>(stored, {});
-  if (saved?.day !== fruitDay || !saved.counts || typeof saved.counts !== 'object') return false;
+  if (!saved?.counts || typeof saved.counts !== 'object') return false;
+  const sameDay = saved.day === fruitDay, at = Date.now();
   let more = false; // (offered on the server before: the larger count of the two)
-  for (const [k, n] of Object.entries(saved.counts)) if (typeof n === 'number' && n > (fruitToday.get(k) ?? 0)) fruitToday.set(k, n), (more = true);
+  for (const [k, n] of Object.entries(saved.counts)) if (typeof n === 'number' && (sameDay || ownDayCount(k, at)) && n > (fruitToday.get(k) ?? 0)) fruitToday.set(k, n), (more = true);
   return more;
 });
 /** How many more of `kind` `who` may offer at `hall` today (a new temple day clears every count). */
@@ -595,7 +677,10 @@ function leftToday(kind: keyof typeof PER_DAY, who: string, hall: string, now: n
   const d = templeDay(now);
   if (d !== fruitDay) {
     fruitDay = d;
-    if (fruitToday.size) fruitToday.clear(), saveFruitToday();
+    if (fruitToday.size) {
+      for (const k of [...fruitToday.keys()]) if (!ownDayCount(k, now)) fruitToday.delete(k); // (the plantings, counted by the planter's own day, stay)
+      saveFruitToday();
+    }
   }
   return Math.max(0, PER_DAY[kind] - (fruitToday.get(`${kind}|${who}|${hall}`) ?? 0));
 }
@@ -876,22 +961,44 @@ function zoomJoin(acct: LiveSession['zoom']): RoomJoin | null {
 /**
  * Plant the gardens by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/plant?n=20" puts 20 flowers
  * (kinds at random, in bloom already, 行者's) into empty plots of the first world. `world=2…`: another; `trees=1`: fruit
- * trees in the tree garden; `grown=0`: as seeds, to grow in their own time. At most 100 at a time. `topup=1`: the
- * day's-end top-up run now instead (five fruit trees where fewer than five stand, ten flowers where fewer than ten).
+ * trees in the tree garden (`fruit=1`: the six fruits only, no almond trees); `grown=0`: as seeds, to grow in their own
+ * time. At most 100 at a time. `topup=1`: the day's-end top-up run now instead (five fruit trees where fewer than five
+ * stand, ten flowers where fewer than ten).
  */
 function plantByHand(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!isAdmin(req)) return res.writeHead(403).end();
   const q = new URL(req.url ?? '/', 'http://x').searchParams, n = Math.min(100, Math.max(1, Math.floor(Number(q.get('n')) || 20)));
-  const w = Number(q.get('world')) || 1, world = worlds[w - 1], trees = q.get('trees') === '1', grown = q.get('grown') !== '0';
+  const w = Number(q.get('world')) || 1, world = worlds[w - 1], trees = q.get('trees') === '1' || q.get('fruit') === '1', grown = q.get('grown') !== '0';
+  const fruitOnly = q.get('fruit') === '1';
   if (q.get('topup') === '1') { // the day's-end top-up, now (every world, or `world=`): what the timer below does each midnight
     const out = (q.has('world') ? [w] : worlds.map((_, i) => i + 1)).map((k) => { const d = worlds[k - 1]?.topUpGarden(); return d ? `world ${k}: ${d.trees} fruit trees, ${d.flowers} flowers` : `world ${k}: none such`; });
     console.log(`[garden] topped up by hand: ${out.join('; ')}`);
     return void res.writeHead(200).end(`planted — ${out.join('; ')}`);
   }
   if (!world) return res.writeHead(404).end('no such world');
-  const done = world.plantByHand(n, trees, grown);
-  console.log(`[garden] planted by hand: ${done} ${trees ? 'trees' : 'flowers'} in world ${w}`);
-  res.writeHead(200).end(`planted ${done} ${trees ? 'trees' : 'flowers'} in world ${w}${done < n ? ' (no more empty plots)' : ''}`);
+  const done = world.plantByHand(n, trees, grown, fruitOnly), what = fruitOnly ? 'fruit trees' : trees ? 'trees' : 'flowers';
+  console.log(`[garden] planted by hand: ${done} ${what} in world ${w}`);
+  res.writeHead(200).end(`planted ${done} ${what} in world ${w}${done < n ? ' (no more empty plots)' : ''}`);
+}
+/**
+ * Pull up plantings by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/pull?plot=t12&world=1" takes
+ * the tree (or flower: `f…`) in that plot; `kind=almond` (any seed's name) every planting of that kind instead, in every
+ * world (or `world=`). `by=temple`: only the temple's own (行者's), `by=people`: only people's. Whoever planted each is paid
+ * for what was still on it, as if it had been picked (FRUIT_PICK_MERIT a fruit, FLOWER_PLUCK_MERIT a picking); the fruit
+ * and flowers go with it, to nobody.
+ */
+function pullByHand(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (!isAdmin(req)) return res.writeHead(403).end();
+  const q = new URL(req.url ?? '/', 'http://x').searchParams, plot = q.get('plot') ?? undefined, kind = q.get('kind') ?? undefined;
+  const by = q.get('by') === 'temple' ? 'temple' : q.get('by') === 'people' ? 'people' : undefined;
+  if (plot !== undefined ? !plotKind(plot) : !isSeed(kind)) return res.writeHead(400).end('plot=<t12, f30…> or kind=<seed> wanted');
+  const ws = q.has('world') || plot !== undefined ? [Number(q.get('world')) || 1] : worlds.map((_, i) => i + 1);
+  const out = ws.map((k) => {
+    const d = worlds[k - 1]?.pullByHand({ plot, kind: kind as Seed | undefined, by });
+    return d ? `world ${k}: ${d.pulled} pulled${d.fruit || d.flowers ? `, planters paid for ${d.fruit} fruit and ${d.flowers} flowers` : ''}` : `world ${k}: none such`;
+  });
+  console.log(`[garden] pulled by hand (${plot ?? kind}${by ? ', ' + by : ''}): ${out.join('; ')}`);
+  res.writeHead(200).end(out.join('; '));
 }
 /** Lift an account's ban by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/unban?id=<account id>" (the id is in the server's log line of the ban). */
 /** The banned accounts: curl -H "authorization: Bearer $KEY" https://<host>/api/bans (name, id, when; lift one with /api/unban?id=). */
@@ -1055,8 +1162,9 @@ function sendRaw(c: Client, data: string | ArrayBuffer | Buffer) {
   if (c.ws.readyState !== WebSocket.OPEN) return;
   if (c.ws.bufferedAmount > MAX_BUFFERED) return void c.ws.terminate();
   c.ws.send(data);
-  traffic.frames++;
-  traffic.bytes += typeof data === 'string' ? data.length : data.byteLength;
+  const n = typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength;
+  traffic.frames++, (traffic.bytes += n);
+  served.wsFrames++, (served.wsBytes += n);
 }
 
 /** To one person: with the next tick's frame, in order with all else they're sent (before their hello: at once). */
@@ -1239,6 +1347,9 @@ interface World {
   plantByHand(n: number, trees: boolean, grown: boolean, fruitOnly?: boolean): number;
   /** The day's end: fewer than GARDEN_MIN_TREES fruit trees standing (almond trees not counted) and that many more are planted; fewer than GARDEN_MIN_FLOWERS flowers, and that many more. Grown already, 行者's. How many went in. */
   topUpGarden(): { trees: number; flowers: number };
+  /** Pulls up by hand the planting in `plot`, or every one of `kind` (`by`: the temple's own or people's only): each one's
+   * planter paid for what was left on it, as if picked; its fruit or flowers gone with it. How many, and what was paid for. */
+  pullByHand(m: { plot?: string; kind?: Seed; by?: 'temple' | 'people' }): { pulled: number; fruit: number; flowers: number };
   /** `who`'s lanterns still lit on `board` here (a person's are counted across every world: one a hall, wherever). */
   owned(who: string, board: string, now: number): number;
   /** The walls `who` has a lantern still lit on here. */
@@ -2023,10 +2134,10 @@ async function createWorld(W: number): Promise<World> {
         if (!gardenLoaded || c.pursing) return denied('busy');
         const plot = msg.plot, seed = msg.seed, owner = c.who, name = c.account.name || c.info.name, id = c.account.id;
         if (plots.has(plot) || planting.has(plot)) return denied('taken');
-        const count = kind === 't' ? 'plantTree' : 'plantFlower';
+        const count = kind === 't' ? 'plantTree' : 'plantFlower', place = `garden@${plantersDay(msg.tzo, Date.now())}`; // (a day of the planter's own)
         let coming = 0; // (theirs of this kind on its way into the ground: counted with today's)
         for (const [p, o] of planting) if (o === owner && plotKind(p) === kind) coming++;
-        if (leftToday(count, owner, 'garden', Date.now()) - coming <= 0) return denied('limit'); // (FLOWER_PLANTS_PER_DAY, TREE_PLANTS_PER_DAY a temple day)
+        if (leftToday(count, owner, place, Date.now()) - coming <= 0) return denied('limit'); // (FLOWER_PLANTS_PER_DAY, TREE_PLANTS_PER_DAY a temple day)
         c.pursing = true;
         planting.set(plot, owner);
         let had = false;
@@ -2042,7 +2153,7 @@ async function createWorld(W: number): Promise<World> {
           send(c, { t: 'purse', purse });
           if (!had) return denied('noSeed');
           const pl: Planted = { k: seed, o: owner, n: name, at: Date.now() };
-          countToday(count, owner, 'garden', 1);
+          countToday(count, owner, place, 1);
           plots.set(plot, pl);
           saveGarden();
           broadcast({ t: 'plot', p: plot, plot: plotMsg(plot, pl, pl.at) }, c.id);
@@ -2517,6 +2628,22 @@ async function createWorld(W: number): Promise<World> {
         trees: trees < GARDEN_MIN_TREES ? (this as World).plantByHand(GARDEN_MIN_TREES, true, true, true) : 0,
         flowers: flowers < GARDEN_MIN_FLOWERS ? (this as World).plantByHand(GARDEN_MIN_FLOWERS, false, true) : 0,
       };
+    },
+    pullByHand({ plot, kind, by }) {
+      const out = { pulled: 0, fruit: 0, flowers: 0 };
+      if (!gardenLoaded) return out;
+      const now = Date.now();
+      for (const [p, pl] of [...plots]) {
+        if (plot !== undefined ? p !== plot : pl.k !== kind) continue;
+        if (by === 'temple' ? pl.o !== 'temple' : by === 'people' ? pl.o === 'temple' : false) continue;
+        const tree = isTreeSeed(pl.k), left = plotStage(pl.k, now - pl.at) === 'over' ? 0 : Math.max(0, (tree ? TREE_FRUIT : FLOWER_PICKS) - (pl.c ?? 0));
+        plots.delete(p);
+        broadcast({ t: 'plot', p, plot: null });
+        out.pulled++;
+        if (left && pl.o.startsWith('a:')) gardenPicked(pl.o, tree, left), tree ? (out.fruit += left) : (out.flowers += left);
+      }
+      if (out.pulled) saveGarden();
+      return out;
     },
     present: () => { let n = 0; for (const c of clients.values()) if (c.info && c.placed && !c.tester) n++; return n; },
     joined: joinedCount,

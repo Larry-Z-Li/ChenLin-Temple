@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chipKeepsCanvas } from '../core/phoneMemory';
 import { COURT_CARPET, HALLS, PLATFORM_H, hallYaw } from '../config/layout';
 
 /**
@@ -60,7 +61,7 @@ function charTexture(ch: string) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  return t;
+  return chipKeepsCanvas(t); // (drawn once: on a phone the canvas goes once sent)
 }
 
 export async function buildNineSyllables(scene: THREE.Scene, groundAt: (x: number, z: number) => number) {

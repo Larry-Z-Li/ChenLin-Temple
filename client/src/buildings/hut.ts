@@ -5,7 +5,7 @@ import { PERFUME_TINTS, perfumeBottleKit } from '../activities/perfumeKit';
 import { THEME } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { mulberry32, range } from '../core/math';
-import { canvasTexture, softShadowMaterial } from '../core/textures';
+import { softShadowMaterial } from '../core/textures';
 import { inscription, t } from '../i18n';
 import { buildRedLantern } from './hall';
 import { addLamp } from '../world/lightPool';
@@ -32,29 +32,15 @@ export function hojoRoof(g: THREE.Object3D, W: number, D: number, H: number, y: 
   return y + r.ridge + 0.12; // (the top of its ridge beam)
 }
 
-const W = 5.6, D = 4.2, H = 2.8, PL = 0.35;
-
-let lattice: THREE.Texture | null = null;
-const latticeTex = () =>
-  (lattice ??= canvasTexture(128, 128, (g) => {
-    g.fillStyle = '#f1e6cc';
-    g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = '#8e2b1f';
-    g.lineWidth = 7;
-    for (let i = 0; i <= 128; i += 21) {
-      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke();
-      g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke();
-    }
-  }));
+const PL = 0.35;
 
 /** Small decorative huts in the temple style, with homely bits around them. */
 /** 住持 (the abbot's quarters) and 僧舍 (the monks' quarters round a courtyard). Decorative. */
 export function buildHuts(ctx: WorldContext) {
+  // (住持, the abbot's hut itself, with the woodpile against it and the two jars at its door, taken out 6 Dec, asked:
+  // its well and vegetable patch stay where they were)
   const a = ABBOT;
-  buildHut(ctx, a.x, a.z, 0, 1.4);
   buildWell(ctx, a.x - 7.6, a.z + 1);
-  buildWoodpile(ctx, a.x + 5.6, a.z + 0.5, Math.PI / 2);
-  for (const dx of [-3, 3]) waterJar(ctx, a.x + dx, a.z + 6.1);
   buildVegPatch(ctx, a.x - 4, a.x + 4, a.z - 12, a.z - 8);
   for (let i = 0; i < FLAG_TABLES.length; i++) buildTableHut(ctx, i); // (the flag huts: the first by the walk to the plaza, two on the north lawns)
 
@@ -90,48 +76,6 @@ function longHouse(ctx: WorldContext, x: number, z: number, L: number, Dp: numbe
   hojoRoof(g, L + 2.2, Dp + 2.2, 2.2, PL + Hh);
   const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
   ctx.collisions.addBoxCentered(x, z, c * L + s * Dp, s * L + c * Dp);
-}
-
-/** Built facing +Z (south); `yaw` turns it. */
-function buildHut(ctx: WorldContext, x: number, z: number, yaw: number, scale = 1) {
-  const g = new THREE.Group();
-  g.position.set(x, ctx.ground.heightAt(x, z), z);
-  g.rotation.y = yaw;
-  g.scale.setScalar(scale);
-  ctx.scene.add(g);
-  const stone = surface('stone', THEME.platformStone);
-  const red = mat(HOJO_DARK, { roughness: 0.7 }); // (posts: dark wood now)
-
-  g.add(box(W + 1.2, PL, D + 2.2, stone, 0, 0, 0.5)); // platform with a porch in front
-  g.add(box(2, PL * 0.5, 0.6, stone, 0, 0, D / 2 + 1.9)); // step
-  g.add(box(W, H, D, plaster(), 0, PL, 0));
-  g.add(box(W + 0.06, 0.6, D + 0.06, mat(HOJO_WOOD, { roughness: 0.8 }), 0, PL, 0));
-  g.add(box(W + 0.3, 0.35, D + 0.3, mat(HOJO_DARK, { roughness: 0.7 }), 0, PL + H - 0.35, 0));
-  // Front: lattice door and windows
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.1), new THREE.MeshStandardMaterial({ map: latticeTex(), roughness: 0.8 }));
-  door.position.set(0, PL + 1.05, D / 2 + 0.01);
-  g.add(door, box(1.5, 0.12, 0.1, red, 0, PL + 2.1, D / 2 + 0.03));
-  for (const s of [-1, 1]) {
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.8), new THREE.MeshStandardMaterial({ map: latticeTex(), roughness: 0.8 }));
-    win.position.set(s * 1.75, PL + 1.45, D / 2 + 0.01);
-    g.add(win);
-  }
-  // Posts: corners and porch
-  for (const [px, pz] of [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2], [-W / 2 + 0.2, D / 2 + 1.25], [W / 2 - 0.2, D / 2 + 1.25]])
-    g.add(cylinder(0.12, 0.14, H, red, px, PL, pz, 10));
-  // Roof over house and porch
-  hojoRoof(g, W + 2.4, D + 3.4, 2.1, PL + H, 0.55);
-  // Two red lanterns under the porch eave
-  for (const s of [-1, 1]) {
-    const l = buildRedLantern(0.3);
-    l.scale.setScalar(0.75);
-    l.position.set(s * 1.25, PL + H + 0.05, D / 2 + 1.25);
-    g.add(l);
-  }
-  // Collision: the rotated footprint's bounding box
-  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
-  const fw = (W + 1.2) * scale, fd = (D + 2.2) * scale;
-  ctx.collisions.addBoxCentered(x + Math.sin(yaw) * 0.5 * scale, z + Math.cos(yaw) * 0.5 * scale, c * fw + s * fd, s * fw + c * fd);
 }
 
 function buildWell(ctx: WorldContext, x: number, z: number) {

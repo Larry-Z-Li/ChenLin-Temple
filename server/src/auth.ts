@@ -12,7 +12,7 @@ import {
   type AccountPublic,
 } from '../../shared/protocol';
 import type { Store } from './store';
-import { mailConfigured, mailLang, resetMail, sendMail, verifyMail } from './mail';
+import { forgotSeen, mailConfigured, mailLang, resetMail, sendMail, verifyMail } from './mail';
 import { mailable } from './mailable';
 
 /**
@@ -858,15 +858,17 @@ export function createAuth(opts: AuthOptions) {
   async function forgot(req: http.IncomingMessage, res: http.ServerResponse) {
     const ip = opts.ipOf(req);
     const body = await readJson(req);
-    if (!(await human(req, body.turnstile, body.noCheck === true, 'forgot'))) throw new HttpError(400, 'bot'); // (says nothing about the address)
+    forgotSeen.asked++;
+    if (!(await human(req, body.turnstile, body.noCheck === true, 'forgot'))) throw (forgotSeen.robot++, new HttpError(400, 'bot')); // (says nothing about the address)
     reply(res, 200, {}); // (before any lookup: neither the answer nor its timing tells whether the address has an account)
     const email = cleanEmail(body.email);
-    if (!email || !allow(`forgot-ip:${ip}`, 10, 3600_000)) return;
-    if (!allow(`forgot-email:${email}`, 3, 3600_000) || !allow(`forgot-email-day:${email}`, 10, 24 * 3600_000)) return;
+    if (!email || !allow(`forgot-ip:${ip}`, 10, 3600_000)) return void forgotSeen.limited++;
+    if (!allow(`forgot-email:${email}`, 3, 3600_000) || !allow(`forgot-email-day:${email}`, 10, 24 * 3600_000)) return void forgotSeen.limited++;
     try {
       const id = await store.load(`acct-email:${email}`);
       const a = id ? await loadAccount(id) : null;
-      if (!a || a.email !== email) return;
+      if (!a || a.email !== email) return void forgotSeen.noAccount++;
+      forgotSeen.mailed++;
       const token = await newToken('reset', { acct: a.id, exp: Date.now() + RESET_MS, epoch: a.epoch });
       const m = resetMail(mailLang(body.lang), `${linkOrigin(req)}/?reset=${token}`);
       await sendMail(email, m.subject, m.html, m.text);

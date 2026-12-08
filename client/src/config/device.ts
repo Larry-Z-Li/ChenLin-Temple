@@ -74,6 +74,14 @@ function crashedLately(): boolean {
     return false; // (no storage: no way to tell)
   }
 }
+/** The page reloads itself on purpose (the graphics lost, an update): its alive mark taken off, so the next load doesn't
+ * take it for a page killed for memory (the reports: an 'oom-suspected' seconds after each graphics loss, every loss
+ * counted twice, and the phone taken a tier lower for nothing; the loss itself is counted, and lowers the tier, already). */
+export function leavingOnPurpose() {
+  try {
+    sessionStorage.removeItem(ALIVE);
+  } catch { /* (no storage) */ }
+}
 /** The page is going because the phone ran out of graphics memory: counted as a crash (a tier lower from the next load). */
 export function markCrashed() {
   try {
@@ -81,6 +89,25 @@ export function markCrashed() {
   } catch { /* (no storage) */ }
 }
 const LOWER: Record<PhoneTier, PhoneTier> = { strong: 'mid', mid: 'weak', weak: 'weak' };
+
+/**
+ * A phone whose graphics were lost in the start page's first seconds (the reports: iPhones on iOS 17 in WeChat above
+ * all, every load, the first to the tenth frame, little sent yet): from then on, for two weeks, a gentler start (the
+ * temple sent in a quarter as fast, game.ts, and the shaders' other variants not built in a burst on the start page).
+ */
+const GENTLE_AT = 'temple.gentleAt';
+export const gentleStart: boolean = (() => {
+  try {
+    return Date.now() - Number(localStorage.getItem(GENTLE_AT) || 0) < CRASH_MEMORY_MS;
+  } catch {
+    return false;
+  }
+})();
+export function markGentle() {
+  try {
+    localStorage.setItem(GENTLE_AT, String(Date.now()));
+  } catch { /* (no storage) */ }
+}
 
 /** This phone's tier, or null on a computer (a mouse: its own defaults, unchanged). */
 export const phoneTier: PhoneTier | null = coarse && typeof window !== 'undefined' ? (crashedLately() ? LOWER[detect()] : detect()) : null;

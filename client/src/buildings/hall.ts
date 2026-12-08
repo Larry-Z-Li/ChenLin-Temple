@@ -535,21 +535,20 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     // Slots 1–2: back wall between the 光明燈 grids (pair at ±3 m). With a back door, hang on the
     // residual panels clear of the 4 m opening (hx±2). Taller halls +1 m; ordinary +0.2 m.
     // Two-deity: 1 left / 2 right at ±TWO_DEITY_THANGKA_REACH (clear of the statues). One-deity: same panels as multi.
-    const backSlots = ([1, 2].map((s) => bySlot.get(s)).filter(Boolean) as ThangkaEntry[]);
-    if (backSlots.length) {
+    // A slot with no painting yet hangs an empty frame, as the side walls do (a new hall: all ten empty; asked)
+    {
       const wallZ = back + T / 2 + 0.05;
-      const both = bySlot.has(1) && bySlot.has(2);
+      const both = true;
       const { reach: baseReach } = backThangkaReach(hw, !!def.backDoor, both);
       const reach = n === 2 ? TWO_DEITY_THANGKA_REACH : baseReach;
       const backTy = ty + (H >= 7 ? 1 : 0.2);
       for (const slot of [1, 2] as const) {
-        const entry = bySlot.get(slot);
-        if (!entry) continue;
+        const entry = bySlot.get(slot) ?? null;
         const tx = both || n === 2 || def.backDoor ? hx + (slot === 1 ? -reach : reach) : hx;
         const scroll = scrollOf(entry);
         scroll.position.set(tx, backTy, wallZ);
         g.add(scroll);
-        ctx.interactions.add({ id: `thangka-${def.id}-slot${slot}`, x: tx, z: wallZ + 1.4, radius: 2.2, ...view(entry) });
+        if (entry) ctx.interactions.add({ id: `thangka-${def.id}-slot${slot}`, x: tx, z: wallZ + 1.4, radius: 2.2, ...view(entry) });
       }
     }
 
@@ -579,13 +578,12 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     // facing the altar, where the sutra shelves stood (they're in its corners now: hallFurnishings.ts)
     const frontZ = front - T / 2 - 0.05, fx = frontThangkaX;
     for (const [slot, s] of [[9, -1], [10, 1]] as const) {
-      const entry = bySlot.get(slot);
-      if (!entry) continue;
+      const entry = bySlot.get(slot) ?? null;
       const scroll = scrollOf(entry);
       scroll.position.set(hx + s * fx, ty, frontZ);
       scroll.rotation.y = Math.PI;
       g.add(scroll);
-      ctx.interactions.add({ id: `thangka-${def.id}-slot${slot}`, x: hx + s * fx, z: frontZ - 1.4, radius: 2.2, ...view(entry) });
+      if (entry) ctx.interactions.add({ id: `thangka-${def.id}-slot${slot}`, x: hx + s * fx, z: frontZ - 1.4, radius: 2.2, ...view(entry) });
     }
   }
   return g;

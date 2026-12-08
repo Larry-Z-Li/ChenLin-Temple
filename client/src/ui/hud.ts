@@ -1,4 +1,5 @@
 import type { Flower, Fruit } from '../../../shared/protocol';
+import { leavingOnPurpose } from '../config/device';
 import { fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from '../config/settings';
 import { zoomReloadReason } from '../config/zoomCrumb';
 import { FRUIT_TYPES } from '../config/theme';
@@ -59,7 +60,9 @@ export class Hud {
   private compassBtns: Record<'on' | 'off', HTMLElement>;
   private avatarBtns: Record<'on' | 'off', HTMLElement>;
   private capBtns: [number, HTMLElement][] = [];
-  private fpsEl = h('div', { class: 'fps hidden' });
+  private fpsMain = h('span');
+  private fpsWhy = h('span', { class: 'fps-why' });
+  private fpsEl = h('div', { class: 'fps hidden' }, this.fpsMain, this.fpsWhy);
   private todBtns: Record<'temple' | 'day' | 'night', HTMLButtonElement>;
   private inventory: HTMLElement;
   private bag!: HTMLElement;
@@ -77,7 +80,7 @@ export class Hud {
       'div',
       { class: 'panel help hidden' },
       h('div', { class: 'panel-head' }, h('div', { class: 'panel-title', i18n: 'help.title' }), close(() => this.toggleHelp(false))),
-      h('ul', { class: 'help-list' }, ...(['help.move', 'help.run', 'help.look', 'help.lectern', 'help.touch'] as I18nKey[]).map((k) => h('li', { i18n: k }))),
+      h('ul', { class: 'help-list' }, ...(['help.move', 'help.run', 'help.look', 'help.lectern', 'help.flags', 'help.touch'] as I18nKey[]).map((k) => h('li', { i18n: k }))),
     );
 
     // Settings: graphics, volumes, language.
@@ -396,8 +399,10 @@ export class Hud {
   }
 
   /** `work`: ms of the game's own work per frame (its code and handing the scene to the GPU): near 16 is too much for 60. */
-  setFps(fps: number, draws: number, pixelRatio?: number, work?: number) {
-    if (settings.showFps) this.fpsEl.textContent = `${Math.round(fps)} fps · ${draws} draws${pixelRatio ? ` · ${pixelRatio.toFixed(2).replace(/\.?0+$/, '')}×` : ''}${work !== undefined ? ` · ${work.toFixed(1)} ms` : ''}`;
+  setFps(fps: number, draws: number, pixelRatio?: number, work?: number, tail = '', why = '') {
+    if (!settings.showFps) return;
+    this.fpsMain.textContent = `${Math.round(fps)} fps · ${draws} draws${pixelRatio ? ` · ${pixelRatio.toFixed(2).replace(/\.?0+$/, '')}×` : ''}${work !== undefined ? ` · ${work.toFixed(1)} ms` : ''}${tail}`;
+    if (this.fpsWhy.textContent !== why) this.fpsWhy.textContent = why; // (`tail`: the graphics chip's time and the cap in force; `why`: what a drop is put down to, see core/frameLog.ts)
   }
 
   renderGraphics() {
@@ -727,6 +732,7 @@ export class Hud {
     const reload = () => {
       zoomReloadReason('an update, the page reloaded');
       this.beforeReload();
+      leavingOnPurpose();
       location.reload();
     };
     const text = h('span', { class: 'notice-text' });

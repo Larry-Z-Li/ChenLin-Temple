@@ -15,7 +15,7 @@ const MAP: (string | null)[][] = [
   ['wenshu', 'guoxue', 'dizang'],
   ['dongmi', null, 'zangmi'],
   ['caishen', 'yangsheng', 'guanyin'],
-  [' ', 'chengjiu', ' '],
+  [' ', 'chengjiu', 'shilun'],
 ];
 /** What game.ts counts (`count.<what>`), in the Profile's order: prayer wheels and great wheels turned, laps of the
  * stupa, fruit, flowers and water offered, prayers for others' lamps, lamps lit. */

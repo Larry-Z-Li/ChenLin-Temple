@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chipKeepsCanvas } from '../core/phoneMemory';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GW_OPENINGS, GW_RAIL_R, GW_STAIRS, GW_WHEEL_R } from '../../../shared/greatWheel';
 import { THEME } from '../config/theme';
@@ -321,6 +322,7 @@ function mantraTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.anisotropy = 4;
+  let lettered = false; // (the canvas kept till the lettering's in and sent)
   const img = new Image();
   img.onload = () => {
     const h = H * 0.86, w = (img.width / img.height) * h, x = (W - w) / 2, y = (H - h) / 2;
@@ -339,12 +341,13 @@ function mantraTexture() {
     const gold = g.createLinearGradient(0, y, 0, y + h);
     gold.addColorStop(0, '#fff1b0'), gold.addColorStop(0.45, '#e2b545'), gold.addColorStop(1, '#a8741c');
     g.drawImage(tint(gold), 0, 0);
+    lettered = true;
     tex.needsUpdate = true;
   };
   img.crossOrigin = 'anonymous'; // (from the CDN, another site: allowed into the canvas, so the texture can use it)
   img.onerror = () => { const own = ownServerUrl(img.src); if (own && img.src !== own) img.src = own; }; // (CDN failed: our own server)
   img.src = assetUrl('wheel', 'om-mani-padme-hum.png');
-  return tex;
+  return chipKeepsCanvas(tex, () => lettered);
 }
 
 /** How many uplights stand round the drum (between the riders' places). */
