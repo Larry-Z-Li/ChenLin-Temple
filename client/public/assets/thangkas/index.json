@@ -236,7 +236,7 @@
         "en": "Yamāntaka",
         "zh-Hant": "大威德金剛"
       },
-      "slot": 2
+      "slot": 9
     },
     {
       "file": "manjushri-torana.webp",
@@ -528,7 +528,7 @@
         "en": "Kālacakra mandala (corner emblems)",
         "zh-Hant": "時輪金剛壇城（角飾）"
       },
-      "slot": 9
+      "slot": 6
     },
     {
       "file": "kalachakra-yab-yum.webp",
@@ -537,7 +537,7 @@
         "en": "Kālacakra",
         "zh-Hant": "時輪金剛"
       },
-      "slot": 6
+      "slot": 1
     },
     {
       "file": "chakrasamvara-yab-yum-2.webp",
@@ -546,7 +546,7 @@
         "en": "Cakrasaṃvara",
         "zh-Hant": "勝樂金剛"
       },
-      "slot": 7
+      "slot": 3
     },
     {
       "file": "marici-sow-face.webp",
@@ -1157,7 +1157,7 @@
         "en": "Six-armed Mahākāla",
         "zh-Hant": "六臂大黑天"
       },
-      "slot": 3
+      "slot": 7
     },
     {
       "file": "white-tara-assembly-gold.webp",
@@ -1210,7 +1210,7 @@
         "en": "Cakrasaṃvara",
         "zh-Hant": "勝樂金剛"
       },
-      "slot": 1
+      "slot": 2
     },
     {
       "file": "amitayus-seated-red.webp",
