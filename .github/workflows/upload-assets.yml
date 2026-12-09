@@ -1,0 +1,51 @@
+# Upload new git-tracked client/public/assets to Cloudflare R2 (assets.chenlin9.com).
+# Needs repo secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
+name: Upload assets to R2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/public/assets/**'
+      - 'client/public/basis/**'
+      - 'scripts/upload-assets.mjs'
+      - 'scripts/assetHashes.mjs'
+      - 'scripts/phoneModels.mjs'
+  # Run by hand from the Actions tab, e.g. to retry after a failed upload (a later push that doesn't touch the paths above won't).
+  workflow_dispatch:
+
+# Only reads the repository; the R2 keys are the job's only write access.
+permissions:
+  contents: read
+
+concurrency:
+  group: upload-assets-r2
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    # Off until R2 secrets are set and someone turns this on (set to true / remove this line).
+    if: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Pure Node (no npm install): hashes, R2 PUT, phone GLB copies made on the fly.
+      - name: Upload missing assets
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::error::Set repo secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY"
+            exit 1
+          fi
+          node scripts/upload-assets.mjs
