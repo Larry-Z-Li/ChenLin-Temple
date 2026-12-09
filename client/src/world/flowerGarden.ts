@@ -87,15 +87,13 @@ export function buildFlowerGarden(ctx: WorldContext) {
   const rimStone = surface('stone', THEME.platformStone), plain = plaster();
   const tiles = mat(THEME.roof, { roughness: 0.75 });
 
-  // ---- the round pool: a stone rim, dark water
+  // ---- where the walks cross: the round pool's stone rim, its basin filled level with it in the same stone (its
+  // water taken out, asked at world 188.1, −21.6; a fountain stood in it, and a stone lantern before that)
   const y0 = h(axisX, axisZ);
-  const rim = new THREE.Mesh(new THREE.LatheGeometry([[G.poolR, 0], [G.poolR + 0.42, 0], [G.poolR + 0.42, 0.4], [G.poolR, 0.4], [G.poolR, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 36), rimStone);
+  const rim = new THREE.Mesh(new THREE.LatheGeometry([[0, 0.38], [G.poolR, 0.38], [G.poolR, 0.4], [G.poolR + 0.42, 0.4], [G.poolR + 0.42, 0]].map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 36), rimStone);
   rim.position.set(axisX, y0 - 0.02, axisZ);
   rim.castShadow = rim.receiveShadow = true;
-  const water = new THREE.Mesh(new THREE.CircleGeometry(G.poolR + 0.02, 36).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24444c, roughness: 0.12, metalness: 0.15 }));
-  water.position.set(axisX, y0 + 0.27, axisZ);
-  ctx.scene.add(rim, water);
-  // (a fountain stood in the middle of it, and a stone lantern before that: taken out, asked; the pool by itself now)
+  ctx.scene.add(rim);
   ctx.collisions.addCircle(axisX, axisZ, G.poolR + 0.42);
 
   // ---- low walls: stone course, plaster, tiled coping (3 m lengths following the ground)

@@ -36,6 +36,8 @@ export interface Settings {
   musicFix: number;
   musicVolume: number;
   chantVolume: number;
+  /** The chants' playback speed (the chant panel's drop-down: CHANT_RATES in chantPlayer.ts); the pitch is kept. */
+  chantRate: number;
   sfxVolume: number;
   beadRounds: number;
   /** 功德: one for each full turn of a prayer wheel you set turning (kept on this device). */
@@ -69,6 +71,7 @@ const DEFAULTS: Settings = {
   musicFix: MUSIC_FIX,
   musicVolume: 0.5,
   chantVolume: 0.8,
+  chantRate: 1,
   sfxVolume: 0.6,
   beadRounds: 0,
   merit: 0,

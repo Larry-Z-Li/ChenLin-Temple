@@ -9,7 +9,7 @@ import { HALLS, hallHalf, hallYaw } from '../config/layout';
 import { THEME } from '../config/theme';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import { box, mat } from './materials';
-import { hallAt, interiorLayer, viewInto } from '../core/interiorCull';
+import { flightShows, flightView, hallAt, interiorLayer, viewInto } from '../core/interiorCull';
 import { glowTexture } from '../core/textures';
 import { nightGlow } from '../world/nightGlow';
 import { isStatueLit, statueRig, type StatueRig } from './statueLight';
@@ -218,6 +218,9 @@ let detailT = 0;
 export function updateStatueDetail(dt: number, camera: THREE.Vector3) {
   if ((detailT -= dt) > 0) return;
   detailT = 0.5;
+  // (on the cloud: by where it lands, not where it is: the statues of the halls seen from there fetched on the way, none
+  // of those flown over; one is let go only once it's far from both)
+  const eye = flightView()?.eye ?? camera;
   const near = slots.map((s) => {
     if (!s.at) { // (once, the world built and placed)
       s.g.updateWorldMatrix(true, false);
@@ -227,15 +230,15 @@ export function updateStatueDetail(dt: number, camera: THREE.Vector3) {
       s.layer = hallAt(s.at.x, s.at.z);
     }
     // seen into its hall through a doorway (or from inside it): its full model, however far (core/interiorCull.ts viewInto)
-    const view = s.layer > 0 && (hallAt(camera.x, camera.z) === s.layer || viewInto(s.layer, camera));
+    const view = s.layer > 0 && (flightShows(s.layer) ?? (hallAt(camera.x, camera.z) === s.layer || viewInto(s.layer, camera)));
     for (const l of s.lod.levels) if (l.distance > 0) l.distance = view ? 1e9 : s.near;
-    return { s, d: s.at.distanceTo(camera), view };
+    return { s, d: s.at.distanceTo(eye), far: Math.min(s.at.distanceTo(eye), s.at.distanceTo(camera)), view };
   }).sort((a, b) => (a.view !== b.view ? (a.view ? -1 : 1) : a.d - b.d)); // (those in view first: a phone holds only a few)
-  near.forEach(({ s, d, view }, rank) => {
+  near.forEach(({ s, d, far, view }, rank) => {
     if (s.light && (d < LIGHT_LOAD || view)) s.light(), (s.light = null);
     const load = view ? Infinity : s.near > LOD_NEAR ? s.near + LEAD : NEAR_LOAD;
     if (d < load && rank < MAX_FULL && !s.full && !s.loading) loadFull(s);
-    else if (((!view && d > Math.max(FAR_DROP, load + 14)) || rank >= MAX_FULL + 2) && s.full && !s.keep) dropFull(s); // (a little slack in the count: no flicker at its edge)
+    else if (((!view && far > Math.max(FAR_DROP, load + 14)) || rank >= MAX_FULL + 2) && s.full && !s.keep) dropFull(s); // (a little slack in the count: no flicker at its edge)
   });
 }
 

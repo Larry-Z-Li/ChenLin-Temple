@@ -9,6 +9,8 @@ import { onLocaleChange, t } from '../i18n';
 import { haloPoints, nightGlow } from '../world/nightGlow';
 import { hallAt, interiorShown } from '../core/interiorCull';
 import { box, cylinder, mat } from './materials';
+import { buildStatueSlot } from './statue';
+import { SIDE_STATUES } from '../config/deities';
 
 /** Where things already stand in a hall, so the furnishings can fit around them. */
 export interface HallFrame {
@@ -31,6 +33,8 @@ export interface HallFrame {
   thangkaZs: number[];
   /** How far either side of the centre line the entrance wall's two thangkas hang. */
   frontThangkaX: number;
+  /** The statues' model files (models/index.json), for one seated on a side table (config/deities.ts SIDE_STATUES). */
+  models: Record<string, string>;
 }
 
 /** Footprint of the cushion grid (x offsets are from the hall's centre line). */
@@ -136,13 +140,21 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
     ctx.collisions.addCircle(lx, tableZ, 0.3);
   }
 
-  // ---- A low lamp table under each side-wall thangka ----
-  for (const tz of f.thangkaZs)
-    for (const s of [-1, 1]) {
-      const tx = hx + s * (f.hw - 0.2 - 0.3);
-      items.add(sideTable(tx, F + FLOOR_TOP, tz, flames));
-      ctx.collisions.addBoxCentered(tx, tz, 0.6, 1.8);
-    }
+  // ---- A low lamp table under each side-wall thangka; under the first by a wall with a statue (SIDE_STATUES), a big one it sits on ----
+  for (const s of [-1, 1] as const) {
+    const who = SIDE_STATUES.find((x) => x.hall === def.id && x.side === s)?.id;
+    f.thangkaZs.forEach((tz, i) => {
+      const t = who && i === 0 ? BIG_TABLE : SMALL_TABLE;
+      const tx = hx + s * (f.hw - 0.2 - 0.05 - t.depth / 2); // (its back a hand's width off the wall's inner face)
+      items.add(sideTable(tx, F + FLOOR_TOP, tz, flames, false, t === BIG_TABLE ? -s : 0));
+      ctx.collisions.addBoxCentered(tx, tz, t.depth + 0.1, t.length + 0.1);
+      if (t !== BIG_TABLE || !who) return;
+      // (seated toward its back, facing into the hall, before the thangka; its lamps and bowls before him)
+      const st = buildStatueSlot(who, tx + s * (t.depth / 2 - t.seat), F + FLOOR_TOP + t.height, tz, f.models[who]);
+      st.rotation.y = -s * (Math.PI / 2);
+      items.add(st);
+    });
+  }
   // ... and one under each of the entrance wall's two, either side of the door, turned to lie along it
   if (f.thangkaZs.length)
     for (const s of [-1, 1]) {
@@ -434,22 +446,40 @@ function lotusLamp(x: number, y: number, z: number, flames: Flame[]) {
   return g;
 }
 
-/** Narrow lacquered table along a side wall with two butter lamps and a small incense bowl. */
-function sideTable(x: number, y: number, z: number, flames: Flame[], alongX = false) {
+/** The side tables' sizes: the usual narrow one, and the big one a statue stands on (its lamps and bowl at its front). */
+// (the big one 2.3 × 3.4 m: room for a seated figure 2.1 m tall, 2.2 m across and 1.7 deep, `seat` from its back edge to
+// his middle, and the lamps and bowl before him; it was 1.0 × 2.4 m, "still too small" with Kūkai to go on it, then
+// 1.7 × 3.0 for him at 1.4 m)
+const SMALL_TABLE = { depth: 0.5, length: 1.7, height: 0.8, seat: 0 }, BIG_TABLE = { depth: 2.3, length: 3.4, height: 0.85, seat: 0.95 };
+/**
+ * Narrow lacquered table along a side wall with two butter lamps and a small incense bowl. `front` (big, for a statue):
+ * the side facing into the hall, ±1 on x, its lamps and bowl set along that edge to leave its middle and back clear.
+ */
+function sideTable(x: number, y: number, z: number, flames: Flame[], alongX = false, front = 0) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   if (alongX) g.rotation.y = Math.PI / 2; // (its length along x: against a front or back wall)
-  const H = 0.8;
-  g.add(box(0.5, 0.06, 1.7, mat(THEME.table, { roughness: 0.55 }), 0, H - 0.06, 0));
-  g.add(box(0.42, H - 0.06, 1.55, mat(0x4a2214, { roughness: 0.6 }), 0, 0, 0));
-  g.add(box(0.52, 0.08, 1.72, mat(THEME.altarTrim, { metalness: 0.6, roughness: 0.4 }), 0, H - 0.16, 0));
+  const { depth: Dp, length: Ln, height: H } = front ? BIG_TABLE : SMALL_TABLE;
+  g.add(box(Dp, 0.06, Ln, mat(THEME.table, { roughness: 0.55 }), 0, H - 0.06, 0));
+  g.add(box(Dp - 0.08, H - 0.06, Ln - 0.15, mat(0x4a2214, { roughness: 0.6 }), 0, 0, 0));
+  g.add(box(Dp + 0.02, 0.08, Ln + 0.02, mat(THEME.altarTrim, { metalness: 0.6, roughness: 0.4 }), 0, H - 0.16, 0));
   const gold = mat(THEME.goldLeaf, { metalness: 0.8, roughness: 0.3 });
-  g.add(cylinder(0.1, 0.08, 0.08, mat(THEME.bronze, { metalness: 0.8, roughness: 0.35 }), 0, H, 0, 14));
-  for (const lz of [-0.55, 0.55]) {
-    g.add(cylinder(0.05, 0.06, 0.03, gold, 0, H, lz, 12)); // foot
-    g.add(cylinder(0.015, 0.015, 0.07, gold, 0, H + 0.03, lz, 6)); // stem
-    g.add(cylinder(0.065, 0.03, 0.06, gold, 0, H + 0.1, lz, 14)); // cup
-    flames.push({ x: alongX ? x + lz : x, y: y + H + 0.22, z: alongX ? z : z + lz, size: 0.6 });
+  const bx = front * (Dp / 2 - (front ? 0.13 : 0.18)), lx = front * (Dp / 2 - 0.2);
+  g.add(cylinder(0.1, 0.08, 0.08, mat(THEME.bronze, { metalness: 0.8, roughness: 0.35 }), bx, H, 0, 14));
+  if (front) { // (seven water bowls before the statue, as before each on the altars, hall.ts: between his knees and the incense bowl; asked)
+    const cup = mat(0xc9a24a, { metalness: 0.8, roughness: 0.3 }), water = mat(0x9fd3e8, { roughness: 0.1 }), wx = front * (Dp / 2 - 0.37);
+    for (let k = 0; k < 7; k++) {
+      g.add(cylinder(0.075, 0.055, 0.07, cup, wx, H, (k - 3) * 0.27, 14));
+      const w = new THREE.Mesh(new THREE.CircleGeometry(0.066, 14).rotateX(-Math.PI / 2), water);
+      w.position.set(wx, H + 0.06, (k - 3) * 0.27);
+      g.add(w);
+    }
+  }
+  for (const lz of [-(Ln / 2 - 0.3), Ln / 2 - 0.3]) {
+    g.add(cylinder(0.05, 0.06, 0.03, gold, lx, H, lz, 12)); // foot
+    g.add(cylinder(0.015, 0.015, 0.07, gold, lx, H + 0.03, lz, 6)); // stem
+    g.add(cylinder(0.065, 0.03, 0.06, gold, lx, H + 0.1, lz, 14)); // cup
+    flames.push({ x: alongX ? x + lz : x + lx, y: y + H + 0.22, z: alongX ? z - lx : z + lz, size: 0.6 });
   }
   return g;
 }

@@ -7,6 +7,18 @@ export interface ChangeDay { date: string; items: Record<string, string[]> & { e
 
 export const CHANGELOG: ChangeDay[] = [
   {
+    date: '2026-12-09',
+    items: {
+      en: ["Kūkai (Kōbō Daishi) in the Eastern Esoteric Hall.", "Marīcī now rings the great bell.", "The moon follows its real phases.", "In cultivation: a lotus seat, a star above you, any chant.", "Garden plants glow on their last day; picking one then earns merit.", "News boards no longer flicker from afar.", "A truer sun, and constellation lines in soft gold."],
+      'zh-Hant': ["東密殿新供弘法大師空海像。", "摩利支天現身敲響大鐘。", "月亮隨真實月相盈虧。", "修行時：坐蓮花座，頭頂一顆明星，可選任何梵唄。", "花園植物最後一天會發光；此時摘取可得功德。", "公告亭遠看不再閃爍。", "太陽更真實，星宿連線改為柔和金光。"],
+      'zh-Hans': ["东密殿新供弘法大师空海像。", "摩利支天现身敲响大钟。", "月亮随真实月相盈亏。", "修行时：坐莲花座，头顶一颗明星，可选任何梵呗。", "花园植物最后一天会发光；此时摘取可得功德。", "公告亭远看不再闪烁。", "太阳更真实，星宿连线改为柔和金光。"],
+      ja: ["東密殿に弘法大師空海像。", "摩利支天が現れて大鐘を撞きます。", "月が実際の満ち欠けどおりに。", "修行中：蓮華座、頭上に明るい星、どの梵唄も選べます。", "庭の植物は最後の日に光り、そのとき摘むと功徳。", "掲示亭が遠くからちらつかなくなりました。", "よりリアルな太陽、星宿の線はやわらかな金色に。"],
+      ko: ["동밀전에 홍법대사 구카이상.", "마리지천이 나타나 큰 종을 칩니다.", "달이 실제 위상대로 차고 기웁니다.", "수행 중: 연화좌, 머리 위의 밝은 별, 어떤 범패든 선택.", "정원 식물은 마지막 날 빛나며, 그때 따면 공덕.", "게시정이 멀리서 깜박이지 않습니다.", "더 실감 나는 해, 별자리 선은 부드러운 금빛."],
+      vi: ["Tượng Hoằng Pháp Đại Sư Không Hải ở Điện Đông Mật.", "Ma Lợi Chi Thiên hiện ra đánh đại hồng chung.", "Mặt trăng tròn khuyết theo tuần trăng thật.", "Khi tu tập: tòa sen, một ngôi sao sáng trên đầu, chọn bất kỳ bài tụng nào.", "Cây trong vườn phát sáng vào ngày cuối; hái lúc đó được công đức.", "Bảng tin không còn nhấp nháy từ xa.", "Mặt trời chân thực hơn, đường nối chòm sao màu vàng dịu."],
+      th: ["รูปคูไก (โคโบไดชิ) ในวิหารมนตรยานตะวันออก", "พระมารีจีปรากฏมาตีระฆังใหญ่", "พระจันทร์ข้างขึ้นข้างแรมตามจริง", "ขณะปฏิบัติ: นั่งบนบัลลังก์บัว มีดาวสว่างเหนือศีรษะ เลือกบทสวดใดก็ได้", "พืชในสวนเรืองแสงในวันสุดท้าย เก็บตอนนั้นได้บุญ", "ป้ายข่าวไม่กะพริบเมื่อมองจากไกล", "ดวงอาทิตย์สมจริงขึ้น เส้นกลุ่มดาวเป็นสีทองนุ่ม"],
+    },
+  },
+  {
     date: '2026-12-08',
     items: {
       en: ["240 flowers in each hall, in 24 vases.", "A smoother Kalachakra statue.", "A sharp night sky on phones.", "No freeze when changing graphics.", "Google sign-in works on phones."],

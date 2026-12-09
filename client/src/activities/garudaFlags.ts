@@ -18,6 +18,8 @@ import { FLAGS_PER_WEEK } from '../../../shared/protocol';
 import { account } from '../ui/account';
 
 type Phase = 'ring' | 'light' | 'circle' | 'descend' | 'approach' | 'snatch' | 'carry' | 'hang' | 'leave' | 'outro';
+/** Garuda's going: in what share of the 'leave' flight he reaches the light and is gone into it (it flares, then fades, in the rest). */
+const LEAVE_IN = 0.72;
 const SECONDS: Record<Phase, number> = { ring: 4.6, light: 2.6, circle: 6.4, descend: 3.2, approach: 2.6, snatch: 1.8, carry: 0, hang: 2.2, leave: 3.4, outro: 1.3 };
 const NEXT: Record<Phase, Phase | null> = { ring: 'light', light: 'circle', circle: 'descend', descend: 'approach', approach: 'snatch', snatch: 'carry', carry: 'hang', hang: 'leave', leave: 'outro', outro: null };
 /** The camera's stand for the light and the circles: this far on from where you stand, toward the temples (m). */
@@ -131,6 +133,7 @@ export class GarudaFlags {
   private gPitch = 0;
   private carryK = 0;
   private tmp = new THREE.Vector3();
+  private tmp2 = new THREE.Vector3();
   private v = new THREE.Vector3();
   /** His velocity, smoothed (a frame's own is jumpy: turned straight by it, he twitched). */
   private vs = new THREE.Vector3();
@@ -178,7 +181,7 @@ export class GarudaFlags {
     net.on('flagDenied', (reason, next) => {
       if (reason === 'week') (this.flagsLeft = 0), (this.flagsNext = next ?? this.flagsNext);
       if (this.phase !== null || this.target === null) this.finish(); // (Garuda turns back: the flag wasn't taken)
-      this.hud.toast(reason === 'week' ? this.weekNote() : (reason as string) === 'verify' ? t('account.verifyFirst') : t(reason === 'login' ? 'flag.login' : reason === 'full' ? 'flag.full' : reason === 'station' ? 'flag.busy' : 'flag.slow'), 5000);
+      this.hud.toast(reason === 'week' ? this.weekNote() : (reason as string) === 'verify' ? t('account.verifyFirst') : t(reason === 'login' ? (account.current ? 'account.relinking' : 'flag.login') : reason === 'full' ? 'flag.full' : reason === 'station' ? 'flag.busy' : 'flag.slow'), 5000);
     });
   }
 
@@ -601,7 +604,12 @@ export class GarudaFlags {
     if (ph === 'light' || ph === 'circle' || ph === 'leave' || (ph === 'descend' && this.t < 1.2)) {
       this.light.visible = true;
       if (ph === 'light') this.light.position.copy(this.circlePoint(this.circleA, LIGHT_UP)), this.light.scale.setScalar(4 + 56 * ease(k) * (0.92 + 0.08 * Math.sin(this.t * 13))), (this.light.material.opacity = 1); // (going round already, growing)
-      if (ph === 'leave') this.light.position.copy(this.legs[1]), this.light.scale.setScalar(34 * Math.sin(Math.PI * Math.min(1, k * 1.1))), (this.light.material.opacity = 1);
+      if (ph === 'leave') { // full as he reaches it (LEAVE_IN of the way through), a flare as he goes in, then fading (asked: it had come and gone off to one side of him, ahead of him)
+        const after = Math.max(0, (k - LEAVE_IN) / (1 - LEAVE_IN));
+        this.light.position.copy(this.legs[1]);
+        this.light.scale.setScalar(34 * (k < LEAVE_IN ? 0.15 + 0.85 * ease(Math.max(0, (k - 0.15) / (LEAVE_IN - 0.15))) : 1 + 0.35 * Math.sin(Math.PI * Math.min(1, after * 2.2))));
+        this.light.material.opacity = 1 - ease(after);
+      }
     } else this.light.visible = false;
     if (g) {
       const at = g.root.position, foot = g.bones['foot.R'];
@@ -615,11 +623,16 @@ export class GarudaFlags {
         bez3(this.legs[0], this.legs[1], this.legs[2], this.legs[3], 1 - (1 - u) * (1 - u), at);
       }
       if (ph === 'carry') this.route!.getPointAt((this.carryK = ease(k)), at);
-      if (ph === 'leave') { // faster and faster, smaller and smaller, into the light
-        at.lerpVectors(this.legs[0], this.legs[1], k * k);
-        g.root.scale.setScalar(G_SCALE * (1 - 0.97 * ease(Math.max(0, (k - 0.5) / 0.5))));
+      const leaveAt = this.tmp2;
+      if (ph === 'leave') { // faster and faster, smaller and smaller, into the light: in at LEAVE_IN of the way through, and gone
+        const u = Math.min(1, k / LEAVE_IN);
+        at.lerpVectors(this.legs[0], this.legs[1], u * u);
+        leaveAt.copy(at);
+        g.root.scale.setScalar(Math.max(0.001, G_SCALE * (1 - ease(Math.max(0, (u - 0.4) / 0.6)))));
+        g.root.visible = u < 1;
       }
       this.pose(g, dt, ph);
+      if (ph === 'leave') at.add(leaveAt.sub(g.bones.chest.getWorldPosition(this.tmp))); // (his body on the line into the light, not his root: from it his body stood off to one side)
       this.wingSound(g, dt);
       if (ph === 'circle' || ph === 'descend') { // the light goes with him: from the blaze he came out of to a glow about him, gone as he dives
         const e = ease(Math.min(1, (ph === 'circle' ? this.t : SECONDS.circle) / 2.6)), fade = ph === 'descend' ? Math.max(0, 1 - this.t / 1.2) : 1;

@@ -4,6 +4,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { chipKeepsCompressed, pictureCap, trimCompressed } from './phoneMemory';
 import { phoneModelUrl } from '../content/manifest';
+import { bootLoad } from './loadQueue';
 
 /**
  * The models' loader: their textures may be KTX2 (scripts/ktx2-model.mjs: kept compressed on the GPU, ASTC on phones and
@@ -62,7 +63,10 @@ export function modelLoader() {
   // A phone asks for the model's phone copy first (content/manifest.ts phoneModelUrl: its pictures only as large as it
   // keeps them), the model itself if that isn't there; a caller's own fallback (our own server) after both.
   const load = l.load.bind(l);
-  l.load = (url, onLoad, onProgress, onError) => {
+  l.load = (url, onLoadAs, onProgress, onErrorAs) => {
+    // (counted while the loading screen is up: it waits for the models asked for: core/loadQueue.ts bootLoads)
+    const end = bootLoad();
+    const onLoad = (g: Parameters<typeof onLoadAs>[0]) => (end(), onLoadAs(g)), onError = (e: unknown) => (end(), onErrorAs?.(e));
     const phone = phoneModelUrl(url, pictureCap());
     if (!phone) return load(url, onLoad, onProgress, onError);
     load(phone, onLoad, onProgress, () => load(url, onLoad, onProgress, onError));

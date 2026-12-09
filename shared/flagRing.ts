@@ -2,12 +2,14 @@
  * The ring of prayer-flag lines round the temples: empty to begin with, filled one flag at a time by Garuda, who
  * carries each visitor's flag up to it (what they wrote on it isn't kept; only its colour and place). Poles in world
  * (x, z) on a rounded ring round the halls, each checked clear of buildings, paths and rivers; a line from each pole to
- * the next. (The north-west four were moved out round 時輪金剛殿 rather than a pole added: flags are kept by line number.) Shared so the server can hand out places and the client can draw them.
+ * the next. (The north-west four were moved out round 時輪金剛殿 rather than a pole added: flags are kept by line number;
+ * and the one behind it again, when the hall went 9.4 m north into line with Chengjiu: its line had come within a metre
+ * of the hall's corner.) Shared so the server can hand out places and the client can draw them.
  */
 export const FLAG_RING_POLES: [number, number][] = [
   [-8, 146], [21.6, 142.9], [42.3, 133.7], [61.1, 118.9], [84, 106], [100, 76], [98.9, 47.9], [103.4, 18.8],
   [103.4, -10.8], [98.9, -39.9], [92.8, -68.2], [77.3, -91], [61.1, -110.9], [42.3, -125.7], [17.8, -136], [0, -138],
-  [-17.8, -136], [-53.4, -132.8], [-89.1, -129.7], [-106.3, -111.2], [-100.5, -76], [-98.9, -39.9], [-103.4, -10.8],
+  [-17.8, -136], [-53.4, -132.8], [-97, -134.5], [-106.3, -111.2], [-100.5, -76], [-98.9, -39.9], [-103.4, -10.8],
   [-103.4, 18.8], [-98.9, 47.9], [-100, 76], [-84, 106], [-61.1, 118.9], [-42.3, 133.7], [-21.6, 142.9],
 ];
 /** How high each pole holds its strings (m above the ground there). */

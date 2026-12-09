@@ -75,6 +75,11 @@ export class GradualReveal {
    */
   constructor(private share: number) {}
 
+  /** Nothing in view held back for a run of frames: all there is to see from here has been sent. */
+  get settled() {
+    return !this.on;
+  }
+
   /** Look again for a while (the view has jumped). */
   arm() {
     this.on = true;
@@ -171,6 +176,11 @@ export class GradualReveal {
   private walk(o: THREE.Object3D, mask: THREE.Layers) {
     if (!o.visible) return;
     const d = o as Drawable;
+    if (this.warming && (d.isMesh || d.isLine || d.isPoints) && d.geometry && o.layers.test(mask) && !this.maybeNew(d) && !o.children.length) {
+      o.visible = false; // (sent before: not drawn again ahead, only what's new is)
+      this.held.push(o);
+      return;
+    }
     if ((d.isMesh || d.isLine || d.isPoints) && d.geometry && o.layers.test(mask) && this.maybeNew(d)) {
       // in view, or casting its shadow into it (the shadow's own drawing sends its vertices just the same)
       const inView = d.frustumCulled === false || this.frustum.intersectsObject(d);
@@ -247,6 +257,55 @@ export class GradualReveal {
     }
     this.quiet = this.fresh ? 0 : this.quiet + 1;
     if (this.quiet > 40) (this.on = false), this.offDir.copy(this.dir), this.offAt.copy(p); // (nothing new for a while: no more looking till the view jumps, turns or moves on)
+  }
+
+  private warming = false;
+  private warmCam: THREE.PerspectiveCamera | null = null;
+  private warmAt = new THREE.Vector3(NaN, NaN, NaN);
+  private warmQuiet = 0;
+
+  /**
+   * On the cloud (fast travel, the flight in): what will be in view where it lands (the camera there at `eye`, looking
+   * the way `yaw` faces; on the layers `mask`: the insides of the halls seen from there, core/interiorCull.ts
+   * flightLayers) drawn ahead, before each frame, into one pixel of the screen that the frame then covers: so it's sent
+   * to the graphics chip on the way, a share a frame (half the frame's own), not all at once on arrival (the hall at
+   * whose door it lands: its altar, its statues, its paintings). Only what's new is drawn ahead; with nothing new for a
+   * run of frames, it stops till the next flight. Drawn as the screen is (the same lights: the same shaders, none built
+   * for it), its shadows not drawn again.
+   */
+  warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, like: THREE.PerspectiveCamera, eye: THREE.Vector3, yaw: number, mask: number) {
+    if (!this.warmAt.equals(eye)) (this.warmAt.copy(eye), (this.warmQuiet = 0)); // (a new flight)
+    if (this.warmQuiet > 20 || !Number.isFinite(this.share)) return;
+    const cam = (this.warmCam ??= new THREE.PerspectiveCamera());
+    if (cam.fov !== like.fov || cam.aspect !== like.aspect || cam.near !== like.near || cam.far !== like.far) (Object.assign(cam, { fov: like.fov, aspect: like.aspect, near: like.near, far: like.far }), cam.updateProjectionMatrix());
+    cam.position.copy(eye);
+    cam.lookAt(eye.x - Math.sin(yaw) * 10, eye.y - 2, eye.z - Math.cos(yaw) * 10); // (at the rider, and past them the hall)
+    cam.updateMatrixWorld();
+    cam.layers.mask = mask;
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    this.shadowFrusta.length = 0;
+    this.left = this.share * 0.5 * Math.min(4, Math.max(1, this.avgDt / 33));
+    this.fresh = 0;
+    this.warming = true;
+    this.walk(scene, cam.layers);
+    this.warming = false;
+    this.warmQuiet = this.fresh ? 0 : this.warmQuiet + 1;
+    if (this.fresh) {
+      const sm = renderer.shadowMap, nu = sm.needsUpdate, ac = renderer.autoClear, auto = scene.matrixWorldAutoUpdate, target = renderer.getRenderTarget();
+      sm.needsUpdate = false;
+      renderer.autoClear = false;
+      scene.matrixWorldAutoUpdate = false; // (placed last frame, and again in the frame's own draw)
+      renderer.setRenderTarget(null);
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, 1, 1);
+      renderer.render(scene, cam);
+      renderer.setScissorTest(false);
+      renderer.setRenderTarget(target);
+      scene.matrixWorldAutoUpdate = auto;
+      renderer.autoClear = ac;
+      sm.needsUpdate = nu;
+    }
+    this.after();
   }
 
   /** Just after it: what was held back is put back (and comes up for its turn in the next frame). */

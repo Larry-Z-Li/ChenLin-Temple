@@ -55,7 +55,8 @@ const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: f
 /**
  * The light of the cultivation, in the real hall: a pulsing, flowing line of white light from the deity's brow to yours (a
  * shader ribbon, a few motes drifting along it, a glow at each end); once it has come on fully, a finer stream of it runs
- * on down inside you from your brow to your navel and rests there, glowing (seen through the body: nothing hides it).
+ * on down inside you from your brow to your navel and rests there, glowing (seen through the body: nothing hides it), and
+ * a red dot is lit there, at the life gate.
  * Five draw calls, no textures of its own beyond the shared glow. `set` puts its ends where the two brows are, `setBelly`
  * the navel; `update` runs its pulse and takes its brightness (0 → 1).
  */
@@ -77,9 +78,18 @@ export class CultivationLight {
   /** How far down it has run (0 → 1), from when the beam is full on. */
   private descend = 0;
   private outGlow: THREE.Sprite; private inGlow: THREE.Sprite; private bellyGlow: THREE.Sprite;
+  /** The life gate (命門) at the navel: a red dot, its bright heart and a soft red halo, lit as the stream comes to rest there. */
+  private flame: THREE.Sprite; private flameCore: THREE.Sprite; private lifeHalo: THREE.Sprite;
   /** Round all of you as you kneel, once the light is on (not your brow alone: asked); hidden by you where you stand before it. */
   private bodyGlow: THREE.Sprite;
   private bodyH = 0;
+  /** From the star over you down to your brow (setSky): a finer beam of the same light, motes running down it, a glow where it leaves. */
+  private sky = {
+    uTime: { value: 0 }, uDpr: { value: Math.min(window.devicePixelRatio || 1, 2.5) }, uA: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3(0, -1, 0) },
+    uW: { value: 0.07 }, uLen: { value: 1 }, uFade: { value: 0 }, uPulse: { value: 1 },
+  };
+  private hasSky = false;
+  private skyGlow: THREE.Sprite;
   private disposables: { dispose(): void }[] = [];
 
   constructor() {
@@ -116,10 +126,36 @@ export class CultivationLight {
     this.outGlow = mkGlow();
     this.inGlow = mkGlow();
     this.bellyGlow = mkGlow();
+    this.flame = mkGlow();
+    this.flame.material.color.set(0xff1e10);
+    this.flame.material.blending = THREE.NormalBlending; // (laid over the glow, not added to it: added, red on white light came out white, and it couldn't be seen)
+    this.flame.renderOrder = 13;
+    this.lifeHalo = mkGlow();
+    this.lifeHalo.material.color.set(0xff3a20);
+    this.lifeHalo.renderOrder = 12;
+    this.flameCore = mkGlow();
+    this.flameCore.material.color.set(0xffd7a8);
+    this.flameCore.renderOrder = 14;
     this.bodyGlow = mkGlow(true);
     this.bodyGlow.material.color.set(0xfff0d8);
     this.bodyGlow.renderOrder = 9;
-    this.disposables.push(bg, bm, mg, mm);
+    const sm = new THREE.ShaderMaterial({ uniforms: this.sky, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, ...add, depthTest: false, side: THREE.DoubleSide });
+    const skyBeam = new THREE.Mesh(bg, sm);
+    skyBeam.frustumCulled = false;
+    skyBeam.renderOrder = 10;
+    const S = 26, ss = new Float32Array(S), sp = new Float32Array(S * 3);
+    for (let i = 0; i < S; i++) ss[i] = (i + Math.random() * 0.8) / S;
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    sg.setAttribute('aSeed', new THREE.BufferAttribute(ss, 1));
+    const smm = new THREE.ShaderMaterial({ uniforms: this.sky, vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, ...add, depthTest: false });
+    const skyMotes = new THREE.Points(sg, smm);
+    skyMotes.frustumCulled = false;
+    skyMotes.renderOrder = 11;
+    g.add(skyBeam, skyMotes);
+    this.skyGlow = mkGlow();
+    this.skyGlow.material.color.set(0xe6ecff);
+    this.disposables.push(bg, bm, mg, mm, sm, sg, smm);
     g.visible = false;
   }
 
@@ -130,6 +166,15 @@ export class CultivationLight {
     this.uniforms.uLen.value = a.distanceTo(b);
     this.outGlow.position.copy(a);
     this.inGlow.position.copy(b);
+  }
+
+  /** The star over you (in the world): the light comes straight down from it into your brow (call after `set`). */
+  setSky(star: THREE.Vector3) {
+    this.sky.uA.value.copy(star);
+    this.sky.uB.value.copy(this.uniforms.uB.value);
+    this.sky.uLen.value = star.distanceTo(this.uniforms.uB.value);
+    this.skyGlow.position.copy(star);
+    this.hasSky = true;
   }
 
   /** Your body's middle (in the world) and its height as you kneel: the glow round all of you. */
@@ -169,9 +214,31 @@ export class CultivationLight {
     d.uLen.value = d.uA.value.distanceTo(d.uB.value);
     d.uFade.value = k > 0.01 ? fade : 0;
     this.bellyGlow.position.copy(d.uB.value); // (its head as it runs down, then the navel's glow)
-    this.bellyGlow.material.opacity = k > 0.01 ? fade * (0.22 + 0.22 * k) * (0.7 + 0.3 * pulse) : 0;
+    const dot = this.hasBelly ? Math.min(1, Math.max(0, (k - 0.8) / 0.2)) : 0;
+    this.bellyGlow.material.opacity = k > 0.01 ? fade * (0.22 + 0.22 * k) * (0.7 + 0.3 * pulse) * (1 - 0.55 * dot) : 0; // (stepping back as the red dot is lit, so it reads)
     this.bellyGlow.scale.setScalar(0.45 + 0.35 * k + 0.2 * pulse);
-    this.bodyGlow.material.opacity = this.bodyH ? fade * (0.34 + 0.1 * pulse) : 0;
+    // the life gate: a red dot on the navel, a bright warm heart in it and a soft red halo round it, breathing a little,
+    // lit as the stream arrives (asked a red dot; the small orange flame there before was too small and washed white)
+    const lit = this.hasBelly ? fade * Math.min(1, Math.max(0, (k - 0.8) / 0.2)) : 0, t = this.time;
+    const r = 0.085 * (1 + 0.07 * Math.sin(t * 2.3) + 0.03 * Math.sin(t * 7.1));
+    this.flame.visible = this.flameCore.visible = this.lifeHalo.visible = lit > 0.01;
+    this.flame.position.copy(this.belly);
+    this.flame.scale.setScalar(r);
+    this.flame.material.opacity = 0.95 * lit;
+    this.flameCore.position.copy(this.belly);
+    this.flameCore.scale.setScalar(r * 0.38);
+    this.flameCore.material.opacity = 0.9 * lit;
+    this.lifeHalo.position.copy(this.belly);
+    this.lifeHalo.scale.setScalar(r * 3.2);
+    this.lifeHalo.material.opacity = 0.32 * lit * (0.8 + 0.2 * pulse);
+    const sk = this.sky;
+    sk.uTime.value = this.time;
+    sk.uPulse.value = pulse;
+    sk.uFade.value = this.hasSky ? fade : 0;
+    this.skyGlow.visible = this.hasSky;
+    this.skyGlow.material.opacity = fade * (0.22 + 0.14 * pulse);
+    this.skyGlow.scale.setScalar(0.6 + 0.18 * pulse); // (a glow round the star the light leaves)
+    this.bodyGlow.material.opacity = this.bodyH ? fade * (0.17 + 0.05 * pulse) : 0; // (half what it was: asked, the glow round you less)
     this.bodyGlow.scale.setScalar(this.bodyH * (1.9 + 0.12 * pulse));
   }
 

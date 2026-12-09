@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { box, cylinder, mat } from '../buildings/materials';
 import { plaster } from '../buildings/plaster';
 import { surface } from '../buildings/surfaces';
-import { FLOWER_GARDEN as G, FLOWER_GARDEN_GATES, GARDEN_FORK, GARDEN_WALKS, ORCHARD_GROUNDS as OG } from '../config/layout';
+import { FLOWER_GARDEN as G, FLOWER_GARDEN_GATES, GARDEN_FORK, GARDEN_WALKS, ORCHARD, ORCHARD_GROUNDS as OG, TREE_BEDS } from '../config/layout';
 import { buildMoonGate, MOON_GATE_W } from './flowerGarden';
 import { FRUIT_TYPES, THEME, type FruitType } from '../config/theme';
 import type { WorldContext } from '../core/context';
@@ -43,13 +43,13 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: { x: number; z: nu
   const tiles = mat(THEME.roof, { roughness: 0.75 });
 
   // ---- the plan (ORCHARD_GROUNDS): the trees' grid, the walls round it, the walks along its alleys
-  const { west: WX, east: EX, north: NZ, south: SZ, walkZ, alleyX, face } = OG; // (walls: west, east, north (the garden's south wall), south)
+  const { west: WX, east: EX, north: NZ, south: SZ, walkZ, face } = OG; // (walls: west, east, north (the garden's south wall), south)
   const gateZ = walkZ; // (the west gate opens onto the cross walk)
   const wFront = WX + face + BORDER, eFront = EX - face - EAST_BORDER, sFront = SZ - face - BORDER, nBack = NZ + face, nFront = nBack + NORTH_BORDER;
   const gateX = FLOWER_GARDEN_GATES.south.x;
   const lanterns: [number, number][] = [[gateX - 3.4, NZ + 1.05], [gateX + 3.4, NZ + 1.05]]; // either side of the garden's south gate
   const benchE = { x: eFront - 0.75, z: walkZ, face: -Math.PI / 2 }; // facing west, down the cross walk to the gate
-  const benchS = { x: alleyX, z: sFront - 0.75, face: Math.PI }; // facing north, up the long walk
+  const benchS = ORCHARD.walksX.map((x) => ({ x, z: sFront - 0.75, face: Math.PI })); // facing north, up the walks down between the beds
 
   /** A mesh of world-placed geometry, its origin moved to the middle (where the static merge and the culling see it). */
   const placed = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false) => {
@@ -139,7 +139,13 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: { x: number; z: nu
   ];
   buildFlowerBeds(ctx, beds);
   for (const b of beds) cover.rects.push([b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2]);
-  const kerbs: [number, number, number, number][] = [ // x, z, w (along x), d (along z): on the borders' open edges
+  // the trees' beds (as the flower garden's): a low stone kerb round each
+  for (const b of TREE_BEDS) cover.rects.push([b.minX - 0.1, b.maxX + 0.1, b.minZ - 0.1, b.minZ + 0.1], [b.minX - 0.1, b.maxX + 0.1, b.maxZ - 0.1, b.maxZ + 0.1], [b.minX - 0.1, b.minX + 0.1, b.minZ, b.maxZ], [b.maxX - 0.1, b.maxX + 0.1, b.minZ, b.maxZ]);
+  const kerbs: [number, number, number, number][] = [ // x, z, w (along x), d (along z): on the borders' open edges, and round the trees' beds
+    ...TREE_BEDS.flatMap((b): [number, number, number, number][] => {
+      const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, w = b.maxX - b.minX, d = b.maxZ - b.minZ;
+      return [[cx, b.minZ, w + 0.16, 0.16], [cx, b.maxZ, w + 0.16, 0.16], [b.minX, cz, 0.16, d - 0.16], [b.maxX, cz, 0.16, d - 0.16]];
+    }),
     [wFront, (nFront + gap0) / 2, 0.16, gap0 - nFront], [wFront, (gap1 + sFront) / 2, 0.16, sFront - gap1],
     [(wBack + wFront) / 2, gap0, wFront - wBack + 0.16, 0.16], [(wBack + wFront) / 2, gap1, wFront - wBack + 0.16, 0.16], // the gate's ends
     [eFront, (nFront + sFront) / 2, 0.16, sFront - nFront],
@@ -195,7 +201,7 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: { x: number; z: nu
       break;
     }
   }
-  const pathLights: [number, number][] = [[WX - 1.4, gateZ + 3.1], [WX - 1.4, gateZ - 3.1], fork, [benchE.x + 0.3, walkZ + 1.3], [alleyX + 1.6, benchS.z + 0.2], [alleyX - 1.6, benchS.z + 0.2], [wFront + 0.35, walkZ + 1.3]];
+  const pathLights: [number, number][] = [[WX - 1.4, gateZ + 3.1], [WX - 1.4, gateZ - 3.1], fork, [benchE.x + 0.3, walkZ + 1.3], ...benchS.flatMap((b): [number, number][] => [[b.x + 1.6, b.z + 0.2], [b.x - 1.6, b.z + 0.2]]), [wFront + 0.35, walkZ + 1.3]];
   const haloPos: number[] = [], haloCol: number[] = [];
   for (const [x, z] of pathLights) {
     const y = h(x, z);
@@ -217,7 +223,7 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: { x: number; z: nu
   const legGeo = mergeGeometries([bx(0.18, 0.42, 0.46, -0.78, 0, 0), bx(0.18, 0.42, 0.46, 0.78, 0, 0)]);
   const seatGeo = mergeGeometries([bx(2, 0.07, 0.5, 0, 0.42, 0.02), bx(0.08, 0.5, 0.06, -0.78, 0.49, -0.22), bx(0.08, 0.5, 0.06, 0.78, 0.49, -0.22), bx(2, 0.16, 0.04, 0, 0.72, -0.24), bx(2, 0.1, 0.04, 0, 0.9, -0.24)]);
   const benchWood = surface('darkWood', THEME.wood);
-  [benchE, benchS].forEach((b, i) => {
+  [benchE, ...benchS].forEach((b, i) => {
     const y = h(b.x, b.z);
     for (const [geo, m] of [[legGeo, rimStone], [seatGeo, benchWood]] as const) {
       const mesh = new THREE.Mesh(geo, m);
@@ -237,7 +243,7 @@ export function buildOrchardGrounds(ctx: WorldContext, trees: { x: number; z: nu
   // ---- harvest: baskets of picked fruit by the benches and inside the gate
   const wicker: THREE.BufferGeometry[] = [], fruit = new Map<FruitType, THREE.BufferGeometry[]>();
   const addFruit = (type: FruitType, g: THREE.BufferGeometry) => (fruit.get(type) ?? fruit.set(type, []).get(type)!).push(g.index ? g.toNonIndexed() : g);
-  const baskets: [number, number][] = [[benchE.x + 0.15, walkZ - 1.3], [wFront + 0.4, walkZ - 1.35], [alleyX - 2.4, benchS.z + 0.15], [alleyX - 3.0, benchS.z - 0.1]];
+  const baskets: [number, number][] = [[benchE.x + 0.15, walkZ - 1.3], [wFront + 0.4, walkZ - 1.35]]; // (two more stood by the long walk's bench: no room by the beds')
   const ball = new THREE.IcosahedronGeometry(0.075, 1), kinds = Object.keys(FRUIT_TYPES) as FruitType[];
   baskets.forEach(([x, z], n) => {
     const y = h(x, z), turn = rng() * Math.PI, type = kinds[(n * 2 + 1) % kinds.length];

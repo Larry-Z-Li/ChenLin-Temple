@@ -73,8 +73,8 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   scene.add(dome);
   const bandFull = new THREE.Color(0.75, 0.75, 0.75); // its brightness at full night
 
-  // (a phone's picture: asked for once, the first night seen, and not in the flight in, where a phone's memory is tightest)
-  const builtAt = performance.now();
+  // (a phone's picture: asked for once, the first night seen, and not before the flight in has landed, where a phone's
+  // memory is tightest; it waited 20 s from the page's start as well, and came well after you'd landed: asked, sooner)
   let sharpAsked = !isTouchDevice;
   const sharpen = () => {
     sharpAsked = true;
@@ -130,11 +130,11 @@ export function buildMilkyWay(scene: THREE.Object3D) {
   scene.add(field.pts);
 
   return {
-    update(night: number, time: number) {
+    update(night: number, time: number, settled: boolean) {
       if (arrived && shown < 1) shown = Math.min(1, shown + 1 / 150); // (a phone's band fades in over a few seconds once its picture is in)
       band.uniforms.uColor.value.copy(bandFull).multiplyScalar(night * shown);
       dome.visible = night * shown > 0.01;
-      if (!sharpAsked && night > 0.01 && performance.now() - builtAt > 20000) sharpen();
+      if (!sharpAsked && night > 0.01 && settled) sharpen();
       field.update(night, time);
     },
   };

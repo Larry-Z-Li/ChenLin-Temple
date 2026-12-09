@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { hallHalf, ABBOT, CHERRY_GROVE, GREAT_STUPA, PLAZA, type TravelSpot, DORM, HALLS, MOUNTAIN_GATE, ORCHARD, PAGODAS, POND, WATERFALL } from '../config/layout';
+import { hallHalf, ABBOT, CHERRY_GROVE, GREAT_STUPA, PLAZA, type TravelSpot, DORM, HALLS, MOUNTAIN_GATE, ORCHARD, PAGODAS, POND, TAKTSANG_SPOT, travelAccess, WATERFALL_SPOT } from '../config/layout';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
 import { drawLabel, drawStyledMap, labelSpots } from './mapStyles';
 
@@ -20,9 +20,9 @@ const GROUNDS = (() => {
     ...HALLS.map((h) => [h.x, h.z, Math.max(...hallHalf(h))] as [number, number, number]),
     ...PAGODAS.map((p) => [p.x, p.z, 12] as [number, number, number]),
     [PLAZA.x, PLAZA.z, PLAZA.halfW], [MOUNTAIN_GATE.x, MOUNTAIN_GATE.z, 8], [POND.x, POND.z, POND.radius + 4],
-    [(ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.almondZ + ORCHARD.maxZ) / 2, (ORCHARD.maxX - ORCHARD.minX) / 2 + 4],
+    [(ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2, (ORCHARD.maxX - ORCHARD.minX) / 2 + 4],
     [(DORM.minX + DORM.maxX) / 2, (DORM.minZ + DORM.maxZ) / 2, 16], [ABBOT.x, ABBOT.z, 8], [CHERRY_GROVE.x, CHERRY_GROVE.z, CHERRY_GROVE.r],
-    [WATERFALL.x, WATERFALL.z, 10], // (a place to fly to)
+    [WATERFALL_SPOT.x, WATERFALL_SPOT.z, 10], [TAKTSANG_SPOT.x, TAKTSANG_SPOT.z, 10], // (places to fly to)
   ];
   // centred on the great stupa, the temple's heart; wide enough to take in everything round it
   const cx = GREAT_STUPA.x, cz = GREAT_STUPA.z;
@@ -43,7 +43,7 @@ if (typeof document !== 'undefined') void document.fonts?.ready.then(() => bases
 onLocaleChange(() => bases.clear());
 /** The map's still part, drawn once at `r` device pixels per CSS pixel (so it's as sharp as the screen it goes on). */
 function base(S: number, labels: boolean, r: number) {
-  const key = `${S}|${labels}|${r}|${getLocale()}`;
+  const key = `${S}|${labels}|${r}|${getLocale()}|${travelAccess.testers}`; // (the testers' places named for them only)
   let c = bases.get(key);
   if (!c) {
     c = document.createElement('canvas');

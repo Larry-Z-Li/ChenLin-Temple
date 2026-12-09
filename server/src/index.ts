@@ -573,7 +573,7 @@ function readHands(raw: string | null): Hands {
   const n = (x: unknown, max: number) => (Number.isInteger(x) ? Math.max(0, Math.min(max, x as number)) : 0);
   for (const [k, c] of Object.entries(v.inventory ?? {})) if (isFruit(k) && n(c, 99)) h.inventory[k] = n(c, 99);
   for (const [k, c] of Object.entries(v.flowers ?? {})) if (isFlower(k) && n(c, 99)) h.flowers[k] = n(c, 99);
-  h.water = n(v.water, 9), h.almond = n(v.almond, 9);
+  h.water = n(v.water, 99), h.almond = n(v.almond, 99);
   h.perfumes = Array.isArray(v.perfumes) ? v.perfumes.filter(isFlower).slice(0, 99) : [];
   h.perfumeStage = v.perfumeStage === 1 || v.perfumeStage === 2 ? v.perfumeStage : 0;
   h.perfumeFlower = isFlower(v.perfumeFlower) ? v.perfumeFlower : null;
@@ -809,6 +809,9 @@ const roomStates = () => Object.fromEntries(hallsOpen);
 const ROOM_ACCOUNTS_ONLY = false as boolean;
 /** A local dev run, and the call from this machine itself (no proxy between, no other site's page): the mock's dev switch. */
 const DEV_RUN = !process.env.RENDER && process.env.NODE_ENV !== 'production' && !process.env.UPSTASH_REDIS_REST_URL;
+/** A local dev run carries without limit (fruit, flowers, almonds, jugs, bottles, seeds held), to try things out; the live server keeps every limit. The client lifts them too (config/devCaps.ts). */
+const DEV_NO_CAPS = DEV_RUN;
+const capOf = (n: number) => (DEV_NO_CAPS ? Infinity : n);
 function fromThisMachine(req: http.IncomingMessage) {
   const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/i, ''), origin = req.headers.origin;
   return DEV_RUN && (ip === '127.0.0.1' || ip === '::1')
@@ -2128,7 +2131,7 @@ async function createWorld(W: number): Promise<World> {
         let why: 'merit' | 'held' | null = null as 'merit' | 'held' | null;
         void auth.purse(c.account.id, typeof msg.merit === 'number' ? msg.merit : null, (a) => {
           const sameKind = (Object.entries(a.seeds) as [Seed, number][]).reduce((sum, [s, k]) => sum + (isTreeSeed(s) === isTreeSeed(seed) ? k : 0), 0);
-          if (sameKind + n > seedsMax(seed)) return (why = 'held'), false; // (flower seeds all together, tree seeds all together)
+          if (sameKind + n > capOf(seedsMax(seed))) return (why = 'held'), false; // (flower seeds all together, tree seeds all together)
           if (a.merit - a.spent < cost) return (why = 'merit'), false;
           a.spent += cost;
           a.seeds[seed] = (a.seeds[seed] ?? 0) + n;
@@ -2196,7 +2199,7 @@ async function createWorld(W: number): Promise<World> {
             broadcast({ t: 'plot', p, plot: null });
             return denied('gone');
           }
-          if (pl.k === 'almond' ? c.almond >= ALMOND_MAX : inventoryCount(c) >= INVENTORY_MAX) return denied('full');
+          if (pl.k === 'almond' ? c.almond >= capOf(ALMOND_MAX) : inventoryCount(c) >= capOf(INVENTORY_MAX)) return denied('full');
           pl.d = 0;
           pl.c = taken + 1;
           if (pl.k === 'almond') send(c, { t: 'almond', n: ++c.almond }); // (an almond: one in the hand, for the perfume hut)
@@ -2204,7 +2207,7 @@ async function createWorld(W: number): Promise<World> {
           if (pl.c >= TREE_FRUIT) plots.delete(p), broadcast({ t: 'plot', p, plot: null }); // (its last fruit: the tree goes, the plot is free)
           else broadcast({ t: 'plot', p, plot: plotMsg(p, pl, now) });
         } else {
-          if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= FLOWERS_CARRY_MAX) return denied('full');
+          if (Object.values(c.flowers).reduce((a, b) => a + (b ?? 0), 0) >= capOf(FLOWERS_CARRY_MAX)) return denied('full');
           pl.c = (pl.c ?? 0) + 1; // (picked FLOWER_PICKS times: then it's gone, and the plot is free)
           c.flowers[pl.k] = (c.flowers[pl.k] ?? 0) + 1;
           if (pl.c >= FLOWER_PICKS) plots.delete(p), broadcast({ t: 'plot', p, plot: null });
@@ -2277,7 +2280,7 @@ async function createWorld(W: number): Promise<World> {
         // away doesn't (it's there when you step back up). The bottle is yours only once both are in.
         if (c.mortar < 0 || mortars[c.mortar] !== c.id) return send(c, { t: 'perfumeStage', stage: c.perfumeStage });
         if (msg.step === 'reset') (c.perfumeStage = 0), (c.perfumeFlower = null);
-        else if (msg.step === 'almond' && c.perfumeStage === 0 && c.almond >= 1 && c.perfumes.length < PERFUME_CARRY_MAX) { // (no room for another bottle: nothing is begun)
+        else if (msg.step === 'almond' && c.perfumeStage === 0 && c.almond >= 1 && c.perfumes.length < capOf(PERFUME_CARRY_MAX)) { // (no room for another bottle: nothing is begun)
           c.almond--;
           c.perfumeStage = 1;
           send(c, { t: 'almond', n: c.almond });
@@ -2286,7 +2289,7 @@ async function createWorld(W: number): Promise<World> {
           c.perfumeStage = 2;
           c.perfumeFlower = msg.flower;
           return send(c, { t: 'perfumeStage', stage: 2, flower: msg.flower });
-        } else if (msg.step === 'bottle' && c.perfumeStage === 2 && c.perfumeFlower && c.perfumes.length < PERFUME_CARRY_MAX) {
+        } else if (msg.step === 'bottle' && c.perfumeStage === 2 && c.perfumeFlower && c.perfumes.length < capOf(PERFUME_CARRY_MAX)) {
           c.perfumes.push(c.perfumeFlower); // (the bottle is that flower's: its colour, its name)
           c.perfumeStage = 0;
           c.perfumeFlower = null;
@@ -2300,7 +2303,7 @@ async function createWorld(W: number): Promise<World> {
         const now = Date.now();
         if (now - c.lastWater < 500) return;
         c.lastWater = now;
-        if (c.water >= WATER_CARRY_MAX) return send(c, { t: 'waterDenied', reason: 'carrying' }); // (as many jugs as may be carried)
+        if (c.water >= capOf(WATER_CARRY_MAX)) return send(c, { t: 'waterDenied', reason: 'carrying' }); // (as many jugs as may be carried)
         c.water++;
         send(c, { t: 'water', n: c.water });
         break;
@@ -2330,7 +2333,7 @@ async function createWorld(W: number): Promise<World> {
           const side = msg.side === 1 || msg.side === -1 ? msg.side : undefined; // (the end of the table they stand at: its plates take the fruit)
           const have = { ...c.inventory };
           let wanted = 0;
-          for (const f of msg.fruits.slice(0, INVENTORY_MAX)) {
+          for (const f of msg.fruits.slice(0, capOf(INVENTORY_MAX))) {
             if (!isFruit(f) || !have[f]) continue;
             have[f]!--;
             wanted++;
@@ -2348,7 +2351,7 @@ async function createWorld(W: number): Promise<World> {
           // Into the vases, as many as there's room for and as this person may still offer here today (the rest stay in hand).
           let room = MAX_FLOWERS_PER_HALL - count('flower'), wanted = 0;
           const allowed = leftToday('flower', c.who, msg.hall, now), have = { ...c.flowers };
-          for (const f of msg.flowers.slice(0, INVENTORY_MAX)) {
+          for (const f of msg.flowers.slice(0, capOf(INVENTORY_MAX))) {
             if (!isFlower(f) || !have[f]) continue;
             have[f]!--;
             wanted++;

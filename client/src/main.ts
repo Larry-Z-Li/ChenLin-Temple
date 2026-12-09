@@ -94,6 +94,7 @@ try {
 }
 game.onWorlds((list, mine) => entry.setWorlds(list, mine));
 game.onHeadcount((present, max) => entry.setFull(present >= max)); // full: the way in greys out
+await game.whenShown(navigator.maxTouchPoints > 0 ? 8000 : 4000); // (what the start page shows, all drawn behind the loading screen)
 progress(1);
 notePhase('intro');
 setTimeout(() => {

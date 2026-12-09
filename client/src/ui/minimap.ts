@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { t } from '../i18n';
 import { h } from './dom';
-import { TRAVEL_SPOTS, type TravelSpot } from '../config/layout';
+import { TRAVEL_SPOTS, travelOpen, type TravelSpot } from '../config/layout';
 import { drawTempleMap, mapProjector } from './mapDraw';
 import { labelSpots } from './mapStyles';
 
@@ -102,6 +102,7 @@ export class BigMap {
     let best: TravelSpot | null = null, bd = Math.max(22, r.width * 0.04), onBox = false;
     const W = r.width, slack = 4;
     for (const s of TRAVEL_SPOTS) {
+      if (!travelOpen(s)) continue; // (a testers' place: not for this visitor)
       const spot = labelSpots.get(s.nameKey), at = spot ?? s.at, b = spot?.box;
       const d = Math.hypot(X(at.x) - px, Y(at.z) - py);
       const inBox = !!b && px >= b[0] * W - slack && px <= b[2] * W + slack && py >= b[1] * W - slack && py <= b[3] * W + slack;

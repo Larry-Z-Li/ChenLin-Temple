@@ -1,4 +1,4 @@
-import type { ChantPlayer } from '../audio/chantPlayer';
+import { CHANT_RATES, type ChantPlayer } from '../audio/chantPlayer';
 import { chantFoldersForDeity } from '../config/chantFolders';
 import type { DeityId } from '../config/deities';
 import { settings } from '../config/settings';
@@ -34,6 +34,10 @@ export class ChantPanel {
     } }, `↻ ${t('chant.repeat')}`) as HTMLButtonElement;
     const vol = h('input', { type: 'range', min: '0', max: '1', step: '0.01', value: String(settings.chantVolume), i18nTitle: 'chant.volume' }) as HTMLInputElement;
     vol.addEventListener('input', () => player.setVolume(Number(vol.value)));
+    // the speed: a drop-down beside the volume (slower, to follow the words; faster, to go over a chant again)
+    const rate = h('select', { class: 'chant-rate', i18nTitle: 'chant.speed' }, ...CHANT_RATES.map((r) => h('option', { value: String(r) }, `${r}×`))) as HTMLSelectElement;
+    rate.value = String(player.rate);
+    rate.addEventListener('change', () => player.setRate(Number(rate.value)));
     // progress: where we are, a bar to drag, and the chant's length
     this.seekBar = h('input', { type: 'range', min: '0', max: '1000', step: '1', value: '0', class: 'chant-seek' }) as HTMLInputElement;
     this.seekBar.addEventListener('pointerdown', () => (this.dragging = true));
@@ -61,7 +65,7 @@ export class ChantPanel {
         h('button', { class: 'icon-btn', i18nTitle: 'chant.next', onclick: () => this.step(1) }, '⏭'),
         this.loopBtn,
       ),
-      h('label', { class: 'chant-volume' }, h('span', { 'aria-hidden': 'true' }, '🔈'), vol, h('span', { 'aria-hidden': 'true' }, '🔊')),
+      h('div', { class: 'chant-volume' }, h('span', { 'aria-hidden': 'true' }, '🔈'), vol, h('span', { 'aria-hidden': 'true' }, '🔊'), rate),
     );
     parent.append(this.el);
     player.onChange(() => this.open && this.render());
@@ -77,20 +81,13 @@ export class ChantPanel {
     this.show(true);
   }
 
-  /** Open the list at folder `id` (the meditation music, from a mat by the falls). */
-  showFolder(id: string) {
-    this.scopeFolders = null;
-    this.openDeities.add(id);
-    this.show(true);
-    this.list.querySelector<HTMLElement>(`[data-folder="${id}"]`)?.scrollIntoView({ block: 'start' });
-  }
-
-  /** Open only this deity's folders (cultivation's 梵唄). */
-  showForDeity(id: DeityId) {
+  /** The whole library, this deity's folders open and scrolled to (cultivation's 梵唄: any chant may be chosen there, asked; it was only the deity's own). */
+  showAllAt(id: DeityId) {
     const folders = chantFoldersForDeity(id);
-    this.scopeFolders = new Set(folders);
+    this.scopeFolders = null;
     for (const f of folders) this.openDeities.add(f);
     this.show(true);
+    if (folders[0]) this.list.querySelector<HTMLElement>(`[data-folder="${folders[0]}"]`)?.scrollIntoView({ block: 'start' });
   }
 
   show(v: boolean) {
@@ -135,7 +132,7 @@ export class ChantPanel {
 
   private render() {
     const p = this.player;
-    this.playBtn.textContent = p.playing ? `❚❚ ${t('chant.stop')}` : `▶ ${t('chant.start')}`;
+    this.playBtn.replaceChildren(h('span', { class: 'chant-glyph', 'aria-hidden': 'true' }, p.playing ? '❚❚' : '▶'), ` ${t(p.playing ? 'chant.stop' : 'chant.start')}`);
     this.loopBtn.textContent = `↻ ${t('chant.repeat')}`;
     this.loopBtn.classList.toggle('active', p.loop);
     const scope = this.scopeFolders;

@@ -21,6 +21,7 @@ function makeShared() {
     red: mat(THEME.column, { roughness: 0.5 }),
     stone: mat(0xa29c90, { roughness: 0.95 }),
     gilt: mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.3 }),
+    rim: mat(THEME.goldLeaf, { metalness: 0.75, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), // (the moulding round the face: drawn over the red it stands 2 cm before, however far)
     green: mat(0x2c7a4c, { roughness: 0.6 }),
     blue: mat(0x23509c, { roughness: 0.6 }),
     ridge: mat(THEME.roofRidge),
@@ -47,12 +48,19 @@ export function pavilionBoard(face: THREE.Mesh, W: number, H: number, footY: num
     g.add(cylinder(0.26, 0.29, 0.22, s.stone, k * px, 0, 0, 20)); // drum stone
     g.add(cylinder(0.12, 0.13, beamTop - 0.22, s.red, k * px, 0.22, 0, 16));
   }
-  g.add(box(fw, fh, 0.1, s.red, 0, f0, -0.02));
-  g.add(box(W + 0.1, H + 0.1, 0.11, s.gilt, 0, footY - 0.05, -0.02, false));
+  g.add(box(fw, fh, 0.1, s.red, 0, f0, -0.02)); // (its front at z 0.03)
+  // the gilt moulding: a ring round the face, 2 cm proud of the red, nothing of it behind the face (a whole gilt board 5 mm
+  // under the face, the face 5 mm in front of that: past ~100 m the depth buffer can't part them, and gold and red
+  // sparkled through the paper from the far hills)
+  for (const [w, h, x, y] of [[W + 0.1, 0.05, 0, footY + H], [W + 0.1, 0.05, 0, footY - 0.05], [0.05, H, W / 2 + 0.025, footY], [0.05, H, -W / 2 - 0.025, footY]]) g.add(box(w, h, 0.05, s.rim, x, y, 0.025, false));
+  const fm = face.material as THREE.Material;
+  fm.polygonOffset = true; // (and the face always in front of the red it lies 1 cm before, however far)
+  fm.polygonOffsetFactor = -1;
+  fm.polygonOffsetUnits = -4;
   face.position.set(0, footY + H / 2, 0.04);
   g.add(face);
-  g.add(box(span, 0.12, 0.26, s.red, 0, top + 0.1, 0)); // 由額
-  g.add(box(span, 0.3, 0.24, s.beam, 0, beamY, 0));
+  g.add(box(span, 0.12, 0.28, s.red, 0, top + 0.1, 0)); // 由額 (deeper than the posts, 0.12 round: level with them, a red sliver flickered through from afar)
+  g.add(box(span, 0.3, 0.27, s.beam, 0, beamY, 0));
   for (const x of [-px, 0, px]) {
     g.add(box(0.26, 0.1, 0.26, s.red, x, beamTop, 0, false));
     g.add(box(0.5, 0.1, 0.22, s.green, x, beamTop + 0.1, 0, false));

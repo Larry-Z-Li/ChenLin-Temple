@@ -293,7 +293,7 @@ function buildTableHut(ctx: WorldContext, i = 0) {
   // Collision: the four posts (open between them), the table and the seats
   const wallBox = (x0: number, x1: number, z0: number, z1: number) => { const b = aabb(x0, x1, z0, z1); ctx.collisions.addBox(b.minX, b.maxX, b.minZ, b.maxZ); };
   for (const [px, pz] of [[-half, -half], [half, -half], [-half, half], [half, half]]) { const [wx, wz] = toWorld(px, pz); ctx.collisions.addCircle(wx, wz, 0.2); }
-  wallBox(-half - 0.25, -half + 0.05, -half, half); // (the sign closes the left side)
+  // (its left side open too: an unseen wall stood there, left from a sign that closed it once; taken away when asked)
   wallBox(-0.98, 0.98, tz - 0.45, tz + 0.45);
   wallBox(-0.98, 0.98, tz + 0.64, tz + 1.0);
   for (const sx of [-1, 1]) { const [wx, wz] = toWorld(sx * 1.35, tz); ctx.collisions.addCircle(wx, wz, 0.28); }
@@ -319,7 +319,7 @@ export const mortarFloor = (r: number) => MORTAR.rim - (MORTAR.rim - MORTAR.floo
 export const PESTLE_REST = { x: -0.035, y: MORTAR.floor + 0.016, z: 0, rx: 0.12, rz: -1.02 };
 
 /** A place at the perfume hut's counter: where you stand, which way you face (the counter), and the top of its mortar. */
-export interface PerfumeStation { x: number; z: number; yaw: number; mortar: THREE.Vector3; /** Its pestle, resting in the bowl (put out of sight while you work at it: the one in your hand is drawn instead). */ pestle: THREE.Object3D }
+export interface PerfumeStation { x: number; z: number; yaw: number; mortar: THREE.Vector3; /** Its pestle, resting in the bowl (put out of sight while you work at it: the one in your hand is drawn instead). */ pestle: THREE.Object3D; /** The stone bowl itself (put out of sight while it's tipped over the bottle: a copy is drawn tipping). */ bowl: THREE.Mesh }
 
 /**
  * 製香坊, the perfume hut (PERFUME_HUT): an open timber hut of the flag huts' kind, a long counter across its back with
@@ -377,10 +377,12 @@ export function buildPerfumeHut(ctx: WorldContext): PerfumeStation[] {
   mortarGeo.setAttribute('color', new THREE.BufferAttribute(shades, 3));
   const under = softShadowMaterial(0.5), underGeo = new THREE.PlaneGeometry(0.5, 0.5).rotateX(-Math.PI / 2);
   const places = Array.from({ length: PERFUME_MORTARS }, (_, i) => (i - (PERFUME_MORTARS - 1) / 2) * 1.2);
-  const pestles: THREE.Object3D[] = [];
+  const pestles: THREE.Object3D[] = [], bowls: THREE.Mesh[] = [];
   for (const mx of places) {
     const bowl = new THREE.Mesh(mortarGeo, granite);
     bowl.position.set(mx, top, CZ);
+    bowl.userData.dynamic = true; // (kept out of the static merge: put out of sight while its copy is tipped over the bottle)
+    bowls.push(bowl);
     const pestle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.028, 0.3, 8).translate(0, 0.15, 0), pestleWood);
     pestle.position.set(mx + PESTLE_REST.x, top + PESTLE_REST.y, CZ + PESTLE_REST.z);
     pestle.rotation.set(PESTLE_REST.rx, 0, PESTLE_REST.rz); // (leaning in the bowl, across its rim)
@@ -445,6 +447,6 @@ export function buildPerfumeHut(ctx: WorldContext): PerfumeStation[] {
 
   return places.map((mx, i) => {
     const [sx, sz] = toWorld(mx, CZ + CD / 2 + 0.5), [wx, wz] = toWorld(mx, CZ);
-    return { x: sx, z: sz, yaw, mortar: new THREE.Vector3(wx, hi + top + MORTAR.rim, wz), pestle: pestles[i] };
+    return { x: sx, z: sz, yaw, mortar: new THREE.Vector3(wx, hi + top + MORTAR.rim, wz), pestle: pestles[i], bowl: bowls[i] };
   });
 }

@@ -6,6 +6,7 @@ import {
   type Anim, type Flower, type Fruit, type Offering,
 } from '../../../shared/protocol';
 import { isTreeSeed } from '../../../shared/garden';
+import { cap } from '../config/devCaps';
 import { FRUIT_TYPES } from '../config/theme';
 import type { OfferingTable, WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
@@ -183,7 +184,7 @@ export class Offerings {
         id: `tree-${i}`, x: tree.x, z: tree.z, radius: 1.9,
         prompt: () => {
           if (!tree.spots.some((s) => !this.picked.has(s.id))) return { text: t('prompt.noRipe'), busy: true };
-          if (this.inventory.length >= INVENTORY_MAX) return { text: t('prompt.handsFull'), busy: true };
+          if (this.inventory.length >= cap(INVENTORY_MAX)) return { text: t('prompt.handsFull'), busy: true };
           return { text: t('prompt.pick', { fruit: fruitName(tree.type) }) };
         },
         onInteract: () => {
@@ -211,12 +212,12 @@ export class Offerings {
       prompt: () => {
         const p = this.nearPlant;
         if (!p) return null;
-        if (this.flowers.length >= INVENTORY_MAX) return { text: t('prompt.handsFull'), busy: true };
+        if (this.flowers.length >= cap(INVENTORY_MAX)) return { text: t('prompt.handsFull'), busy: true };
         return { text: t('prompt.pickFlower', { flower: flowerName(p.kind as Flower, true) }) };
       },
       onInteract: () => {
         const p = this.nearPlant;
-        if (!p || this.flowers.length >= INVENTORY_MAX) return;
+        if (!p || this.flowers.length >= cap(INVENTORY_MAX)) return;
         this.flowerAsked.add(p.id); // (not offered again while the server answers)
         this.nearPlant = null;
         net.pickFlower(p.id, p.kind as Flower);

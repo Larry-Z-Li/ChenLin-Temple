@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { DEITIES, type DeityId } from '../config/deities';
+import { DEITIES, SIDE_STATUES, type DeityId } from '../config/deities';
 import { HALLS, hallHalf } from '../config/layout';
 import type { Seat } from '../core/context';
-import { clamp, damp } from '../core/math';
+import { clamp, damp, dampAngle } from '../core/math';
 import { LOCALES, getLocale, onLocaleChange, t } from '../i18n';
 import { Avatar } from '../player/avatar';
 import { CultivationLight } from './cultivationLight';
 import { h } from '../ui/dom';
-import { VoidWorld } from './voidWorld';
+import { STAR_ABOVE, VoidWorld, lotusUnder, preloadLotusSeat } from './voidWorld';
 
 /** The orbit's limits: round the front of the statue only, never behind the altar, down to the floor or up to the roof. */
 const AZ_MAX = 1.05, EL_MIN = 0.02, EL_MAX = 0.3, R_MIN = 2.6, R_MAX = 5.2;
@@ -25,7 +25,7 @@ const TEXTS: Record<string, () => Promise<Texts>> = {
 const loadTexts = (lang: string) => (TEXTS[lang] ?? TEXTS.en)().catch(() => TEXTS.en());
 
 /** The cultivation: you kneel before the deity, the line from your brow up to its brow climbing 30° (the distance is whatever that takes, 2 to 4.5 m). */
-const RISE = Math.PI / 6, REACH_MIN = 2, REACH_MAX = 4.5;
+const RISE = Math.PI / 6, REACH_MIN = 2, REACH_MAX = 4.5, CLEAR = 3.0; // (CLEAR: the altars' own come 3.1 to 3.8 m from their fronts: unchanged)
 /** Where the brow sits on a statue (fractions of its height, and how far forward of its middle), and on the kneeling figure (m). */
 const BROW_Y = 0.86, BROW_FWD = 0.1;
 /** A statue's height above the altar and the plinth under it (hall.ts, statue.ts): a fifth larger than listed on a 0.43 m
@@ -33,6 +33,12 @@ const BROW_Y = 0.86, BROW_FWD = 0.1;
 const frameOf = (id: DeityId) => (DEITIES[id].base !== undefined ? { hgt: DEITIES[id].height, plinth: 0 } : { hgt: DEITIES[id].height * 1.2, plinth: 0.43 });
 /** Seconds of the opening (dark → figure → pan → light); the way out runs it backwards a little faster. */
 const CULT_T = 5.4, EXIT_T = 3.2;
+/** A hall's statues in the viewer's order: the altar's left to right as you face them, with one by the left wall before
+ * them and one by the right wall after (SIDE_STATUES: 東密殿's Kūkai, asked: "pan to kukai too"). */
+const statuesOf = (hallId: string): DeityId[] => {
+  const side = (s: 1 | -1) => SIDE_STATUES.filter((x) => x.hall === hallId && x.side === s).map((x) => x.id);
+  return [...side(-1), ...(HALLS.find((x) => x.id === hallId)?.deities ?? []), ...side(1)];
+};
 const ease = (x: number) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 
 const _p = new THREE.Vector3(), _from = new THREE.Vector3(), _to = new THREE.Vector3(), _side = new THREE.Vector3();
@@ -229,7 +235,8 @@ export class DeityViewer {
   /** Pan in to the centre deity. False (and nothing changes) if this seat has none to show. */
   open(seat: Seat) {
     if (this.active || !this.canView(seat)) return false;
-    this.ids = HALLS.find((x) => x.id === seat.hallId)!.deities;
+    preloadLotusSeat(); // (the void's lotus throne, ready before a cultivation begins)
+    this.ids = statuesOf(seat.hallId!);
     this.seat = seat;
     this.index = Math.floor((this.ids.length - 1) / 2);
     this.touch = document.body.classList.contains('touch');
@@ -239,6 +246,7 @@ export class DeityViewer {
     this.el = this.tEl = 0.1;
     this.focusStatue();
     this.r = this.tR;
+    this.yawNow = this.front;
     this.root.classList.remove('hidden');
     document.body.classList.add('deity-view');
     this.render();
@@ -289,6 +297,9 @@ export class DeityViewer {
       if (d < bd) [best, bd] = [o, d];
     });
     this.statue = best;
+    // (the way it faces: the altar's toward the cushions, as you sit; one by a side wall (SIDE_STATUES) into the hall, its own)
+    this.front = seat.yaw;
+    if (best && !HALLS.find((x) => x.id === seat.hallId)?.deities.includes(id)) { (best as THREE.Object3D).getWorldDirection(_p); this.front = Math.atan2(_p.x, _p.z); }
     const { hgt, plinth } = frameOf(id);
     if (best) (best as THREE.Object3D).getWorldPosition(this.base);
     else this.base.set(seat.x - Math.sin(seat.yaw) * 6, seat.y, seat.z - Math.cos(seat.yaw) * 6);
@@ -301,6 +312,11 @@ export class DeityViewer {
   }
   private lookGoal = new THREE.Vector3();
   private statue: THREE.Object3D | null = null;
+  /** The way the statue in view faces (a yaw, as the seat's): the orbit and the cultivation's figure are set round it. */
+  private front = 0;
+  /** ... and the way the camera's orbit faces now, turning to it as smoothly as the look moves: it turned at once, and
+   * on to Kūkai by the side wall the camera was thrown round the altar's statue before it slid over ("doesn't pan well"). */
+  private yawNow = 0;
 
   private render() {
     if (!this.active) return;
@@ -352,8 +368,9 @@ export class DeityViewer {
     this.look.x = damp(this.look.x, this.lookGoal.x, 4, dt);
     this.look.y = damp(this.look.y, this.lookGoal.y, 4, dt);
     this.look.z = damp(this.look.z, this.lookGoal.z, 4, dt);
+    this.yawNow = dampAngle(this.yawNow, this.front, 4, dt);
     if (this.k <= 0) return;
-    const yaw = this.seat?.yaw ?? 0, a = yaw + this.az, ce = Math.cos(this.el);
+    const yaw = this.seat ? this.yawNow : 0, a = yaw + this.az, ce = Math.cos(this.el);
     _from.set(this.look.x + Math.sin(a) * ce * this.r, this.look.y + Math.sin(this.el) * this.r, this.look.z + Math.cos(a) * ce * this.r);
     const e = this.k * this.k * (3 - 2 * this.k);
     camera.position.lerp(_from, e);
@@ -505,14 +522,14 @@ export class DeityViewer {
       this.pan = ease((cp - 1.7) / 2.9);
     }
     this.figA = figA; this.beamA = beam;
-    this.void?.setCushion(figA);
+    this.void?.setSeat(figA);
     this.voidK = dark;
     this.void?.update(dt, dark);
     if (this.fig) {
       this.fig.update(dt, 0);
       this.fig.root.visible = figA > 0.01;
       // (all of you lit from within as the light comes on, its slow breath in it: not your brow alone, asked)
-      const lit = beam * (0.5 + 0.06 * Math.sin(performance.now() / 625));
+      const lit = beam * (0.3 + 0.04 * Math.sin(performance.now() / 625)); // (the figure's own glow: 0.5 before, asked less)
       for (const x of this.figMats) {
         x.opacity = figA;
         const s = x as THREE.MeshStandardMaterial;
@@ -525,23 +542,44 @@ export class DeityViewer {
   /** The figure kneeling before the deity, the light between the two brows, and the side view's frame, worked out on the real statue. */
   private buildCult() {
     const id = this.ids[this.index], seat = this.seat!;
-    const { hgt, plinth } = frameOf(id), fx = Math.sin(seat.yaw), fz = Math.cos(seat.yaw); // (from the statue out to the seat)
+    const { hgt, plinth } = frameOf(id), fx = Math.sin(this.front), fz = Math.cos(this.front); // (from the statue out to the seat: out of its front)
     // (the brow measured on the model when it loaded: statue.ts; until then a fraction of its height, which is a guess)
     const brow = this.statue?.userData.brow as { y: number; z: number } | undefined;
     const fwd = brow ? brow.z : BROW_FWD * hgt, floor = seat.y - 0.17; // (the rug the cushions lie on: hall.ts)
-    // (in the void you sit higher, level with the deity's base (asked for: on the hall's floor you sat far below it); the cushion and its glow with you)
+    // (in the void you sit higher, level with the deity's base (asked for: on the hall's floor you sat far below it), on a lotus, its glow with you)
     const up = Math.max(floor + 0.6, this.base.y);
     const browY = this.base.y + (brow ? brow.y : plinth + BROW_Y * hgt);
     // (you, as you sit in the hall: cross-legged on your cushion, the same pose; your brow measured on the figure once it has settled)
     const fig = (this.fig = new Avatar(this.avatar.robeColor));
     fig.anim = 'cross';
     fig.root.position.set(0, up + 0.17, 0);
-    fig.root.rotation.y = seat.yaw;
+    fig.root.rotation.y = this.front;
     for (let i = 0; i < 6; i++) fig.update(0.3, 0);
     fig.root.updateMatrixWorld(true);
     const hd = (fig as unknown as { head: THREE.Object3D }).head.getWorldPosition(new THREE.Vector3());
+    // (the crossed legs' middle, from where you're placed: the lotus is centred on them, not on your hips behind them)
+    const legs = (fig as unknown as { joints: Record<'lThigh' | 'rThigh', THREE.Object3D> }).joints;
+    const lap = new THREE.Box3().setFromObject(legs.lThigh).union(new THREE.Box3().setFromObject(legs.rThigh)).getCenter(new THREE.Vector3());
     const pBrowY = hd.y + 0.2;
-    const reach = clamp((browY - pBrowY) / Math.tan(RISE), REACH_MIN, REACH_MAX); // (the brows' horizontal distance)
+    let reach = clamp((browY - pBrowY) / Math.tan(RISE), REACH_MIN, REACH_MAX); // (the brows' horizontal distance)
+    // (and never nearer than CLEAR to the statue's front, its knees or lap, measured on the model: one hardly above you, as
+    // Kūkai on his table, met the 30° at 2 m and you sat almost in his lap, "too close"; the altar's are further than this)
+    if (this.statue) {
+      let ahead = 0;
+      const corner = new THREE.Vector3(), box = new THREE.Box3();
+      this.statue.updateWorldMatrix(true, true);
+      this.statue.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.geometry) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+        for (let c = 0; c < 8; c++) {
+          corner.set(c & 1 ? box.max.x : box.min.x, 0, c & 4 ? box.max.z : box.min.z);
+          ahead = Math.max(ahead, (corner.x - this.base.x) * fx + (corner.z - this.base.z) * fz);
+        }
+      });
+      reach = Math.min(REACH_MAX, Math.max(reach, ahead + CLEAR - fwd - 0.07));
+    }
     const kx = this.base.x + fx * (fwd + reach + 0.07), kz = this.base.z + fz * (fwd + reach + 0.07);
     fig.root.position.set(kx, up + 0.17, kz); // (facing the altar, as you do)
     // (its materials its own copies, so its fading and glow never touch yours or anything sharing one)
@@ -561,7 +599,7 @@ export class DeityViewer {
     fig.root.visible = false;
     const vw = (this.void = new VoidWorld(this.scene.environment));
     vw.scene.add(fig.root);
-    vw.addCushion(kx, up, kz);
+    vw.addLotus(kx + lap.x, up, kz + lap.z); // (a lotus seat in the void, in place of the hall's cushion)
     this.light = new CultivationLight();
     this.light.set(new THREE.Vector3(this.base.x + fx * fwd, browY, this.base.z + fz * fwd), new THREE.Vector3(kx - fx * 0.07, pBrowY, kz - fz * 0.07));
     { // (the navel: a third of the way up from your hips to your brow, a little in front of your middle; the stream runs down to it)
@@ -571,8 +609,14 @@ export class DeityViewer {
       this.light.setBody(new THREE.Vector3(kx, (foot + pBrowY + 0.12) / 2, kz), pBrowY + 0.12 - foot);
     }
     vw.scene.add(this.light.group);
+    // one big bright star 3 m over your head, right over your brow; the light comes straight down from it into your brow
+    // (asked: a star in place of the Big Dipper, its light into your forehead)
+    const statueTop = this.base.y + plinth + hgt;
+    const over = new THREE.Vector3(kx - fx * 0.07, pBrowY + 0.12 + STAR_ABOVE, kz - fz * 0.07);
+    vw.addStar(over);
+    this.light.setSky(over);
     // the picture: from the statue's far side to just past you, the floor to above the statue's head; seen from the side that puts the deity on the left
-    const half = hgt * 0.34, span = fwd + reach + 0.07 + half + 0.5, top = this.base.y + plinth + hgt + 0.3, lo = Math.min(up, this.base.y) - 0.1;
+    const half = hgt * 0.34, span = fwd + reach + 0.07 + half + 0.5, top = statueTop + 0.3, lo = Math.min(up, this.base.y) - 0.1; // (the Dipper high above is out of this frame: asked to keep the camera as it was)
     const c = span / 2 - half;
     this.focus.set(this.base.x + fx * c, (top + lo) / 2, this.base.z + fz * c);
     this.sideDir.set(-fz, 0, fx);
@@ -586,7 +630,7 @@ export class DeityViewer {
       this.room = Math.max(3.5, Math.min(tx, tz) - 0.9);
     }
     if (this.statue) vw.addStatue(this.statue);
-    vw.setStage(this.focus, new THREE.Vector3(this.base.x, this.base.y + 0.02, this.base.z), hgt, new THREE.Vector3(kx, up + 0.02, kz), seat.yaw);
+    vw.setStage(this.focus, new THREE.Vector3(this.base.x, this.base.y + 0.02, this.base.z), hgt, new THREE.Vector3(kx + lap.x, lotusUnder(up) - 0.01, kz + lap.z), this.front);
     this.halfW = span / 2;
     this.halfH = (top - lo) / 2;
   }

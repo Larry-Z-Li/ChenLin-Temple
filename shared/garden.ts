@@ -10,15 +10,18 @@ export type Seed = Flower | TreeSeed;
 export const isSeed = (v: unknown): v is Seed => typeof v === 'string' && ((FLOWERS as readonly string[]).includes(v) || (TREE_SEEDS as readonly string[]).includes(v));
 export const isTreeSeed = (s: Seed): s is TreeSeed => (TREE_SEEDS as readonly string[]).includes(s);
 
-/** Plots: the flower garden's four beds (FLOWER_BED_COLS × FLOWER_BED_ROWS each, `f<n>`), the tree garden's grid (`t<n>`). */
+/** Plots: the flower garden's beds (FLOWER_BED_COLS × FLOWER_BED_ROWS each, `f<n>`), the tree garden's (TREE_BED_COLS × TREE_BED_ROWS each, `t<n>`). */
 export const FLOWER_BED_COLS = 8, FLOWER_BED_ROWS = 7;
 /** The flower garden's beds: the four round the pool, two more in the north part the garden grew by, and a third column of three east of the pool's (their plots numbered on after the first four's, bed by bed). */
 export const FLOWER_BEDS_N = 9;
 export const FLOWER_PLOTS = FLOWER_BEDS_N * FLOWER_BED_COLS * FLOWER_BED_ROWS;
-export const TREE_COLS = 8, TREE_ROWS = 10; // (eighty trees: four columns either side of the long walk)
-/** The tree garden grew columns east of those, one and then two more (TREE_ROWS plots each: `t80`…`t89`, `t90`…`t99`, `t100`…`t109`, a column at a time from the west, row by row: appended, so no plot's id moved). */
-export const TREE_EXTRA_COLS = 3;
-export const TREE_PLOTS = TREE_COLS * TREE_ROWS + TREE_EXTRA_COLS * TREE_ROWS;
+/**
+ * The tree garden's beds, as the flower garden's: nine, three by three with walks between, TREE_BED_COLS trees across
+ * by TREE_BED_ROWS deep in each; plot `t<n>`: n = bed × (cols × rows) + row × cols + col. (A grid of 110 till
+ * 2026-12-09, `t0`…`t109`: the first 108 ids, and what grew in them, moved to the beds; the last two let go.)
+ */
+export const TREE_BEDS_N = 9, TREE_BED_COLS = 3, TREE_BED_ROWS = 4;
+export const TREE_PLOTS = TREE_BEDS_N * TREE_BED_COLS * TREE_BED_ROWS;
 export const PLOT_ID_RE = /^([ft])(\d{1,3})$/;
 /** A real plot's id, and which garden it's in ('f' flowers, 't' trees); null: no such plot. */
 export function plotKind(id: unknown): 'f' | 't' | null {
@@ -47,6 +50,8 @@ export const TREE_LIFE_MS = TREE_GROW_MS + 7 * DAY;
 export const CROPS_WARN_PER_DAY = 5, CROPS_BAN_PER_DAY = 10;
 /** Merit to the one who planted it, each time someone else picks their flower (FLOWER_PICKS times a flower), or a fruit off their tree. */
 export const FLOWER_PLUCK_MERIT = 3, FRUIT_PICK_MERIT = 10;
+/** In its last day a grown plant glows faintly and says it's about to wither; whoever picks it then gets WILT_PICK_MERIT a pick. */
+export const WILT_MS = DAY, WILT_PICK_MERIT = 1;
 
 /** A planted plot, as sent: `age` ms since it was planted (no clocks compared), `picked`: fruit taken off a tree on `day`. */
 export interface GardenPlot {
@@ -70,6 +75,8 @@ export function plotStage(k: Seed, age: number): 'growing' | 'ripe' | 'over' {
   if (isTreeSeed(k)) return age < TREE_GROW_MS ? 'growing' : age < TREE_LIFE_MS ? 'ripe' : 'over';
   return age < FLOWER_GROW_MS ? 'growing' : age < FLOWER_LIFE_MS ? 'ripe' : 'over';
 }
+/** Grown, and in its last WILT_MS. */
+export const plotWilting = (k: Seed, age: number) => plotStage(k, age) === 'ripe' && (isTreeSeed(k) ? TREE_LIFE_MS : FLOWER_LIFE_MS) - age < WILT_MS;
 /** How far grown, 0…1. */
 export const plotGrowth = (k: Seed, age: number) => Math.max(0, Math.min(1, age / (isTreeSeed(k) ? TREE_GROW_MS : FLOWER_GROW_MS)));
 /** Ms till it's grown (0: it is). */

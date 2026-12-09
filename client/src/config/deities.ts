@@ -36,7 +36,8 @@ export type DeityId =
   | 'jambhala'
   | 'mahasthamaprapta'
   | 'shakyamuni'
-  | 'kalachakra';
+  | 'kalachakra'
+  | 'kukai';
 
 export interface DeityDef {
   nameKey: string;
@@ -57,7 +58,7 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   daikokuten: { nameKey: 'deity.daikokuten', height: 2.8 },
   marici: { nameKey: 'deity.marici', height: 3.0 }, // (the hall's patron, a little taller than the two either side)
   vairocana: { nameKey: 'deity.vairocana', height: 3.0 }, // (was 3.6, for the old 五方佛殿's taller walls: too big under a gate hall's)
-  akshobhya: { nameKey: 'deity.akshobhya', height: 2.7 }, // (was 3.2)
+  akshobhya: { nameKey: 'deity.akshobhya', height: 2.97 }, // (was 3.2, then 2.7; 110% of that, asked)
   ratnasambhava: { nameKey: 'deity.ratnasambhava', height: 3.2 },
   amitabha: { nameKey: 'deity.amitabha', height: 3.2 },
   amoghasiddhi: { nameKey: 'deity.amoghasiddhi', height: 3.2 },
@@ -81,4 +82,17 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   mahasthamaprapta: { nameKey: 'deity.mahasthamaprapta', height: 2.8 }, // 大勢至菩薩
   shakyamuni: { nameKey: 'deity.shakyamuni', height: 3.0 }, // 釋迦如來
   kalachakra: { nameKey: 'deity.kalachakra', height: 3.2, base: 2.9 }, // 時輪金剛 with 毘濕縛母, on his own lotus (pieced together in the mock: scripts/bake-kalachakra.py)
+  // 弘法大師 空海, seated, 2.1 m ("at least 2 meters", asked; 1.4 first) (no throne of his own: he sits on a big side table by
+  // 東密殿's east wall, SIDE_STATUES)
+  kukai: { nameKey: 'deity.kukai', height: 2.1, base: 0 },
 };
+
+/**
+ * Statues seated on a big table against a hall's side wall, facing into the hall, under the wall's first thangka (the one
+ * nearest the altar; it hangs behind him: moved past his table, then put back, asked): `side` 1 the right as you face the
+ * altar (+x in the hall's frame), −1 the left (hallFurnishings.ts). The deity viewer pans to it after the altar's
+ * (activities/deityViewer.ts).
+ */
+export const SIDE_STATUES: { hall: string; side: 1 | -1; id: DeityId }[] = [
+  { hall: 'dongmi', side: 1, id: 'kukai' }, // (asked: Kūkai, 東密's founder, by the east wall)
+];

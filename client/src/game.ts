@@ -25,14 +25,13 @@ import { SeatSession } from './activities/seatSession';
 import { SutraReader } from './activities/sutraReader';
 import { Ambient } from './audio/ambient';
 import { ChantPlayer } from './audio/chantPlayer';
-import { CaveMeditation } from './audio/caveMeditation';
 import { audioNote, unlockAudio } from './audio/sfx';
 import { loadNote, noteFirstFrame } from './config/diag';
 import { Soundscape } from './audio/soundscape';
-import { CaveMusicPanel } from './ui/caveMusicPanel';
 import { buildBenches } from './buildings/benches';
 import { fullStatueCount, updateStatueDetail } from './buildings/statue';
 import { drawStatueShadows } from './buildings/statueLight';
+import { bootLoads } from './core/loadQueue';
 import { initModelLoading } from './core/modelLoader';
 import { buildDecor } from './buildings/decor';
 import { buildDecorations } from './buildings/decorations';
@@ -54,7 +53,7 @@ import { buildMountainStupas, buildStupas } from './buildings/stupas';
 import { showCard } from './ui/hallCard';
 import { closeThangka, thangkaShown } from './ui/thangkaView';
 import { saveResume, type Resume } from './ui/resume';
-import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS } from './config/layout';
+import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS, travelAccess } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { zoomReloadReason } from './config/zoomCrumb';
 import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
@@ -104,7 +103,7 @@ import { takeGl, timeGl } from './dev/glTiming';
 import { splitMaterialKinds } from './core/materialKinds';
 import { GradualReveal } from './core/gradualReveal';
 import { viewer } from './core/viewer';
-import { assignInteriors, assignOutside, hallAt, INSIDE_BITS, interiorLayer, isGlow, updateInteriors, updateOutside, viewInto } from './core/interiorCull';
+import { assignInteriors, assignOutside, flightLayers, flightShows, flightView, hallAt, INSIDE_BITS, interiorLayer, interiorShown, isGlow, updateInteriors, updateOutside, viewInto } from './core/interiorCull';
 import { buildVegetation } from './world/vegetation';
 import { Wildlife } from './world/wildlife';
 import { buildFallsPond, buildPond, buildRiverColliders, buildStream } from './world/water';
@@ -122,7 +121,7 @@ import { riverWaterMaterial } from './world/water';
  */
 export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgress?: (f: number) => void) {
   /** How long the start took, in its three parts (ms since the page opened): sent with a report, to tell a slow download from a slow build from slow shaders. */
-  const bootT = { start: performance.now(), shaders: 0, ready: 0 };
+  const bootT = { start: performance.now(), models: 0, shaders: 0, ready: 0 };
   let phase: 'intro' | 'play' = 'intro';
   let landing = false;
   /** Name and robe to join with — held back until the cloud lands at the gate, so nobody sees the walk or the flight. */
@@ -183,11 +182,24 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   camera.near = 1.5;
   camera.updateProjectionMatrix();
   scene.add(camera); // camera children (prayer beads) need to be in the scene graph
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  // The canvas the window's size: on a resize, then looked at again a moment later, on coming back to the page, and once
+  // a second besides (two numbers compared; resized only if they differ). An iPhone's Safari tells of a resize before its
+  // new size is in (after turning, coming back from another app, its toolbar sliding): the canvas kept the old size, past
+  // the screen's edge, and its middle, where you stand, sat off to one side and low (2026-12-08).
+  const drawn = new THREE.Vector2();
+  const fitCanvas = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h || (renderer.getSize(drawn).x === w && drawn.y === h)) return;
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+    renderer.setSize(w, h);
+  };
+  const refit = () => (fitCanvas(), setTimeout(fitCanvas, 300), setTimeout(fitCanvas, 1200));
+  window.addEventListener('resize', refit);
+  window.addEventListener('orientationchange', refit);
+  window.visualViewport?.addEventListener('resize', refit);
+  document.addEventListener('visibilitychange', () => void (!document.hidden && refit()));
+  setInterval(fitCanvas, 1000);
 
   const ctx: WorldContext = {
     scene,
@@ -348,27 +360,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const remotes = new RemotePlayers(scene, (x, z) => ctx.ground.heightAt(x, z));
 
   const ambient = new Ambient();
-  const caveMeditation = new CaveMeditation();
-  const caveMats = ['cave-mat-0', 'cave-mat-1', 'cave-mat-2', 'cave-mat-3', 'cave-mat-4'];
-  let caveMusicWasOff = false; // (HUD was muted: we turned music on for the track, restore mute when it stops)
-  const caveMusic = new CaveMusicPanel(
-    uiEl,
-    caveMeditation,
-    () => {
-      if (settings.musicOn) return;
-      caveMusicWasOff = true;
-      ambient.setOn(true);
-      hud.renderMusic(ambient.available);
-    },
-    () => seat.sitNearest(caveMats, player.pos.x, player.pos.z),
-    () => chantPanel.showFolder('mingxiang'), // (the chant list, at its 冥想音樂)
-  );
-  caveMeditation.onStop = () => {
-    if (!caveMusicWasOff) return;
-    caveMusicWasOff = false;
-    ambient.setOn(false);
-    hud.renderMusic(ambient.available);
-  };
   const chants = new ChantPlayer();
   // Birdsong comes from the orchard, the Bodhi tree, the cherry avenue and the forest edge.
   const birdPoints = [
@@ -395,7 +386,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   if (/[?&]fps\b/.test(location.search)) settings.showFps = true; // ?fps in the address: show the counter this visit
   const hud: Hud = new Hud(uiEl, {
     onMusic: (on) => {
-      if (!on) caveMeditation.stop();
       ambient.setOn(on);
     },
     onSeatAction: (a) => seat.action(a),
@@ -417,6 +407,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     saveResume({ name: me.name, color: me.color, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw });
   };
   account.beforeLeave = hud.beforeReload; // (Google's whole-page sign-in, in WeChat and such: back to the same spot too)
+  if (import.meta.env.DEV) addEventListener('pagehide', () => hud.beforeReload?.()); // (local dev: a reload of your own puts you back where you stood too; saving a file doesn't reload, vite.config.ts)
   onLocaleChange(() => hud.refreshText());
   // Start page: how many are in the temple right now (you only join once you land at the gate).
   const inIntro = () => document.body.classList.contains('intro');
@@ -435,14 +426,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const soundNote = () => {
     const on: string[] = [];
     if (chants.playing) on.push(`chant ${chants.tracks[chants.index]?.id ?? '?'} ${Math.round(chants.time)}/${Math.round(chants.duration)} s`);
-    if (caveMeditation.playing) on.push(`meditation ${caveMeditation.track}`);
     const v = (n: number) => Math.round(n * 100);
     return [audioNote(), `vol ambient ${settings.musicOn ? v(settings.musicVolume) : 'off'} chant ${v(settings.chantVolume)} fx ${v(settings.sfxVolume)}`, on.length ? on.join(', ') : 'no chant'].join(' · ');
   };
   let slowNote = () => ''; // (the last drops in the frame rate and what each was put down to: set once the frames begin)
   let revealNote = () => ''; // (how the first-time sending went: set once the frames begin)
   // (the start's three parts in seconds: getting the page and its code, building the temple, its shaders)
-  const bootNote = () => (bootT.ready ? `boot ${[bootT.start, bootT.shaders - bootT.start, bootT.ready - bootT.shaders].map((ms) => Math.round(ms / 1000)).join('+')} s` : 'boot unfinished');
+  const bootNote = () => (bootT.ready ? `boot ${[bootT.start, bootT.models - bootT.start, bootT.shaders - bootT.models, bootT.ready - bootT.shaders].map((ms) => Math.round(ms / 1000)).join('+')} s` : 'boot unfinished');
   // (a computer's graphics chip, as the browser names it: one drawing in software, or on a driver years old, is the slow start and the lost graphics both)
   const chipNote = () => {
     const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -547,15 +537,38 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     account.addProgress(`count.${what}`, n);
     account.save();
   };
+  // The socket reads the cookie as it opens: a store hiccup just then, or a sign-in landing while it opened, and it was
+  // a guest's while this page showed the account (seeds refused with "sign in", lamps lit not in the Profile, no Profile
+  // counts). It joins again, three times at most; still a guest's, the page asks the server, and if that says no one is
+  // signed in here any more, it signs out here too.
+  let relinks = 0, relinkTimer = 0;
+  /** The account the last welcome named (null: a guest's socket; undefined: not joined yet). */
+  let joinedAs: string | null | undefined;
+  const relink = (wait: number) => {
+    clearTimeout(relinkTimer);
+    if (relinks >= 3) return void account.recheck();
+    relinks++;
+    relinkTimer = window.setTimeout(() => account.current && net.reconnect(), wait);
+  };
+  net.on('welcome', (msg) => {
+    clearTimeout(relinkTimer);
+    joinedAs = msg.account?.id ?? null;
+    if (!account.current || joinedAs === account.current.id) relinks = 0;
+    else relink([1000, 4000, 15000][relinks] ?? 0);
+  });
+  /** Refused as a guest though signed in here: join again at once (and the toast says "try again in a moment"). */
+  const refusedAsGuest = () => !!account.current && (relink(0), true);
   // Account: signing in or out re-opens the socket (it reads the cookie when it connects); signing in brings the
-  // account's merit and settings (the language too, if it has one).
+  // account's merit and settings (the language too, if it has one). Signed in here after the socket joined as a guest's
+  // (the page's own sign-in check answering late, after a failed try): it joins again too.
   account.onChange((acc, kind) => {
     if (acc && kind !== 'update') {
       hud.setMerit(meritLeft());
       hud.syncSettings();
       if (settings.langChosen && settings.lang !== getLocale()) void setLocale(settings.lang);
     }
-    if (kind === 'in' || kind === 'out') net.reconnect();
+    if (kind === 'in' || kind === 'out') relinks = 0, net.reconnect();
+    else if (acc && joinedAs !== undefined && joinedAs !== acc.id) relink(0); // ('init', or 'update': a confirmation link opened here signs this page in)
   });
   if (account.current) { hud.setMerit(meritLeft()); hud.syncSettings(); } // (it answered before the world was built)
   let wheelTurns = 0;
@@ -584,10 +597,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const seat: SeatSession = new SeatSession({ ctx, net, player, rig, hud, mala, sutra });
   seat.deityView = new DeityViewer(scene, uiEl, renderer.domElement, (s) => rig.lookAlong(s.yaw, 0.18, 3.4), player.avatar); // (E on a hall cushion: look at the altar's deities)
   seat.liveRoom = new LiveRoom(net, () => me, (on) => (ambient.hush(on), seat.seatPrompt())); // (a cushion in a hall whose live session is open, from 20 min before: Join, the meeting in the game, the music hushed meanwhile; a curved "Zoom" pane before your face meanwhile, seen by all)
-  seat.deityView.onChants = () => { // (cultivation's 梵唄: only this deity's folder)
+  seat.deityView.onChants = () => { // (cultivation's 梵唄: every chant, opened at this deity's own)
     if (chantPanel.isOpen) return void chantPanel.show(false);
     const id = seat.deityView?.focusedDeity;
-    if (id) chantPanel.showForDeity(id);
+    if (id) chantPanel.showAllAt(id);
     else chantPanel.showAll();
   };
   seat.deityView.onLeaveCult = () => chantPanel.show(false);
@@ -643,7 +656,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   planted.onPurse = () => (hud.setMerit(meritLeft()), hud.setSeeds(planted.seeds));
   // Things only an account does (picking, planting, carrying, water, perfume), asked for by a guest; and the keepers'
   // word to one who throws crops away: a warning in red, and at the day's limit the account banned (a guest from then).
-  net.on('needAccount', () => hud.toast(t('account.needed'), 4000));
+  net.on('needAccount', () => hud.toast(t(refusedAsGuest() ? 'account.relinking' : 'account.needed'), 4000));
+  net.on('gardenDenied', (reason) => void (reason === 'login' && refusedAsGuest()));
+  net.on('flagDenied', (reason) => void (reason === 'login' && refusedAsGuest()));
+  net.on('wishDenied', (reason) => void (reason === 'login' && refusedAsGuest()));
   net.on('cropWarning', () => hud.toast(t('crop.warning'), 7000, true));
   net.on('banned', () => {
     hud.toast(t('crop.banned'), 12000, true);
@@ -849,12 +865,21 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     }
     if (import.meta.env.DEV) console.info(`[shaders] the other variants built in ${Math.round(performance.now() - t0)} ms`);
   }
+  // The models and first pictures the temple asked for as it was built, in behind the loading screen (asked: it opened
+  // on a valley still filling in, statues and rocks arriving through the start page and the flight in), and before the
+  // shaders are built, so theirs are built with the rest. A computer's statues come with them (a phone's only as you
+  // come near: buildings/statue.ts); a slow line waits no more than this, then the rest comes in as before.
+  patchBreadcrumb({ step: 'models' });
+  bootT.models = performance.now();
+  writeBreadcrumb();
+  await bootLoads((f) => onProgress?.(0.45 * f), isTouchDevice ? 15_000 : 25_000);
+  if (import.meta.env.DEV) console.info(`[boot] models in ${Math.round(performance.now() - bootT.models)} ms`);
   patchBreadcrumb({ step: 'shaders' });
   bootT.shaders = performance.now();
   writeBreadcrumb();
   {
     const skip = graphicsLevel() === 'low' ? new Set<THREE.Object3D>(ctx.detailMeshes) : undefined; // (not drawn on low)
-    await warmShaders(renderer, scene, camera, skip, onProgress);
+    await warmShaders(renderer, scene, camera, skip, (f) => onProgress?.(0.45 + 0.55 * f));
     const lit = lights.isOn, clear = nightGlow.clear;
     // (on a phone, not in the start page's first seconds: there it doubled the shaders in under a second while the temple
     // was still being sent in, and the strong iPhones on High lost their graphics just then, the reports say; so a few
@@ -872,7 +897,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   scene.traverse((o) => {
     if (!o.name.startsWith('statue-') || o.layers.mask & INSIDE_BITS) return;
     const at = o.getWorldPosition(new THREE.Vector3()), hall = hallAt(at.x, at.z);
-    cullFar(o, 45, at, hall ? (eye) => viewInto(hall, eye) : undefined);
+    // (on the cloud: those of the halls seen from where it lands, from the start, to be sent ahead; none of those flown over)
+    cullFar(o, 45, at, hall ? (eye) => flightShows(hall) ?? viewInto(hall, eye) : undefined, hall ? () => flightShows(hall) === false && !interiorShown(hall) : undefined);
   });
   // Dev preview only: where you are, in the corner (to point at places when talking it over).
   // (also on the live site for the test names: "flytest" flies and shows this, "model" goes to the model gallery)
@@ -1070,7 +1096,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     // Dev preview only: F toggles flying (never in the live build).
     if ((import.meta.env.DEV || tester) && e.code === 'KeyF' && !e.repeat && !seat.seated && !cloud.riding) {
       player.flying = !player.flying;
-      if (!player.flying) player.pos.y = ctx.ground.heightAt(player.pos.x, player.pos.z);
+      // (landing on the floor under you, from your height: a stair's step, an upper floor, a deck. From the ground's own
+      // height it set you down on the floor of the storey below, inside a stair's masonry, hemmed in by its rails)
+      if (!player.flying) player.pos.y = ctx.ground.heightAt(player.pos.x, player.pos.z, player.pos.y);
       hud.toast(player.flying ? 'Flying (dev): WASD · Space up · Q down · Shift fast · F to land' : 'Landed');
       return true;
     }
@@ -1092,7 +1120,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const clock = new THREE.Clock();
   let sendAcc = 0, mapAcc = 0, lastSent = '';
   /** What the avatar shows besides its pose (headphones, incense, the cloud…), as sent with each move. */
-  const moveFlags = () => (chants.playing || caveMeditation.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0) | (seat.liveRoom?.inMeeting ? FLAG_MEETING : 0);
+  const moveFlags = () => (chants.playing ? FLAG_LISTENING : 0) | (offerings.incense ? FLAG_INCENSE : 0) | (offerings.incense === 2 ? FLAG_INCENSE_LIT : 0) | (cloud.riding ? FLAG_CLOUD : 0) | (gw.turning ? FLAG_WHEEL : 0) | (circle.active ? FLAG_CIRCLE : 0) | blessing.flags | (circ.strength << FLAG_TRAIL_SHIFT) | (waterTable.held === 2 ? FLAG_WATER : 0) | (seat.liveRoom?.inMeeting ? FLAG_MEETING : 0);
   const intro = new Intro(ctx, camera, player, ridge);
   const lookDir = new THREE.Vector3();
   let landYaw = SPAWN.yaw;
@@ -1373,11 +1401,13 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // frame of a visit used to send the whole temple at once, and phones gave the graphics up (see GradualReveal).
   const reveal = new GradualReveal(import.meta.env.DEV && location.search.includes('noreveal') ? Infinity : isTouchDevice ? (gentleStart ? 1.5e6 : 6e6) : 32e6); // (gentleStart: a quarter as fast, config/device.ts) // (?noreveal, local runs only: all at once as before, to compare)
   revealNote = () => reveal.note();
-  if (import.meta.env.DEV) Object.assign(window, { __reveal: reveal, __renderer: renderer, __scene: scene, __camera: camera, __player: player, __rig: rig, __shade: shade, __seat: seat, __ctx: ctx }); // (for looking at it in a local run)
+  if (import.meta.env.DEV) Object.assign(window, { __reveal: reveal, __renderer: renderer, __scene: scene, __camera: camera, __player: player, __rig: rig, __shade: shade, __seat: seat, __ctx: ctx, __bell: bodhiBell }); // (for looking at it in a local run)
   const beadHolder = new THREE.Group();
   beadHolder.matrixAutoUpdate = false;
   const draw = () => {
     frameLog.drawBegin();
+    const fv = cloud.riding ? flightView() : null;
+    if (fv) reveal.warm(renderer, scene, camera, fv.eye, fv.yaw, flightLayers()); // (on the cloud: what's seen where it lands, sent ahead)
     reveal.before(scene, camera);
     // (lamps bleed light into the dark: core/ambientShade.ts. After dark, and in a hall at any hour: its lamps, candles
     // and lit butter lamps glow there by day too; outdoors by day, the sky and white walls would only haze)
@@ -1513,7 +1543,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     lights.update(dt, player.pos);
     updateFarCull(dt, camera.position, graphicsLevel() === 'low' ? 1 : 2);
     updateStatueDetail(dt, camera.position); // (statues' full models near the camera only: phones ran out of memory with them all)
-    updateThangkas(dt, camera.position); // (the scrolls' paintings near the camera only, as they're first come near: the same)
+    updateThangkas(dt, flightView()?.eye ?? camera.position); // (the scrolls' paintings near the camera only, as they're first come near: the same) (on the cloud: near where it lands, fetched on the way)
     drawStatueShadows(renderer, camera.position); // (a hall statue's own shadows, drawn once when its model arrives: statueLight.ts)
     // (On the flight in, on a computer above low graphics: everything on the site drawn, far and small alike. Not on a
     // phone: what's first drawn is first loaded into its graphics memory, and phones run short of that flying in.)
@@ -1540,14 +1570,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
         showCard(t(lampHall.nameKey as I18nKey), t('lampHall.entry' as I18nKey), t('notice.close'));
       }
       inLampHall = inside;
-    }
-    // The meditation music's buttons: only while sitting on a mat in the 洞瀑 recess or on a balcony by the falls (the
-    // terrace's 觀瀑臺, the lookouts' two patios, the fire pit). Getting up ends the music too, faded out.
-    {
-      const seated = /^(cave|falls-terrace|lookout-patio|upper-patio|cliff-patio|hung-patio|fire-pit|river)-mat-/.test(seat.seatId ?? '');
-      if (!seated && caveMeditation.playing) caveMeditation.fadeOut();
-      caveMusic.setVisible(seated && !chantPanel.isOpen); // (out of the chant list's way while it's open)
-      caveMusic.sync();
     }
 
     document.body.classList.toggle('cinematic', bodhiBell.active || garudaFlags.active || waterTable.active || perfume.active); // the bell's camera: bottom buttons out of the way
@@ -1587,17 +1609,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     lap('other players');
     runUpdaters(dt, time);
     seat.update(dt);
-    const duck = chants.playing || blessing.singing || caveMeditation.playing ? 0.3 : 1; // lower ambience under chants / chorus / cave music
+    const duck = chants.playing || blessing.singing ? 0.3 : 1; // lower ambience under chants / chorus
     ambient.duck = soundscape.duck = duck;
-    caveMeditation.duck = chants.playing || blessing.singing ? 0.3 : 1; // (under a chant or the chorus: not under itself)
-    soundscape.hush = caveMeditation.playing; // (no waterfall / nature under cave meditation music)
-    player.avatar.setListening(chants.playing || caveMeditation.playing); // (the cave's 528Hz music too: headphones on, as for a chant, asked)
+    player.avatar.setListening(chants.playing); // (headphones on while a chant plays; the 528Hz meditation music is in the chant list too)
+    soundscape.hush = chants.playing && chants.tracks[chants.index]?.folder === 'mingxiang'; // (the 528Hz meditation music: no waterfall or birds under it)
     player.avatar.setMeeting(!!seat.liveRoom?.inMeeting); // (in a live session's meeting: the curved "Zoom" pane before your face; others see it by FLAG_MEETING)
     player.avatar.setIncense(offerings.incense);
     player.avatar.holdBowl(waterTable.held); // (a bowl from the water table, empty or filled)
     mala.update(dt);
     ambient.update(dt);
-    caveMeditation.update(dt);
     chants.update(dt);
     soundscape.update(dt, player.pos, rig.yaw, player.mode === 'free' ? player.avatar.steps : -1);
     if (player.mode === 'free' && !cloud.riding) circ.update(dt, player.pos.x, player.pos.z, circle.active);
@@ -1611,7 +1631,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     seat.deityView?.applyCamera(camera, dt);
     perfume.applyCamera(camera, dt); // (at a mortar: closed in on it)
     waterTable.applyCamera(camera, dt); // (drawing water at the pond, likewise)
-    sky.update(dt);
+    sky.update(dt, !landing);
     sky.follow(player.pos, camera.getWorldDirection(lookDir), landing);
     sky.center(camera.position);
     lap('camera + sky');
@@ -1701,6 +1721,15 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   (window as unknown as Record<string, unknown>).temple = { frameLog, chipFill, scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ, garudaFlags };
 
   return {
+    /** Once what the start page shows has all been sent to the graphics chip (GradualReveal: a share a frame), or after
+     * `capMs`: the loading screen stays till then, so the temple opens whole rather than filling in before you. */
+    whenShown(capMs: number) {
+      const t0 = performance.now();
+      return new Promise<void>((res) => {
+        const look = () => (reveal.settled || performance.now() - t0 > capMs ? res() : void setTimeout(look, 100));
+        setTimeout(look, 200); // (a frame or two drawn first: the reveal begins looking at the first)
+      });
+    },
     /** The start page's headcount, now and as it changes (with the temple's limit). */
     onHeadcount(fn: (present: number, max: number) => void) {
       headcountListeners.add(fn);
@@ -1739,6 +1768,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       phase = 'play';
       tester = r.name.trim().toLowerCase() === 'flytest' ? 'fly' : null;
       if (tester) devXYZ ??= makeXYZ();
+      ctx.collisions.openGates = travelAccess.testers = tester === 'fly'; // (the cliff temple, being built: its barrier and its fast-travel spot for "flytest" only, asked)
       player.pos.set(r.x, Math.max(r.y, ctx.ground.heightAt(r.x, r.z)), r.z);
       player.yaw = r.yaw;
       rig.setYaw(r.yaw);
@@ -1764,6 +1794,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
       const test = name.trim().toLowerCase(); // the test names (see makeXYZ)
       tester = test === 'flytest' ? 'fly' : test === 'model' ? 'model' : null;
       if (tester) devXYZ ??= makeXYZ();
+      ctx.collisions.openGates = travelAccess.testers = tester === 'fly'; // (the cliff temple, being built: its barrier and its fast-travel spot for "flytest" only, asked)
       if (tester === 'model') { // straight to the model gallery, deep under the valley
         const at = buildModelGallery(ctx, models, () => player.pos.y < -200);
         player.pos.set(at.x, at.y, at.z);

@@ -136,7 +136,7 @@ const paintChrome = () => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = `${chantLabel} · ${t(DEITIES[id].nameKey as I18nKey)}`;
-      b.onclick = () => (chantPanel.isOpen ? chantPanel.show(false) : chantPanel.showForDeity(id));
+      b.onclick = () => (chantPanel.isOpen ? chantPanel.show(false) : chantPanel.showAllAt(id));
       return b;
     }),
   );

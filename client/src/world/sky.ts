@@ -7,6 +7,8 @@ import { DEFAULT_TEMPLE_TZ } from '../../../shared/protocol';
 import { settings } from '../config/settings';
 import { lerp, mulberry32, smoothstep } from '../core/math';
 import { glowTexture } from '../core/textures';
+import { firstTexture } from '../core/loadQueue';
+import { assetUrl } from '../content/manifest';
 import { nightGlow } from './nightGlow';
 
 /** Shared lighting state read by other systems (lantern glow, birdsong vs crickets). */
@@ -56,6 +58,35 @@ function sunDirection(h: number, out: THREE.Vector3) {
 }
 
 const C = (hex: number) => new THREE.Color(hex);
+
+/** The sun's face: a round white disc, its edge soft over a pixel or two. (It had a rim a hair darker, as the sun's limb
+ * is, and a warm face: in the white of its glare it read as a darker disc ringed in a lighter one, "like a nipple".) */
+function sunFace() {
+  const N = 128, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!, r = N * 0.47;
+  const gr = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, r);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.92, 'rgba(255,255,255,1)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.arc(N / 2, N / 2, r, 0, Math.PI * 2);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/**
+ * The moon's phase today, 0…1: 0 new, ¼ first quarter, ½ full, ¾ last quarter. Counted from a known new moon
+ * (6 Jan 2000, 18:14 UTC) by the mean month between new moons (29.53 days): within a day of the real one, the same for everyone.
+ */
+const SYNODIC_DAYS = 29.530588853, NEW_MOON_2000 = Date.UTC(2000, 0, 6, 18, 14);
+export const moonPhase = (t = Date.now()) => ((((t - NEW_MOON_2000) / 86_400_000 / SYNODIC_DAYS) % 1) + 1) % 1;
+/** How wide the moon is drawn (degrees: a little larger than the sun, so its face shows). */
+const MOON_DEG = 3;
+/** How wide the sun is drawn (degrees across: the true sun is half a degree, too small to see as a disc here), and how far off. */
+const SUN_DEG = 2.4, SUN_AT = 1300;
 const PALETTE = {
   day: { top: C(0x5d97d3), horizon: C(0xd7e6ee) },
   dusk: { top: C(0x4a5a8c), horizon: C(0xf0a070) },
@@ -105,6 +136,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       glowDir: { value: new THREE.Vector3(0, 1, 0) },
       glowColor: { value: new THREE.Color(1, 0.92, 0.75) },
       glowStrength: { value: 1 },
+      glowTight: { value: 600 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -114,14 +146,14 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
         gl_Position.z = gl_Position.w; // keep at far plane
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 top; uniform vec3 horizon; uniform vec3 glowDir; uniform vec3 glowColor; uniform float glowStrength;
+      uniform vec3 top; uniform vec3 horizon; uniform vec3 glowDir; uniform vec3 glowColor; uniform float glowStrength; uniform float glowTight;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, 0.0, 1.0);
         vec3 col = mix(horizon, top, pow(h, 0.55));
         float s = max(dot(d, glowDir), 0.0);
-        col += glowColor * glowStrength * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.18);
+        col += glowColor * glowStrength * (pow(s, glowTight) * 2.0 + pow(s, 12.0) * 0.18);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -170,6 +202,48 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xeef2ff, transparent: true, opacity: 0, depthWrite: false, fog: false }));
   moon.scale.setScalar(90);
   far.add(moon);
+  // The moon's face (assets/sky/moon.png), lit as a ball from the sun's side by its phase (moonPhase): a crescent, a half,
+  // full; the waxing moon lit on its right, the waning on its left. Its dark part just shows against the night (earthshine)
+  // and not at all by day; by day it's pale. It keeps the sun's path, later each day by the phase: the full moon rises as
+  // the sun sets, the new one goes with the sun (and isn't seen). Drawn on every device and graphics level.
+  const moonMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: firstTexture(assetUrl('sky', 'moon.png')) }, phase: { value: 0.5 }, opacity: { value: 0 }, dark: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map; uniform float phase; uniform float opacity; uniform float dark; varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r2 = dot(p, p);
+        if (r2 > 1.0) discard;
+        vec4 t = texture2D(map, vUv);
+        float a = phase * 6.2831853;
+        float lit = smoothstep(-0.03, 0.03, dot(vec3(p, sqrt(1.0 - r2)), vec3(sin(a), 0.0, -cos(a)))); // (the sun's side of the ball)
+        gl_FragColor = vec4(t.rgb * mix(0.09, 1.0, lit), t.a * opacity * mix(dark, 1.0, lit));
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, fog: false,
+  });
+  const moonDisc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), moonMat);
+  moonDisc.scale.setScalar(2 * 1300 * Math.tan(((MOON_DEG / 2) * Math.PI) / 180));
+  moonDisc.renderOrder = -0.5; // (behind the clouds, as the sun)
+  moonDisc.frustumCulled = false;
+  moonDisc.name = 'moon-disc';
+  far.add(moonDisc);
+  let phase = moonPhase(), phaseAt = 0;
+  const farAt = new THREE.Vector3();
+  // The sun itself, where its light comes from (sunDirection: the same path every day, by the temple's clock): a white
+  // disc high up, yellower and then red-orange as it nears the ridges, with a warm glow round it; behind the clouds
+  // (nearer) and the mountains, so it rises and sets behind the ridges. Drawn on every device and graphics level.
+  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffe2a8, transparent: true, opacity: 0, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  // (added to what's behind it, as its glow is: always the brightest thing there, white in the white of its glare at day,
+  // a gold-orange core in the orange at sunset; drawn over the sky, it could be darker than the glare round it)
+  const sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunFace(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+  sunDisc.scale.setScalar(2 * SUN_AT * Math.tan(((SUN_DEG / 2) * Math.PI) / 180) / 0.94); // (the face fills 94% of its picture)
+  sunGlow.scale.setScalar(sunDisc.scale.x * 7);
+  sunGlow.renderOrder = sunDisc.renderOrder = -0.5; // (after the dome, before anything else see-through: the clouds go over it)
+  sunDisc.name = 'sun-disc';
+  far.add(sunGlow, sunDisc);
+  const sunLow = new THREE.Color(0xff7a3c), sunMid = new THREE.Color(0xffd08a), sunHigh = new THREE.Color(0xfff8ec);
 
   const hemi = new THREE.HemisphereLight(0xdcecff, 0x55703a, 1.1);
   scene.add(hemi);
@@ -209,7 +283,8 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const top = new THREE.Color(), horizon = new THREE.Color(), tmp = new THREE.Color();
   let hours = ALWAYS_DAY_HOURS, clockAcc = 99;
 
-  function update(dt: number) {
+  /** `settled`: in the temple, the flight in over (the phone's Milky Way is fetched then, at night: world/milkyWay.ts). */
+  function update(dt: number, settled = false) {
     clockAcc += dt;
     if (clockAcc > 1 || refresh) {
       clockAcc = 0;
@@ -217,7 +292,8 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       hours = debugHours ?? (settings.timeOfDay === 'day' ? ALWAYS_DAY_HOURS : settings.timeOfDay === 'night' ? ALWAYS_NIGHT_HOURS : templeHours());
     }
     sunDirection(hours, sunDir);
-    moonDir.set(-sunDir.x, -sunDir.y, 0.4).normalize();
+    if (performance.now() - phaseAt > 600_000) (phase = moonPhase()), (phaseAt = performance.now()); // (it changes by the day: read every ten minutes)
+    sunDirection(hours - phase * 24, moonDir); // (the sun's own path, the phase's share of a day behind it)
 
     const daylight = smoothstep(-0.1, 0.22, sunDir.y);
     const dusk = Math.exp(-(((sunDir.y - 0.02) / 0.13) ** 2));
@@ -232,7 +308,10 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     const sunUp = smoothstep(-0.03, 0.08, sunDir.y);
     skyMat.uniforms.glowDir.value.copy(sunUp > 0.02 ? sunDir : moonDir);
     skyMat.uniforms.glowColor.value.set(sunUp > 0.02 ? 0xffebbf : 0xc8d4ff);
-    skyMat.uniforms.glowStrength.value = sunUp > 0.02 ? sunUp : 0.28 * lighting.night;
+    // (the bright spot round the sun hardly wider than its disc: at 600, as round the moon, it was white some 3.5° out, and
+    // the sun white now, all of that read as the sun, "isn't THAT big"; the wide soft glow is the 12 term, unchanged)
+    skyMat.uniforms.glowTight.value = sunUp > 0.02 ? 5000 : 600;
+    skyMat.uniforms.glowStrength.value = sunUp > 0.02 ? sunUp : 0.28 * lighting.night * smoothstep(-0.03, 0.02, moonDir.y) * (0.3 + 0.7 * (1 - Math.cos(phase * Math.PI * 2)) / 2); // (the moon's glow where it is, by how much is lit)
     fog.color.copy(horizon);
 
     hemi.color.copy(tmp.set(0x3a5488)).lerp(C(0xdcecff), daylight);
@@ -257,10 +336,34 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     scene.environmentIntensity = lerp(0.15, 0.55, daylight);
     starTime += dt;
     stars.update(smoothstep(0.35, 1, lighting.night), starTime);
-    milky.update(smoothstep(0.35, 1, lighting.night), starTime);
+    milky.update(smoothstep(0.35, 1, lighting.night), starTime, settled);
     chart.update(smoothstep(0.45, 1, lighting.night), starTime);
-    (moon.material as THREE.SpriteMaterial).opacity = smoothstep(0.3, 1, lighting.night);
+    // the moon: its glow as its lit share (none at new moon), its face over it; set below the horizon, gone
+    const moonUp = smoothstep(-0.03, 0.02, moonDir.y), litShare = (1 - Math.cos(phase * Math.PI * 2)) / 2;
+    (moon.material as THREE.SpriteMaterial).opacity = smoothstep(0.3, 1, lighting.night) * moonUp * litShare;
+    // the sun: gone once it's wholly below the horizon (the ridges hide it sooner where they stand), red low down
+    const shown = smoothstep(-0.025, 0.015, sunDir.y), high = smoothstep(0.02, 0.4, sunDir.y);
+    sunDisc.visible = sunGlow.visible = shown > 0.001;
+    if (sunDisc.visible) {
+      sunDisc.position.copy(sunDir).multiplyScalar(SUN_AT);
+      sunGlow.position.copy(sunDisc.position);
+      const dm = sunDisc.material as THREE.SpriteMaterial, gm = sunGlow.material as THREE.SpriteMaterial;
+      // (warm only near the horizon, white from some 9° up, as the sun looks: it was still mostly gold at 20°)
+      const clear = smoothstep(-0.02, 0.16, sunDir.y);
+      dm.color.copy(sunLow).lerp(sunMid, smoothstep(0, 0.5, clear)).lerp(sunHigh, smoothstep(0.4, 1, clear));
+      dm.opacity = shown;
+      gm.color.copy(dm.color);
+      gm.opacity = shown * (0.2 + 0.3 * (1 - high)); // (a wider, warmer glow when it's low; high up, 0.2: at 0.32 its middle went white well past the disc)
+    }
     moon.position.copy(moonDir).multiplyScalar(1300);
+    moonDisc.visible = moonUp > 0.001;
+    if (moonDisc.visible) {
+      moonDisc.position.copy(moon.position);
+      moonDisc.lookAt(far.getWorldPosition(farAt)); // (facing you: the far sky is centred on the camera)
+      moonMat.uniforms.phase.value = phase;
+      moonMat.uniforms.opacity.value = moonUp * lerp(0.4, 1, lighting.night); // (pale by day)
+      moonMat.uniforms.dark.value = 0.85 * smoothstep(0.5, 1, lighting.night); // (its dark part against the night sky)
+    }
     nightGlow.update(lighting.night);
   }
 

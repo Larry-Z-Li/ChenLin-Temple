@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import {
-  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PICKS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, FLOWER_PLANTS_PER_DAY, FLOWER_SEEDS_MAX, TREE_FRUIT, TREE_LIFE_MS, TREE_PLANTS_PER_DAY, TREE_SEEDS_MAX, seedsMax,
-  flowerPicksLeft, fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, seedCost, type GardenPlot, type Purse, type Seed,
+  FLOWER_BED_COLS, FLOWER_BED_ROWS, FLOWER_PICKS, FLOWER_PLUCK_MERIT, FRUIT_PICK_MERIT, FLOWER_PLANTS_PER_DAY, FLOWER_SEEDS_MAX, TREE_FRUIT, TREE_LIFE_MS, TREE_PLANTS_PER_DAY, TREE_SEEDS_MAX, WILT_PICK_MERIT, seedsMax,
+  flowerPicksLeft, fruitLeft, isTreeSeed, plotGrowth, plotRipeIn, plotStage, plotWilting, seedCost, type GardenPlot, type Purse, type Seed,
 } from '../../../shared/garden';
 import { ALMOND_MAX, FLOWERS, FLOWERS_CARRY_MAX, FRUITS, HERBS, INVENTORY_MAX, type Flower, type Fruit } from '../../../shared/protocol';
 import { FLOWER_GARDEN, FLOWER_PLOT_BEDS, FLOWER_PLOT_SPOTS, ORCHARD_TREES, SEED_HUT, TREE_PLOT_SPOTS } from '../config/layout';
+import { cap, capText } from '../config/devCaps';
 import { FRUIT_TYPES } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
@@ -31,6 +32,27 @@ const seedName = (s: Seed, inSentence = false) => {
 };
 const ALMOND_HULL = 0x9aa56f;
 const seedColour = (s: Seed) => (s === 'almond' ? ALMOND_HULL : isTreeSeed(s) ? FRUIT_TYPES[s].color : flowerColour(s));
+/**
+ * A copy of `src` that glows gold where its instance's `aWilt` is 1, by `uWilt` (set each frame: it breathes), as a
+ * turning prayer wheel's drum does: for the plants in their last day. Its own shader patches kept (the flowers' sway,
+ * the lamplight every lit material has), its program its own (one for all the flower kinds, as theirs is).
+ */
+function wiltGlowing(src: THREE.Material, uWilt: { value: number }) {
+  const m = src.clone(), before = src.onBeforeCompile, key = src.customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => {
+    before.call(m, sh, r);
+    sh.uniforms.uWilt = uWilt;
+    sh.vertexShader = 'attribute float aWilt;\nvarying float vWilt;\n' + sh.vertexShader.replace('void main() {', 'void main() {\n  vWilt = aWilt;');
+    sh.fragmentShader = 'uniform float uWilt;\nvarying float vWilt;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vec3( 1.0, 0.77, 0.36 ) * vWilt * uWilt;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = function (this: THREE.Material) {
+    return `${key.call(this)}|wilt`;
+  };
+  return m;
+}
+/** A local run's preview (?wilt in the address): everything grown shows as in its last day, its glow and words, to see how it looks. Never in the live build. */
+const MOCK_WILT = import.meta.env.DEV && /[?&]wilt\b/.test(location.search);
+const inLastDay = (k: Seed, age: number) => (MOCK_WILT ? plotStage(k, age) === 'ripe' : plotWilting(k, age));
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 /** "5 h 12 min", "12 min". */
 const span = (ms: number) => {
@@ -88,7 +110,19 @@ export class Garden {
   private plantSpot: Spot | null = null;
   private openedAt = new THREE.Vector3();
   /** A plot just emptied (its flower plucked), till the word of who plucked it comes: whose it was. */
-  private gone = new Map<string, { by: string; mine: boolean }>();
+  private gone = new Map<string, { by: string; mine: boolean; wilt: boolean }>();
+  /** Plants in their last day: a faint gold halo over each (as a turning prayer wheel's), slowly breathing. */
+  private wiltGlow: THREE.InstancedMesh;
+  private wiltSize: THREE.InstancedBufferAttribute;
+  private wiltMat: THREE.ShaderMaterial;
+  /** How brightly the plants in their last day glow from within, now (breathing slowly). */
+  private uWilt = { value: 0 };
+  /** Gold motes of light rising from the plants in their last day, each on its own loop (drawn by the chip alone), and which plants they're for now. */
+  private motes: THREE.Points;
+  private moteMat: THREE.ShaderMaterial;
+  private moteKey = '';
+  /** Each planted mesh's source material's glowing copy (one copy for each). */
+  private glowCopies = new Map<THREE.Material, THREE.Material>();
   /** Spirals of light rising where something was just picked. */
   private bursts: { points: THREE.Points; at: number; x: number; y: number; z: number; wide: number }[] = [];
   private burstMat = new THREE.PointsMaterial({ map: glowTexture(), size: 0.26, color: 0xffe0a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -113,11 +147,58 @@ export class Garden {
       m.castShadow = m.receiveShadow = true;
     }
     this.wood.name = 'planted-wood', this.crown.name = 'planted-crowns', this.fruit.name = 'planted-fruit';
+    for (const m of [this.wood, this.crown, this.fruit]) this.canGlow(m); // (in their last day they glow, as a prayer wheel does)
 
     // the plot underfoot, lit: a soft gold round lying on it
     this.ring = dyn(new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })));
     this.ring.visible = false;
     this.ring.renderOrder = 3;
+
+    // plants in their last day: a faint halo each, the prayer wheels' glow (a quad facing you, drawn a little nearer
+    // you so the leaves don't cut it square), its size per plant; one draw for all of them
+    const quad = new THREE.PlaneGeometry(1, 1), NW = FLOWER_PLOT_SPOTS.length + TREE_PLOT_SPOTS.length;
+    this.wiltSize = new THREE.InstancedBufferAttribute(new Float32Array(NW * 2), 2); // (size, how far nearer you)
+    this.wiltSize.setUsage(THREE.DynamicDrawUsage);
+    quad.setAttribute('aGlow', this.wiltSize);
+    this.wiltMat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: glowTexture() }, color: { value: new THREE.Color(0xffd27a) }, opacity: { value: 0.2 } },
+      vertexShader: `attribute vec2 aGlow; varying vec2 vUv;
+        void main() { vUv = uv; vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * aGlow.x;
+          mv.xyz *= 1.0 - min( 0.4, aGlow.y / max( -mv.z, 0.001 ) );
+          gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 color; uniform float opacity; varying vec2 vUv;
+        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(color * t.rgb, t.a * opacity);\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.wiltGlow = dyn(new THREE.InstancedMesh(quad, this.wiltMat, NW));
+    this.wiltGlow.count = 0;
+    this.wiltGlow.renderOrder = 4;
+    this.wiltGlow.name = 'wilting-glow';
+    // and rising off them, motes of gold light: each goes up in a slow widening spiral and fades, and starts again
+    // (where, how fast and how wide all set once per mote: the chip moves them, nothing is done for them each frame)
+    this.moteMat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: glowTexture() }, color: { value: new THREE.Color(1.0, 0.8, 0.42).multiplyScalar(1.5) }, uTime: { value: 0 }, uScale: { value: 400 } },
+      vertexShader: `uniform float uTime; uniform float uScale; attribute vec4 aSeed; attribute vec3 aSpan; varying float vA;
+        void main() {
+          float life = fract(aSeed.x + uTime * aSeed.y);
+          float ang = aSeed.w + life * 4.0 + uTime * 0.35;
+          float r = aSpan.y * (0.3 + 0.7 * life) * (0.5 + 0.5 * aSeed.z);
+          vec3 p = position + vec3(cos(ang) * r, life * aSpan.x, sin(ang) * r);
+          vA = smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.55, 1.0, life)) * (0.55 + 0.45 * aSeed.z);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = aSpan.z * (0.7 + 0.6 * aSeed.z) * (1.0 - 0.4 * life) * uScale / max(-mv.z, 0.1);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 color; varying float vA;
+        void main() { vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(color * t.rgb, t.a * vA);\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.motes = dyn(new THREE.Points(new THREE.BufferGeometry(), this.moteMat));
+    this.motes.name = 'wilting-motes';
+    this.motes.visible = false;
+    this.motes.renderOrder = 4;
+    const sizeAt = new THREE.Vector2();
+    this.motes.onBeforeRender = (renderer) => void (this.moteMat.uniforms.uScale.value = renderer.getDrawingBufferSize(sizeAt).y / 2); // (as three sizes its points: by the picture's height)
 
     // what's planted here, in the air above it
     this.tag = h('div', { class: 'plot-tag hidden' });
@@ -147,14 +228,15 @@ export class Garden {
         if (!pl) return { text: t(s.tree ? 'garden.plantTree' : 'garden.plantPrompt') };
         const age = Date.now() - pl.at;
         if (plotStage(pl.k, age) !== 'ripe') return null; // (still growing: the words over it say how long)
+        const wilt = inLastDay(pl.k, age) ? ` · ${t('garden.wilting')}` : '';
         if (isTreeSeed(pl.k)) {
           if (fruitLeft({ ...pl, age }) <= 0) return { text: t('prompt.noRipe'), busy: true };
-          if (pl.k === 'almond') return this.carried.almond >= ALMOND_MAX ? { text: t('pick.oneAlmond'), busy: true } : { text: t('prompt.pickAlmond') };
-          if (this.carried.inventory.length >= INVENTORY_MAX) return { text: t('prompt.handsFull'), busy: true };
-          return { text: t('prompt.pick', { fruit: seedName(pl.k) }) };
+          if (pl.k === 'almond') return this.carried.almond >= cap(ALMOND_MAX) ? { text: t('pick.oneAlmond'), busy: true } : { text: t('prompt.pickAlmond') + wilt };
+          if (this.carried.inventory.length >= cap(INVENTORY_MAX)) return { text: t('prompt.handsFull'), busy: true };
+          return { text: t('prompt.pick', { fruit: seedName(pl.k) }) + wilt };
         }
-        if (this.carried.flowers.length >= FLOWERS_CARRY_MAX) return { text: t('prompt.handsFull'), busy: true };
-        return { text: t('prompt.pickFlower', { flower: seedName(pl.k, true) }) };
+        if (this.carried.flowers.length >= cap(FLOWERS_CARRY_MAX)) return { text: t('prompt.handsFull'), busy: true };
+        return { text: t('prompt.pickFlower', { flower: seedName(pl.k, true) }) + wilt };
       },
       onInteract: () => {
         const s = this.near;
@@ -181,7 +263,7 @@ export class Garden {
     net.on('plot', (p, plot) => {
       if (!plot) {
         const old = this.plots.get(p);
-        if (old) this.gone.set(p, { by: old.by, mine: this.mine.has(p) });
+        if (old) this.gone.set(p, { by: old.by, mine: this.mine.has(p), wilt: inLastDay(old.k, Date.now() - old.at) });
         this.plots.delete(p), this.mine.delete(p);
       } else {
         const fresh = !this.plots.has(p);
@@ -197,10 +279,12 @@ export class Garden {
     // Picked: a spiral of light rises out of the earth there (for everyone who sees it), and the one who picked is told
     // who earns by it: the planter (unless it was their own).
     net.on('harvested', (p, seed, by) => {
-      const s = this.spots.get(p), was = this.gone.get(p) ?? (this.plots.has(p) ? { by: this.plots.get(p)!.by, mine: this.mine.has(p) } : null);
+      const s = this.spots.get(p), cur = this.plots.get(p), was = this.gone.get(p) ?? (cur ? { by: cur.by, mine: this.mine.has(p), wilt: inLastDay(cur.k, Date.now() - cur.at) } : null);
       this.gone.delete(p);
       if (s) this.burst(s);
       if (by === net.id && was && !was.mine) hud.toast(t('garden.willReceive', { name: was.by, n: isTreeSeed(seed) ? FRUIT_PICK_MERIT : FLOWER_PLUCK_MERIT }), 4200);
+      // (picked in its last day: a merit to the one who picked it, their own plant or another's)
+      if (by === net.id && was?.wilt) this.onMerit(WILT_PICK_MERIT), hud.toast(t('garden.wiltPick', { n: WILT_PICK_MERIT }), 3200);
     });
     net.on('purse', (purse) => {
       const b = this.buying;
@@ -213,7 +297,7 @@ export class Garden {
       this.buying = null;
       const text = reason === 'limit' ? t(trees ? 'garden.limitTreesDay' : 'garden.limitFlowersDay', { n: trees ? TREE_PLANTS_PER_DAY : FLOWER_PLANTS_PER_DAY })
         : reason === 'held' ? t(trees ? 'garden.heldMaxTrees' : 'garden.heldMaxFlowers', { n: trees ? TREE_SEEDS_MAX : FLOWER_SEEDS_MAX })
-        : t(({ login: 'garden.login', merit: 'garden.noMerit', noSeed: 'garden.noSeed', taken: 'garden.taken', unripe: 'garden.unripe', gone: 'garden.gone', full: 'prompt.handsFull', busy: 'garden.busy', hour: 'garden.busy' } as const)[reason]); // ('hour': an older server's hourly limit, gone now)
+        : t(({ login: account.current ? 'account.relinking' : 'garden.login', merit: 'garden.noMerit', noSeed: 'garden.noSeed', taken: 'garden.taken', unripe: 'garden.unripe', gone: 'garden.gone', full: 'prompt.handsFull', busy: 'garden.busy', hour: 'garden.busy' } as const)[reason]); // ('hour': an older server's hourly limit, gone now)
       hud.toast(text, reason === 'login' || reason === 'limit' ? 4500 : 2800);
     });
     net.on('gardenNews', (flowers, fruit, live) => {
@@ -246,8 +330,23 @@ export class Garden {
     if (!mode) return;
     this.openedAt.copy(this.player.pos);
     this.render();
+    this.panelBody.scrollTop = 0; // (opened afresh: from the top)
   }
+  /** The seeds-held line, its two counts ("0/3") picked out in gold so they read at a glance (red once that kind is full). */
+  private holding(flowers: number, trees: number): (string | HTMLElement)[] {
+    const F = '\u0001', T = '\u0002';
+    const frac = (n: number, max: number) => h('span', { class: n >= max ? 'seed-frac full' : 'seed-frac' }, `${n}/${capText(max)}`);
+    return t('seed.holding', { fheld: F, theld: T, fday: FLOWER_PLANTS_PER_DAY, tday: TREE_PLANTS_PER_DAY })
+      .split(/(\u0001|\u0002)/).filter(Boolean)
+      .map((part) => part === F ? frac(flowers, cap(FLOWER_SEEDS_MAX)) : part === T ? frac(trees, cap(TREE_SEEDS_MAX)) : part);
+  }
+  /** The card drawn again (a seed bought, merit changed, a language picked): where it was scrolled to is kept. */
   private render() {
+    const top = this.panelBody.scrollTop;
+    this.fill();
+    this.panelBody.scrollTop = top;
+  }
+  private fill() {
     const body = this.panelBody, left = this.merit() - this.spent;
     body.replaceChildren();
     const dot = (s: Seed) => h('span', { class: 'fruit-dot', style: `background:${hex(seedColour(s))}` });
@@ -256,13 +355,13 @@ export class Garden {
       /** Seeds held of one kind: tree seeds all together, or flower seeds all together. */
       const heldOf = (trees: boolean) => (Object.entries(this.seeds) as [Seed, number][]).reduce((sum, [k, n]) => sum + (isTreeSeed(k) === trees ? n ?? 0 : 0), 0);
       body.append(h('div', { class: 'garden-balance' }, t('seed.balance', { n: left.toLocaleString() })),
-        h('div', { class: 'garden-note' }, t('seed.holding', { flowers: heldOf(false), fmax: FLOWER_SEEDS_MAX, trees: heldOf(true), tmax: TREE_SEEDS_MAX, fday: FLOWER_PLANTS_PER_DAY, tday: TREE_PLANTS_PER_DAY })));
+        h('div', { class: 'garden-note garden-holding' }, ...this.holding(heldOf(false), heldOf(true))));
       const group = (title: I18nKey, note: I18nKey, list: readonly Seed[]) => {
         body.append(h('div', { class: 'garden-group' }, t(title)), h('div', { class: 'garden-note' }, t(note)));
         for (const s of list) {
           const cost = seedCost(s), held = this.seeds[s] ?? 0;
           body.append(h('div', { class: 'seed-row' }, dot(s), h('span', { class: 'seed-name' }, seedName(s)), h('span', { class: 'seed-held' }, held ? `×${held}` : ''),
-            h('button', { class: 'seed-buy', disabled: left < cost || heldOf(isTreeSeed(s)) >= seedsMax(s) ? '' : undefined, onclick: () => { this.buying = s; this.net.seedBuy(s, 1, this.merit()); } }, t('seed.buy', { n: cost }))));
+            h('button', { class: 'seed-buy', disabled: left < cost || heldOf(isTreeSeed(s)) >= cap(seedsMax(s)) ? '' : undefined, onclick: () => { this.buying = s; this.net.seedBuy(s, 1, this.merit()); } }, t('seed.buy', { n: cost }))));
         }
       };
       group('seed.flowers', 'seed.flowerNote', FLOWERS.filter((f) => !HERB_SET.has(f)));
@@ -336,7 +435,8 @@ export class Garden {
         const text = this.describe(s.id, pl, now);
         if (text !== this.tagText) {
           this.tagText = text;
-          this.tag.replaceChildren(...text.split('\n').map((line, i) => h('div', { class: i ? 'plot-tag-sub' : 'plot-tag-name' }, line)));
+          const wilt = t('garden.wilting');
+          this.tag.replaceChildren(...text.split('\n').map((line, i) => h('div', { class: !i ? 'plot-tag-name' : line === wilt ? 'plot-tag-sub plot-tag-wilt' : 'plot-tag-sub' }, line))); // ("about to wither" in gold, glowing)
         }
       }
       const v = new THREE.Vector3(s.x, s.y + (s.tree ? 1.9 : 0.95), s.z).project(this.camera);
@@ -346,6 +446,9 @@ export class Garden {
     } else if (!this.tag.classList.contains('hidden')) this.tag.classList.add('hidden'), (this.tagText = '');
 
     if (this.bursts.length) this.updateBursts();
+    if (this.wiltGlow.count) this.wiltMat.uniforms.opacity.value = 0.17 + 0.07 * Math.sin(now / 900); // (breathing slowly, faint)
+    if (this.motes.visible) this.moteMat.uniforms.uTime.value = (now % 3_600_000) / 1000;
+    this.uWilt.value = this.wiltGlow.count ? 0.24 + 0.1 * Math.sin(now / 900) : 0; // (and the plants themselves, lit from within as a turning prayer wheel is)
     if (this.dirty || now >= this.nextRefresh) this.refresh(now);
   }
 
@@ -374,9 +477,53 @@ export class Garden {
     const age = now - pl.at, stage = plotStage(pl.k, age), tree = isTreeSeed(pl.k);
     const who = this.mine.has(id) ? t('garden.tagYours', { plant: seedName(pl.k) }) : t('garden.tagBy', { name: pl.by, plant: seedName(pl.k) });
     if (stage === 'growing') return `${who}\n${t(tree ? 'garden.grownIn' : 'garden.bloomsIn', { time: span(plotRipeIn(pl.k, age)) })}`;
-    if (!tree) return `${who}\n${t('garden.flowersLeft', { n: flowerPicksLeft({ ...pl, age }), max: FLOWER_PICKS })}`;
+    const wilt = inLastDay(pl.k, age) ? `\n${t('garden.wilting')}` : '';
+    if (!tree) return `${who}\n${t('garden.flowersLeft', { n: flowerPicksLeft({ ...pl, age }), max: FLOWER_PICKS })}${wilt}`;
     const left = fruitLeft({ ...pl, age });
-    return `${who}\n${left > 0 ? t('garden.fruitLeft', { n: left }) : t('garden.noFruitToday')}`;
+    return `${who}\n${left > 0 ? t('garden.fruitLeft', { n: left }) + wilt : t('garden.noFruitToday')}`;
+  }
+
+  /** `mesh` made able to glow plant by plant (its own copy of the geometry's points list, with `aWilt`, and the glowing material). */
+  private canGlow(mesh: THREE.InstancedMesh) {
+    const src = mesh.geometry, g = new THREE.BufferGeometry();
+    for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
+    if (src.index) g.setIndex(src.index);
+    g.boundingSphere = src.boundingSphere, g.boundingBox = src.boundingBox;
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count), 1);
+    a.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aWilt', a);
+    mesh.geometry = g;
+    const m = mesh.material as THREE.Material;
+    mesh.material = this.glowCopies.get(m) ?? this.glowCopies.set(m, wiltGlowing(m, this.uWilt)).get(m)!;
+    return mesh;
+  }
+  private static wiltOf(mesh: THREE.InstancedMesh) {
+    return mesh.geometry.getAttribute('aWilt') as THREE.InstancedBufferAttribute;
+  }
+
+  /** The motes for these plants (built again only when which plants they are changes): a tree's from its crown, higher and wider; a flower's from its blooms. */
+  private setMotes(at: { s: Spot; tree: boolean }[]) {
+    const key = at.map((a) => a.s.id).join(',');
+    if (key === this.moteKey) return;
+    this.moteKey = key;
+    const old = this.motes.geometry;
+    const n = at.reduce((k, a) => k + (a.tree ? 34 : 12), 0), pos = new Float32Array(n * 3), seed = new Float32Array(n * 4), span = new Float32Array(n * 3);
+    let i = 0;
+    for (const { s, tree } of at) {
+      for (let k = 0, m = tree ? 34 : 12; k < m; k++, i++) {
+        const r = hash(i * 7.1 + s.x) * (tree ? 1.1 : 0.25), a = hash(i * 3.3 + s.z) * 6.283;
+        pos.set([s.x + Math.cos(a) * r, s.y + (tree ? 1.3 + hash(i * 1.7) * 1.4 : 0.1 + hash(i * 1.7) * 0.25), s.z + Math.sin(a) * r], i * 3);
+        seed.set([hash(i * 5.9), 1 / (tree ? 4.5 + hash(i * 2.3) * 3 : 3 + hash(i * 2.3) * 2), hash(i * 9.7), a], i * 4);
+        span.set(tree ? [2.6, 0.9, 0.16] : [1.3, 0.3, 0.1], i * 3); // (how high, how wide its spiral, how big (m))
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
+    g.setAttribute('aSpan', new THREE.BufferAttribute(span, 3));
+    this.motes.geometry = g;
+    this.motes.visible = n > 0;
+    old.dispose();
   }
 
   /** Draw what's planted as it stands now (after any change, and every 20 s: things grow). */
@@ -385,18 +532,28 @@ export class Garden {
     this.nextRefresh = now + 20_000;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
     const counts = new Map<Seed, [number, number]>();
-    let trees = 0, fruit = 0;
+    let trees = 0, fruit = 0, wilting = 0;
+    const moteAt: { s: Spot; tree: boolean }[] = [];
     for (const [id, pl] of this.plots) {
       const s = this.spots.get(id);
       if (!s) continue;
       const age = now - pl.at, stage = plotStage(pl.k, age), g = plotGrowth(pl.k, age), n = Number(id.slice(1));
       if (stage === 'over') continue; // (the server takes it out within the half-minute)
+      const glow = inLastDay(pl.k, age) && (!isTreeSeed(pl.k) || fruitLeft({ ...pl, age }) > 0) ? 1 : 0; // (in its last day, and still something to pick: it glows)
+      if (glow) {
+        const tr = isTreeSeed(pl.k);
+        moteAt.push({ s, tree: tr });
+        this.wiltGlow.setMatrixAt(wilting, m.makeTranslation(s.x, s.y + (tr ? 2.4 * TREE_H : 0.32), s.z));
+        this.wiltSize.setXY(wilting, tr ? 3.4 * TREE_W : 1.1, tr ? 1.5 : 0.45);
+        wilting++;
+      }
       if (isTreeSeed(pl.k)) {
         // a whip that thickens and rises into the pruned tree; in its last hours its leaves turn
         const k = 0.14 + 0.86 * g * g * (3 - 2 * g), yaw = hash(n + 7) * 6.28;
         m.compose(pos.set(s.x, s.y - 0.05, s.z), q.setFromAxisAngle(up, yaw), sc.set(k * TREE_W, k * TREE_H, k * TREE_W));
         this.wood.setMatrixAt(trees, m);
         this.crown.setMatrixAt(trees, m);
+        Garden.wiltOf(this.wood).setX(trees, glow), Garden.wiltOf(this.crown).setX(trees, glow);
         const last = THREE.MathUtils.smoothstep(age, TREE_LIFE_MS - 8 * 3600_000, TREE_LIFE_MS);
         // (an almond tree under its pale blossom, as the orchard's own almonds stood)
         this.crown.setColorAt(trees, col.copy(pl.k === 'almond' ? BLOSSOM[n % BLOSSOM.length] : this.greens[n % this.greens.length]).lerp(new THREE.Color(0xb08a3c), last * 0.8));
@@ -407,6 +564,7 @@ export class Garden {
           m.makeTranslation(s.x + Math.cos(a) * Math.cos(e) * 1.45 * TREE_W, s.y + (2.55 + Math.sin(e) * 1.2) * TREE_H, s.z + Math.sin(a) * Math.cos(e) * 1.45 * TREE_W);
           this.fruit.setMatrixAt(fruit, m);
           this.fruit.setColorAt(fruit, col.set(seedColour(pl.k)));
+          Garden.wiltOf(this.fruit).setX(fruit, glow);
           fruit++;
         }
         continue;
@@ -414,6 +572,7 @@ export class Garden {
       let set = this.flowers.get(pl.k);
       if (!set) {
         this.flowers.set(pl.k, (set = flowerInstances(this.ctx, pl.k, FLOWER_PLOT_SPOTS.length * 3)));
+        for (const m of set.meshes) this.canGlow(m);
         this.ctx.scene.add(...set.meshes);
       }
       const c = counts.get(pl.k) ?? counts.set(pl.k, [0, 0]).get(pl.k)!;
@@ -425,10 +584,12 @@ export class Garden {
         const [blooms, leaves] = set.meshes;
         leaves.setMatrixAt(c[1], m);
         leaves.setColorAt(c[1], col.set(set.greens[Math.floor(hash(n * 19 + j) * set.greens.length)]));
+        Garden.wiltOf(leaves).setX(c[1], glow);
         c[1]++;
         if (j >= inBloom) continue;
         blooms.setMatrixAt(c[0], m);
         blooms.setColorAt(c[0], col.set(set.blooms[Math.floor(hash(n * 23) * Math.min(3, set.blooms.length))])); // (a plot's plants one colour, of the kind's commonest three)
+        Garden.wiltOf(blooms).setX(c[0], glow);
         c[0]++;
       }
     }
@@ -436,11 +597,15 @@ export class Garden {
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      const w = Garden.wiltOf(mesh);
+      if (w) w.needsUpdate = true;
     };
     for (const [kind, set] of this.flowers) {
       const c = counts.get(kind) ?? [0, 0];
       done(set.meshes[0], c[0]), done(set.meshes[1], c[1]);
     }
-    done(this.wood, trees), done(this.crown, trees), done(this.fruit, fruit);
+    done(this.wood, trees), done(this.crown, trees), done(this.fruit, fruit), done(this.wiltGlow, wilting);
+    this.setMotes(moteAt);
+    this.wiltSize.needsUpdate = true;
   }
 }

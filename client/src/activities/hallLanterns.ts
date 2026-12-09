@@ -290,7 +290,7 @@ export class HallLanterns {
       // (said in the menu the form went back to: the lamp's card when editing, the wall's grid when lighting)
       if (this.editing === null && this.pending === null) return; // another wall's
       this.editing = this.pending = null;
-      this.say(t(reason === 'login' ? 'account.wishNote' : reason === 'verify' ? 'account.verifyFirst' : reason === 'full' ? 'hallWish.full'
+      this.say(t(reason === 'login' ? (account.current ? 'account.relinking' : 'account.wishNote') : reason === 'verify' ? 'account.verifyFirst' : reason === 'full' ? 'hallWish.full'
         : reason === 'limit' ? 'hallWish.limit' : reason === 'empty' ? 'wish.empty' : (`wish.${reason}` as 'wish.slow' | 'wish.blocked' | 'wish.busy' | 'wish.taken')));
     });
 

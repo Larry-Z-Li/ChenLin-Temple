@@ -5,6 +5,7 @@ import { GW_OPENINGS, GW_RAIL_R, GW_STAIRS, GW_WHEEL_R } from '../../../shared/g
 import { THEME } from '../config/theme';
 import { canvasTexture } from '../core/textures';
 import { hipRoofGeometry, mat } from './materials';
+import { surface } from './surfaces';
 import { nightGlow } from '../world/nightGlow';
 import { addLamp } from '../world/lightPool';
 import { smoothstep } from '../core/math';
@@ -121,28 +122,6 @@ export function glowQuads(map: THREE.Texture, color: number, size: number, opaci
   return mesh;
 }
 
-/** Cut-stone blocks in pale tones that differ a little from block to block (1 tile = 4 m × 2 m: blocks 1 m × 0.5 m, joints staggered). */
-function stoneTexture() {
-  const tex = canvasTexture(256, 128, (g) => {
-    const rnd = (i: number) => { const s = Math.sin(i * 127.1) * 43758.5453; return s - Math.floor(s); };
-    for (let row = 0; row < 4; row++)
-      for (let col = 0; col < 4; col++) {
-        const k = 0.9 + rnd(row * 4 + col + 1) * 0.16, x = col * 64 + (row % 2) * 32;
-        g.fillStyle = `rgb(${Math.round(190 * k)},${Math.round(184 * k)},${Math.round(170 * k)})`;
-        g.fillRect(x - 64, row * 32, 64, 32);
-        g.fillRect(x, row * 32, 64, 32);
-      }
-    g.strokeStyle = 'rgba(70,64,54,0.55)';
-    g.lineWidth = 2;
-    for (let row = 0; row < 4; row++) {
-      g.beginPath(); g.moveTo(0, row * 32); g.lineTo(256, row * 32); g.stroke();
-      for (let col = -1; col < 5; col++) { const x = col * 64 + (row % 2) * 32; g.beginPath(); g.moveTo(x, row * 32); g.lineTo(x, row * 32 + 32); g.stroke(); }
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
-
 /** The upper tier's maroon face with a row of gold lozenges. */
 function lozengeTexture() {
   return canvasTexture(256, 64, (g) => {
@@ -156,13 +135,8 @@ function lozengeTexture() {
   });
 }
 
-/** A box's UVs in metres across the stone tile, so blocks keep their size on every face. */
-function stoneBox(w: number, h: number, d: number) {
-  const geo = new THREE.BoxGeometry(w, h, d), uv = geo.getAttribute('uv') as THREE.BufferAttribute;
-  const faces: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; // +x −x +y −y +z −z
-  for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const k = f * 4 + i; uv.setXY(k, (uv.getX(k) * faces[f][0]) / 4, (uv.getY(k) * faces[f][1]) / 2); }
-  return geo;
-}
+/** A box (the temple's stone finds its own texture coordinates from where it stands: surfaces.ts). */
+const stoneBox = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
 export function buildGreatWheelModel(root: THREE.Group, wheel: THREE.Group, half: number, plinth: number, stepH: number, stepD: number, stairW: number) {
   const red = mat(0xa3231b, { roughness: 0.7 }), goldLine = mat(0xe3b93c, { roughness: 0.5, metalness: 0.4 });
@@ -170,7 +144,7 @@ export function buildGreatWheelModel(root: THREE.Group, wheel: THREE.Group, half
   const brass = mat(0xc29a3a, { metalness: 0.9, roughness: 0.22 });
   const dark = mat(0x2b2b2e, { roughness: 0.7, side: THREE.DoubleSide }), fascia = mat(0x8e1d17, { roughness: 0.6 });
   const blue = mat(0x1f5f8a), green = mat(0x2f7d5b), corbelMat = mat(0xd8542a, { roughness: 0.6 });
-  const stone = new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.95 });
+  const stone = surface('stone', THEME.platformStone); // (the temple's own stone, as the halls' platforms: asked; its own pale cut blocks, drawn, before)
   const maroon = new THREE.MeshStandardMaterial({ map: lozengeTexture(), roughness: 0.7 });
   const mantra = mantraTexture();
   // (after dark the drum glows faintly in its own colours, as if uplit: the real uplights go to whoever's nearest, and

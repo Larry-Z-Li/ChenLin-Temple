@@ -1,5 +1,5 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
-import { ALMOND_TREES, TREE_PLOT_SPOTS, FLAG_LABEL, FLAG_TABLES, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, WATERFALL } from '../config/layout';
+import { ALMOND_TREES, GREAT_WHEELS, TREE_PLOT_SPOTS, FLAG_LABEL, FLAG_TABLES, DORM, FOOTPATHS, GREAT_STUPA, HALLS, hallHalf, MOUNTAIN_GATE, ORCHARD, PAGODAS, PAVED, PLAZA, POND, RIVERS, STUPA_COURT, TAKTSANG_SPOT, travelAccess, WATERFALL_SPOT } from '../config/layout';
 import { t, type I18nKey } from '../i18n';
 import { mapProjector } from './mapDraw';
 import { allBridges, bridgePoint } from '../world/bridgePlan';
@@ -237,11 +237,13 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
       label(p.nameKey as I18nKey, p.x + (dx / l) * 10, p.z + (dz / l) * 10);
     }
     label('map.plaza', PLAZA.x, PLAZA.z);
-    wheelLogo(-37, 76);
-    wheelLogo(37, 76);
+    for (const w of GREAT_WHEELS) wheelLogo(w.x, w.z); // (all four, where they stand: asked; the south pair only, by hand, before)
     label('map.pond', POND.x, POND.z);
-    label('map.waterfall', WATERFALL.x + 24, WATERFALL.z); // (a little in from the falls: on them, the compass's West seal covered it)
-    label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.almondZ + ORCHARD.maxZ) / 2);
+    // (where you land, before the falls' pool, and the cliff temple's ledge: asked. Kept in from the map's edge and the West
+    // seal by drawLabelText, as the falls' name was once covered by it)
+    label('map.waterfall', WATERFALL_SPOT.x, WATERFALL_SPOT.z);
+    if (travelAccess.testers) label('map.taktsang', TAKTSANG_SPOT.x, TAKTSANG_SPOT.z); // (flytest's only, while it's being built)
+    label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2); // (its beds' middle: where its ring is, Fast travel)
     // 風馬旗: a string of five little flags at each hut where one is written; the first one named (and ridden to: TRAVEL_SPOTS)
     const flagString = (x: number, z: number) => {
       const px = X(x), py = Y(z), w = 1.5 * k;

@@ -13,6 +13,9 @@ export type ChantSection = {
 
 export type ChantTrack = AudioEntry & { section: ChantSection['id'] };
 
+/** The speeds offered (the chant panel's drop-down), for following a chant's words more slowly or going over it faster. */
+export const CHANT_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+
 /** Chant + ritual playback. Runs alongside silence / beads / sutra reading. */
 export class ChantPlayer {
   /** Flat list in panel order: chants (by folder), then rituals (by folder). */
@@ -50,6 +53,25 @@ export class ChantPlayer {
     this.el.addEventListener('ended', () => (this.loop ? this.play(this.index) : this.next()));
     this.el.addEventListener('play', () => this.changed());
     this.el.addEventListener('pause', () => this.changed());
+    this.applyRate();
+  }
+
+  /** The speed chosen (one of CHANT_RATES; 1 if what's saved isn't one). */
+  get rate(): number {
+    return (CHANT_RATES as readonly number[]).includes(settings.chantRate) ? settings.chantRate : 1;
+  }
+  setRate(r: number) {
+    settings.chantRate = r;
+    saveSettings();
+    this.applyRate();
+  }
+  /** On the element, and as its default (a new chant's address puts the speed back to the default). The pitch stays. */
+  private applyRate() {
+    const el = this.el as HTMLAudioElement & { webkitPreservesPitch?: boolean };
+    el.preservesPitch = true;
+    el.webkitPreservesPitch = true; // (older Safari)
+    el.defaultPlaybackRate = this.rate;
+    el.playbackRate = this.rate;
   }
 
   async init() {
@@ -124,6 +146,7 @@ export class ChantPlayer {
     this.route();
     this.index = (i + this.tracks.length) % this.tracks.length;
     this.el.src = audioUrl('chants', this.tracks[this.index]);
+    this.applyRate();
     this.tried = new Set([this.el.src]);
     this.wanted = true;
     this.level = settings.chantVolume;

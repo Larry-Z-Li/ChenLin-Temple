@@ -4,6 +4,7 @@ import { nameBoard } from '../buildings/signs';
 import * as THREE from 'three';
 import type { Anim } from '../../../shared/protocol';
 import { box, mat } from '../buildings/materials';
+import { cap } from '../config/devCaps';
 import { POND, WATER_TABLES } from '../config/layout';
 import { THEME } from '../config/theme';
 import { pour as pourSound } from '../audio/sfx';
@@ -264,7 +265,7 @@ export class WaterTable {
     this.table = tables[0];
     tables.forEach((table, i) => ctx.interactions.add({
       id: `water-table-${i}`, x: table.stand.x, z: table.stand.z, radius: 1.4,
-      prompt: () => (this.active ? null : !account.current ? { text: t('account.needed'), busy: true } : this.offerings.water >= WATER_CARRY_MAX ? { text: t('prompt.carryingWater'), busy: true } : { text: t('prompt.drawWater') }),
+      prompt: () => (this.active ? null : !account.current ? { text: t('account.needed'), busy: true } : this.offerings.water >= cap(WATER_CARRY_MAX) ? { text: t('prompt.carryingWater'), busy: true } : { text: t('prompt.drawWater') }),
       onInteract: () => this.start(i),
     }));
     hud.onPourWater = () => {
@@ -298,7 +299,7 @@ export class WaterTable {
 
   private start(i: number) {
     const p = this.player;
-    if (this.active || p.mode !== 'free' || this.offerings.water >= WATER_CARRY_MAX) return;
+    if (this.active || p.mode !== 'free' || this.offerings.water >= cap(WATER_CARRY_MAX)) return;
     if (this.tableBowlOut) (this.table.bowls.setMatrixAt(Math.floor(BOWLS / 2), this.table.at[Math.floor(BOWLS / 2)]), (this.table.bowls.instanceMatrix.needsUpdate = true), (this.tableBowlOut = false));
     this.table = this.tables[i];
     this.hidden.makeScale(0, 0, 0).copyPosition(this.table.at[Math.floor(BOWLS / 2)]);

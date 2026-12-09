@@ -205,6 +205,17 @@ export const account = {
     })();
     return refreshing;
   },
+  /** The game's socket keeps coming in as a guest's though this page is signed in: ask the server again. Signed out
+   * there (another tab signed out, a password reset): signed out here too, so the page says so instead of acting signed in. */
+  async recheck() {
+    if (!current) return;
+    const r = await api('GET', '/api/auth/me');
+    if (r.status !== 200 || !current || r.data.account) return;
+    clearTimeout(timer);
+    timer = 0;
+    current = null;
+    emit('out');
+  },
   async signIn(email: string, password: string) {
     return finish(await api('POST', '/api/auth/login', { email, password }));
   },

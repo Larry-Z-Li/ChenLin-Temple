@@ -61,28 +61,49 @@ const S = 2048, C = S / 2;
 /** Chart pixel → canvas, the mansions' ring at about 0.76 of the way out (the figures beyond it). */
 const toCanvas = ([x, y]: [number, number]): [number, number] => [C + ((x - CHART_CENTRE[0]) / CHART_R) * 0.76 * C, C + ((y - CHART_CENTRE[1]) / CHART_R) * 0.76 * C];
 
+/** The chart picture: the Four Symbols (the mansions' lines and stars are drawn on the dome itself: see buildSkyChart). */
 function drawChart(c: HTMLCanvasElement, images: HTMLImageElement[]) {
   const g = c.getContext('2d')!;
   g.fillStyle = '#000';
   g.fillRect(0, 0, S, S);
   drawSymbols(g, images);
-  // the lines joining each mansion's stars (the stars themselves are points: see twinkleStars)
-  g.lineCap = 'round';
-  for (const m of Object.values(MANSIONS)) {
-    const p = m.pts.map(toCanvas);
-    const lines = m.lines ?? p.slice(1).map((_, i) => [i, i + 1] as [number, number]).concat(m.loop ? [[p.length - 1, 0]] : []);
-    g.strokeStyle = 'rgba(255,220,150,0.26)';
-    g.lineWidth = 2.2;
-    g.shadowColor = 'rgba(255,200,110,0.5)';
-    g.shadowBlur = 4;
-    g.beginPath();
-    for (const [i, j] of lines) {
-      g.moveTo(...p[i]);
-      g.lineTo(...p[j]);
-    }
-    g.stroke();
-  }
 }
+/** Each mansion's pairs of stars joined by a line (its own, or each to the next, and round if it's a loop). */
+const linesOf = (m: Group) => m.lines ?? m.pts.slice(1).map((_, i) => [i, i + 1] as [number, number]).concat(m.loop ? [[m.pts.length - 1, 0]] : []);
+
+/**
+ * The mansions' lines, on the dome: soft glowing ribbons a fixed width on screen (so as sharp on a phone as on a
+ * computer, and no picture to hold), each running right up to its stars. One draw.
+ */
+const LINE_VERT = /* glsl */ `
+  attribute vec3 aOther; attribute float aSide;
+  uniform float uPx, uHalf; uniform vec2 uRes;
+  varying float vSide;
+  void main() {
+    vec4 a = projectionMatrix * modelViewMatrix * vec4(position, 1.0), b = projectionMatrix * modelViewMatrix * vec4(aOther, 1.0);
+    vSide = aSide;
+    if (a.w <= 0.0 || b.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // (an end behind you: off the screen anyway)
+    vec2 d = (b.xy / b.w - a.xy / a.w) * uRes;
+    // (the same way along it from either end, so its two ends agree which side is which: from each end its own way, the
+    // far end's sides came out swapped, and the bright thread ran from one star's middle out to an edge, jumped across,
+    // and back in to the other's: "cracked")
+    if (d.x < 0.0 || (d.x == 0.0 && d.y < 0.0)) d = -d;
+    vec2 n = length(d) > 1e-4 ? vec2(-d.y, d.x) / length(d) : vec2(0.0);
+    a.xy += n * aSide * uHalf * uPx * 2.0 / uRes * a.w;
+    a.z = a.w * 0.99999; // (at the sky's distance)
+    gl_Position = a;
+  }`;
+const LINE_FRAG = /* glsl */ `
+  uniform vec3 uColor; uniform float uOpacity;
+  varying float vSide;
+  void main() {
+    float x = abs(vSide);
+    // (a soft gold glow, fading to nothing at its edges: asked, as they'd looked; a thin bright thread in a faint glow, as
+    // drawn once its sides agreed, read as another line altogether)
+    float a = (exp(-x * x * 3.0) * 0.6 + exp(-x * x * 1.2) * 0.4) * (1.0 - x * x);
+    gl_FragColor = vec4(uColor, a * uOpacity);
+    #include <colorspace_fragment>
+  }`;
 
 /**
  * The Four Symbols, from a traditional star-chart print (cleaned to line art, assets/sky/*.png), tinted
@@ -117,7 +138,7 @@ function drawSymbols(g: CanvasRenderingContext2D, images: HTMLImageElement[]) {
     if (sym.turn) g.rotate(Math.PI);
     g.shadowColor = sym.colour;
     g.shadowBlur = 10;
-    g.globalAlpha = 0.3;
+    g.globalAlpha = 0.42; // (0.3 before: asked, the constellations more visible)
     g.drawImage(tint, -w / 2, -h / 2, w, h);
     g.restore();
   });
@@ -217,12 +238,37 @@ export function buildSkyChart(scene: THREE.Object3D) {
     for (const pt of m.pts) {
       const [px, py] = toCanvas(pt), dx = (px / S - 0.5) * 2, dy = (py / S - 0.5) * 2, r = Math.hypot(dx, dy) || 1e-6, th = r * phiMax;
       sPos.push(R * Math.sin(th) * (-dx / r), R * Math.cos(th), R * Math.sin(th) * (dy / r));
-      const b = 0.62 + Math.random() * 0.2;
+      const b = 0.86 + Math.random() * 0.14; // (0.62–0.82 before, and a size smaller: asked, the constellations more visible)
       tint.push(b, b * 0.9, b * 0.7);
-      size.push(5.5 + Math.random() * 2);
+      size.push(6.8 + Math.random() * 2);
     }
   const mansionStars = twinkleStars(sPos, tint, size, 0.26, 0.85); // these glisten
   scene.add(mansionStars.pts);
+  // their lines (see LINE_VERT): each pair of stars, joined right up to them (they stopped 0.32° short of each star, so it
+  // stood clear: asked, joined)
+  const dome = (pt: [number, number]) => {
+    const [px, py] = toCanvas(pt), dx = (px / S - 0.5) * 2, dy = (py / S - 0.5) * 2, r = Math.hypot(dx, dy) || 1e-6, th = r * phiMax;
+    return new THREE.Vector3(R * Math.sin(th) * (-dx / r), R * Math.cos(th), R * Math.sin(th) * (dy / r));
+  };
+  const lPos: number[] = [], lOther: number[] = [], lSide: number[] = [], lIdx: number[] = [];
+  for (const m of Object.values(MANSIONS))
+    for (const [i, j] of linesOf(m)) {
+      const a2 = dome(m.pts[i]), b2 = dome(m.pts[j]), k = lPos.length / 3;
+      for (const [p, o, side] of [[a2, b2, -1], [a2, b2, 1], [b2, a2, 1], [b2, a2, -1]] as const) lPos.push(p.x, p.y, p.z), lOther.push(o.x, o.y, o.z), lSide.push(side);
+      lIdx.push(k, k + 1, k + 2, k, k + 2, k + 3); // (its corners round: a−, a+, b+, b−)
+    }
+  const lGeo = new THREE.BufferGeometry();
+  lGeo.setAttribute('position', new THREE.Float32BufferAttribute(lPos, 3));
+  lGeo.setAttribute('aOther', new THREE.Float32BufferAttribute(lOther, 3));
+  lGeo.setAttribute('aSide', new THREE.Float32BufferAttribute(lSide, 1));
+  lGeo.setIndex(lIdx);
+  const lineU = { uPx: SKY_PX, uHalf: { value: 3.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uColor: { value: new THREE.Color(1, 0.8, 0.5) }, uOpacity: { value: 0 } };
+  const lineMat = new THREE.ShaderMaterial({ uniforms: lineU, vertexShader: LINE_VERT, fragmentShader: LINE_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+  const mansionLines = new THREE.Mesh(lGeo, lineMat);
+  mansionLines.frustumCulled = false;
+  mansionLines.renderOrder = -0.45;
+  mansionLines.onBeforeRender = (r) => void r.getDrawingBufferSize(lineU.uRes.value);
+  scene.add(mansionLines);
   const mat = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.BackSide });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
@@ -231,7 +277,8 @@ export function buildSkyChart(scene: THREE.Object3D) {
   return {
     update: (night: number, time: number) => {
       mat.opacity = night;
-      mesh.visible = night > 0.01;
+      mesh.visible = mansionLines.visible = night > 0.01;
+      lineU.uOpacity.value = 0.36 * night; // (the lines in the picture were 0.26: asked, the constellations more visible; 0.62 with the thin thread, the soft glow 1.7 times its light at that: "too bright")
       mansionStars.update(night, time);
     },
   };

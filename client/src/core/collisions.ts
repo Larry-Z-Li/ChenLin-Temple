@@ -4,8 +4,8 @@
 // (`plant`: a tree's trunk: solid, but not a structure; see `away`)
 // (`y0`…`y1`: a layer's, up on a deck or a stair over other ground (Ground.addSurface's `layer`): it stands only at those
 // heights; and someone up on a layer meets only those, not the ground's below)
-interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean; plant?: boolean; stamp?: number; y0?: number; y1?: number }
-interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean; plant?: boolean; stamp?: number; y0?: number; y1?: number }
+interface Box { kind: 'box'; minX: number; maxX: number; minZ: number; maxZ: number; sky?: boolean; plant?: boolean; gate?: boolean; stamp?: number; y0?: number; y1?: number }
+interface Circle { kind: 'circle'; x: number; z: number; r: number; sky?: boolean; plant?: boolean; gate?: boolean; stamp?: number; y0?: number; y1?: number }
 const SKY_Y = 200;
 type Collider = Box | Circle;
 
@@ -43,6 +43,13 @@ export class CollisionWorld {
     this.insert({ kind: 'circle', x, z, r, sky, plant, y0: band?.[0], y1: band?.[1] }, x - r, x + r, z - r, z + r);
   }
 
+  /** Gates (a circle each) stand for everyone but the test names (`openGates`): the cliff temple's barrier, while it's being built. */
+  addGate(x: number, z: number, r: number) {
+    this.insert({ kind: 'circle', x, z, r, gate: true }, x - r, x + r, z - r, z + r);
+  }
+  /** Set on joining as "flytest" (game.ts): its gates let you through. */
+  openGates = false;
+
   /**
    * Whether a circle of `radius` at (x, z) (on the valley floor) reaches into any structure (trees don't count), and if
    * so the way out of it: a unit vector, away from all it touches together, the deeper the more. Null if it's clear.
@@ -53,7 +60,7 @@ export class CollisionWorld {
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
         for (const c of this.grid.get(this.key(gx + dx, gz + dz)) ?? []) {
-          if (c.stamp === q || c.sky || c.plant || c.y0 !== undefined) continue; // (a layer's: up in the air)
+          if (c.stamp === q || c.sky || c.plant || c.y0 !== undefined || (c.gate && this.openGates)) continue; // (a layer's: up in the air)
           c.stamp = q;
           let px: number, pz: number, reach: number;
           if (c.kind === 'circle') [px, pz, reach] = [c.x, c.z, c.r + radius];
@@ -88,6 +95,7 @@ export class CollisionWorld {
             if (c.stamp === q) continue;
             c.stamp = q;
             if (!!c.sky !== sky) continue;
+            if (c.gate && this.openGates) continue;
             if (c.y0 !== undefined ? p.y === undefined || p.y < c.y0 || p.y > c.y1! : onLayer) continue;
             if (c.kind === 'circle') {
               const ddx = p.x - c.x, ddz = p.z - c.z;

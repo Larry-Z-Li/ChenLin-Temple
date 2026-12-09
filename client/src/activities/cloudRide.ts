@@ -3,6 +3,7 @@ import { whoosh } from '../audio/sfx';
 import type { TravelSpot } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { clamp, dampAngle } from '../core/math';
+import { setFlight } from '../core/interiorCull';
 import { glowTexture } from '../core/textures';
 import type { CameraRig } from '../player/cameraRig';
 import type { LocalPlayer } from '../player/localPlayer';
@@ -74,6 +75,7 @@ export class CloudRide {
     this.duration = clamp((dist + 2 * lift) / 42, 3, 7.5);
     this.heading = dist > 0.5 ? Math.atan2(-(to.x - from.x), -(to.z - from.z)) : this.player.yaw;
     this.dest = dest;
+    setFlight({ ...dest, y: to.y - FEET }); // (the halls flown over left bare, the one landed at drawn and sent ahead: core/interiorCull.ts)
     this.riding = true;
     this.t = 0;
     this.player.mode = 'riding';
@@ -88,6 +90,7 @@ export class CloudRide {
   private arrive() {
     const d = this.dest!;
     this.riding = false;
+    setFlight(null);
     this.player.avatar.setCloud(false);
     this.player.pos.set(d.x, this.ctx.ground.heightAt(d.x, d.z), d.z);
     this.player.yaw = d.yaw;

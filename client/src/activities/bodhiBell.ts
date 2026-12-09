@@ -8,6 +8,7 @@ import { BODHI_BELL } from '../config/layout';
 import { THEME } from '../config/theme';
 import type { Instrument, WorldContext } from '../core/context';
 import { surface } from '../buildings/surfaces';
+import { glowTexture } from '../core/textures';
 
 const IN = 1.6; // camera flies over
 /** The bell's height, rim to the top of its hook (m; it was 1.92), and how much wider than true to that it's drawn (a little, so its textures don't look stretched). */
@@ -16,14 +17,37 @@ const BELL_H = 2.3, WIDER = 1.15;
 const STRIKE = BELL_H * (0.55 / 1.92);
 /** The lathe bell (made 1.92 m tall) scaled to that size. */
 const GROW = BELL_H / 1.92;
-const APPEAR = [1.2, 2.5] as const; // a bodhisattva rises on clouds above the bell…
-const RAISE = [2.5, 3.0] as const; // …lifts a hand toward the log…
-const PULL = [2.8, 3.9] as const; // …which draws back as if pulled…
-const HIT = 4.2; // …and swings into the bell as the hand sweeps down
-const TO_LANTERN = 7.2; // camera crosses to your lantern's wall…
+// (one thing after another, asked: the camera there first, then she fades in, strikes, fades out; only then does it go)
+const APPEAR = [1.8, 3.2] as const; // Marici rises on clouds above the bell, the camera there…
+const RAISE = [3.9, 4.4] as const; // …(the stand-in lifts a hand toward the log)…
+const PULL = [4.2, 5.3] as const; // …a second after she's there (asked), the log draws back with her staff…
+const HIT = 5.6; // …and swings into the bell
+const FADE_OUT = [HIT + 4, HIT + 5.3] as const; // she stays four seconds after the strike (asked), then fades as the bell rings on…
+const TO_LANTERN = FADE_OUT[1] + 0.2; // …and when she's gone the camera crosses to your lantern's wall (or comes home)…
 const MOVE = 1.8;
-const BACK = 10.4; // …the lantern shakes, then the camera comes home
-const END = 12;
+const BACK = TO_LANTERN + MOVE + 1.4; // …the lantern shakes, then the camera comes home
+const END = BACK + 1.6;
+
+/**
+ * 摩利支天 over the bell (her statue's light copy, marici.lod.glb): standing on her lotus on the clouds, this tall (m).
+ * Her first right hand, the staff in it, is cut from the rest as the model comes and turned at the elbow with the log:
+ * drawn back as it draws back, swung in as it strikes. The cut, in the model's own frame (x across, her right −x; y up;
+ * z out of her front), found on the model in Blender: the hand, staff and ribbons above the sleeve's rim, the forearm
+ * rising out of the sleeve, and the staff's lower end in front of it; the pivot where the forearm enters the sleeve.
+ */
+const MARICI_H = 3.6; // (2.8 till asked bigger)
+/** How solid she is (asked: 70%; the sky and her glow show through the rest). */
+const MARICI_OPACITY = 0.7;
+const STAFF_ARM: [lo: [number, number, number], hi: [number, number, number]][] = [
+  [[-0.47, 0.505, -0.07], [-0.265, 1.0, 0.2]],
+  [[-0.375, 0.435, -0.08], [-0.29, 0.505, 0.06]],
+  [[-0.347, 0.27, 0.01], [-0.297, 0.435, 0.2]],
+];
+const ELBOW = new THREE.Vector3(-0.345, 0.44, -0.04);
+/** The staff's turn for the log's (−: drawn back from the bell): the same way, half as far again (asked: more of a swing),
+ * and on through upright toward the bell as it strikes (STAFF_THROUGH, rad), coming back as the bell rings on. */
+const STAFF_K = 1.5, STAFF_THROUGH = 0.4;
+const inStaffArm = (x: number, y: number, z: number) => STAFF_ARM.some(([lo, hi]) => x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2]);
 
 /** Where the camera looks when it visits your new lantern, and how to make that lantern shake. */
 export interface LanternShot {
@@ -34,6 +58,18 @@ export interface LanternShot {
 /** Rung by walking up to it: the log is drawn back for CHARGE_S, then swings in and strikes at BELL_HIT_S (s). */
 const CHARGE_S = 0.75;
 export const BELL_HIT_S = CHARGE_S + 0.3;
+/** A packed attribute (whole numbers, or interleaved) as plain floats. */
+const unpacked = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
+  const n = a.count, k = a.itemSize, out = new Float32Array(n * k), get = [a.getX, a.getY, a.getZ, a.getW];
+  for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) out[i * k + c] = get[c].call(a, i);
+  return new THREE.BufferAttribute(out, k);
+};
+/** The materials under `o` (each once). */
+const collectMaterials = (o: THREE.Object3D) => {
+  const out = new Set<THREE.Material>();
+  o.traverse((x) => { const m = (x as THREE.Mesh).material; if (m) for (const one of Array.isArray(m) ? m : [m]) out.add(one); });
+  return [...out];
+};
 const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /**
@@ -68,6 +104,19 @@ export class BodhiBell {
   /** The bodhisattva's right arm (toward the log), pivoting at the shoulder. */
   private arm = new THREE.Group();
   private ghostMats: THREE.Material[] = [];
+  /** The drawn stand-in, till Marici's model has come (or if it doesn't). */
+  private placeholder: THREE.Group | null = null;
+  /** Her glow round her (a shell a little larger than she is, lit at its rims), faded in and out with her. */
+  private shell = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(0xffd27a) }, fade: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vV;
+      void main() { vec4 mv = modelViewMatrix * vec4(position + normal * 0.016, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: /* glsl */ `uniform vec3 color; uniform float fade; varying vec3 vN; varying vec3 vV;
+      void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(color * (0.05 + 0.6 * f * f), fade); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  /** Marici's first right forearm with the staff, turning at the elbow with the log. */
+  private staff: THREE.Group | null = null;
 
   constructor(ctx: WorldContext) {
     const { x, z, yaw } = BODHI_BELL;
@@ -203,6 +252,7 @@ export class BodhiBell {
     // ---- The apparition above the roof (a placeholder polygon figure until a real model is made) ----
     this.buildApparition(H + 2.4);
     root.add(this.apparition);
+    this.loadMarici();
 
     // The camera's view: in front of the frame, far enough back to see the bell and the clouds above.
     root.updateWorldMatrix(true, false);
@@ -312,6 +362,94 @@ export class BodhiBell {
     b.add(mesh(new THREE.CircleGeometry(1.15, 24).scale(0.85, 1.3, 1), ghost(0xffe6a8, 0.22, 1.2), 0, 1.35, -0.32));
     a.add(b);
     a.visible = false;
+    this.placeholder = b;
+  }
+
+  /**
+   * Marici in the stand-in's place, on its clouds: her model's light copy, her staff arm cut from it (STAFF_ARM) and
+   * hung at the elbow. Her own copy, not the hall statue's (a phone lets a statue's geometry go once it's on the chip).
+   * Lit a little from within, faded in and out with the clouds.
+   */
+  private loadMarici() {
+    const url = assetUrl('models', 'marici.lod.glb');
+    const arrived = (g: GLTF) => {
+      g.scene.updateMatrixWorld(true);
+      const body = new THREE.Group(), staff = new THREE.Group(), box3 = new THREE.Box3();
+      staff.position.copy(ELBOW);
+      body.add(staff);
+      g.scene.traverse((o) => {
+        const src = o as THREE.Mesh;
+        if (!src.isMesh || Array.isArray(src.material)) return;
+        // (in the model's own frame, where the cut was found: its points come packed as whole numbers, scaled by the
+        // node (meshopt), so they're unpacked to plain ones first; moved in place, packed, they all went to nothing)
+        const geo = src.geometry.clone();
+        for (const name of ['position', 'normal', 'tangent']) {
+          const at = geo.getAttribute(name);
+          if (at && !(at.array instanceof Float32Array && !(at as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute)) geo.setAttribute(name, unpacked(at));
+        }
+        geo.applyMatrix4(src.matrixWorld);
+        geo.computeBoundingBox();
+        box3.union(geo.boundingBox!);
+        const pos = geo.getAttribute('position'), index = geo.index, n = index ? index.count : pos.count;
+        const at = (i: number) => (index ? index.getX(i) : i), armIdx: number[] = [], bodyIdx: number[] = [];
+        for (let i = 0; i < n; i += 3) {
+          const a = at(i), b = at(i + 1), c = at(i + 2);
+          const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, cy = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3, cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+          (inStaffArm(cx, cy, cz) ? armIdx : bodyIdx).push(a, b, c);
+        }
+        const m = (src.material as THREE.MeshStandardMaterial).clone();
+        m.transparent = true;
+        if (m.emissive) m.emissive.set(0xffe9c8), (m.emissiveMap = m.map), (m.emissiveIntensity = 0.4); // (a light from within, her own colours: asked to glow more, then twice not so bright)
+        m.userData.base = MARICI_OPACITY;
+        this.ghostMats.push(m);
+        // (seen through, but only her nearest surface: her depth laid down first, unseen, then her colour over it, so
+        // her back arms and her inside don't show through her front)
+        const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
+        // (the two parts share the one set of points: each only its own triangles)
+        const part = (idx: number[]) => {
+          const p = new THREE.BufferGeometry();
+          for (const k in geo.attributes) p.setAttribute(k, geo.attributes[k]);
+          p.setIndex(pos.count > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+          p.computeBoundingSphere();
+          const both = new THREE.Group(), depth = new THREE.Mesh(p, depthOnly), colour = new THREE.Mesh(p, m);
+          depth.renderOrder = 1, colour.renderOrder = 2; // (after the clouds and her aura: they show through her; the clouds she stands in hide her feet)
+          both.add(depth, colour);
+          if (p.getAttribute('normal')) {
+            const glow = new THREE.Mesh(p, this.shell); // (her glow: a hair outside her, brightest at her edges)
+            glow.renderOrder = 3;
+            both.add(glow);
+          }
+          return both;
+        };
+        if (bodyIdx.length) body.add(part(bodyIdx));
+        if (armIdx.length) {
+          const arm = part(armIdx);
+          arm.position.copy(ELBOW).negate(); // (turned about the elbow)
+          staff.add(arm);
+        }
+      });
+      if (box3.isEmpty()) return;
+      const k = MARICI_H / Math.max(box3.max.y - box3.min.y, 1e-3), c = box3.getCenter(new THREE.Vector3());
+      body.scale.setScalar(k);
+      body.position.set(-c.x * k, 0.05 - box3.min.y * k, -c.z * k); // (standing a little into the clouds: her lotus in them, asked)
+      this.apparition.add(body);
+      // her glow: a soft gold light round her, behind her (faded in and out with her)
+      const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffdf9a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      aura.scale.set(MARICI_H * 2.8, MARICI_H * 3.0, 1); // (wide: asked for more of it, less bright)
+      aura.position.set(0, 0.05 + MARICI_H * 0.55, -0.4);
+      aura.material.userData.base = 0.32; // (as wide, fainter: still too bright at 0.55)
+      this.ghostMats.push(aura.material);
+      this.apparition.add(aura);
+      this.placeholder?.removeFromParent();
+      const old = new Set(this.placeholder ? collectMaterials(this.placeholder) : []);
+      this.ghostMats = this.ghostMats.filter((m) => !old.has(m)); // (the stand-in's own: no longer faded)
+      this.placeholder = null;
+      this.staff = staff;
+    };
+    modelLoader().load(url, arrived, undefined, () => {
+      const own = ownServerUrl(url);
+      if (own) modelLoader().load(own, arrived, undefined, (e) => console.warn('[bell] could not load marici.lod.glb', e));
+    }); // (not come: the stand-in rings it)
   }
 
   /** The right arm through the strike: resting, raised out toward the log, swept down as it swings. */
@@ -346,13 +484,19 @@ export class BodhiBell {
       (this.wave.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - s / 1.8);
     }
     // The apparition fades in rising, hovers, and fades as the camera leaves.
-    const fade = t < APPEAR[0] ? 0 : t < APPEAR[1] ? ease((t - APPEAR[0]) / (APPEAR[1] - APPEAR[0])) : 1 - ease((t - TO_LANTERN) / 1.2);
+    const fade = t < APPEAR[0] ? 0 : t < APPEAR[1] ? ease((t - APPEAR[0]) / (APPEAR[1] - APPEAR[0])) : 1 - ease((t - FADE_OUT[0]) / (FADE_OUT[1] - FADE_OUT[0]));
     this.apparition.visible = fade > 0.01;
     this.arm.rotation.z = this.armPose(t);
+    if (this.staff) {
+      // her staff with the log: back as it draws back, in as it strikes, and on past upright toward the bell, back again
+      const h = t - HIT, through = h > 0 ? Math.sin((Math.min(1, h / 0.22) * Math.PI) / 2) * Math.exp(-h * 1.4) : 0;
+      this.staff.rotation.z = -STAFF_K * a - STAFF_THROUGH * through;
+    }
     if (this.apparition.visible) {
       this.apparition.position.y = this.apparition.userData.y0 + (1 - fade) * -0.8 + Math.sin(t * 1.3) * 0.08;
       this.apparition.rotation.y = Math.sin(t * 0.4) * 0.08;
       for (const m of this.ghostMats) m.opacity = m.userData.base * fade;
+      this.shell.uniforms.fade.value = fade;
     }
     if (this.shot && !this.shook && t >= TO_LANTERN + MOVE) {
       this.shook = true;

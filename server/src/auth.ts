@@ -1068,12 +1068,16 @@ export function createAuth(opts: AuthOptions) {
       if (!tokenOf(req)) return null;
       if (req.headers.origin && !sameOrigin(req)) return null; // another site's page: it gets a guest socket
       if (!allow(`upgrade-ip:${opts.ipOf(req)}`, LOOKUPS_PER_IP_MIN)) return null;
-      try {
-        const s = await sessionOf(req);
-        return s ? { account: toPublic(s.account), sessHash: s.sessHash } : null;
-      } catch (e) {
-        console.warn('[auth] session lookup for a socket failed:', (e as Error).message);
-        return null;
+      // (the store failing a moment: asked once more, or the socket is a guest's while its page shows the account)
+      for (let tries = 1; ; tries++) {
+        try {
+          const s = await sessionOf(req);
+          return s ? { account: toPublic(s.account), sessHash: s.sessHash } : null;
+        } catch (e) {
+          if (tries < 2 && !(e instanceof HttpError)) { await new Promise((r) => setTimeout(r, 400)); continue; }
+          console.warn('[auth] session lookup for a socket failed:', (e as Error).message);
+          return null;
+        }
       }
     },
   };

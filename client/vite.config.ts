@@ -6,6 +6,17 @@ import { assetHashes, basisKey } from '../scripts/assetHashes.mjs';
 import { largestPictures, PHONE_CAPS, trimGlb } from '../scripts/phoneModels.mjs';
 import { defineConfig, type Plugin } from 'vite';
 
+/**
+ * Local dev only: a file saved no longer reloads the game (asked: you lost your place, flown out to look at something,
+ * on every edit). The cliff temple's two files swap their buildings in live (cliffTemple.ts hotSwap); anything else
+ * waits for a reload, which puts you back where you stood (game.ts, ui/resume.ts). TEMPLE_HMR=1 npm run dev for Vite's
+ * usual reload on every save.
+ */
+const LIVE = /\/src\/world\/cliffTemple(Dzong)?\.ts$/;
+function noAutoReload(): Plugin {
+  return { name: 'no-auto-reload', apply: 'serve', handleHotUpdate: (c) => (process.env.TEMPLE_HMR || LIVE.test(c.file) ? undefined : []) };
+}
+
 /** Write dist/build-id so the server can advertise the same id the client was built with. */
 function emitBuildId(buildId: string): Plugin {
   return {
@@ -99,7 +110,7 @@ export default defineConfig(({ command }) => {
       },
     },
     build: { target: ['es2022', 'safari15'], chunkSizeWarningLimit: 1200 }, // (safari15: syntax older iPhones can't read, lowered or left to fail only where it runs, not the whole game at its loading: a lookbehind in a regex stopped iOS 16.3 dead)
-    plugins: [emitBuildId(buildId), cdnPreloads(cdn, hashes), phoneModels(), mockSave()],
+    plugins: [emitBuildId(buildId), cdnPreloads(cdn, hashes), phoneModels(), mockSave(), noAutoReload()],
     // On Render the build knows its repo and commit: the big files (statue models, chants) are then fetched from jsDelivr,
     // the free CDN for public GitHub repos, pinned to this very commit, instead of using up the server's bandwidth.
     // Elsewhere (npm run dev) it's empty and everything comes from our own server.

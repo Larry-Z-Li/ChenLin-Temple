@@ -105,13 +105,49 @@ export function assignInteriors(scene: THREE.Scene, skip: Set<THREE.Object3D>) {
   return n;
 }
 
+/** Is the hall's inside drawn with the camera at `p`: near it (on the map: its height doesn't count), or seeing in at a doorway. */
+function seenFrom(z: (typeof zones)[number], p: THREE.Vector3, scale: number) {
+  const d = NEAR * scale * z.reach, dx = Math.max(0, Math.abs(p.x - z.x) - z.ex), dz = Math.max(0, Math.abs(p.z - z.z) - z.ez);
+  return dx * dx + dz * dz < d * d || viewInto(z.layer, p);
+}
+/**
+ * On the cloud (fast travel, the flight in): what its rider will see on landing. The halls flown over on the way have
+ * their insides left out: from up there only their roofs show, yet within reach of each (on the map) its altar, statues
+ * and paintings were drawn and fetched, hall after hall, all the way across. The halls seen from where it lands have
+ * theirs drawn from the start, and sent to the graphics chip on the way (GradualReveal.warm): there on arrival, not
+ * all arriving at once then. null on foot.
+ */
+let flight: { eye: THREE.Vector3; yaw: number; on: boolean[] } | null = null;
+let lastScale = 2;
+/** While the camera is lower than this over a hall's walls' top, the take-off's first moment, its inside stays as it was. */
+const LOW_M = 6;
+/** The cloud sets off for (x, z), the ground there at `y`, to stand facing `yaw` (null: landed). */
+export function setFlight(dest: { x: number; y: number; z: number; yaw: number } | null) {
+  if (!dest) return void (flight = null);
+  // (the camera on landing: behind the rider, a little above: player/cameraRig.ts, at walking distance)
+  const eye = new THREE.Vector3(dest.x + Math.sin(dest.yaw) * 6, dest.y + 3.2, dest.z + Math.cos(dest.yaw) * 6), on: boolean[] = [];
+  for (const z of zones) on[z.layer] = seenFrom(z, eye, lastScale);
+  flight = { eye, yaw: dest.yaw, on };
+}
+/** On the cloud: where the camera will be on landing, and which way it will look (null on foot). */
+export const flightView = () => flight;
+/** On the cloud: is this hall's inside (its layer) seen from where it lands? null on foot. */
+export const flightShows = (layer: number) => (flight ? flight.on[layer] === true : null);
+/** On the cloud: the layers to draw ahead. The plain one (the lights are on it: the same lights, so the same shaders as the screen's) and the insides seen from the landing, with their halls' outsides. */
+export function flightLayers() {
+  let m = 1;
+  if (flight) for (const z of zones) if (flight.on[z.layer]) m |= (1 << z.layer) | (1 << (NEAR_BASE + z.layer));
+  return m;
+}
+
 /** Each frame: show the interiors of halls the camera is near or inside, or sees into through a doorway. `scale` widens the distance. */
 export function updateInteriors(camera: THREE.Camera, scale: number) {
   const p = camera.position;
   camPos.copy(p);
+  lastScale = scale;
   for (const z of zones) {
-    const d = NEAR * scale * z.reach, dx = Math.max(0, Math.abs(p.x - z.x) - z.ex), dz = Math.max(0, Math.abs(p.z - z.z) - z.ez);
-    const on = dx * dx + dz * dz < d * d || viewInto(z.layer, p);
+    let on = seenFrom(z, p, scale);
+    if (flight) on = flight.on[z.layer] || (on && p.y < z.top + LOW_M); // (on the cloud: those seen from the landing; one by the take-off only till the camera's up past its roof)
     shown[z.layer] = on;
     if (on) camera.layers.enable(z.layer);
     else camera.layers.disable(z.layer);

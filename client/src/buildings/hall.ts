@@ -532,7 +532,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   if (def.seats > 0) {
     const block = buildCushions(ctx, g, def, hx, F, tableZ + (wideAltar || def.width > 24 ? 2.6 : 3.6), front - T / 2); // one-deity gate halls: a metre more before the altar
     if (!isShrine) {
-      furnishHall(ctx, g, { def, hx, hz, hw, F, H, front, back, frontInner: front - T / 2, altarX, altarZ, altarW, tableZ, tableLen, thangkaZs, frontThangkaX }, block);
+      furnishHall(ctx, g, { def, hx, hz, hw, F, H, front, back, frontInner: front - T / 2, altarX, altarZ, altarW, tableZ, tableLen, thangkaZs, frontThangkaX, models }, block);
     }
   }
 
@@ -743,8 +743,8 @@ function paintedCeiling(file: string, aspect: number) {
   const img = new Image();
   img.crossOrigin = 'anonymous'; // (from the CDN: allowed into the canvas)
   img.onload = () => {
-    // (a gold line and a thin cream one round it as on the painting: its own border was cut off at the foot of the
-    // photo, so the file is cropped to inside it)
+    // (a gold line and a thin cream one round it, outside the painting's own red mount: the 時輪殿's is the whole
+    // painting, its mount and corners in, given 2026-12-08)
     const dw = (dh * img.naturalWidth) / Math.max(1, img.naturalHeight), x = (W - dw) / 2;
     ground(dw);
     g.fillStyle = gold;
