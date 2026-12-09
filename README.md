@@ -116,7 +116,7 @@ Render builds from `main` (`render.yaml`, Starter plan). Settings live in Render
 
 **A big crowd.** Each person is sent only the 40 nearest within 80 m, in a compact binary form; the rest of the temple comes every 2 s as map dots and the headcount (`shared/view.ts`). The server logs a `[load]` line every minute: people, what it sends (KB/s), how long its 10-a-second tick takes (it has 100 ms) and memory. To try a crowd against a server on your own machine: `cd server && PORT=8899 MAX_CONN_PER_IP=5000 LOAD_LOG_S=10 DATA_DIR=/tmp/temple-load npx tsx src/index.ts`, then `node scripts/loadtest.mjs 250 60` (spread over the worlds) (it refuses anything but localhost).
 
-Assets (models, chants, textures, sky, sounds) are served from Cloudflare R2 at `assets.chenlin9.com`, each under its content fingerprint, falling back to the game server if one is missing. On push to `main` that touches `client/public/assets` (or via Actions → **Upload assets to R2**), GitHub Actions runs `node scripts/upload-assets.mjs` using repo secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. You can still run that script locally with the same env vars.
+Assets (models, chants, textures, sky, sounds) are served from Cloudflare R2 at `assets.chenlin9.com`, each under its content fingerprint, falling back to the game server if one is missing. On push to `main` that touches `client/public/assets` (or the upload scripts / `basis/`), GitHub Actions runs `node scripts/upload-assets.mjs` using repo secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Merges that don't change those paths skip the job. You can still run that script locally with the same env vars.
 
 ## Roadmap
 
