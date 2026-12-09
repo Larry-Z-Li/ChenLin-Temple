@@ -1239,7 +1239,9 @@ export const TRAVEL_SPOTS: TravelSpot[] = [
   // (the first prayer-flag hut, north of the plaza: landing in front of its table, facing it)
   { key: 'flags', nameKey: 'lectern.flags.title', at: FLAG_TABLES[0], arrive: { x: FLAG_TABLES[0].x + Math.sin(FLAG_TABLES[0].yaw) * 3.5, z: FLAG_TABLES[0].z + Math.cos(FLAG_TABLES[0].yaw) * 3.5, yaw: FLAG_TABLES[0].yaw } },
   // (landing in it, where its walks cross nearest its middle, looking north up the walk: asked, it landed out on the lawn west of the flower garden, the map's ring 40 m off)
-  { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD_TREES), arrive: { x: ORCHARD.walksX[0], z: ORCHARD.walksZ[0], yaw: 0 } },
+  // (landing on the way in from the orchard's bridge, facing east to both gardens' gates: asked at world 161.6, 0.0, −15.9; it was
+  // in among the beds, on the first cross of the walks, facing north)
+  { key: 'orchard', nameKey: 'map.orchard', at: centre(ORCHARD_TREES), arrive: { x: 161.6, z: -15.9, yaw: -Math.PI / 2 } },
   // (landing on the bank before the falls' pool, looking at the falls; the map names it there: asked, at world (−209.3, −5.2).
   // It landed out on the meadow before that, then at falls (−8, 12))
   { key: 'waterfall', nameKey: 'map.waterfall', at: WATERFALL_SPOT, arrive: { ...WATERFALL_SPOT, yaw: Math.atan2(WATERFALL_SPOT.x - WATERFALL.x, WATERFALL_SPOT.z - WATERFALL.z) } },
