@@ -231,12 +231,12 @@
     },
     {
       "file": "yamantaka.webp",
-      "hall": "wenshu",
+      "hall": "shilun",
       "title": {
         "en": "Yamāntaka",
         "zh-Hant": "大威德金剛"
       },
-      "slot": 6
+      "slot": 2
     },
     {
       "file": "manjushri-torana.webp",
@@ -254,7 +254,7 @@
         "en": "Mañjuśrī with Avalokiteśvara and Vajrapāṇi",
         "zh-Hant": "文殊菩薩三怙主（紅底）"
       },
-      "slot": 7
+      "slot": 6
     },
     {
       "file": "manjushri-retinue.webp",
@@ -514,21 +514,39 @@
     },
     {
       "file": "kalachakra-mandala.webp",
-      "hall": "baosheng",
+      "hall": "shilun",
       "title": {
         "en": "Kālacakra mandala",
         "zh-Hant": "時輪金剛壇城"
       },
-      "slot": 4
+      "slot": 10
     },
     {
       "file": "kalachakra-mandala-2.webp",
-      "hall": "baosheng",
+      "hall": "shilun",
       "title": {
         "en": "Kālacakra mandala (corner emblems)",
         "zh-Hant": "時輪金剛壇城（角飾）"
       },
-      "slot": 8
+      "slot": 9
+    },
+    {
+      "file": "kalachakra-yab-yum.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Kālacakra",
+        "zh-Hant": "時輪金剛"
+      },
+      "slot": 6
+    },
+    {
+      "file": "chakrasamvara-yab-yum-2.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Cakrasaṃvara",
+        "zh-Hant": "勝樂金剛"
+      },
+      "slot": 7
     },
     {
       "file": "marici-sow-face.webp",
@@ -925,10 +943,12 @@
     },
     {
       "file": "acala-retinue.webp",
+      "hall": "baosheng",
       "title": {
         "en": "Acala with retinue",
         "zh-Hant": "不動明王與眷屬"
-      }
+      },
+      "slot": 8
     },
     {
       "file": "acala-blue.webp",
@@ -971,10 +991,12 @@
     },
     {
       "file": "ratnasambhava.webp",
+      "hall": "baosheng",
       "title": {
         "en": "Ratnasambhava",
         "zh-Hant": "寶生佛"
-      }
+      },
+      "slot": 5
     },
     {
       "file": "ratnasambhava-attendants.webp",
@@ -994,10 +1016,12 @@
     },
     {
       "file": "kurukulla-red.webp",
+      "hall": "shilun",
       "title": {
         "en": "Kurukullā (red)",
         "zh-Hant": "作明佛母（紅）"
-      }
+      },
+      "slot": 8
     },
     {
       "file": "kurukulla-dance.webp",
@@ -1071,7 +1095,7 @@
         "zh-Hant": "佛宮曼荼羅"
       },
       "hall": "baosheng",
-      "slot": 5
+      "slot": 4
     },
     {
       "file": "marici-standing-sow.webp",
@@ -1128,10 +1152,12 @@
     },
     {
       "file": "mahakala-six-armed-gold.webp",
+      "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla",
         "zh-Hant": "六臂大黑天"
-      }
+      },
+      "slot": 3
     },
     {
       "file": "white-tara-assembly-gold.webp",
@@ -1170,17 +1196,21 @@
     },
     {
       "file": "vajravarahi.webp",
+      "hall": "shilun",
       "title": {
         "en": "Vajravārāhī",
         "zh-Hant": "金剛亥母"
-      }
+      },
+      "slot": 4
     },
     {
       "file": "chakrasamvara-yab-yum.webp",
+      "hall": "shilun",
       "title": {
         "en": "Cakrasaṃvara",
         "zh-Hant": "勝樂金剛"
-      }
+      },
+      "slot": 1
     },
     {
       "file": "amitayus-seated-red.webp",
@@ -1274,10 +1304,12 @@
     },
     {
       "file": "mahakala-six-armed-assembly.webp",
+      "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla with assembly",
         "zh-Hant": "六臂大黑天與聖眾"
-      }
+      },
+      "slot": 5
     },
     {
       "file": "mahakala-six-armed-black.webp",
@@ -1320,10 +1352,12 @@
     },
     {
       "file": "mahakala-seated-blue.webp",
+      "hall": "wenshu",
       "title": {
         "en": "Seated blue Mahākāla",
         "zh-Hant": "大黑天（坐姿）"
-      }
+      },
+      "slot": 7
     },
     {
       "file": "vaishravana-banner-lion.webp",
