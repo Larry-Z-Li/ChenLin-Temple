@@ -11,6 +11,12 @@ on:
       - 'scripts/upload-assets.mjs'
       - 'scripts/assetHashes.mjs'
       - 'scripts/phoneModels.mjs'
+  # Run by hand from the Actions tab, e.g. to retry after a failed upload (a later push that doesn't touch the paths above won't).
+  workflow_dispatch:
+
+# Only reads the repository; the R2 keys are the job's only write access.
+permissions:
+  contents: read
 
 concurrency:
   group: upload-assets-r2
@@ -24,6 +30,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
