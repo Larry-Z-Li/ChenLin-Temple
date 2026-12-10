@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NEWS_BOARDS } from '../config/layout';
 import { LIVE_SESSIONS } from '../../../shared/rooms';
+import { announcementsNow, announcementTitle, announcementWhen, announcementWhere, onAnnouncements, refreshAnnouncements } from '../content/announcements';
 import { TEMPLE_NEWS } from '../content/news';
 import { sessionLines } from '../content/sessionNews';
 import type { WorldContext } from '../core/context';
@@ -61,12 +62,12 @@ function wheel(g: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   }
 }
 
-/** The paper: the live sessions to come (how to join under them), then the temple's news, newest day first, as much as
+/** The paper: the notices posted by hand (each its time and hall), the live sessions to come (how to join under them), then the temple's news, newest day first, as much as
  * fits; while there's neither, the wheel and "no news yet". */
 function paint(g: CanvasRenderingContext2D) {
-  const lang = getLocale(), FONT = fontFor(lang), pad = 56, live = sessionLines();
+  const lang = getLocale(), FONT = fontFor(lang), pad = 56, live = sessionLines(), notes = announcementsNow();
   washi(g);
-  if (!TEMPLE_NEWS.length && !live.length) {
+  if (!TEMPLE_NEWS.length && !live.length && !notes.length) {
     wheel(g, TW / 2, TH * 0.44, TH * 0.2);
     g.fillStyle = 'rgba(70,46,26,0.55)';
     g.font = `500 ${Math.round(TH * 0.075)}px ${FONT}`;
@@ -77,6 +78,7 @@ function paint(g: CanvasRenderingContext2D) {
   }
   const fmt = new Intl.DateTimeFormat(lang, { month: 'long', day: 'numeric', timeZone: 'UTC' });
   const blocks: { head: string; items: string[]; note?: string }[] = [
+    ...notes.map((a) => ({ head: announcementTitle(a, lang), items: [...announcementWhen(a, lang), announcementWhere(a)].filter(Boolean) })),
     ...(live.length ? [{ head: t('news.sessions'), items: live, note: t('news.sessionsNote') }] : []),
     ...TEMPLE_NEWS.map((d) => { const [yr, m, day] = d.date.split('-').map(Number); return { head: fmt.format(Date.UTC(yr, m - 1, day)), items: d.items[lang] ?? d.items.en }; }),
   ];
@@ -88,8 +90,7 @@ function paint(g: CanvasRenderingContext2D) {
     if (y + lh > bottom) break;
     g.fillStyle = '#8a2a1e';
     g.font = `700 38px ${FONT}`;
-    g.fillText(b.head, pad, y);
-    y += lh + 6;
+    for (const l of wrap(g, b.head, TW - 2 * pad, lang)) g.fillText(l, pad, y), (y += lh + 6); // (a notice's title may run to two lines)
     g.font = `${size}px ${FONT}`;
     for (const item of b.items) {
       const lines = wrap(g, item, TW - 2 * pad - 34, lang);
@@ -133,7 +134,12 @@ export function buildNewsBoards(ctx: WorldContext, openNews: () => void) {
   draw();
   onLocaleChange(draw);
   void document.fonts?.ready.then(draw); // (drawn before the web font is in, it would keep the fallback face)
-  if (LIVE_SESSIONS.length) setInterval(draw, 10 * 60_000); // (a session over drops off the paper)
+  void refreshAnnouncements(0);
+  onAnnouncements(draw); // (a notice posted, changed or taken down)
+  setInterval(() => {
+    void refreshAnnouncements(0);
+    if (LIVE_SESSIONS.length || announcementsNow().length) draw(); // (a session or an event that's over drops off the paper)
+  }, 10 * 60_000);
   const proto = pavilionBoard(new THREE.Mesh(new THREE.PlaneGeometry(W, H), paper), W, H, FOOT, () => inscription(t('news.title')));
 
   NEWS_BOARDS.forEach((b, i) => {

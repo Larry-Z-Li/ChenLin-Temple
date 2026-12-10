@@ -31,9 +31,9 @@ const FILL_NIGHT = new THREE.Color(0.34, 0.29, 0.22);
 /**
  * The figure's own glow (uKeyRim, by its old name): a warm light from within the statue, a little stronger after dark,
  * so the body glows rather than the wall behind it. With the hall's glow (core/ambientShade.ts) its brightest parts
- * bleed a little soft light.
+ * bleed a little soft light. (Turned up 2.2× on 2026-12-09: the deities wanted more glow, the gold kept; mock A of five.)
  */
-const RIM_DAY = new THREE.Color(1.0, 0.84, 0.55).multiplyScalar(0.42), RIM_NIGHT = new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(0.7); // (gold: strong enough to read as the figure's own light, not just good lighting)
+const RIM_DAY = new THREE.Color(1.0, 0.84, 0.55).multiplyScalar(0.92), RIM_NIGHT = new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(1.54); // (gold: strong enough to read as the figure's own light, not just good lighting)
 const shared = { uKeyColour: { value: KEY_DAY.clone() }, uKeyAmbient: { value: AMBIENT_DAY }, uKeyFill: { value: new THREE.Color(0, 0, 0) }, uKeyRim: { value: RIM_DAY.clone() } };
 nightGlow.track((night) => {
   shared.uKeyColour.value.copy(KEY_DAY).lerp(KEY_NIGHT, night);

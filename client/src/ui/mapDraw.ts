@@ -1,7 +1,7 @@
 import { NINE_SYLLABLE_MIDDLE, NINE_SYLLABLE_ON_HALL } from '../buildings/nineSyllables';
 import { hallHalf, ABBOT, CHERRY_GROVE, GREAT_STUPA, PLAZA, type TravelSpot, DORM, HALLS, MOUNTAIN_GATE, ORCHARD, PAGODAS, POND, TAKTSANG_SPOT, travelAccess, WATERFALL_SPOT } from '../config/layout';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
-import { drawLabel, drawStyledMap, labelSpots } from './mapStyles';
+import { drawLabel, drawStyledMap, labelSpots, labelZoom } from './mapStyles';
 
 export interface MapMarks {
   me?: { x: number; z: number; yaw: number };
@@ -12,6 +12,10 @@ export interface MapMarks {
   labels?: boolean;
   /** Fast-travel mode: gold rings on every destination, the hovered one highlighted. */
   travel?: { spots: TravelSpot[]; hovered: TravelSpot | null };
+  /** Only the marks, the painted map left out (the big map paints its own, zoomed: minimap.ts BigMap). */
+  bare?: boolean;
+  /** Drawn zoomed this many times (the big map): the marks and the lit name grow by its square root only, as the names do. */
+  zoom?: number;
 }
 
 /** The map's middle (the great stupa) and reach: everything that's on the map, plus a margin. */
@@ -61,13 +65,13 @@ function base(S: number, labels: boolean, r: number) {
  * into an S×S square of `g`. screenX = cx − x·s, screenY = cy − z·s.
  */
 export function drawTempleMap(g: CanvasRenderingContext2D, S: number, marks: MapMarks = {}) {
-  const { k, X, Y } = mapProjector(S); // k: line/dot scale relative to the 200px minimap
+  const { X, Y } = mapProjector(S), zoom = marks.zoom ?? 1, k = mapProjector(S).k / Math.sqrt(zoom); // k: line/dot scale relative to the 200px minimap
   const dot = (x: number, y: number, r: number) => {
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI * 2);
     g.fill();
   };
-  g.drawImage(base(S, !!marks.labels, Math.max(1, g.getTransform().a)), 0, 0, S, S); // (at the screen's own sharpness)
+  if (!marks.bare) g.drawImage(base(S, !!marks.labels, Math.max(1, g.getTransform().a)), 0, 0, S, S); // (at the screen's own sharpness)
 
   g.fillStyle = '#fff';
   g.strokeStyle = 'rgba(60,40,20,0.8)';
@@ -96,7 +100,8 @@ export function drawTempleMap(g: CanvasRenderingContext2D, S: number, marks: Map
     if (h && at) {
       const hallId = h.nameKey.startsWith('hall.') ? h.nameKey.slice(5) : '';
       const syllable = h.nameKey === 'map.stupa' ? NINE_SYLLABLE_MIDDLE : NINE_SYLLABLE_ON_HALL[hallId];
-      drawLabel(g, S, 'garden', h.nameKey as I18nKey, at.x, at.z, at.big, true, syllable);
+      labelZoom.z = zoom;
+      try { drawLabel(g, S, 'garden', h.nameKey as I18nKey, at.x, at.z, at.big, true, syllable); } finally { labelZoom.z = 1; }
     }
   }
 

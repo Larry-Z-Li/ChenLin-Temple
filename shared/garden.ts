@@ -2,7 +2,7 @@
 // bought with merit at the seed hut. Rules shared by client and server. Pure data (no three.js, no DOM).
 import { FLOWERS, FRUITS, type Flower, type Fruit } from './protocol';
 
-/** What the tree garden grows: the six fruits, and almonds (one in the hand at a time: for the perfume hut). */
+/** What the tree garden grows: the ten fruits, and almonds (one in the hand at a time: for the perfume hut). */
 export const TREE_SEEDS = [...FRUITS, 'almond'] as const;
 export type TreeSeed = Fruit | 'almond';
 /** A seed: a flower's (the herbs too: FLOWERS has them), for the flower garden; or a tree's, for the tree garden. */

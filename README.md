@@ -105,14 +105,17 @@ Render builds from `main` (`render.yaml`, Starter plan). Settings live in Render
 | Variable | What it's for |
 |---|---|
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | wishes, accounts, sessions and daily counts (Upstash Redis) |
-| `ADMIN_KEY` | admin endpoints (remove a wish, post an update notice) |
+| `ADMIN_KEY` | admin endpoints (remove a wish, post an update notice, post or take down news) |
 | `DEBUGS_KEY` | read-only: `/debugs` and `GET /api/debugs` (crash / bug reports); `ADMIN_KEY` also works |
 | `GOOGLE_CLIENT_ID` | Google sign-in (the Web client ID; without it only email sign-in shows) |
 | `RESEND_API_KEY`, `MAIL_FROM` | confirmation and password-reset emails (Resend; chenlin9.com verified there) |
 | `MAIL_PER_DAY`, `MAIL_PER_HOUR` | mail ceilings (default 100 a day, 40 an hour: Resend's free plan; raise both on a paid plan) |
 | `MAX_CONN_PER_IP`, `SIGNUPS_PER_IP_DAY` | sockets from one address (default 40) and accounts made from one a day (default 5): raise for a gathering on one Wi-Fi |
 
-**Worlds.** The temple runs as 5 worlds ("servers" on the start page) of 50 people each, in one process (`shared/protocol.ts` `WORLDS`, `WORLD_MAX`): each has its own people, lamp walls, offerings, gardens and prayer flags; accounts, merit and the weekly and daily limits are shared. World 1 keeps the lanterns and flags hung before there were worlds. A page picks one with `/ws?w=N`; `/api/status` lists each one's headcount.
+**News without a push.** Notices on the news boards (and in the card they open) come from the server: post one with the admin key, a JSON file holding `title` (a string, or one per language), and if it's an event `start`/`end` (ISO times with their offset), `tz` (the zone they're set in), `hall` (a hall's id); `body` is the longer text, folded under the title; `id` (an earlier one's) replaces that one:
+`curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" -H "content-type: application/json" --data-binary @notice.json https://<host>/api/news`; take one down with `curl -X DELETE -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/news?id=<id>"`; `GET /api/news` lists them. An event drops off the boards a day after it ends. (`shared/news.ts`, `server/src/index.ts` `newsRoute`, `client/src/content/announcements.ts`.)
+
+**Worlds.** The temple runs as 6 worlds ("servers" on the start page) of 48 people each, in one process (`shared/protocol.ts` `WORLDS`, `WORLD_MAX`): each has its own people, lamp walls, offerings, gardens and prayer flags; accounts, merit and the weekly and daily limits are shared. World 1 keeps the lanterns and flags hung before there were worlds. A page picks one with `/ws?w=N`; `/api/status` lists each one's headcount.
 
 **A big crowd.** Each person is sent only the 40 nearest within 80 m, in a compact binary form; the rest of the temple comes every 2 s as map dots and the headcount (`shared/view.ts`). The server logs a `[load]` line every minute: people, what it sends (KB/s), how long its 10-a-second tick takes (it has 100 ms) and memory. To try a crowd against a server on your own machine: `cd server && PORT=8899 MAX_CONN_PER_IP=5000 LOAD_LOG_S=10 DATA_DIR=/tmp/temple-load npx tsx src/index.ts`, then `node scripts/loadtest.mjs 250 60` (spread over the worlds) (it refuses anything but localhost).
 

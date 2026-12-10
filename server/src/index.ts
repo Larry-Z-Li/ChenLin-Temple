@@ -32,7 +32,10 @@ import {
   PERFUME_MORTARS,
   PERFUME_PER_DAY_PER_HALL,
   isFlower,
-  offeringLive,
+  stillOffered,
+  crowdTable,
+  CROWDED,
+  type HeldOffering,
   type Flower,
   SNAPSHOT_HZ,
   WHEEL_MAX,
@@ -45,6 +48,7 @@ import {
   wheelSpeedAfter,
   type Fruit,
   type Offering,
+  MAX_NAME_LEN,
   sanitizeName,
   sanitizeText,
   WISH_COLOURS,
@@ -73,9 +77,10 @@ import {
 import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEAR, VIEW_R, VIEW_R_OUT, crowdCell, writeCrowd, writeSnapEntry } from '../../shared/view';
 import { GW_AT, GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
-import { isBlocked } from '../../shared/moderation';
+import { isBlocked, isBlockedName } from '../../shared/moderation';
 import { EARLY_MIN, LIVE_SESSIONS, OVERRUN_MIN, openSitting, sessionHalls, sittings, type LiveSession, type RoomJoin, type Sitting } from '../../shared/rooms';
 import { OFFERING_HALL_IDS, WISH_BOARDS, isWheelId } from '../../shared/ids';
+import { NEWS_BODY_MAX, NEWS_MAX, NEWS_TITLE_MAX, announcementOver, type Announcement, type Texts } from '../../shared/news';
 import { openStore } from './store';
 import { createAuth, type AuthSession } from './auth';
 import { mailStatus } from './mail';
@@ -149,6 +154,7 @@ const server = http.createServer((req, res) => {
   if (auth.owns(req)) return void auth.handle(req, res); // accounts: /api/auth/*, /api/account (auth.ts)
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
+  if (req.url === '/api/news' || req.url?.startsWith('/api/news?')) return void newsRoute(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/room?')) return void setRoom(req, res);
   if (req.method === 'GET' && req.url?.startsWith('/api/room/join?')) return void roomJoin(req, res);
   if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
@@ -789,6 +795,83 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200).end(minutes ? `announced: update in ${minutes} min to ${[...allClients.values()].filter((c) => c.info).length} players` : 'withdrawn');
 }
 
+// ---------- 寺院消息 notices, posted by hand with the admin key: on every news board and in their card, without a push
+// (shared/news.ts). One at a time, as JSON: title and body a string, or one per language ({"zh-Hans": "…", "en": "…"});
+// start and end ISO times with their offset; tz the zone they're set in; hall a hall's id; id an earlier one's, to replace it:
+//   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" -H "content-type: application/json" --data-binary @notice.json https://<host>/api/news
+//   curl -X DELETE -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/news?id=<id>"
+//   curl https://<host>/api/news   (what's up: anyone, and every page)
+// Kept in the store (news.json), the same in every world. An event drops off the boards by itself a day after it
+// ends (the pages see to that), and from here a month after. Pages ask again every ten minutes and as a card opens: an
+// ETag, so a 304 with nothing in it while nothing's changed. ----------
+const NEWS_KEY = 'news.json';
+let notices: Announcement[] = [], noticesTag = '"0"';
+const retagNotices = () => (noticesTag = `"${createHash('sha1').update(JSON.stringify(notices)).digest('base64url').slice(0, 16)}"`);
+const noticesReady = store.load(NEWS_KEY).then(
+  (raw) => {
+    if (raw) notices = (JSON.parse(raw) as Announcement[]).filter((a) => a && typeof a.id === 'string');
+    retagNotices();
+  },
+  (e) => console.warn('[news] not loaded:', e),
+);
+const NEWS_LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+/** A notice's text: one string, or one per language; `lines`, its line breaks kept (a body), else one line (a title). */
+function noticeTexts(v: unknown, max: number, lines: boolean): Texts | null {
+  const one = (x: unknown) => {
+    if (typeof x !== 'string') return null;
+    const clean = lines ? x.split(/\r?\n/).map((l) => sanitizeText(l, max)).join('\n').replace(/\n{3,}/g, '\n\n').trim() : sanitizeText(x, max);
+    return [...clean].slice(0, max).join('') || null;
+  };
+  if (typeof v === 'string') return one(v);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>).slice(0, 12)) {
+    const text = NEWS_LANG.test(k) ? one(x) : null;
+    if (text) out[k] = text;
+  }
+  return Object.keys(out).length ? out : null;
+}
+const noticeTime = (v: unknown) => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? v : undefined);
+async function newsRoute(req: http.IncomingMessage, res: http.ServerResponse) {
+  await noticesReady;
+  if (req.method === 'GET') {
+    const head = { etag: noticesTag, 'cache-control': 'no-cache' };
+    if (req.headers['if-none-match'] === noticesTag) return void res.writeHead(304, head).end();
+    return void res.writeHead(200, { ...head, 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ news: notices }));
+  }
+  if (!isAdmin(req) && !fromThisMachine(req)) return void res.writeHead(403).end(); // (a local dev run, from this machine: no key needed)
+  const save = () => (retagNotices(), store.save(NEWS_KEY, JSON.stringify(notices)));
+  if (req.method === 'DELETE') {
+    const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '', before = notices.length;
+    notices = notices.filter((a) => a.id !== id);
+    if (notices.length === before) return void res.writeHead(404).end('no such notice');
+    try { await save(); } catch { return void res.writeHead(500).end('not saved'); }
+    return void res.writeHead(200).end('removed');
+  }
+  if (req.method !== 'POST') return void res.writeHead(405).end();
+  let body: Record<string, unknown>;
+  try { body = await readSmallJson(req, 64 * 1024); } catch { return void res.writeHead(400).end('not JSON (or over 64 KB)'); }
+  const title = noticeTexts(body.title, NEWS_TITLE_MAX, false), text = noticeTexts(body.body, NEWS_BODY_MAX, true);
+  if (!title) return void res.writeHead(400).end('a title, please');
+  const start = noticeTime(body.start), end = noticeTime(body.end);
+  if ((body.start !== undefined && !start) || (body.end !== undefined && !end)) return void res.writeHead(400).end('start, end: ISO times with the offset, e.g. 2026-12-12T17:30:00-08:00');
+  let tz: string | undefined;
+  if (body.tz !== undefined) {
+    try { tz = new Intl.DateTimeFormat('en', { timeZone: String(body.tz) }).resolvedOptions().timeZone; } catch { return void res.writeHead(400).end('tz: an IANA zone, e.g. America/Los_Angeles'); }
+  }
+  const hall = typeof body.hall === 'string' && /^[a-z]{2,20}$/.test(body.hall) ? body.hall : undefined;
+  const old = typeof body.id === 'string' ? notices.find((a) => a.id === body.id) : undefined;
+  const n: Announcement = {
+    id: old?.id ?? randomUUID().slice(0, 8), title,
+    ...(start ? { start } : {}), ...(end ? { end } : {}), ...(tz ? { tz } : {}), ...(hall ? { hall } : {}), ...(text ? { body: text } : {}),
+    at: old?.at ?? Date.now(),
+  };
+  const monthAgo = Date.now() - 30 * 86400_000;
+  notices = [n, ...notices.filter((a) => a.id !== n.id && !announcementOver(a, monthAgo))].slice(0, NEWS_MAX);
+  try { await save(); } catch { return void res.writeHead(500).end('not saved'); }
+  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(n, null, 1));
+}
+
 // ---------- Live sessions (shared/rooms.ts LIVE_SESSIONS): a Zoom meeting at a set time in a hall, joined from that
 // hall's cushions. A hall is open (its Join shown to those sitting there) from EARLY_MIN before a session to its planned
 // end; past that while its Zoom meeting is still going on (OVERRUN_MIN at most); and shut early once its meeting, seen
@@ -964,7 +1047,7 @@ function zoomJoin(acct: LiveSession['zoom']): RoomJoin | null {
 /**
  * Plant the gardens by hand: curl -X POST -H "authorization: Bearer $KEY" "https://<host>/api/plant?n=20" puts 20 flowers
  * (kinds at random, in bloom already, 行者's) into empty plots of the first world. `world=2…`: another; `trees=1`: fruit
- * trees in the tree garden (`fruit=1`: the six fruits only, no almond trees); `grown=0`: as seeds, to grow in their own
+ * trees in the tree garden (`fruit=1`: the fruits only, no almond trees); `grown=0`: as seeds, to grow in their own
  * time. At most 100 at a time. `topup=1`: the day's-end top-up run now instead (five fruit trees where fewer than five
  * stand, ten flowers where fewer than ten).
  */
@@ -1449,7 +1532,7 @@ async function createWorld(W: number): Promise<World> {
   });
 
   /** hallId (OFFERING_HALL_IDS) -> today's offerings, with absolute timestamps. */
-  const offerings = new Map<string, (Omit<Offering, 'ago'> & { at: number })[]>();
+  const offerings = new Map<string, HeldOffering[]>();
   let offeringSeq = 0;
 
   /** Each run's offerings' ids begin with its own mark: those kept from the last run (offerings.json) never share one. */
@@ -1662,13 +1745,14 @@ async function createWorld(W: number): Promise<World> {
    * meanwhile, by id: each run's ids are its own, offerTag).
    */
   const OFFER_KEY = W === 1 ? 'offerings.json' : `offerings.w${W}.json`;
-  type KeptOffering = Omit<Offering, 'ago'> & { at: number };
+  type KeptOffering = HeldOffering;
   type KeptTables = { tables?: Record<string, unknown[]>; water?: Record<string, { level?: unknown; dropAt?: unknown }> };
   const KINDS: readonly string[] = ['incense', 'fruit', 'flower', 'water', 'perfume'];
   const goodOffering = (v: unknown): v is KeptOffering => {
     const o = v as KeptOffering;
     return !!o && typeof o === 'object' && typeof o.id === 'string' && o.id.length <= 40 && KINDS.includes(o.kind) && Number.isFinite(o.at) &&
-      (o.fruit === undefined || isFruit(o.fruit)) && (o.flower === undefined || isFlower(o.flower)) && (o.side === undefined || o.side === 1 || o.side === -1);
+      (o.fruit === undefined || isFruit(o.fruit)) && (o.flower === undefined || isFlower(o.flower)) && (o.side === undefined || o.side === 1 || o.side === -1) &&
+      (o.until === undefined || Number.isFinite(o.until)) && (o.cut === undefined || (Number.isInteger(o.cut) && o.cut >= 1 && o.cut <= CROWDED.length));
   };
   const keptLevel = (v: { level?: unknown; dropAt?: unknown } | undefined) =>
     v && Number.isInteger(v.level) && (v.level as number) >= 1 && (v.level as number) <= WATER_FIFTHS && Number.isFinite(v.dropAt) ? { level: v.level as number, dropAt: v.dropAt as number } : null;
@@ -1677,7 +1761,7 @@ async function createWorld(W: number): Promise<World> {
     const saved = parsed<KeptTables | null>(await loadSure(OFFER_KEY, 'offerings'), null), now = Date.now();
     for (const [hall, list] of Object.entries(saved?.tables ?? {})) {
       if (!OFFERING_HALL_IDS.has(hall) || !Array.isArray(list)) continue;
-      const live = list.filter(goodOffering).filter((o) => offeringLive(o.kind, now - o.at));
+      const live = stillOffered(list.filter(goodOffering), now);
       if (live.length) offerings.set(hall, live);
     }
     for (const [hall, v] of Object.entries(saved?.water ?? {})) {
@@ -1692,7 +1776,7 @@ async function createWorld(W: number): Promise<World> {
   const saveOfferings = keeper(() => OFFER_KEY, 'offerings', () => {
     const now = Date.now(), tables: Record<string, KeptOffering[]> = {}, water: Record<string, { level: number; dropAt: number }> = {};
     for (const [hall, list] of offerings) {
-      const live = list.filter((o) => offeringLive(o.kind, now - o.at));
+      const live = stillOffered(list, now);
       if (live.length) tables[hall] = live;
     }
     for (const hall of [...waterLevels.keys()]) {
@@ -1709,10 +1793,12 @@ async function createWorld(W: number): Promise<World> {
     for (const [hall, list] of Object.entries(saved.tables ?? {})) {
       if (!OFFERING_HALL_IDS.has(hall) || !Array.isArray(list)) continue;
       const mine = offerings.get(hall) ?? [], ids = new Set(mine.map((o) => o.id));
-      const fresh = list.filter(goodOffering).filter((o) => !ids.has(o.id) && offeringLive(o.kind, now - o.at));
+      const fresh = stillOffered(list.filter(goodOffering).filter((o) => !ids.has(o.id)), now);
       if (!fresh.length) continue;
-      offerings.set(hall, [...mine, ...fresh]), (more = true);
-      for (const { at, ...o } of fresh) broadcast({ t: 'offered', hall, offering: { ...o, ago: now - at }, by: '' });
+      const table = [...stillOffered(mine, now), ...fresh];
+      offerings.set(hall, table), (more = true);
+      for (const o of fresh) broadcast({ t: 'offered', hall, offering: told(o, now), by: '' });
+      tellCuts(hall, crowdTable(table, now), now);
     }
     for (const [hall, v] of Object.entries(saved.water ?? {})) {
       const w = keptLevel(v), cur = waterAt(hall, now);
@@ -1735,18 +1821,27 @@ async function createWorld(W: number): Promise<World> {
     broadcast({ t: 'mortar', n, by: null });
   }
 
-  /** What's still on the tables: burnt-out incense, and fruit and water past their hour, are gone. */
+  /** An offering as pages are told it: how long ago it was offered, and how long it has left if a busy table cut it short. */
+  function told({ at, until, cut, ...o }: HeldOffering, now: number): Offering {
+    return until === undefined ? { ...o, ago: now - at } : { ...o, ago: now - at, left: until - now };
+  }
+  /** Tell every page of offerings a busy table just cut short (crowdTable), so they go from its table when the server's do. */
+  function tellCuts(hall: string, cut: HeldOffering[], now: number) {
+    if (cut.length) broadcast({ t: 'offeringsCut', hall, cuts: cut.map((o) => ({ id: o.id, left: o.until! - now })) });
+  }
+
+  /** What's still on the tables: burnt-out incense, what's had its day, and what a busy table cut short and is due, are gone. */
   function liveOfferings(now: number) {
     const out: Record<string, Offering[]> = {};
     for (const [hall, list] of offerings) {
-      const live = list.filter((o) => offeringLive(o.kind, now - o.at));
-      if (live.length) out[hall] = live.map(({ at, ...o }) => ({ ...o, ago: now - at }));
+      const live = stillOffered(list, now);
+      if (live.length) out[hall] = live.map((o) => told(o, now));
     }
     return out;
   }
 
   /** The messages that change the welcome's packed part (lanterns and offerings). */
-  const WORLD_MSGS = new Set<ServerMsg['t']>(['wishAdded', 'wishRemoved', 'wishUpdated', 'blessing', 'offered', 'newDay']);
+  const WORLD_MSGS = new Set<ServerMsg['t']>(['wishAdded', 'wishRemoved', 'wishUpdated', 'blessing', 'offered', 'offeringsCut', 'newDay']);
   /** To everyone in the temple (but `except`), with the next tick's frame. */
   function broadcast(msg: ServerMsg, except?: string) {
     const data = JSON.stringify(msg);
@@ -1818,7 +1913,7 @@ async function createWorld(W: number): Promise<World> {
       if (w.sim.version !== w.sent || (w.sim.moving && now - w.sentAt > 100)) {
         w.sent = w.sim.version;
         w.sentAt = now;
-        broadcastLatest(`gw:${wheel}`, { t: 'gw', wheel, ...w.sim.state() }, ...GW_AT[wheel], 160);
+        broadcastLatest(`gw:${wheel}`, { t: 'gw', wheel, ...w.sim.state(), at: now }, ...GW_AT[wheel], 160);
       }
     }
   }, 50);
@@ -1985,9 +2080,9 @@ async function createWorld(W: number): Promise<World> {
         if (!c.account) return send(c, { t: 'wishDenied', reason: 'login' }); // hanging a wish needs an account (guests: sign in, then reconnect)
         if (!c.account.verified) return send(c, { t: 'wishDenied', reason: 'verify' }); // …whose email is confirmed (Google's always is)
         const now = Date.now();
-        const title = sanitizeText(msg.title, WISH_TITLE_MAX), text = sanitizeText(msg.text, WISH_TEXT_MAX);
+        const title = sanitizeText(msg.title, WISH_TITLE_MAX), text = sanitizeText(msg.text, WISH_TEXT_MAX), asName = sanitizeText(msg.name, MAX_NAME_LEN);
         if (!title) return send(c, { t: 'wishDenied', reason: 'empty' });
-        if (isBlocked(`${title} ${text}`)) return send(c, { t: 'wishDenied', reason: 'blocked' });
+        if (isBlocked(`${title} ${text}`) || (asName && isBlockedName(asName))) return send(c, { t: 'wishDenied', reason: 'blocked' });
         // every hall has its own lantern wall (board = the hall's id; 'hall' from older clients = baosheng, none = the garden)
         const board = msg.board === undefined ? 'garden' : msg.board === 'hall' ? 'baosheng' : msg.board;
         if (typeof board !== 'string' || !WISH_BOARDS.has(board)) return; // (only real walls: made-up ones would be kept a month)
@@ -2029,7 +2124,7 @@ async function createWorld(W: number): Promise<World> {
           slot = oldest.slot;
         }
         const color = Number.isInteger(msg.color) && msg.color >= 0 && msg.color < WISH_COLOURS ? msg.color : 0;
-        const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: c.account.name || c.info.name, at: now, owner: c.who, ...(msg.anon === true ? { anon: true as const } : {}), ...(msg.hidden === true ? { hidden: true as const } : {}) }; // (the account's name: not whatever the socket says; kept on a private one too, never sent)
+        const wish: StoredWish = { id: randomUUID().slice(0, 12), board, slot, title, text, color, name: asName || c.account.name || c.info.name, at: now, owner: c.who, ...(msg.anon === true ? { anon: true as const } : {}), ...(msg.hidden === true ? { hidden: true as const } : {}) }; // (the name written on its form, the account's when none: not the socket's; kept on a private one too, never sent)
         wishes.set(wish.id, wish);
         saveWishes();
         broadcast({ t: 'wishAdded', wish: pub(wish) }, c.id);
@@ -2039,15 +2134,16 @@ async function createWorld(W: number): Promise<World> {
       case 'wishEdit': {
         const w = typeof msg.id === 'string' ? wishes.get(msg.id) : undefined;
         if (!w || w.owner !== c.who) return;
-        const title = sanitizeText(msg.title, WISH_TITLE_MAX), text = sanitizeText(msg.text, WISH_TEXT_MAX);
+        const title = sanitizeText(msg.title, WISH_TITLE_MAX), text = sanitizeText(msg.text, WISH_TEXT_MAX), asName = sanitizeText(msg.name, MAX_NAME_LEN);
         if (!title) return send(c, { t: 'wishDenied', reason: 'empty' });
-        if (isBlocked(`${title} ${text}`)) return send(c, { t: 'wishDenied', reason: 'blocked' });
+        if (isBlocked(`${title} ${text}`) || (asName && isBlockedName(asName))) return send(c, { t: 'wishDenied', reason: 'blocked' });
         if (!underLimit(`wish-edit:${c.who}`, 30, 3600_000)) return send(c, { t: 'wishDenied', reason: 'busy' });
         noteHit(`wish-edit:${c.who}`);
         const color = Number.isInteger(msg.color) && msg.color >= 0 && msg.color < WISH_COLOURS ? msg.color : w.color;
         w.title = title;
         w.text = text;
         w.color = color;
+        if (typeof msg.name === 'string') w.name = asName || c.account?.name || c.info?.name || w.name; // (its name rewritten; emptied: the account's again. Older clients send none: kept)
         if (msg.anon === true) w.anon = true;
         else if (msg.anon === false) delete w.anon;
         if (msg.hidden === true) w.hidden = true;
@@ -2317,8 +2413,8 @@ async function createWorld(W: number): Promise<World> {
         if (typeof msg.hall !== 'string' || !OFFERING_HALL_IDS.has(msg.hall)) return; // (a real hall's table, or the stupa court's burner)
         const now = Date.now();
         if (now - c.lastOffer < 800) return;
-        // Drop what's gone (burnt-out incense, fruit and water past their hour) as we go, so the list stays small and their places free up.
-        const list = (offerings.get(msg.hall) ?? []).filter((o) => offeringLive(o.kind, now - o.at));
+        // Drop what's gone (burnt-out incense, what's had its day, the earliest of a busy table's cut short: crowdTable) as we go, so the list stays small and their places free up.
+        const list = stillOffered(offerings.get(msg.hall) ?? [], now);
         const added: Omit<Offering, 'ago'>[] = [];
         const unseen: Omit<Offering, 'ago'>[] = []; // (taken, the table being full: not on it, told to the giver alone)
         const count = (kind: Offering['kind']) => list.filter((o) => o.kind === kind).length;
@@ -2396,10 +2492,13 @@ async function createWorld(W: number): Promise<World> {
           break;
         } else return;
         c.lastOffer = now;
-        offerings.set(msg.hall, [...list, ...added.map((o) => ({ ...o, at: now }))]);
+        const table: HeldOffering[] = [...list, ...added.map((o) => ({ ...o, at: now }))];
+        offerings.set(msg.hall, table);
+        const cut = crowdTable(table, now); // (a busy table: the earliest have their time left cut short)
         if (added.length) saveOfferings();
         for (const o of added) broadcast({ t: 'offered', hall: msg.hall, offering: { ...o, ago: 0 }, by: c.id });
         for (const o of unseen) send(c, { t: 'offered', hall: msg.hall, offering: { ...o, ago: 0, unseen: true }, by: c.id });
+        tellCuts(msg.hall, cut, now);
         break;
       }
     }
@@ -2556,7 +2655,7 @@ async function createWorld(W: number): Promise<World> {
     for (const [id, b] of blessings) if (now - b.since > BLESS_MAX_MS || !wishes.has(id)) endBlessing(id, false);
   }, 3000);
 
-  // (no clearing of the tables on the clock any more: each offering goes a day after it was made, OFFERING_LAST_MS)
+  // (no clearing of the tables on the clock any more: each offering goes a day after it was made, OFFERING_LAST_MS; on a busy table the earliest sooner: crowdTable)
 
   // Drop dead connections; forget wheels that have stopped, fruit and flowers that have grown back, offerings that are gone.
   setInterval(() => {
@@ -2568,8 +2667,8 @@ async function createWorld(W: number): Promise<World> {
       broadcast({ t: 'plot', p, plot: null });
     }
     for (const [who, at] of blessedAt) if (now - at >= BLESS_AGAIN_MS) blessedAt.delete(who); // (their wait is over)
-    for (const [hall, list] of offerings) { // (fruit and water past their hour, burnt-out incense: off the tables)
-      const live = list.filter((o) => offeringLive(o.kind, now - o.at));
+    for (const [hall, list] of offerings) { // (burnt-out incense, what's had its day, the earliest of a busy table's: off the tables)
+      const live = stillOffered(list, now);
       if (!live.length) offerings.delete(hall);
       else if (live.length < list.length) offerings.set(hall, live);
     }
@@ -2707,4 +2806,4 @@ setInterval(() => {
 
 server.headersTimeout = 15_000; // (a slow trickle of headers or a body doesn't hold a connection for minutes)
 server.requestTimeout = 30_000;
-server.listen(PORT, () => console.log(`Temple server listening on http://localhost:${PORT} (ws: /ws, offerings cleared every 5 h; temple time ${TEMPLE_TZ})`));
+server.listen(PORT, () => console.log(`Temple server listening on http://localhost:${PORT} (ws: /ws, offerings kept a day, incense half an hour; temple time ${TEMPLE_TZ})`));

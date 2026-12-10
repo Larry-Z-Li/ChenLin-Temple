@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { WISH_TEXT_MAX, WISH_TITLE_MAX, wishTtlMs, type Wish } from '../../../shared/protocol';
-import { isBlocked } from '../../../shared/moderation';
+import { MAX_NAME_LEN, WISH_TEXT_MAX, WISH_TITLE_MAX, wishTtlMs, type Wish } from '../../../shared/protocol';
+import { isBlocked, isBlockedName } from '../../../shared/moderation';
 import { THEME } from '../config/theme';
 import { t, type I18nKey } from '../i18n';
 import { h } from '../ui/dom';
@@ -58,9 +58,10 @@ export function showWishForm(
   panel: HTMLElement,
   _hud: Hud, // (its messages are said in the form itself now)
   headingKey: I18nKey,
-  onHang: (title: string, text: string, color: number, anon: boolean, hidden: boolean) => void,
+  onHang: (title: string, text: string, color: number, anon: boolean, hidden: boolean, name: string) => void,
   close: () => void,
-  opts?: { title?: string; text?: string; color?: number; anon?: boolean; hidden?: boolean; submitKey?: I18nKey; onDelete?: () => void },
+  /** `name`: the name on it, yours to write (your own to begin with); given, the form has its field. */
+  opts?: { title?: string; text?: string; color?: number; anon?: boolean; hidden?: boolean; name?: string; submitKey?: I18nKey; onDelete?: () => void },
 ) {
   // Delete (your own, when editing): a second click to be sure
   const onDelete = opts?.onDelete;
@@ -104,8 +105,14 @@ export function showWishForm(
         h('span', { class: 'wish-private-hint', i18n: hint })),
       sw);
   };
+  // The name on it: yours to begin with, any you like (a lamp lit for your mother, for the family). Private, no name is
+  // shown, so the field rests (kept as written, should you turn Private off again).
+  const nameIn = opts?.name !== undefined ? (h('input', { class: 'wish-input wish-name-in', maxlength: String(MAX_NAME_LEN), value: opts.name, 'aria-labelledby': 'wish-name-l' }) as HTMLInputElement) : null;
+  const nameRow = nameIn && h('label', { class: 'wish-name' }, h('span', { class: 'wish-name-l', id: 'wish-name-l', i18n: 'wish.name' }), nameIn);
+  const nameRests = (on: boolean) => nameIn && ((nameIn.disabled = on), nameRow!.classList.toggle('off', on));
   let anon = !!opts?.anon, hidden = !!opts?.hidden;
-  const privacy = toggle('wish-private-l', 'wish.private', 'wish.privateHint', anon, (on) => (anon = on));
+  nameRests(anon);
+  const privacy = toggle('wish-private-l', 'wish.private', 'wish.privateHint', anon, (on) => ((anon = on), nameRests(on)));
   const hiding = toggle('wish-hide-l', 'wish.hide', 'wish.hideHint', hidden, (on) => (hidden = on));
   // (what's wrong with it is said here in the form, where you're writing, not in a toast)
   const note = h('div', { class: 'wish-note hidden', role: 'status' });
@@ -118,14 +125,16 @@ export function showWishForm(
   const submit = () => {
     const tt = title.value.trim();
     if (!tt) return say(t('wish.empty'));
-    if (isBlocked(`${tt} ${text.value}`)) return say(t('wish.blocked'));
-    onHang(tt.slice(0, WISH_TITLE_MAX), text.value.trim(), color, anon, hidden);
+    const nm = (nameIn?.value ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LEN) || (opts?.name ?? '');
+    if (isBlocked(`${tt} ${text.value}`) || (nm && isBlockedName(nm))) return say(t('wish.blocked'));
+    onHang(tt.slice(0, WISH_TITLE_MAX), text.value.trim(), color, anon, hidden, nm);
     close();
   };
   panel.replaceChildren(
     h('div', { class: 'wish-card' },
       h('div', { class: 'wish-heading', i18n: headingKey }),
       title, text,
+      nameRow,
       h('div', { class: 'wish-swatches' }, ...swatches),
       privacy,
       hiding,

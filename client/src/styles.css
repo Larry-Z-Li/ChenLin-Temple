@@ -22,7 +22,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1510; col
 /* Phones: no double-tap or pinch zoom of the page (taps on bead/HUD buttons must count, not zoom). */
 * { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button, .hud { -webkit-user-select: none; user-select: none; }
-input, textarea { -webkit-user-select: text; user-select: text; }
+/* Phones and tablets: a long press picks out no words and opens no copy menu (a stray one stopped the camera turning); typing still can. */
+body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 #app canvas { display: block; touch-action: none; cursor: grab; }
 #app canvas:active { cursor: grabbing; }
 button { font: inherit; color: inherit; }
@@ -130,7 +132,13 @@ body.reading .minimap { display: none; }
 .bigmap.hidden { display: none; }
 .bigmap-card { position: relative; padding: 14px 16px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(10px); text-align: center; width: min-content; max-width: calc(100vw - 16px); box-sizing: border-box; } /* hugs the map: a long title wraps instead of widening it */
 .bigmap-title { font: 600 clamp(16px, 4.6vw, 20px)/1.35 var(--serif); color: var(--accent); margin-bottom: 8px; letter-spacing: 0.1em; padding: 2px 40px 0; } /* clear of the ✕ */
-.bigmap-canvas { display: block; margin: 0 auto; border-radius: 50%; background: rgba(20, 16, 12, 0.6); }
+.bigmap-canvas { display: block; margin: 0 auto; border-radius: 50%; background: rgba(20, 16, 12, 0.6); cursor: pointer; touch-action: none; } /* (its own pinch and drag: not the page's zoom or scroll) */
+.bigmap-canvas.zoomed { cursor: grab; }
+.bigmap-canvas.zoomed:active { cursor: grabbing; }
+.bigmap-zoom { position: absolute; bottom: 12px; width: 38px; padding: 0; font-size: 21px; line-height: 1; color: var(--ink); } /* in the map's lower corners, outside its circle */
+.bigmap-zoom-out { left: 12px; }
+.bigmap-zoom-in { right: 12px; }
+.bigmap-zoom:disabled { opacity: 0.35; cursor: default; }
 .bigmap-close { position: absolute; top: 10px; right: 10px; }
 .news { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(10, 8, 6, 0.55); pointer-events: auto; } /* 寺院消息 from a news board (ui/newsPanel.ts) */
 .news.hidden { display: none; }
@@ -139,7 +147,32 @@ body.reading .minimap { display: none; }
 .news-close { position: absolute; top: 10px; right: 10px; }
 .news-empty { margin: 18px 0 14px; text-align: center; font: 15px/1.5 var(--serif); color: rgba(246, 239, 224, 0.62); letter-spacing: 0.06em; }
 .news-note { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.news-notice-title { display: block; margin: 0 0 4px; font: 700 17px/1.35 var(--serif); color: #f3dcaa; }
+.news-when { display: block; margin: 2px 0 0; font: 14px/1.5 var(--serif); color: rgba(246, 239, 224, 0.92); word-break: keep-all; overflow-wrap: anywhere; } /* (Chinese and Japanese times break at their spaces: 下午5:30至7:00 kept whole) */
+.news-notice-btn { display: flex; width: 100%; align-items: center; gap: 12px; margin: 0; padding: 10px 12px; box-sizing: border-box; border: 1px solid rgba(243, 220, 170, 0.35); border-radius: 8px; background: rgba(243, 220, 170, 0.07); color: inherit; text-align: left; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.news-notice-btn:hover, .news-notice-btn:focus-visible { background: rgba(243, 220, 170, 0.14); border-color: rgba(243, 220, 170, 0.7); }
+.news-notice-btn:focus-visible, .news-back:focus-visible { outline: 2px solid #f3dcaa; outline-offset: 2px; }
+.news-notice-text { flex: 1; min-width: 0; }
+.news-notice-go { flex: none; font: 400 28px/1 var(--serif); color: #dcbc84; }
+.news-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 6px 12px 6px 8px; border: 1px solid rgba(243, 220, 170, 0.35); border-radius: 999px; background: none; color: #dcbc84; font: 600 13px var(--sans); cursor: pointer; }
+.news-back span { font-size: 18px; line-height: 1; }
+.news-notice-page .news-text { margin-top: 12px; }
+.news-text { margin-top: 6px; white-space: pre-line; font: 14px/1.65 var(--serif); color: rgba(246, 239, 224, 0.92); overflow-wrap: anywhere; }
 .news-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px 20px 18px; scrollbar-width: thin; scrollbar-color: rgba(243, 220, 170, 0.4) transparent; }
+.news-tabs { display: flex; justify-content: center; padding: 10px 16px 0; } /* News | Calendar */
+.news-tabs .seg-btn { min-width: 96px; padding: 7px 16px; font: 600 14px var(--serif); letter-spacing: 0.06em; color: #f6efe0; }
+.news-tabs .seg-btn.active { color: var(--accent-ink); }
+.cal-row { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; align-items: baseline; font: 15px/1.5 var(--serif); color: rgba(246, 239, 224, 0.94); }
+.cal-row + .cal-row { margin-top: 4px; }
+.cal-label { font: 600 12px var(--caps); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); min-width: 5.5em; }
+.cal-now { margin: 8px 0 0; font: 600 15px/1.45 var(--serif); color: var(--accent); }
+.cal-list { list-style: none; padding: 0 !important; gap: 10px !important; }
+.cal-day { padding: 8px 12px; border-radius: 10px; background: rgba(243, 220, 170, 0.06); border: 1px solid rgba(243, 220, 170, 0.1); }
+.cal-day.today { border-color: rgba(243, 200, 120, 0.55); background: rgba(243, 200, 120, 0.12); }
+.cal-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.cal-day-name { font: 600 15px/1.4 var(--serif); color: #f6efe0; }
+.cal-away { flex: none; font: 600 13px var(--serif); color: var(--accent); white-space: nowrap; }
+.cal-day-date { margin-top: 2px; font: 13px/1.45 var(--serif); color: var(--muted); }
 .minimap { position: fixed; right: 16px; bottom: 16px; width: 200px; height: 200px; border-radius: 50%; border: 1px solid var(--panel-border); background: rgba(20, 16, 12, 0.5); }
 
 /* ---------- Panels ---------- */
@@ -409,6 +442,10 @@ body:has(.wish-overlay:not(.hidden)) .merit { z-index: 29; } /* (a card open: th
 .wish-private-text { display: grid; gap: 2px; min-width: 0; }
 .wish-private-l { font: 600 15px var(--serif); color: var(--ink); cursor: pointer; }
 .wish-private-hint { font: 13px var(--sans); color: var(--muted); line-height: 1.35; }
+.wish-name { display: flex; align-items: center; gap: 10px; transition: opacity 0.2s; }
+.wish-name-l { flex: none; font: 600 15px var(--serif); color: var(--ink); }
+.wish-name .wish-input { flex: 1; min-width: 0; }
+.wish-name.off { opacity: 0.45; } /* (Private: no name shown, the field rests) */
 .wish-switch { flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px; border: 1px solid var(--panel-border); background: rgba(255, 248, 235, 0.12); cursor: pointer; padding: 0; transition: background 0.2s; }
 .wish-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); transition: transform 0.2s; }
 .wish-switch.on { background: var(--accent); border-color: var(--accent); }
@@ -601,6 +638,8 @@ html[lang='en'] .entry-signin { letter-spacing: 0.04em; font-size: 15px; }
 .entry-server-menu { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 6px); display: grid; padding: 4px; box-sizing: border-box; border-radius: 6px; border: 1px solid rgba(243, 220, 170, 0.55); background: rgba(16, 20, 26, 0.94); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .entry-server-menu.up { top: auto; bottom: calc(100% + 6px); }
 .entry-server-menu.hidden { display: none; }
+/* (a phone on its side: the servers in two columns, so the menu fits above or below the button) */
+@media (max-height: 520px) { .entry-server-menu { grid-template-columns: 1fr 1fr; } }
 .entry-server-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: #f6efe0; font: 500 14px var(--sans); letter-spacing: 0.08em; text-align: left; cursor: pointer; }
 .entry-server-item:hover:not(:disabled) { background: rgba(243, 220, 170, 0.16); }
 .entry-server-item.on { color: #f3dcaa; font-weight: 700; background: rgba(243, 220, 170, 0.1); }

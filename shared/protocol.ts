@@ -1,12 +1,12 @@
 // Wire protocol shared by client and server. No outside dependencies (only ./moderation, beside it).
 import type { GardenPlot, Purse, Seed } from './garden';
 import type { GreatWheelState } from './greatWheel';
-import { isBlocked } from './moderation';
+import { isBlockedName } from './moderation';
 
 /** The temple runs as WORLDS separate worlds (servers to the player) of WORLD_MAX people each, in one process: each its own
  * people, lamp walls, offerings, gardens and prayer flags; accounts, merit and the weekly and daily limits are shared.
  * A socket picks one with `/ws?w=<1..WORLDS>` (none or a bad one: 1). /api/status lists them. */
-export const WORLDS = 5, WORLD_MAX = 50;
+export const WORLDS = 6, WORLD_MAX = 48;
 export const PROTOCOL_VERSION = 17; // (17: each is sent only those near them, moves in binary: see view.ts)
 export const SNAPSHOT_HZ = 10;
 export const MAX_NAME_LEN = 20;
@@ -126,7 +126,8 @@ export function wheelSpeedAfter(speed: number, dtSec: number) {
 }
 
 // ---- Fruit & offerings ----
-export const FRUITS = ['orange', 'apple', 'peach', 'pear', 'pomegranate', 'persimmon'] as const;
+/** The fruits (the first six the old orchard's rows, in this order: shared/ids.ts isFruitId; the rest grown from seed only). */
+export const FRUITS = ['orange', 'apple', 'peach', 'pear', 'pomegranate', 'persimmon', 'lychee', 'longan', 'mango', 'jujube'] as const;
 export type Fruit = (typeof FRUITS)[number];
 /** Picked fruit grows back after this long. */
 export const FRUIT_REGROW_MS = 10 * 60 * 1000;
@@ -215,11 +216,49 @@ export interface Offering {
   ago: number;
   /** Taken, but not on the table (it was full): told only to the one who offered it (their hands, their merit). */
   unseen?: boolean;
+  /** Cut short on a busy table (crowdTable): how long it has left on it (ms), as told. Without it: its day less `ago`. */
+  left?: number;
 }
 /** How long an offering stays: incense burns out; fruit, water, flowers and perfume are taken away after a day. */
 export const offeringLasts = (kind: Offering['kind']) => (kind === 'incense' ? INCENSE_BURN_MS : kind === 'fruit' ? FRUIT_LAST_MS : kind === 'water' ? WATER_LAST_MS : kind === 'perfume' ? PERFUME_LAST_MS : FLOWER_LAST_MS);
 /** Still on the table, `ago` ms after it was offered. */
 export const offeringLive = (kind: Offering['kind'], ago: number) => ago < offeringLasts(kind);
+/** An offering as a table holds it: when it was offered and, if a busy table cut it short, when it goes (and by how many steps of CROWDED). */
+export type HeldOffering = Omit<Offering, 'ago' | 'left' | 'unseen'> & { at: number; until?: number; cut?: number };
+/** When it leaves the table: a day (offeringLasts) after it was offered, or sooner if a busy table cut its time short. */
+export const offeringUntil = (o: { kind: Offering['kind']; at: number; until?: number }) => o.until ?? o.at + offeringLasts(o.kind);
+/** What's still on a table at `now`. */
+export const stillOffered = <T extends { kind: Offering['kind']; at: number; until?: number }>(list: readonly T[], now: number) => list.filter((o) => now < offeringUntil(o));
+/** The kinds a busy table makes room for (see crowdTable), and how many of each one hall's table holds. */
+export const OFFERING_ROOM: Partial<Record<Offering['kind'], number>> = { fruit: MAX_FRUIT_PER_HALL, flower: MAX_FLOWERS_PER_HALL, perfume: MAX_PERFUME_PER_HALL };
+/** The steps of crowdTable: past `over` of a table's room, the earliest offerings over that share keep `keep` of the time they had left. */
+export const CROWDED: readonly { over: number; keep: number }[] = [{ over: 1 / 2, keep: 1 / 2 }, { over: 3 / 4, keep: 1 / 4 }];
+/**
+ * A busy table makes room. Once it holds more than half its room of fruit, flowers or perfume, the earliest of that
+ * kind, as many as are over the half, have the time they have left halved there and then (twenty hours left: ten; eleven:
+ * five and a half). Past three quarters, the earliest as many as are over that share keep a quarter of what they had
+ * (one halved already is halved again). A cut stays made: the table thinning out again doesn't give the time back.
+ * Called as the table gains (the server's alone: pages are told); returns those cut just now, their `until` new.
+ */
+export function crowdTable<T extends { kind: Offering['kind']; at: number; until?: number; cut?: number }>(list: readonly T[], now: number): T[] {
+  const cut: T[] = [];
+  for (const [kind, room] of Object.entries(OFFERING_ROOM) as [Offering['kind'], number][]) {
+    const mine = list.filter((o) => o.kind === kind && now < offeringUntil(o));
+    const over = CROWDED.map((c) => mine.length - Math.floor(room * c.over)); // (each step's count, fewer as the share grows)
+    if (over[0] <= 0) continue;
+    mine.sort((a, b) => a.at - b.at); // (the earliest first)
+    for (let i = 0; i < over[0]; i++) {
+      const o = mine[i], had = o.cut ?? 0;
+      let step = 0;
+      while (step < CROWDED.length && i < over[step]) step++;
+      if (step <= had) continue;
+      o.until = now + (offeringUntil(o) - now) * (CROWDED[step - 1].keep / (had ? CROWDED[had - 1].keep : 1));
+      o.cut = step;
+      cut.push(o);
+    }
+  }
+  return cut;
+}
 
 /**
  * Wish lanterns: anyone can hang one; they stay 30 days. Two walls: the garden racks on the plaza
@@ -283,9 +322,9 @@ export type ClientMsg =
   /** Strike a hall instrument (bell, drum, singing bowl, wooden fish). */
   | { t: 'strike'; inst: string }
   /** `side`: the hall's left (0) or right (1) wall. */
-  | { t: 'wish'; title: string; text: string; color: number; board?: WishBoard; side?: number; slot?: number; anon?: boolean; hidden?: boolean }
+  | { t: 'wish'; title: string; text: string; color: number; board?: WishBoard; side?: number; slot?: number; anon?: boolean; hidden?: boolean; /** The name on it (the lamp's form: yours to write, your own by default); absent or empty: the account's. */ name?: string }
   /** Change the title, wish text, or light colour of a lantern you hung. */
-  | { t: 'wishEdit'; id: string; title: string; text: string; color: number; anon?: boolean; hidden?: boolean }
+  | { t: 'wishEdit'; id: string; title: string; text: string; color: number; anon?: boolean; hidden?: boolean; name?: string }
   /** Take down a lantern you hung, for good (its hook is free again). */
   | { t: 'wishDelete'; id: string }
   /** Take a lantern down to bless it (and, done, hang it back: the blessing counts). */
@@ -447,6 +486,8 @@ export type ServerMsg =
   /** A hall's chalices: how full (fifths, 0–WATER_FIFTHS), and how long till the next fifth goes (ms; 0 when empty). */
   | { t: 'waterLevel'; hall: string; level: number; next: number }
   | { t: 'offered'; hall: string; offering: Offering; by: string }
+  /** A busy table cut these offerings' time short (crowdTable): how long each has left on it now (ms). */
+  | { t: 'offeringsCut'; hall: string; cuts: { id: string; left: number }[] }
   /** 'daily': today's FRUIT_ / FLOWERS_ / WATER_ / INCENSE_PER_DAY_PER_HALL already offered at this hall; 'noFlower' / 'noWater': none carried. */
   | { t: 'offerDenied'; reason: 'noFruit' | 'noFlower' | 'noWater' | 'noPerfume' | 'full' | 'daily' }
   /** Almonds in your hand now (0 or 1). */
@@ -512,7 +553,7 @@ export function sanitizeName(raw: unknown): string {
   if (typeof raw !== 'string') return 'Pilgrim';
   // Strip control chars and angle brackets; collapse whitespace.
   const clean = raw.replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LEN);
-  return clean && !isBlocked(clean) ? clean : 'Pilgrim';
+  return clean && !isBlockedName(clean) ? clean : 'Pilgrim';
 }
 
 export function isTransform(v: unknown): v is Transform {

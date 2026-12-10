@@ -139,22 +139,37 @@ export class GreatWheel {
    * tenth of a second (snapping only if far out), so the drum and its riders turn smoothly instead of jumping.
    */
   private shown: number | null = null;
-  private lastRaw = 0;
   private smoothAngle(dt: number) {
-    const raw = this.angle();
-    if (this.shown === null || dt <= 0) return (this.lastRaw = raw), (this.shown = raw);
-    const s = this.snap, omega = this.online ? (s.moving ? s.omega : 0) : (raw - this.lastRaw) / dt;
-    this.lastRaw = raw;
-    let a = this.shown + omega * dt;
-    const err = raw - a;
-    a = Math.abs(err) > 0.5 ? raw : a + err * (1 - Math.exp(-dt * 9));
+    const raw = this.angle(), TAU = Math.PI * 2;
+    if (this.shown === null || dt <= 0) return (this.shown = raw);
+    const s = this.snap, omega = this.online ? (s.moving ? s.omega : 0) : this.sim.omega;
+    let a = this.shown + omega * dt, err = raw - a;
+    // (the server's angle starts again from 0 each turn: the drum looks the same a turn on, so it's taken a turn on, not
+    // snapped there with whatever small correction was due)
+    const turns = Math.round(err / TAU);
+    if (turns) (a += turns * TAU), (err -= turns * TAU);
+    a = Math.abs(err) > 0.5 ? raw : a + err * (1 - Math.exp(-dt * 5));
     if (this.online && s.stop !== null) a = Math.min(a, s.stop);
     return (this.shown = a);
   }
 
+  /** The least (arrival − the server's time) seen lately: the quickest a state has come (and the two clocks' difference). */
+  private lag: number | null = null;
+  private lagAt = 0;
+
   private onState(s: GreatWheelState) {
     this.snap = s;
-    this.snapAt = performance.now();
+    const now = performance.now();
+    // Timed from when the server made it: on our clock, its `at` plus the quickest a state has come lately (a slower one
+    // waited longer on the way, and is that much older; the least creeps up a millisecond a second, so a clock's drift,
+    // or a slower line for good, is followed). Without `at` (on joining, an older server), from when it came.
+    if (s.at === undefined) this.snapAt = now;
+    else {
+      const lag = now - s.at;
+      this.lag = this.lag === null || lag < this.lag ? lag : Math.min(lag, this.lag + (now - this.lagAt) / 1000);
+      this.lagAt = now;
+      this.snapAt = s.at + this.lag;
+    }
     const me = this.net.id;
     if (this.phase === 'queued' && performance.now() > this.waitUntil && !s.queues.some((q) => q.includes(me)) && !s.openings.includes(me)) this.release(true);
     else if ((this.phase === 'riding' || this.phase === 'boarding') && s.openings[this.opening] !== me) this.release(true);

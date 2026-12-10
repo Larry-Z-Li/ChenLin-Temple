@@ -118,13 +118,6 @@ export function saveSettings() {
 
 export const isTouchDevice = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-/** This visit only: after a successful/failed probe, or cleared on manual High/Low. */
-let sessionLevel: 'high' | 'medium' | 'low' | null = null;
-
-export function setSessionGraphics(level: 'high' | 'medium' | 'low' | null) {
-  sessionLevel = level;
-}
-
 /**
  * High picked by hand, on a phone that then ran out of memory with it (the page died in view, or the graphics were
  * lost): back to automatic, and low. A pick stands over everything else, the step down after a crash too, so the phone
@@ -137,7 +130,6 @@ export function dropChosenHigh() {
   settings.graphics = 'auto';
   settings.autoHigh = false;
   settings.autoLow = true;
-  sessionLevel = null;
   try {
     localStorage.setItem(KEY, JSON.stringify(settings));
     sessionStorage.setItem(HIGH_DROPPED, '1');
@@ -157,7 +149,7 @@ export function takeHighDropped(): boolean {
 }
 if (oomSuspectedThisBoot) dropChosenHigh(); // (the last page here died in view)
 
-/** Last visit died mid-probe → remember low and don't try high again. */
+/** Last visit died mid-probe (Auto's one try at High on a phone, gone since: a page from before) → remember low. */
 (function reclaimFailedHighProbe() {
   try {
     if (sessionStorage.getItem(PROBE_KEY) !== '1') return;
@@ -170,45 +162,6 @@ if (oomSuspectedThisBoot) dropChosenHigh(); // (the last page here died in view)
   }
 })();
 
-/** The trial's mark is up only while this page is in view: a reload, another app, a locked screen takes it down (and
- * coming back puts it up again), so only the page dying in view during the trial counts as high being too much. Before,
- * a reload or a tab discarded in the background mid-trial also stuck the phone to low graphics for good. */
-let probing = false;
-function probeMark() {
-  try {
-    if (probing && document.visibilityState === 'visible') sessionStorage.setItem(PROBE_KEY, '1');
-    else sessionStorage.removeItem(PROBE_KEY);
-  } catch {
-    /* sessionStorage blocked */
-  }
-}
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', probeMark);
-  addEventListener('pageshow', probeMark);
-  addEventListener('pagehide', () => {
-    try { sessionStorage.removeItem(PROBE_KEY); } catch { /* blocked */ }
-  });
-}
-
-/** Call just before enabling high on a phone so a tab kill sticks to low next time. */
-export function beginHighProbe() {
-  probing = true;
-  probeMark();
-}
-
-/** Probe finished without a kill: persist the outcome and clear the crash flag. */
-export function endHighProbe(ok: boolean) {
-  probing = false;
-  try {
-    sessionStorage.removeItem(PROBE_KEY);
-  } catch {
-    /* ignore */
-  }
-  settings.autoHigh = ok;
-  settings.autoLow = !ok;
-  saveSettings();
-}
-
 /**
  * High: everything. Medium: all of it but the sun's shadows (the dearest single thing drawn: the temple drawn a second
  * time from the sun, and read at every dot of the picture); picked by hand only. Low: no shadows either, no grass and
@@ -216,12 +169,10 @@ export function endHighProbe(ok: boolean) {
  */
 export function graphicsLevel(): 'high' | 'medium' | 'low' {
   if (settings.graphics !== 'auto') return settings.graphics;
-  if (sessionLevel) return sessionLevel;
-  // Auto: a strong phone starts high; a mid one starts high once a try at it has held (see game.ts), else low; a weak
-  // one stays low. Desktop starts high, and steps down to medium once high proves too much (autoMedium: it keeps the
-  // grass, all the lamps and the surfaces' wear, and gives up the two dearest things, the sun's shadows and the shade
-  // in corners), and to low only if medium does too. Any of them low for good once that's proved (autoLow). Starting
-  // high matters: switching to it rebuilds every shader at once, a freeze of seconds on a phone (half a minute, first visit).
+  // Auto: a strong phone high; a mid one high if an earlier visit's try at it held (those tries are gone: they froze the
+  // landing), else low; a weak one low. A computer high, or medium / low if an earlier visit stepped down to it
+  // (autoMedium, autoLow: no stepping now). A phone low for good after a crash (autoLow). Settled before the loading
+  // screen's shaders are built and not changed while you play: a change rebuilds every shader, a freeze of seconds.
   if (settings.autoLow) return 'low';
   if (settings.autoMedium && !isTouchDevice) return 'medium';
   if (isTouchDevice) return phoneTier === 'strong' || (phoneTier === 'mid' && settings.autoHigh) ? 'high' : 'low';

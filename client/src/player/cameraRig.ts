@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import type { Ground } from '../core/ground';
 import { clamp, damp, dampAngle } from '../core/math';
 
+/** Let go of any words picked out on the page (a stray long press on a phone), so a drag over the world turns the camera. */
+function clearSelection() {
+  const sel = document.getSelection();
+  if (sel && !sel.isCollapsed) sel.removeAllRanges();
+}
+
 /** Third-person orbit camera with wall avoidance. Drag to look, scroll to zoom. */
 /** How far up you can tilt (radians below the horizontal for the camera, i.e. looking up). */
 const MIN_PITCH = -1.25;
@@ -45,6 +51,10 @@ export class CameraRig {
 
   constructor(private camera: THREE.PerspectiveCamera, dom: HTMLElement) {
     dom.addEventListener('pointerdown', (e) => {
+      // The first finger down: no other is down, so forget any whose lift never came (a long press that picked out a
+      // word on a phone loses its touch without a pointerup; kept, it made every later drag one half of a pinch).
+      if (e.isPrimary) this.pointers.clear();
+      clearSelection();
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.dragging = this.pointers.size === 1;
       this.yawGoal = null;
@@ -74,6 +84,7 @@ export class CameraRig {
     };
     dom.addEventListener('pointerup', end);
     dom.addEventListener('pointercancel', end);
+    dom.addEventListener('lostpointercapture', end);
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     dom.addEventListener(
       'wheel',

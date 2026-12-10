@@ -7,6 +7,18 @@ export interface ChangeDay { date: string; items: Record<string, string[]> & { e
 
 export const CHANGELOG: ChangeDay[] = [
   {
+    date: '2026-12-10',
+    items: {
+      en: ["Notices on the news boards; tap one for the full text.", "A memorial for 梁杰财 in the West Esoteric Court.", "The map zooms and pans (pinch on phones).", "News boards have a calendar: Buddhist holidays in the next 60 days.", "Four new fruit trees.", "The great prayer wheel turns smoothly.", "The deities glow brighter at night.", "Thangka titles in every language.", "A sixth server."],
+      'zh-Hant': ["公告亭新增活動公告，點開可看全文。", "西密苑設梁杰财靈堂。", "地圖可放大、拖曳（手機用雙指縮放）。", "公告亭新增日曆：未來六十天的佛教節日。", "新增四種果樹。", "大轉經輪轉動更順暢。", "夜裡諸尊像更明亮。", "唐卡標題以各種語言顯示。", "新增第六個伺服器。"],
+      'zh-Hans': ["公告亭新增活动公告，点开可看全文。", "西密苑设梁杰财灵堂。", "地图可放大、拖动（手机用双指缩放）。", "公告亭新增日历：未来六十天的佛教节日。", "新增四种果树。", "大转经轮转动更顺畅。", "夜里诸尊像更明亮。", "唐卡标题以各种语言显示。", "新增第六个服务器。"],
+      ja: ["掲示板にお知らせ、タップで全文。", "西密苑に梁杰财の霊前。", "地図の拡大・移動（スマートフォンはピンチで）。", "掲示板にカレンダー：これから60日の仏教行事。", "新しい果樹が4種。", "大マニ車がなめらかに回ります。", "夜、尊像がより明るく。", "タンカの題名が全言語に。", "6つ目のサーバーを追加。"],
+      ko: ["게시판에 행사 공지, 누르면 전문.", "서밀원에 梁杰财 영단.", "지도 확대·이동 (휴대폰은 두 손가락으로).", "게시판에 달력: 앞으로 60일의 불교 기념일.", "새 과일나무 4종.", "큰 마니차가 부드럽게 돕니다.", "밤에 존상들이 더 밝게 빛납니다.", "탱화 제목이 모든 언어로.", "여섯 번째 서버 추가."],
+      vi: ["Bảng tin có thông báo sự kiện; chạm để xem toàn văn.", "Linh đường cho 梁杰财 ở Tây Mật Uyển.", "Bản đồ phóng to và kéo được (chụm hai ngón trên điện thoại).", "Bảng tin có lịch: ngày lễ Phật giáo trong 60 ngày tới.", "Bốn loại cây ăn quả mới.", "Bánh xe cầu nguyện lớn quay mượt hơn.", "Ban đêm các tôn tượng sáng hơn.", "Tên tranh thangka bằng mọi ngôn ngữ.", "Thêm máy chủ thứ sáu."],
+      th: ["ป้ายข่าวมีประกาศกิจกรรม แตะเพื่ออ่านทั้งหมด", "ที่ตั้งศพของ 梁杰财 ในอารามมนตรยานตะวันตก", "แผนที่ซูมและเลื่อนได้ (บนโทรศัพท์ใช้สองนิ้ว)", "ป้ายข่าวมีปฏิทิน: วันสำคัญทางพุทธศาสนาใน 60 วันข้างหน้า", "ต้นไม้ผลใหม่ 4 ชนิด", "กงล้อมนต์ใหญ่หมุนลื่นขึ้น", "พระรูปสว่างขึ้นในยามค่ำคืน", "ชื่อทังกาแสดงทุกภาษา", "เพิ่มเซิร์ฟเวอร์ที่หก"],
+    },
+  },
+  {
     date: '2026-12-09',
     items: {
       en: ["Kūkai (Kōbō Daishi) in the Eastern Esoteric Hall.", "Marīcī now rings the great bell.", "The moon follows its real phases.", "In cultivation: a lotus seat, a star above you, any chant.", "Garden plants glow on their last day; picking one then earns merit.", "News boards no longer flicker from afar.", "A truer sun, and constellation lines in soft gold."],
