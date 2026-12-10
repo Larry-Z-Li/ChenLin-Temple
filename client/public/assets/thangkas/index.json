@@ -814,7 +814,7 @@
         "vi": "Mạn-đà-la Thời Luân Kim Cương",
         "th": "กาลจักรมณฑล"
       },
-      "slot": 8
+      "slot": 10
     },
     {
       "file": "kalachakra-mandala-2.webp",
@@ -1893,7 +1893,7 @@
     {
       "file": "vajravarahi.webp",
       "hall": "shilun",
-      "slot": 10,
+      "slot": 8,
       "title": {
         "en": "Vajravārāhī",
         "zh-Hant": "金剛亥母",
