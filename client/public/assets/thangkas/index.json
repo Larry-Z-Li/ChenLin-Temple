@@ -5,7 +5,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Avalokiteśvara (four-armed)",
-        "zh-Hant": "四臂觀音"
+        "zh-Hant": "四臂觀音",
+        "zh-Hans": "四臂观音",
+        "ja": "四臂観音",
+        "ko": "사비관음",
+        "vi": "Quán Âm Tứ Thủ",
+        "th": "พระอวโลกิเตศวรสี่กร"
       },
       "slot": 9
     },
@@ -14,7 +19,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Cintāmaṇicakra Avalokiteśvara",
-        "zh-Hant": "如意輪觀音"
+        "zh-Hant": "如意輪觀音",
+        "zh-Hans": "如意轮观音",
+        "ja": "如意輪観音",
+        "ko": "여의륜관음",
+        "vi": "Như Ý Luân Quán Âm",
+        "th": "พระจินตามณีจักรอวโลกิเตศวร"
       },
       "slot": 6
     },
@@ -23,7 +33,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Cintāmaṇicakra Avalokiteśvara (gold on black)",
-        "zh-Hant": "如意輪觀音（金線）"
+        "zh-Hant": "如意輪觀音（金線）",
+        "zh-Hans": "如意轮观音（金线）",
+        "ja": "如意輪観音（金線描き）",
+        "ko": "여의륜관음 (금선)",
+        "vi": "Như Ý Luân Quán Âm (nét vàng trên nền đen)",
+        "th": "พระจินตามณีจักรอวโลกิเตศวร (ลายเส้นทองบนพื้นดำ)"
       },
       "slot": 8
     },
@@ -32,7 +47,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Avalokiteśvara Padmapāṇi",
-        "zh-Hant": "蓮華手觀音"
+        "zh-Hant": "蓮華手觀音",
+        "zh-Hans": "莲华手观音",
+        "ja": "蓮華手観音",
+        "ko": "연화수관음",
+        "vi": "Liên Hoa Thủ Quán Âm",
+        "th": "พระปัทมปาณีอวโลกิเตศวร"
       },
       "slot": 4
     },
@@ -41,7 +61,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Avalokiteśvara mandala",
-        "zh-Hant": "觀音曼荼羅"
+        "zh-Hant": "觀音曼荼羅",
+        "zh-Hans": "观音曼荼罗",
+        "ja": "観音曼荼羅",
+        "ko": "관음 만다라",
+        "vi": "Mạn-đà-la Quán Âm",
+        "th": "มณฑลพระอวโลกิเตศวร"
       },
       "slot": 5
     },
@@ -50,7 +75,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Thousand-armed Avalokiteśvara (red ground)",
-        "zh-Hant": "千手觀音（紅底）"
+        "zh-Hant": "千手觀音（紅底）",
+        "zh-Hans": "千手观音（红底）",
+        "ja": "千手観音（赤地）",
+        "ko": "천수관음 (붉은 바탕)",
+        "vi": "Thiên Thủ Quán Âm (nền đỏ)",
+        "th": "พระอวโลกิเตศวรพันกร (พื้นแดง)"
       },
       "slot": 4
     },
@@ -59,7 +89,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "King Gesar (golden circle)",
-        "zh-Hant": "格薩爾王（金輪）"
+        "zh-Hant": "格薩爾王（金輪）",
+        "zh-Hans": "格萨尔王（金轮）",
+        "ja": "ケサル王（金の円）",
+        "ko": "게사르 왕 (금빛 원)",
+        "vi": "Vua Gesar (vòng vàng)",
+        "th": "พระเจ้าเกซาร์ (วงทอง)"
       },
       "slot": 8
     },
@@ -68,7 +103,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Kālacakra mandala",
-        "zh-Hant": "時輪金剛壇城"
+        "zh-Hant": "時輪金剛壇城",
+        "zh-Hans": "时轮金刚坛城",
+        "ja": "時輪金剛曼荼羅",
+        "ko": "시륜금강 만다라",
+        "vi": "Mạn-đà-la Thời Luân Kim Cương",
+        "th": "กาลจักรมณฑล"
       },
       "slot": 7
     },
@@ -77,7 +117,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Avalokiteśvara with retinue",
-        "zh-Hant": "觀音與眷屬"
+        "zh-Hant": "觀音與眷屬",
+        "zh-Hans": "观音与眷属",
+        "ja": "観音と眷属",
+        "ko": "관음과 권속",
+        "vi": "Quán Âm cùng quyến thuộc",
+        "th": "พระอวโลกิเตศวรกับบริวาร"
       },
       "slot": 1
     },
@@ -86,7 +131,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Thousand-armed Avalokiteśvara (gold)",
-        "zh-Hant": "千手觀音（金）"
+        "zh-Hant": "千手觀音（金）",
+        "zh-Hans": "千手观音（金）",
+        "ja": "千手観音（金）",
+        "ko": "천수관음 (금색)",
+        "vi": "Thiên Thủ Quán Âm (vàng)",
+        "th": "พระอวโลกิเตศวรพันกร (ทอง)"
       },
       "slot": 2
     },
@@ -95,7 +145,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Four-armed Avalokiteśvara (red ground)",
-        "zh-Hant": "四臂觀音（紅底）"
+        "zh-Hant": "四臂觀音（紅底）",
+        "zh-Hans": "四臂观音（红底）",
+        "ja": "四臂観音（赤地）",
+        "ko": "사비관음 (붉은 바탕)",
+        "vi": "Quán Âm Tứ Thủ (nền đỏ)",
+        "th": "พระอวโลกิเตศวรสี่กร (พื้นแดง)"
       },
       "slot": 10
     },
@@ -103,8 +158,13 @@
       "file": "avalokiteshvara-four-armed-blue.webp",
       "hall": "guanyin",
       "title": {
-        "en": "Four-armed Avalokiteśvara (navy grund)",
-        "zh-Hant": "四臂觀音（藍底）"
+        "en": "Four-armed Avalokiteśvara (navy ground)",
+        "zh-Hant": "四臂觀音（藍底）",
+        "zh-Hans": "四臂观音（蓝底）",
+        "ja": "四臂観音（紺地）",
+        "ko": "사비관음 (남색 바탕)",
+        "vi": "Quán Âm Tứ Thủ (nền xanh đậm)",
+        "th": "พระอวโลกิเตศวรสี่กร (พื้นน้ำเงิน)"
       }
     },
     {
@@ -112,7 +172,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Four-armed Avalokiteśvara mandala",
-        "zh-Hant": "四臂觀音壇城"
+        "zh-Hant": "四臂觀音壇城",
+        "zh-Hans": "四臂观音坛城",
+        "ja": "四臂観音曼荼羅",
+        "ko": "사비관음 만다라",
+        "vi": "Mạn-đà-la Quán Âm Tứ Thủ",
+        "th": "มณฑลพระอวโลกิเตศวรสี่กร"
       }
     },
     {
@@ -120,7 +185,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Akṣobhya mandala",
-        "zh-Hant": "阿閦佛曼荼羅"
+        "zh-Hant": "阿閦佛曼荼羅",
+        "zh-Hans": "阿閦佛曼荼罗",
+        "ja": "阿閦如来曼荼羅",
+        "ko": "아촉불 만다라",
+        "vi": "Mạn-đà-la Phật A Súc",
+        "th": "มณฑลพระอักโษภยพุทธะ"
       },
       "slot": 5
     },
@@ -129,7 +199,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Bhaiṣajyaguru (Medicine Buddha)",
-        "zh-Hant": "藥師佛"
+        "zh-Hant": "藥師佛",
+        "zh-Hans": "药师佛",
+        "ja": "薬師如来",
+        "ko": "약사여래",
+        "vi": "Phật Dược Sư",
+        "th": "พระไภษัชยคุรุพุทธเจ้า"
       },
       "slot": 3
     },
@@ -138,7 +213,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Amitāyus assembly",
-        "zh-Hant": "無量壽佛聖眾"
+        "zh-Hant": "無量壽佛聖眾",
+        "zh-Hans": "无量寿佛圣众",
+        "ja": "無量寿仏と聖衆",
+        "ko": "무량수불 성중",
+        "vi": "Phật Vô Lượng Thọ cùng thánh chúng",
+        "th": "พระอมิตายุสกับหมู่เทพ"
       },
       "slot": 4
     },
@@ -147,7 +227,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Medicine Buddha (navy ground)",
-        "zh-Hant": "藥師佛（藍底）"
+        "zh-Hant": "藥師佛（藍底）",
+        "zh-Hans": "药师佛（蓝底）",
+        "ja": "薬師如来（紺地）",
+        "ko": "약사여래 (남색 바탕)",
+        "vi": "Phật Dược Sư (nền xanh đậm)",
+        "th": "พระไภษัชยคุรุพุทธเจ้า (พื้นน้ำเงิน)"
       }
     },
     {
@@ -155,7 +240,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Medicine Buddha (dragon halo)",
-        "zh-Hant": "藥師佛（龍紋背光）"
+        "zh-Hant": "藥師佛（龍紋背光）",
+        "zh-Hans": "药师佛（龙纹背光）",
+        "ja": "薬師如来（龍文の光背）",
+        "ko": "약사여래 (용무늬 광배)",
+        "vi": "Phật Dược Sư (vầng hào quang hoa văn rồng)",
+        "th": "พระไภษัชยคุรุพุทธเจ้า (รัศมีลายมังกร)"
       }
     },
     {
@@ -163,7 +253,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Medicine Buddha with Sun and Moon Bodhisattvas",
-        "zh-Hant": "藥師佛與日光月光菩薩"
+        "zh-Hant": "藥師佛與日光月光菩薩",
+        "zh-Hans": "药师佛与日光月光菩萨",
+        "ja": "薬師如来と日光・月光菩薩",
+        "ko": "약사여래와 일광·월광보살",
+        "vi": "Phật Dược Sư cùng Bồ Tát Nhật Quang và Nguyệt Quang",
+        "th": "พระไภษัชยคุรุพุทธเจ้ากับพระสุริยประภาและพระจันทรประภาโพธิสัตว์"
       },
       "slot": 9
     },
@@ -172,7 +267,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Medicine Buddha (red peony)",
-        "zh-Hant": "藥師佛（紅牡丹）"
+        "zh-Hant": "藥師佛（紅牡丹）",
+        "zh-Hans": "药师佛（红牡丹）",
+        "ja": "薬師如来（紅牡丹）",
+        "ko": "약사여래 (붉은 모란)",
+        "vi": "Phật Dược Sư (mẫu đơn đỏ)",
+        "th": "พระไภษัชยคุรุพุทธเจ้า (ดอกโบตั๋นแดง)"
       }
     },
     {
@@ -180,7 +280,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Medicine plant mandala",
-        "zh-Hant": "藥草曼荼羅"
+        "zh-Hant": "藥草曼荼羅",
+        "zh-Hans": "药草曼荼罗",
+        "ja": "薬草曼荼羅",
+        "ko": "약초 만다라",
+        "vi": "Mạn-đà-la dược thảo",
+        "th": "มณฑลสมุนไพร"
       },
       "slot": 8
     },
@@ -189,7 +294,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Eight Medicine Buddhas",
-        "zh-Hant": "藥師八佛"
+        "zh-Hant": "藥師八佛",
+        "zh-Hans": "药师八佛",
+        "ja": "薬師八仏",
+        "ko": "약사팔불",
+        "vi": "Tám vị Phật Dược Sư",
+        "th": "พระไภษัชยคุรุพุทธเจ้าแปดพระองค์"
       },
       "slot": 7
     },
@@ -198,7 +308,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Vajra lotus mandala",
-        "zh-Hant": "金剛蓮華壇城"
+        "zh-Hant": "金剛蓮華壇城",
+        "zh-Hans": "金刚莲华坛城",
+        "ja": "金剛蓮華曼荼羅",
+        "ko": "금강연화 만다라",
+        "vi": "Mạn-đà-la Kim Cương Liên Hoa",
+        "th": "มณฑลวัชรปทุม"
       },
       "slot": 10
     },
@@ -207,7 +322,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Vajradhātu mandala (Diamond Realm)",
-        "zh-Hant": "金剛界曼陀羅"
+        "zh-Hant": "金剛界曼陀羅",
+        "zh-Hans": "金刚界曼陀罗",
+        "ja": "金剛界曼荼羅",
+        "ko": "금강계 만다라",
+        "vi": "Mạn-đà-la Kim Cương Giới",
+        "th": "วัชรธาตุมณฑล"
       },
       "slot": 1
     },
@@ -216,7 +336,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Garbhadhātu mandala (Womb Realm)",
-        "zh-Hant": "胎藏界曼陀羅"
+        "zh-Hant": "胎藏界曼陀羅",
+        "zh-Hans": "胎藏界曼陀罗",
+        "ja": "胎蔵界曼荼羅",
+        "ko": "태장계 만다라",
+        "vi": "Mạn-đà-la Thai Tạng Giới",
+        "th": "ครรภธาตุมณฑล"
       },
       "slot": 2
     },
@@ -225,7 +350,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on snow lion",
-        "zh-Hant": "文殊騎獅"
+        "zh-Hant": "文殊騎獅",
+        "zh-Hans": "文殊骑狮",
+        "ja": "獅子に乗る文殊菩薩",
+        "ko": "사자를 탄 문수보살",
+        "vi": "Bồ Tát Văn Thù cưỡi sư tử",
+        "th": "พระมัญชุศรีทรงสิงห์"
       },
       "slot": 3
     },
@@ -234,7 +364,12 @@
       "hall": "shilun",
       "title": {
         "en": "Yamāntaka",
-        "zh-Hant": "大威德金剛"
+        "zh-Hant": "大威德金剛",
+        "zh-Hans": "大威德金刚",
+        "ja": "大威徳明王",
+        "ko": "대위덕금강",
+        "vi": "Đại Uy Đức Kim Cương",
+        "th": "ยมานตกะ"
       },
       "slot": 9
     },
@@ -243,7 +378,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on torana throne",
-        "zh-Hant": "文殊菩薩（寶座）"
+        "zh-Hant": "文殊菩薩（寶座）",
+        "zh-Hans": "文殊菩萨（宝座）",
+        "ja": "文殊菩薩（宝座）",
+        "ko": "문수보살 (보좌)",
+        "vi": "Bồ Tát Văn Thù (bảo tọa)",
+        "th": "พระมัญชุศรีโพธิสัตว์ (บนบัลลังก์)"
       },
       "slot": 4
     },
@@ -252,7 +392,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī with Avalokiteśvara and Vajrapāṇi",
-        "zh-Hant": "文殊菩薩三怙主（紅底）"
+        "zh-Hant": "文殊菩薩三怙主（紅底）",
+        "zh-Hans": "文殊菩萨三怙主（红底）",
+        "ja": "文殊菩薩と三尊守護（赤地）",
+        "ko": "문수보살 삼호주 (붉은 바탕)",
+        "vi": "Văn Thù cùng Tam Hộ Chủ (nền đỏ)",
+        "th": "พระมัญชุศรีกับสามองค์ผู้คุ้มครอง (พื้นแดง)"
       },
       "slot": 6
     },
@@ -261,7 +406,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī with retinue",
-        "zh-Hant": "文殊菩薩眷屬圖"
+        "zh-Hant": "文殊菩薩眷屬圖",
+        "zh-Hans": "文殊菩萨眷属图",
+        "ja": "文殊菩薩と眷属",
+        "ko": "문수보살 권속도",
+        "vi": "Bồ Tát Văn Thù cùng quyến thuộc",
+        "th": "พระมัญชุศรีโพธิสัตว์กับบริวาร"
       },
       "slot": 5
     },
@@ -270,7 +420,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Mañjuśrī on lion with retinue",
-        "zh-Hant": "文殊菩薩騎獅（眷屬）"
+        "zh-Hant": "文殊菩薩騎獅（眷屬）",
+        "zh-Hans": "文殊菩萨骑狮（眷属）",
+        "ja": "獅子に乗る文殊菩薩（眷属）",
+        "ko": "사자를 탄 문수보살 (권속)",
+        "vi": "Bồ Tát Văn Thù cưỡi sư tử (cùng quyến thuộc)",
+        "th": "พระมัญชุศรีทรงสิงห์ (กับบริวาร)"
       },
       "slot": 2
     },
@@ -279,7 +434,12 @@
       "hall": "caishen",
       "title": {
         "en": "Vaiśravaṇa",
-        "zh-Hant": "多聞天王"
+        "zh-Hant": "多聞天王",
+        "zh-Hans": "多闻天王",
+        "ja": "多聞天",
+        "ko": "다문천왕",
+        "vi": "Đa Văn Thiên Vương",
+        "th": "ท้าวเวสสุวรรณ"
       },
       "slot": 1
     },
@@ -288,7 +448,12 @@
       "hall": "caishen",
       "title": {
         "en": "Mahākāla",
-        "zh-Hant": "大黑天"
+        "zh-Hant": "大黑天",
+        "zh-Hans": "大黑天",
+        "ja": "大黒天",
+        "ko": "대흑천",
+        "vi": "Đại Hắc Thiên",
+        "th": "มหากาฬ"
       },
       "slot": 2
     },
@@ -297,7 +462,12 @@
       "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala mandala",
-        "zh-Hant": "黃財神曼荼羅"
+        "zh-Hant": "黃財神曼荼羅",
+        "zh-Hans": "黄财神曼荼罗",
+        "ja": "黄財神曼荼羅",
+        "ko": "황재신 만다라",
+        "vi": "Mạn-đà-la Hoàng Thần Tài",
+        "th": "มณฑลชัมภลเหลือง"
       },
       "slot": 3
     },
@@ -306,7 +476,12 @@
       "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala on snow lion",
-        "zh-Hant": "黃財神（騎雪獅）"
+        "zh-Hant": "黃財神（騎雪獅）",
+        "zh-Hans": "黄财神（骑雪狮）",
+        "ja": "黄財神（雪獅子に乗る）",
+        "ko": "황재신 (설사자를 탄)",
+        "vi": "Hoàng Thần Tài (cưỡi sư tử tuyết)",
+        "th": "ชัมภลเหลือง (ทรงสิงโตหิมะ)"
       },
       "slot": 5
     },
@@ -315,7 +490,12 @@
       "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala (red ground)",
-        "zh-Hant": "黃財神（紅底）"
+        "zh-Hant": "黃財神（紅底）",
+        "zh-Hans": "黄财神（红底）",
+        "ja": "黄財神（赤地）",
+        "ko": "황재신 (붉은 바탕)",
+        "vi": "Hoàng Thần Tài (nền đỏ)",
+        "th": "ชัมภลเหลือง (พื้นแดง)"
       },
       "slot": 7
     },
@@ -324,7 +504,12 @@
       "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala (navy ground)",
-        "zh-Hant": "黃財神（藍底）"
+        "zh-Hant": "黃財神（藍底）",
+        "zh-Hans": "黄财神（蓝底）",
+        "ja": "黄財神（紺地）",
+        "ko": "황재신 (남색 바탕)",
+        "vi": "Hoàng Thần Tài (nền xanh đậm)",
+        "th": "ชัมภลเหลือง (พื้นน้ำเงิน)"
       }
     },
     {
@@ -332,7 +517,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Acala",
-        "zh-Hant": "不動明王"
+        "zh-Hant": "不動明王",
+        "zh-Hans": "不动明王",
+        "ja": "不動明王",
+        "ko": "부동명왕",
+        "vi": "Bất Động Minh Vương",
+        "th": "พระอจลนาถ"
       },
       "slot": 6
     },
@@ -341,7 +531,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Thousand-armed Avalokiteśvara (peony)",
-        "zh-Hant": "千手觀音（牡丹）"
+        "zh-Hant": "千手觀音（牡丹）",
+        "zh-Hans": "千手观音（牡丹）",
+        "ja": "千手観音（牡丹）",
+        "ko": "천수관음 (모란)",
+        "vi": "Thiên Thủ Quán Âm (mẫu đơn)",
+        "th": "พระอวโลกิเตศวรพันกร (ดอกโบตั๋น)"
       },
       "slot": 5
     },
@@ -350,7 +545,12 @@
       "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala (landscape)",
-        "zh-Hant": "黃財神（山水）"
+        "zh-Hant": "黃財神（山水）",
+        "zh-Hans": "黄财神（山水）",
+        "ja": "黄財神（山水）",
+        "ko": "황재신 (산수)",
+        "vi": "Hoàng Thần Tài (sơn thủy)",
+        "th": "ชัมภลเหลือง (ทิวทัศน์)"
       }
     },
     {
@@ -358,7 +558,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Amitābha",
-        "zh-Hant": "阿彌陀佛"
+        "zh-Hant": "阿彌陀佛",
+        "zh-Hans": "阿弥陀佛",
+        "ja": "阿弥陀如来",
+        "ko": "아미타불",
+        "vi": "Phật A Di Đà",
+        "th": "พระอมิตาภพุทธเจ้า"
       },
       "slot": 3
     },
@@ -367,7 +572,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Amitābha with assembly",
-        "zh-Hant": "阿彌陀佛與聖眾"
+        "zh-Hant": "阿彌陀佛與聖眾",
+        "zh-Hans": "阿弥陀佛与圣众",
+        "ja": "阿弥陀如来と聖衆",
+        "ko": "아미타불과 성중",
+        "vi": "Phật A Di Đà cùng thánh chúng",
+        "th": "พระอมิตาภพุทธเจ้ากับหมู่เทพ"
       },
       "slot": 2
     },
@@ -376,7 +586,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Padmasambhava refuge tree",
-        "zh-Hant": "蓮花生大士皈依境"
+        "zh-Hant": "蓮花生大士皈依境",
+        "zh-Hans": "莲花生大士皈依境",
+        "ja": "パドマサンバヴァの帰依樹",
+        "ko": "연화생 대사 귀의경",
+        "vi": "Cây quy y Đức Liên Hoa Sinh",
+        "th": "ต้นไม้แห่งที่พึ่งของคุรุปัทมสมภพ"
       },
       "slot": 1
     },
@@ -385,7 +600,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Padmasambhava (navy ground)",
-        "zh-Hant": "蓮花生大士（藍底）"
+        "zh-Hant": "蓮花生大士（藍底）",
+        "zh-Hans": "莲花生大士（蓝底）",
+        "ja": "パドマサンバヴァ（紺地）",
+        "ko": "연화생 대사 (남색 바탕)",
+        "vi": "Đức Liên Hoa Sinh (nền xanh đậm)",
+        "th": "คุรุปัทมสมภพ (พื้นน้ำเงิน)"
       },
       "slot": 7
     },
@@ -394,7 +614,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Padmasambhava with consorts and manifestations",
-        "zh-Hant": "蓮花生大士與佛母"
+        "zh-Hant": "蓮花生大士與佛母",
+        "zh-Hans": "莲花生大士与佛母",
+        "ja": "パドマサンバヴァと明妃・化身",
+        "ko": "연화생 대사와 불모",
+        "vi": "Đức Liên Hoa Sinh cùng Phật mẫu và các hóa thân",
+        "th": "คุรุปัทมสมภพกับชายาและปางต่าง ๆ"
       },
       "slot": 5
     },
@@ -403,7 +628,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Cakrasaṃvara",
-        "zh-Hant": "勝樂金剛"
+        "zh-Hant": "勝樂金剛",
+        "zh-Hans": "胜乐金刚",
+        "ja": "勝楽金剛",
+        "ko": "승락금강",
+        "vi": "Thắng Lạc Kim Cương",
+        "th": "จักรสังวร"
       },
       "slot": 8
     },
@@ -412,7 +642,12 @@
       "hall": "zangmi",
       "title": {
         "en": "King Gesar of Ling",
-        "zh-Hant": "格薩爾王"
+        "zh-Hant": "格薩爾王",
+        "zh-Hans": "格萨尔王",
+        "ja": "ケサル王",
+        "ko": "게사르 왕",
+        "vi": "Vua Gesar",
+        "th": "พระเจ้าเกซาร์"
       }
     },
     {
@@ -420,7 +655,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Green Tārā (red ground)",
-        "zh-Hant": "綠度母（紅底）"
+        "zh-Hant": "綠度母（紅底）",
+        "zh-Hans": "绿度母（红底）",
+        "ja": "緑ターラー（赤地）",
+        "ko": "녹색 타라 (붉은 바탕)",
+        "vi": "Lục Độ Mẫu (nền đỏ)",
+        "th": "พระนางตาราเขียว (พื้นแดง)"
       },
       "slot": 9
     },
@@ -429,7 +669,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Green Tārā (navy ground)",
-        "zh-Hant": "綠度母（藍底）"
+        "zh-Hant": "綠度母（藍底）",
+        "zh-Hans": "绿度母（蓝底）",
+        "ja": "緑ターラー（紺地）",
+        "ko": "녹색 타라 (남색 바탕)",
+        "vi": "Lục Độ Mẫu (nền xanh đậm)",
+        "th": "พระนางตาราเขียว (พื้นน้ำเงิน)"
       },
       "slot": 3
     },
@@ -438,7 +683,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Green Tārā with Twenty-one Tārās",
-        "zh-Hant": "綠度母與二十一尊度母"
+        "zh-Hant": "綠度母與二十一尊度母",
+        "zh-Hans": "绿度母与二十一尊度母",
+        "ja": "緑ターラーと二十一ターラー",
+        "ko": "녹색 타라와 21타라",
+        "vi": "Lục Độ Mẫu cùng 21 Độ Mẫu",
+        "th": "พระนางตาราเขียวกับพระนางตารา 21 องค์"
       },
       "slot": 1
     },
@@ -447,7 +697,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Thirty-five Confession Buddhas",
-        "zh-Hant": "三十五佛"
+        "zh-Hant": "三十五佛",
+        "zh-Hans": "三十五佛",
+        "ja": "三十五仏",
+        "ko": "35불",
+        "vi": "Ba mươi lăm vị Phật Sám Hối",
+        "th": "พระพุทธเจ้า 35 พระองค์"
       },
       "slot": 2
     },
@@ -456,7 +711,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Green Tārā with Twenty-one Tārās (palace)",
-        "zh-Hant": "綠度母與二十一尊度母（宮殿）"
+        "zh-Hant": "綠度母與二十一尊度母（宮殿）",
+        "zh-Hans": "绿度母与二十一尊度母（宫殿）",
+        "ja": "緑ターラーと二十一ターラー（宮殿）",
+        "ko": "녹색 타라와 21타라 (궁전)",
+        "vi": "Lục Độ Mẫu cùng 21 Độ Mẫu (cung điện)",
+        "th": "พระนางตาราเขียวกับพระนางตารา 21 องค์ (ปราสาท)"
       }
     },
     {
@@ -464,7 +724,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "White Tārā with five deities",
-        "zh-Hant": "白度母與五尊"
+        "zh-Hant": "白度母與五尊",
+        "zh-Hans": "白度母与五尊",
+        "ja": "白ターラーと五尊",
+        "ko": "백색 타라와 오존",
+        "vi": "Bạch Độ Mẫu cùng năm vị",
+        "th": "พระนางตาราขาวกับห้าองค์"
       }
     },
     {
@@ -472,7 +737,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "White Tārā (landscape)",
-        "zh-Hant": "白度母（山水）"
+        "zh-Hant": "白度母（山水）",
+        "zh-Hans": "白度母（山水）",
+        "ja": "白ターラー（山水）",
+        "ko": "백색 타라 (산수)",
+        "vi": "Bạch Độ Mẫu (sơn thủy)",
+        "th": "พระนางตาราขาว (ทิวทัศน์)"
       },
       "slot": 6
     },
@@ -481,7 +751,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "White Tārā longevity triad (red ground)",
-        "zh-Hant": "白度母長壽三尊（紅底）"
+        "zh-Hant": "白度母長壽三尊（紅底）",
+        "zh-Hans": "白度母长寿三尊（红底）",
+        "ja": "白ターラー・長寿三尊（赤地）",
+        "ko": "백색 타라 장수삼존 (붉은 바탕)",
+        "vi": "Bạch Độ Mẫu – Trường Thọ Tam Tôn (nền đỏ)",
+        "th": "พระนางตาราขาว สามองค์แห่งอายุยืน (พื้นแดง)"
       },
       "slot": 10
     },
@@ -490,7 +765,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Amitāyus with White Tārā and Uṣṇīṣavijayā",
-        "zh-Hant": "無量壽佛（長壽三尊）"
+        "zh-Hant": "無量壽佛（長壽三尊）",
+        "zh-Hans": "无量寿佛（长寿三尊）",
+        "ja": "無量寿仏（長寿三尊）",
+        "ko": "무량수불 (장수삼존)",
+        "vi": "Phật Vô Lượng Thọ (Trường Thọ Tam Tôn)",
+        "th": "พระอมิตายุส (สามองค์แห่งอายุยืน)"
       },
       "slot": 5
     },
@@ -499,7 +779,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Five Wisdom Buddhas (Karma Gadri)",
-        "zh-Hant": "五方佛（噶瑪嘎孜）"
+        "zh-Hant": "五方佛（噶瑪嘎孜）",
+        "zh-Hans": "五方佛（噶玛嘎孜）",
+        "ja": "五智如来（カルマ・ガディ派）",
+        "ko": "오방불 (카르마 가디 화풍)",
+        "vi": "Ngũ Phương Phật (phong cách Karma Gadri)",
+        "th": "พระธยานิพุทธะห้าพระองค์ (แบบกรรมาการดี)"
       },
       "slot": 2
     },
@@ -508,7 +793,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Mārīcī, Goddess of Light",
-        "zh-Hant": "摩利支天"
+        "zh-Hant": "摩利支天",
+        "zh-Hans": "摩利支天",
+        "ja": "摩利支天",
+        "ko": "마리지천",
+        "vi": "Ma Lợi Chi Thiên",
+        "th": "พระมารีจี"
       },
       "slot": 3
     },
@@ -517,7 +807,12 @@
       "hall": "shilun",
       "title": {
         "en": "Kālacakra mandala",
-        "zh-Hant": "時輪金剛壇城"
+        "zh-Hant": "時輪金剛壇城",
+        "zh-Hans": "时轮金刚坛城",
+        "ja": "時輪金剛曼荼羅",
+        "ko": "시륜금강 만다라",
+        "vi": "Mạn-đà-la Thời Luân Kim Cương",
+        "th": "กาลจักรมณฑล"
       },
       "slot": 10
     },
@@ -526,7 +821,12 @@
       "hall": "shilun",
       "title": {
         "en": "Kālacakra mandala (corner emblems)",
-        "zh-Hant": "時輪金剛壇城（角飾）"
+        "zh-Hant": "時輪金剛壇城（角飾）",
+        "zh-Hans": "时轮金刚坛城（角饰）",
+        "ja": "時輪金剛曼荼羅（四隅の紋）",
+        "ko": "시륜금강 만다라 (모서리 문양)",
+        "vi": "Mạn-đà-la Thời Luân Kim Cương (họa tiết góc)",
+        "th": "กาลจักรมณฑล (ลายมุม)"
       },
       "slot": 6
     },
@@ -535,7 +835,12 @@
       "hall": "shilun",
       "title": {
         "en": "Kālacakra",
-        "zh-Hant": "時輪金剛"
+        "zh-Hant": "時輪金剛",
+        "zh-Hans": "时轮金刚",
+        "ja": "時輪金剛",
+        "ko": "시륜금강",
+        "vi": "Thời Luân Kim Cương",
+        "th": "กาลจักร"
       },
       "slot": 1
     },
@@ -544,7 +849,12 @@
       "hall": "shilun",
       "title": {
         "en": "Cakrasaṃvara",
-        "zh-Hant": "勝樂金剛"
+        "zh-Hant": "勝樂金剛",
+        "zh-Hans": "胜乐金刚",
+        "ja": "勝楽金剛",
+        "ko": "승락금강",
+        "vi": "Thắng Lạc Kim Cương",
+        "th": "จักรสังวร"
       },
       "slot": 3
     },
@@ -553,7 +863,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Mārīcī (sow face)",
-        "zh-Hant": "摩利支天（豬面）"
+        "zh-Hant": "摩利支天（豬面）",
+        "zh-Hans": "摩利支天（猪面）",
+        "ja": "摩利支天（猪面）",
+        "ko": "마리지천 (돼지 얼굴)",
+        "vi": "Ma Lợi Chi Thiên (mặt heo)",
+        "th": "พระมารีจี (พักตร์สุกร)"
       }
     },
     {
@@ -561,7 +876,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Cundī (eighteen-armed)",
-        "zh-Hant": "準提菩薩（十八臂）"
+        "zh-Hant": "準提菩薩（十八臂）",
+        "zh-Hans": "准提菩萨（十八臂）",
+        "ja": "准胝観音（十八臂）",
+        "ko": "준제보살 (십팔비)",
+        "vi": "Bồ Tát Chuẩn Đề (mười tám tay)",
+        "th": "พระจุณฑีโพธิสัตว์ (สิบแปดกร)"
       },
       "slot": 1
     },
@@ -570,7 +890,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Rāgarāja (gold on black)",
-        "zh-Hant": "愛染明王（金線）"
+        "zh-Hant": "愛染明王（金線）",
+        "zh-Hans": "爱染明王（金线）",
+        "ja": "愛染明王（金線描き）",
+        "ko": "애염명왕 (금선)",
+        "vi": "Ái Nhiễm Minh Vương (nét vàng trên nền đen)",
+        "th": "พระราคราช (ลายเส้นทองบนพื้นดำ)"
       },
       "slot": 3
     },
@@ -579,7 +904,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Kālacakra mandala",
-        "zh-Hant": "時輪金剛壇城"
+        "zh-Hant": "時輪金剛壇城",
+        "zh-Hans": "时轮金刚坛城",
+        "ja": "時輪金剛曼荼羅",
+        "ko": "시륜금강 만다라",
+        "vi": "Mạn-đà-la Thời Luân Kim Cương",
+        "th": "กาลจักรมณฑล"
       },
       "slot": 8
     },
@@ -588,7 +918,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Cundī on naga lotus",
-        "zh-Hant": "準提菩薩（龍扶蓮座）"
+        "zh-Hant": "準提菩薩（龍扶蓮座）",
+        "zh-Hans": "准提菩萨（龙扶莲座）",
+        "ja": "准胝観音（龍の支える蓮華座）",
+        "ko": "준제보살 (용이 받친 연화좌)",
+        "vi": "Bồ Tát Chuẩn Đề (tòa sen rồng đỡ)",
+        "th": "พระจุณฑีโพธิสัตว์ (บัลลังก์บัวที่นาคประคอง)"
       },
       "slot": 7
     },
@@ -597,7 +932,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Kurukullā",
-        "zh-Hant": "咕嚕咕咧佛母"
+        "zh-Hant": "咕嚕咕咧佛母",
+        "zh-Hans": "咕噜咕咧佛母",
+        "ja": "クルクッラー",
+        "ko": "쿠루쿨라 불모",
+        "vi": "Phật Mẫu Kurukulla",
+        "th": "พระนางกุรุกุลลา"
       },
       "slot": 2
     },
@@ -606,7 +946,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Kurukullā (Newari)",
-        "zh-Hant": "咕嚕咕咧佛母（尼瓦爾）"
+        "zh-Hant": "咕嚕咕咧佛母（尼瓦爾）",
+        "zh-Hans": "咕噜咕咧佛母（尼瓦尔）",
+        "ja": "クルクッラー（ネワール様式）",
+        "ko": "쿠루쿨라 불모 (네와르 양식)",
+        "vi": "Phật Mẫu Kurukulla (phong cách Newar)",
+        "th": "พระนางกุรุกุลลา (แบบเนวาร์)"
       },
       "slot": 6
     },
@@ -615,7 +960,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Mārīcī on boar",
-        "zh-Hant": "摩利支天（騎豬）"
+        "zh-Hant": "摩利支天（騎豬）",
+        "zh-Hans": "摩利支天（骑猪）",
+        "ja": "摩利支天（猪に乗る）",
+        "ko": "마리지천 (돼지를 탄)",
+        "vi": "Ma Lợi Chi Thiên (cưỡi heo)",
+        "th": "พระมารีจี (ทรงสุกร)"
       }
     },
     {
@@ -623,7 +973,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Mārīcī (gold ground)",
-        "zh-Hant": "摩利支天（金地）"
+        "zh-Hant": "摩利支天（金地）",
+        "zh-Hans": "摩利支天（金地）",
+        "ja": "摩利支天（金地）",
+        "ko": "마리지천 (금색 바탕)",
+        "vi": "Ma Lợi Chi Thiên (nền vàng)",
+        "th": "พระมารีจี (พื้นทอง)"
       }
     },
     {
@@ -631,7 +986,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Mārīcī on pig chariot",
-        "zh-Hant": "摩利支天（豬車）"
+        "zh-Hant": "摩利支天（豬車）",
+        "zh-Hans": "摩利支天（猪车）",
+        "ja": "摩利支天（猪の車）",
+        "ko": "마리지천 (돼지 수레)",
+        "vi": "Ma Lợi Chi Thiên (xe heo)",
+        "th": "พระมารีจี (ราชรถสุกร)"
       },
       "slot": 9
     },
@@ -640,7 +1000,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Mārīcī on pig chariot (ember sky)",
-        "zh-Hant": "摩利支天（豬車·赭空）"
+        "zh-Hant": "摩利支天（豬車·赭空）",
+        "zh-Hans": "摩利支天（猪车·赭空）",
+        "ja": "摩利支天（猪の車・赤褐色の空）",
+        "ko": "마리지천 (돼지 수레·붉은 하늘)",
+        "vi": "Ma Lợi Chi Thiên (xe heo, trời đỏ thẫm)",
+        "th": "พระมารีจี (ราชรถสุกร ฟ้าสีอิฐ)"
       },
       "slot": 1
     },
@@ -649,7 +1014,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Buddha eyes (red)",
-        "zh-Hant": "佛眼（紅）"
+        "zh-Hant": "佛眼（紅）",
+        "zh-Hans": "佛眼（红）",
+        "ja": "仏の眼（赤）",
+        "ko": "부처의 눈 (붉은색)",
+        "vi": "Mắt Phật (đỏ)",
+        "th": "ดวงตาพระพุทธเจ้า (แดง)"
       },
       "slot": 5
     },
@@ -658,7 +1028,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Buddha eyes (blue)",
-        "zh-Hant": "佛眼（藍）"
+        "zh-Hant": "佛眼（藍）",
+        "zh-Hans": "佛眼（蓝）",
+        "ja": "仏の眼（青）",
+        "ko": "부처의 눈 (푸른색)",
+        "vi": "Mắt Phật (xanh)",
+        "th": "ดวงตาพระพุทธเจ้า (น้ำเงิน)"
       },
       "slot": 8
     },
@@ -667,7 +1042,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Mañjuśrī with Five Wisdom Buddhas",
-        "zh-Hant": "文殊菩薩與五方佛"
+        "zh-Hant": "文殊菩薩與五方佛",
+        "zh-Hans": "文殊菩萨与五方佛",
+        "ja": "文殊菩薩と五智如来",
+        "ko": "문수보살과 오방불",
+        "vi": "Bồ Tát Văn Thù cùng Ngũ Phương Phật",
+        "th": "พระมัญชุศรีโพธิสัตว์กับพระธยานิพุทธะห้าพระองค์"
       },
       "slot": 1
     },
@@ -676,7 +1056,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha with two disciples",
-        "zh-Hant": "釋迦牟尼佛與二弟子"
+        "zh-Hant": "釋迦牟尼佛與二弟子",
+        "zh-Hans": "释迦牟尼佛与二弟子",
+        "ja": "釈迦牟尼仏と二大弟子",
+        "ko": "석가모니불과 두 제자",
+        "vi": "Phật Thích Ca Mâu Ni cùng hai đệ tử",
+        "th": "พระศากยมุนีพุทธเจ้ากับพระอัครสาวกสององค์"
       },
       "slot": 2
     },
@@ -685,7 +1070,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha (red ground)",
-        "zh-Hant": "釋迦牟尼佛（紅底）"
+        "zh-Hant": "釋迦牟尼佛（紅底）",
+        "zh-Hans": "释迦牟尼佛（红底）",
+        "ja": "釈迦牟尼仏（赤地）",
+        "ko": "석가모니불 (붉은 바탕)",
+        "vi": "Phật Thích Ca Mâu Ni (nền đỏ)",
+        "th": "พระศากยมุนีพุทธเจ้า (พื้นแดง)"
       },
       "slot": 6
     },
@@ -694,7 +1084,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Śākyamuni Buddha (navy ground)",
-        "zh-Hant": "釋迦牟尼佛（藍底）"
+        "zh-Hant": "釋迦牟尼佛（藍底）",
+        "zh-Hans": "释迦牟尼佛（蓝底）",
+        "ja": "釈迦牟尼仏（紺地）",
+        "ko": "석가모니불 (남색 바탕)",
+        "vi": "Phật Thích Ca Mâu Ni (nền xanh đậm)",
+        "th": "พระศากยมุนีพุทธเจ้า (พื้นน้ำเงิน)"
       },
       "slot": 4
     },
@@ -703,7 +1098,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Samantabhadra on white elephant",
-        "zh-Hant": "普賢菩薩"
+        "zh-Hant": "普賢菩薩",
+        "zh-Hans": "普贤菩萨",
+        "ja": "白象に乗る普賢菩薩",
+        "ko": "흰 코끼리를 탄 보현보살",
+        "vi": "Bồ Tát Phổ Hiền cưỡi voi trắng",
+        "th": "พระสมันตภัทรโพธิสัตว์ทรงช้างเผือก"
       },
       "slot": 7
     },
@@ -712,7 +1112,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Padmasambhava refuge field",
-        "zh-Hant": "蓮花生大士皈依境（廣聚）"
+        "zh-Hant": "蓮花生大士皈依境（廣聚）",
+        "zh-Hans": "莲花生大士皈依境（广聚）",
+        "ja": "パドマサンバヴァの帰依境",
+        "ko": "연화생 대사 귀의처",
+        "vi": "Pháp hội quy y Đức Liên Hoa Sinh",
+        "th": "หมู่ที่พึ่งของคุรุปัทมสมภพ"
       },
       "slot": 10
     },
@@ -721,7 +1126,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Avalokiteśvara amid peonies",
-        "zh-Hant": "四臂觀音（牡丹）"
+        "zh-Hant": "四臂觀音（牡丹）",
+        "zh-Hans": "四臂观音（牡丹）",
+        "ja": "四臂観音（牡丹）",
+        "ko": "사비관음 (모란)",
+        "vi": "Quán Âm Tứ Thủ (mẫu đơn)",
+        "th": "พระอวโลกิเตศวรสี่กร (ดอกโบตั๋น)"
       },
       "slot": 3
     },
@@ -730,7 +1140,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Yamāntaka (Mañjuśrī Yamāri)",
-        "zh-Hant": "文殊焰魔敌"
+        "zh-Hant": "文殊焰魔敵",
+        "zh-Hans": "文殊焰魔敌",
+        "ja": "文殊閻魔敵（ヤマーンタカ）",
+        "ko": "문수 염마적 (야만타카)",
+        "vi": "Văn Thù Diêm Ma Địch (Yamāntaka)",
+        "th": "ยมานตกะ (มัญชุศรียมารี)"
       },
       "slot": 1
     },
@@ -739,7 +1154,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Siṃhamukhā",
-        "zh-Hant": "獅面空行母"
+        "zh-Hant": "獅面空行母",
+        "zh-Hans": "狮面空行母",
+        "ja": "獅子面ダーキニー",
+        "ko": "사자면 다키니",
+        "vi": "Sư Diện Không Hành Mẫu",
+        "th": "ฑากินีสิงหมุขา"
       },
       "slot": 8
     },
@@ -748,7 +1168,12 @@
       "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala (citron)",
-        "zh-Hant": "黃財神（持柑）"
+        "zh-Hant": "黃財神（持柑）",
+        "zh-Hans": "黄财神（持柑）",
+        "ja": "黄財神（シトロンを持つ）",
+        "ko": "황재신 (시트론을 든)",
+        "vi": "Hoàng Thần Tài (cầm quả thanh yên)",
+        "th": "ชัมภลเหลือง (ถือส้มซ่า)"
       },
       "slot": 9
     },
@@ -757,7 +1182,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "Red Tārā",
-        "zh-Hant": "紅度母"
+        "zh-Hant": "紅度母",
+        "zh-Hans": "红度母",
+        "ja": "赤ターラー",
+        "ko": "적색 타라",
+        "vi": "Hồng Độ Mẫu",
+        "th": "พระนางตาราแดง"
       }
     },
     {
@@ -765,7 +1195,12 @@
       "hall": "caishen",
       "title": {
         "en": "Mahākāla (six-armed)",
-        "zh-Hant": "六臂大黑天"
+        "zh-Hant": "六臂大黑天",
+        "zh-Hans": "六臂大黑天",
+        "ja": "六臂大黒天",
+        "ko": "육비 대흑천",
+        "vi": "Lục Tý Đại Hắc Thiên",
+        "th": "มหากาฬหกกร"
       },
       "slot": 10
     },
@@ -774,7 +1209,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "White Tārā with assembly",
-        "zh-Hant": "白度母與聖眾"
+        "zh-Hant": "白度母與聖眾",
+        "zh-Hans": "白度母与圣众",
+        "ja": "白ターラーと聖衆",
+        "ko": "백색 타라와 성중",
+        "vi": "Bạch Độ Mẫu cùng thánh chúng",
+        "th": "พระนางตาราขาวกับหมู่เทพ"
       }
     },
     {
@@ -782,7 +1222,12 @@
       "hall": "chengjiu",
       "title": {
         "en": "White Tārā longevity trinity",
-        "zh-Hant": "白度母長壽三尊"
+        "zh-Hant": "白度母長壽三尊",
+        "zh-Hans": "白度母长寿三尊",
+        "ja": "白ターラー・長寿三尊",
+        "ko": "백색 타라 장수삼존",
+        "vi": "Bạch Độ Mẫu – Trường Thọ Tam Tôn",
+        "th": "พระนางตาราขาว สามองค์แห่งอายุยืน"
       }
     },
     {
@@ -790,7 +1235,12 @@
       "hall": "zangmi",
       "title": {
         "en": "King Gesar with assembly",
-        "zh-Hant": "格薩爾王與眷屬"
+        "zh-Hant": "格薩爾王與眷屬",
+        "zh-Hans": "格萨尔王与眷属",
+        "ja": "ケサル王と眷属",
+        "ko": "게사르 왕과 권속",
+        "vi": "Vua Gesar cùng quyến thuộc",
+        "th": "พระเจ้าเกซาร์กับบริวาร"
       }
     },
     {
@@ -798,7 +1248,12 @@
       "hall": "caishen",
       "title": {
         "en": "Wrathful protector with retinue",
-        "zh-Hant": "忿怒護法與眷屬"
+        "zh-Hant": "忿怒護法與眷屬",
+        "zh-Hans": "忿怒护法与眷属",
+        "ja": "忿怒護法尊と眷属",
+        "ko": "분노 호법신과 권속",
+        "vi": "Hộ Pháp phẫn nộ cùng quyến thuộc",
+        "th": "ธรรมบาลปางพิโรธกับบริวาร"
       }
     },
     {
@@ -806,7 +1261,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Cakrasaṃvara with ḍākinīs",
-        "zh-Hant": "勝樂金剛與空行母"
+        "zh-Hant": "勝樂金剛與空行母",
+        "zh-Hans": "胜乐金刚与空行母",
+        "ja": "勝楽金剛とダーキニー",
+        "ko": "승락금강과 다키니",
+        "vi": "Thắng Lạc Kim Cương cùng các Không Hành Mẫu",
+        "th": "จักรสังวรกับเหล่าฑากินี"
       }
     },
     {
@@ -814,7 +1274,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Vajrayoginī",
-        "zh-Hant": "金剛瑜伽母"
+        "zh-Hant": "金剛瑜伽母",
+        "zh-Hans": "金刚瑜伽母",
+        "ja": "ヴァジュラヨーギニー",
+        "ko": "금강유가모",
+        "vi": "Kim Cương Du Già Mẫu",
+        "th": "วัชรโยคินี"
       }
     },
     {
@@ -822,7 +1287,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Cakrasaṃvara with lineage",
-        "zh-Hant": "勝樂金剛（傳承）"
+        "zh-Hant": "勝樂金剛（傳承）",
+        "zh-Hans": "胜乐金刚（传承）",
+        "ja": "勝楽金剛（法脈）",
+        "ko": "승락금강 (법맥)",
+        "vi": "Thắng Lạc Kim Cương (dòng truyền thừa)",
+        "th": "จักรสังวร (สายการสืบทอด)"
       }
     },
     {
@@ -830,7 +1300,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Vairocana",
-        "zh-Hant": "大日如來"
+        "zh-Hant": "大日如來",
+        "zh-Hans": "大日如来",
+        "ja": "大日如来",
+        "ko": "대일여래",
+        "vi": "Đại Nhật Như Lai",
+        "th": "พระไวโรจนพุทธเจ้า"
       },
       "slot": 7
     },
@@ -839,7 +1314,12 @@
       "hall": "dongmi",
       "title": {
         "en": "Vairocana amid peonies",
-        "zh-Hant": "大日如來（牡丹）"
+        "zh-Hant": "大日如來（牡丹）",
+        "zh-Hans": "大日如来（牡丹）",
+        "ja": "大日如来（牡丹）",
+        "ko": "대일여래 (모란)",
+        "vi": "Đại Nhật Như Lai (mẫu đơn)",
+        "th": "พระไวโรจนพุทธเจ้า (ดอกโบตั๋น)"
       },
       "slot": 6
     },
@@ -848,7 +1328,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Vairocana with assembly",
-        "zh-Hant": "大日如來與聖眾"
+        "zh-Hant": "大日如來與聖眾",
+        "zh-Hans": "大日如来与圣众",
+        "ja": "大日如来と聖衆",
+        "ko": "대일여래와 성중",
+        "vi": "Đại Nhật Như Lai cùng thánh chúng",
+        "th": "พระไวโรจนพุทธเจ้ากับหมู่เทพ"
       },
       "slot": 4
     },
@@ -857,7 +1342,12 @@
       "hall": "dizang",
       "title": {
         "en": "Kṣitigarbha on lion throne",
-        "zh-Hant": "地藏王菩薩（獅座）"
+        "zh-Hant": "地藏王菩薩（獅座）",
+        "zh-Hans": "地藏王菩萨（狮座）",
+        "ja": "地蔵菩薩（獅子座）",
+        "ko": "지장보살 (사자좌)",
+        "vi": "Bồ Tát Địa Tạng (tòa sư tử)",
+        "th": "พระกษิติครรภโพธิสัตว์ (บนสิงหาสน์)"
       },
       "slot": 4
     },
@@ -866,7 +1356,12 @@
       "hall": "dizang",
       "title": {
         "en": "Kṣitigarbha (gold on black)",
-        "zh-Hant": "地藏王菩薩（金線）"
+        "zh-Hant": "地藏王菩薩（金線）",
+        "zh-Hans": "地藏王菩萨（金线）",
+        "ja": "地蔵菩薩（金線描き）",
+        "ko": "지장보살 (금선)",
+        "vi": "Bồ Tát Địa Tạng (nét vàng trên nền đen)",
+        "th": "พระกษิติครรภโพธิสัตว์ (ลายเส้นทองบนพื้นดำ)"
       },
       "slot": 2
     },
@@ -875,7 +1370,12 @@
       "hall": "dizang",
       "title": {
         "en": "Vajrasattva",
-        "zh-Hant": "金剛薩埵"
+        "zh-Hant": "金剛薩埵",
+        "zh-Hans": "金刚萨埵",
+        "ja": "金剛薩埵",
+        "ko": "금강살타",
+        "vi": "Kim Cương Tát Đỏa",
+        "th": "วัชรสัตว์"
       },
       "slot": 3
     },
@@ -884,7 +1384,12 @@
       "hall": "dizang",
       "title": {
         "en": "White Tārā (gold on black)",
-        "zh-Hant": "白度母（金線）"
+        "zh-Hant": "白度母（金線）",
+        "zh-Hans": "白度母（金线）",
+        "ja": "白ターラー（金線描き）",
+        "ko": "백색 타라 (금선)",
+        "vi": "Bạch Độ Mẫu (nét vàng trên nền đen)",
+        "th": "พระนางตาราขาว (ลายเส้นทองบนพื้นดำ)"
       },
       "slot": 5
     },
@@ -893,7 +1398,12 @@
       "hall": "dizang",
       "title": {
         "en": "Amitāyus amid peonies",
-        "zh-Hant": "無量壽佛（牡丹）"
+        "zh-Hant": "無量壽佛（牡丹）",
+        "zh-Hans": "无量寿佛（牡丹）",
+        "ja": "無量寿仏（牡丹）",
+        "ko": "무량수불 (모란)",
+        "vi": "Phật Vô Lượng Thọ (mẫu đơn)",
+        "th": "พระอมิตายุส (ดอกโบตั๋น)"
       },
       "slot": 6
     },
@@ -902,7 +1412,12 @@
       "hall": "dizang",
       "title": {
         "en": "Kṣitigarbha (red ground)",
-        "zh-Hant": "地藏王菩薩（紅底）"
+        "zh-Hant": "地藏王菩薩（紅底）",
+        "zh-Hans": "地藏王菩萨（红底）",
+        "ja": "地蔵菩薩（赤地）",
+        "ko": "지장보살 (붉은 바탕)",
+        "vi": "Bồ Tát Địa Tạng (nền đỏ)",
+        "th": "พระกษิติครรภโพธิสัตว์ (พื้นแดง)"
       },
       "slot": 1
     },
@@ -911,7 +1426,12 @@
       "hall": "dizang",
       "title": {
         "en": "Kṣitigarbha with attendants (gold on black)",
-        "zh-Hant": "地藏王菩薩與眷屬（金線）"
+        "zh-Hant": "地藏王菩薩與眷屬（金線）",
+        "zh-Hans": "地藏王菩萨与眷属（金线）",
+        "ja": "地蔵菩薩と眷属（金線描き）",
+        "ko": "지장보살과 권속 (금선)",
+        "vi": "Bồ Tát Địa Tạng cùng quyến thuộc (nét vàng trên nền đen)",
+        "th": "พระกษิติครรภโพธิสัตว์กับบริวาร (ลายเส้นทองบนพื้นดำ)"
       },
       "slot": 7
     },
@@ -920,7 +1440,12 @@
       "hall": "dizang",
       "title": {
         "en": "Kālacakra mandala",
-        "zh-Hant": "時輪金剛壇城"
+        "zh-Hant": "時輪金剛壇城",
+        "zh-Hans": "时轮金刚坛城",
+        "ja": "時輪金剛曼荼羅",
+        "ko": "시륜금강 만다라",
+        "vi": "Mạn-đà-la Thời Luân Kim Cương",
+        "th": "กาลจักรมณฑล"
       },
       "slot": 8
     },
@@ -929,7 +1454,12 @@
       "hall": "dizang",
       "title": {
         "en": "Kṣitigarbha amid peonies",
-        "zh-Hant": "地藏王菩薩（牡丹）"
+        "zh-Hant": "地藏王菩薩（牡丹）",
+        "zh-Hans": "地藏王菩萨（牡丹）",
+        "ja": "地蔵菩薩（牡丹）",
+        "ko": "지장보살 (모란)",
+        "vi": "Bồ Tát Địa Tạng (mẫu đơn)",
+        "th": "พระกษิติครรภโพธิสัตว์ (ดอกโบตั๋น)"
       },
       "slot": 9
     },
@@ -938,7 +1468,12 @@
       "hall": "guanyin",
       "title": {
         "en": "Avalokiteśvara (dark floral)",
-        "zh-Hant": "四臂觀音（深藍花卉）"
+        "zh-Hant": "四臂觀音（深藍花卉）",
+        "zh-Hans": "四臂观音（深蓝花卉）",
+        "ja": "四臂観音（濃紺の花模様）",
+        "ko": "사비관음 (짙은 남색 꽃무늬)",
+        "vi": "Quán Âm Tứ Thủ (hoa văn nền xanh thẫm)",
+        "th": "พระอวโลกิเตศวรสี่กร (ลายดอกไม้พื้นน้ำเงินเข้ม)"
       }
     },
     {
@@ -946,7 +1481,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Acala with retinue",
-        "zh-Hant": "不動明王與眷屬"
+        "zh-Hant": "不動明王與眷屬",
+        "zh-Hans": "不动明王与眷属",
+        "ja": "不動明王と眷属",
+        "ko": "부동명왕과 권속",
+        "vi": "Bất Động Minh Vương cùng quyến thuộc",
+        "th": "พระอจลนาถกับบริวาร"
       },
       "slot": 8
     },
@@ -954,7 +1494,12 @@
       "file": "acala-blue.webp",
       "title": {
         "en": "Acala",
-        "zh-Hant": "不動明王"
+        "zh-Hant": "不動明王",
+        "zh-Hans": "不动明王",
+        "ja": "不動明王",
+        "ko": "부동명왕",
+        "vi": "Bất Động Minh Vương",
+        "th": "พระอจลนาถ"
       }
     },
     {
@@ -962,7 +1507,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Maitreya",
-        "zh-Hant": "彌勒佛"
+        "zh-Hant": "彌勒佛",
+        "zh-Hans": "弥勒佛",
+        "ja": "弥勒仏",
+        "ko": "미륵불",
+        "vi": "Phật Di Lặc",
+        "th": "พระศรีอริยเมตไตรย"
       },
       "slot": 6
     },
@@ -971,7 +1521,12 @@
       "hall": "xukongzang",
       "title": {
         "en": "Mañjuśrī amid peonies",
-        "zh-Hant": "文殊菩薩（牡丹）"
+        "zh-Hant": "文殊菩薩（牡丹）",
+        "zh-Hans": "文殊菩萨（牡丹）",
+        "ja": "文殊菩薩（牡丹）",
+        "ko": "문수보살 (모란)",
+        "vi": "Bồ Tát Văn Thù (mẫu đơn)",
+        "th": "พระมัญชุศรีโพธิสัตว์ (ดอกโบตั๋น)"
       },
       "slot": 3
     },
@@ -979,14 +1534,24 @@
       "file": "amitayus-gold.webp",
       "title": {
         "en": "Amitāyus (gold)",
-        "zh-Hant": "無量壽佛（金）"
+        "zh-Hant": "無量壽佛（金）",
+        "zh-Hans": "无量寿佛（金）",
+        "ja": "無量寿仏（金）",
+        "ko": "무량수불 (금색)",
+        "vi": "Phật Vô Lượng Thọ (vàng)",
+        "th": "พระอมิตายุส (ทอง)"
       }
     },
     {
       "file": "amitayus-red-ground.webp",
       "title": {
         "en": "Amitāyus (red ground)",
-        "zh-Hant": "無量壽佛（紅底）"
+        "zh-Hant": "無量壽佛（紅底）",
+        "zh-Hans": "无量寿佛（红底）",
+        "ja": "無量寿仏（赤地）",
+        "ko": "무량수불 (붉은 바탕)",
+        "vi": "Phật Vô Lượng Thọ (nền đỏ)",
+        "th": "พระอมิตายุส (พื้นแดง)"
       }
     },
     {
@@ -994,7 +1559,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Ratnasambhava",
-        "zh-Hant": "寶生佛"
+        "zh-Hant": "寶生佛",
+        "zh-Hans": "宝生佛",
+        "ja": "宝生如来",
+        "ko": "보생불",
+        "vi": "Phật Bảo Sinh",
+        "th": "พระรัตนสัมภวพุทธะ"
       },
       "slot": 5
     },
@@ -1003,7 +1573,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Ratnasambhava with attendants",
-        "zh-Hant": "寶生佛與眷屬"
+        "zh-Hant": "寶生佛與眷屬",
+        "zh-Hans": "宝生佛与眷属",
+        "ja": "宝生如来と眷属",
+        "ko": "보생불과 권속",
+        "vi": "Phật Bảo Sinh cùng quyến thuộc",
+        "th": "พระรัตนสัมภวพุทธะกับบริวาร"
       },
       "slot": 10
     },
@@ -1011,7 +1586,12 @@
       "file": "ratnasambhava-landscape.webp",
       "title": {
         "en": "Ratnasambhava (landscape)",
-        "zh-Hant": "寶生佛（山水）"
+        "zh-Hant": "寶生佛（山水）",
+        "zh-Hans": "宝生佛（山水）",
+        "ja": "宝生如来（山水）",
+        "ko": "보생불 (산수)",
+        "vi": "Phật Bảo Sinh (sơn thủy)",
+        "th": "พระรัตนสัมภวพุทธะ (ทิวทัศน์)"
       }
     },
     {
@@ -1019,7 +1599,12 @@
       "hall": "shilun",
       "title": {
         "en": "Kurukullā (red)",
-        "zh-Hant": "作明佛母（紅）"
+        "zh-Hant": "作明佛母（紅）",
+        "zh-Hans": "作明佛母（红）",
+        "ja": "作明仏母クルクッラー（赤）",
+        "ko": "작명불모 (붉은색)",
+        "vi": "Tác Minh Phật Mẫu (đỏ)",
+        "th": "พระนางกุรุกุลลา (แดง)"
       },
       "slot": 8
     },
@@ -1028,7 +1613,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Kurukullā dancing",
-        "zh-Hant": "作明佛母（舞姿）"
+        "zh-Hant": "作明佛母（舞姿）",
+        "zh-Hans": "作明佛母（舞姿）",
+        "ja": "作明仏母クルクッラー（舞う姿）",
+        "ko": "작명불모 (춤추는 모습)",
+        "vi": "Tác Minh Phật Mẫu (dáng múa)",
+        "th": "พระนางกุรุกุลลา (ท่าร่ายรำ)"
       },
       "slot": 10
     },
@@ -1036,63 +1626,108 @@
       "file": "kurukulla-bow.webp",
       "title": {
         "en": "Kurukullā with bow",
-        "zh-Hant": "作明佛母（持弓）"
+        "zh-Hant": "作明佛母（持弓）",
+        "zh-Hans": "作明佛母（持弓）",
+        "ja": "作明仏母クルクッラー（弓を持つ）",
+        "ko": "작명불모 (활을 든)",
+        "vi": "Tác Minh Phật Mẫu (cầm cung)",
+        "th": "พระนางกุรุกุลลา (ถือธนู)"
       }
     },
     {
       "file": "acala-three-headed.webp",
       "title": {
         "en": "Three-headed Acala",
-        "zh-Hant": "三面不動明王"
+        "zh-Hant": "三面不動明王",
+        "zh-Hans": "三面不动明王",
+        "ja": "三面不動明王",
+        "ko": "삼면 부동명왕",
+        "vi": "Bất Động Minh Vương ba mặt",
+        "th": "พระอจลนาถสามพักตร์"
       }
     },
     {
       "file": "acala-six-armed.webp",
       "title": {
         "en": "Six-armed Acala",
-        "zh-Hant": "六臂不動明王"
+        "zh-Hant": "六臂不動明王",
+        "zh-Hans": "六臂不动明王",
+        "ja": "六臂不動明王",
+        "ko": "육비 부동명왕",
+        "vi": "Bất Động Minh Vương sáu tay",
+        "th": "พระอจลนาถหกกร"
       }
     },
     {
       "file": "acala-flame.webp",
       "title": {
         "en": "Acala (flame mandorla)",
-        "zh-Hant": "不動明王（火光）"
+        "zh-Hant": "不動明王（火光）",
+        "zh-Hans": "不动明王（火光）",
+        "ja": "不動明王（火炎光背）",
+        "ko": "부동명왕 (화염 광배)",
+        "vi": "Bất Động Minh Vương (vầng lửa)",
+        "th": "พระอจลนาถ (รัศมีเปลวไฟ)"
       }
     },
     {
       "file": "padmasambhava-mandala.webp",
       "title": {
         "en": "Padmasambhava mandala",
-        "zh-Hant": "蓮師壇城"
+        "zh-Hant": "蓮師壇城",
+        "zh-Hans": "莲师坛城",
+        "ja": "パドマサンバヴァ曼荼羅",
+        "ko": "연화생 대사 만다라",
+        "vi": "Mạn-đà-la Đức Liên Hoa Sinh",
+        "th": "มณฑลคุรุปัทมสมภพ"
       }
     },
     {
       "file": "avalokiteshvara-chenrezig.webp",
       "title": {
         "en": "Four-armed Avalokiteśvara (Chenrezig)",
-        "zh-Hant": "四臂觀音"
+        "zh-Hant": "四臂觀音",
+        "zh-Hans": "四臂观音",
+        "ja": "四臂観音",
+        "ko": "사비관음",
+        "vi": "Quán Âm Tứ Thủ",
+        "th": "พระอวโลกิเตศวรสี่กร"
       }
     },
     {
       "file": "padmasambhava-portrait.webp",
       "title": {
         "en": "Padmasambhava",
-        "zh-Hant": "蓮花生大士"
+        "zh-Hant": "蓮花生大士",
+        "zh-Hans": "莲花生大士",
+        "ja": "パドマサンバヴァ（蓮華生）",
+        "ko": "연화생 대사",
+        "vi": "Đức Liên Hoa Sinh",
+        "th": "คุรุปัทมสมภพ"
       }
     },
     {
       "file": "avalokiteshvara-chenrezig-mandala.webp",
       "title": {
         "en": "Avalokiteśvara mandala",
-        "zh-Hant": "觀音壇城"
+        "zh-Hant": "觀音壇城",
+        "zh-Hans": "观音坛城",
+        "ja": "観音曼荼羅",
+        "ko": "관음 만다라",
+        "vi": "Mạn-đà-la Quán Âm",
+        "th": "มณฑลพระอวโลกิเตศวร"
       }
     },
     {
       "file": "buddha-palace-mandala-alt.webp",
       "title": {
         "en": "Buddha palace mandala",
-        "zh-Hant": "佛宮曼荼羅"
+        "zh-Hant": "佛宮曼荼羅",
+        "zh-Hans": "佛宫曼荼罗",
+        "ja": "仏の宮殿の曼荼羅",
+        "ko": "부처 궁전 만다라",
+        "vi": "Mạn-đà-la cung điện Phật",
+        "th": "มณฑลพุทธปราสาท"
       },
       "hall": "baosheng",
       "slot": 4
@@ -1101,21 +1736,36 @@
       "file": "marici-standing-sow.webp",
       "title": {
         "en": "Mārīcī standing with sow",
-        "zh-Hant": "摩利支天（立像）"
+        "zh-Hant": "摩利支天（立像）",
+        "zh-Hans": "摩利支天（立像）",
+        "ja": "摩利支天（立像）",
+        "ko": "마리지천 (입상)",
+        "vi": "Ma Lợi Chi Thiên (tượng đứng)",
+        "th": "พระมารีจี (ปางยืน)"
       }
     },
     {
       "file": "avalokiteshvara-four-armed-simple.webp",
       "title": {
         "en": "Four-armed Avalokiteśvara",
-        "zh-Hant": "四臂觀音"
+        "zh-Hant": "四臂觀音",
+        "zh-Hans": "四臂观音",
+        "ja": "四臂観音",
+        "ko": "사비관음",
+        "vi": "Quán Âm Tứ Thủ",
+        "th": "พระอวโลกิเตศวรสี่กร"
       }
     },
     {
       "file": "cundi-seated.webp",
       "title": {
         "en": "Cundī",
-        "zh-Hant": "準提佛母"
+        "zh-Hant": "準提佛母",
+        "zh-Hans": "准提佛母",
+        "ja": "准胝仏母",
+        "ko": "준제불모",
+        "vi": "Chuẩn Đề Phật Mẫu",
+        "th": "พระจุณฑี"
       }
     },
     {
@@ -1123,7 +1773,12 @@
       "hall": "dizang",
       "title": {
         "en": "Uṣṇīṣavijayā",
-        "zh-Hant": "尊勝佛母"
+        "zh-Hant": "尊勝佛母",
+        "zh-Hans": "尊胜佛母",
+        "ja": "仏頂尊勝",
+        "ko": "존승불모",
+        "vi": "Tôn Thắng Phật Mẫu",
+        "th": "พระอุษณีษวิชยา"
       },
       "slot": 10
     },
@@ -1131,7 +1786,12 @@
       "file": "parnashavari.webp",
       "title": {
         "en": "Parṇaśavarī",
-        "zh-Hant": "葉衣佛母"
+        "zh-Hant": "葉衣佛母",
+        "zh-Hans": "叶衣佛母",
+        "ja": "葉衣観音",
+        "ko": "엽의불모",
+        "vi": "Diệp Y Phật Mẫu",
+        "th": "พระนางปรณศวรี"
       },
       "hall": "xukongzang",
       "slot": 10
@@ -1140,14 +1800,24 @@
       "file": "marici-boar-ride.webp",
       "title": {
         "en": "Mārīcī on boar",
-        "zh-Hant": "摩利支天（騎豬）"
+        "zh-Hant": "摩利支天（騎豬）",
+        "zh-Hans": "摩利支天（骑猪）",
+        "ja": "摩利支天（猪に乗る）",
+        "ko": "마리지천 (돼지를 탄)",
+        "vi": "Ma Lợi Chi Thiên (cưỡi heo)",
+        "th": "พระมารีจี (ทรงสุกร)"
       }
     },
     {
       "file": "five-jambhalas.webp",
       "title": {
         "en": "Five Jambhalas",
-        "zh-Hant": "五姓財神"
+        "zh-Hant": "五姓財神",
+        "zh-Hans": "五姓财神",
+        "ja": "五姓財神",
+        "ko": "오성재신",
+        "vi": "Ngũ Tính Thần Tài",
+        "th": "ชัมภลห้าองค์"
       }
     },
     {
@@ -1155,7 +1825,12 @@
       "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla",
-        "zh-Hant": "六臂大黑天"
+        "zh-Hant": "六臂大黑天",
+        "zh-Hans": "六臂大黑天",
+        "ja": "六臂大黒天",
+        "ko": "육비 대흑천",
+        "vi": "Lục Tý Đại Hắc Thiên",
+        "th": "มหากาฬหกกร"
       },
       "slot": 7
     },
@@ -1163,35 +1838,60 @@
       "file": "white-tara-assembly-gold.webp",
       "title": {
         "en": "White Tārā assembly",
-        "zh-Hant": "白度母聖眾"
+        "zh-Hant": "白度母聖眾",
+        "zh-Hans": "白度母圣众",
+        "ja": "白ターラーと聖衆",
+        "ko": "백색 타라 성중",
+        "vi": "Bạch Độ Mẫu cùng thánh chúng",
+        "th": "พระนางตาราขาวกับหมู่เทพ"
       }
     },
     {
       "file": "white-tara-longevity-gold.webp",
       "title": {
         "en": "White Tārā longevity trinity",
-        "zh-Hant": "白度母長壽三尊"
+        "zh-Hant": "白度母長壽三尊",
+        "zh-Hans": "白度母长寿三尊",
+        "ja": "白ターラー・長寿三尊",
+        "ko": "백색 타라 장수삼존",
+        "vi": "Bạch Độ Mẫu – Trường Thọ Tam Tôn",
+        "th": "พระนางตาราขาว สามองค์แห่งอายุยืน"
       }
     },
     {
       "file": "tashi-tseringma.webp",
       "title": {
         "en": "Tashi Tseringma and sisters",
-        "zh-Hant": "祥壽五仙女"
+        "zh-Hant": "祥壽五仙女",
+        "zh-Hans": "祥寿五仙女",
+        "ja": "長寿五姉妹（タシ・ツェリンマ）",
+        "ko": "장수 오선녀",
+        "vi": "Năm tiên nữ Trường Thọ",
+        "th": "ห้าเทพธิดาแห่งอายุยืน"
       }
     },
     {
       "file": "panjarnata-mahakala.webp",
       "title": {
         "en": "Pañjaranātha Mahākāla",
-        "zh-Hant": "寶帳大黑天"
+        "zh-Hant": "寶帳大黑天",
+        "zh-Hans": "宝帐大黑天",
+        "ja": "宝帳大黒天",
+        "ko": "보장 대흑천",
+        "vi": "Bảo Trướng Đại Hắc Thiên",
+        "th": "มหากาฬปัญชรนาถ"
       }
     },
     {
       "file": "troma-nagmo.webp",
       "title": {
         "en": "Tröma Nagmo",
-        "zh-Hant": "忿怒黑母"
+        "zh-Hant": "忿怒黑母",
+        "zh-Hans": "忿怒黑母",
+        "ja": "忿怒黒母（トゥマ・ナクモ）",
+        "ko": "분노흑모",
+        "vi": "Phẫn Nộ Hắc Mẫu",
+        "th": "โตรมาแน็กโม"
       }
     },
     {
@@ -1199,7 +1899,12 @@
       "hall": "shilun",
       "title": {
         "en": "Vajravārāhī",
-        "zh-Hant": "金剛亥母"
+        "zh-Hant": "金剛亥母",
+        "zh-Hans": "金刚亥母",
+        "ja": "金剛亥母",
+        "ko": "금강해모",
+        "vi": "Kim Cương Hợi Mẫu",
+        "th": "วัชรวาราหี"
       },
       "slot": 4
     },
@@ -1208,7 +1913,12 @@
       "hall": "shilun",
       "title": {
         "en": "Cakrasaṃvara",
-        "zh-Hant": "勝樂金剛"
+        "zh-Hant": "勝樂金剛",
+        "zh-Hans": "胜乐金刚",
+        "ja": "勝楽金剛",
+        "ko": "승락금강",
+        "vi": "Thắng Lạc Kim Cương",
+        "th": "จักรสังวร"
       },
       "slot": 2
     },
@@ -1216,49 +1926,84 @@
       "file": "amitayus-seated-red.webp",
       "title": {
         "en": "Amitāyus",
-        "zh-Hant": "無量壽佛"
+        "zh-Hant": "無量壽佛",
+        "zh-Hans": "无量寿佛",
+        "ja": "無量寿仏",
+        "ko": "무량수불",
+        "vi": "Phật Vô Lượng Thọ",
+        "th": "พระอมิตายุส"
       }
     },
     {
       "file": "amitayus-lion-throne.webp",
       "title": {
         "en": "Amitāyus on lion throne",
-        "zh-Hant": "無量壽佛（獅座）"
+        "zh-Hant": "無量壽佛（獅座）",
+        "zh-Hans": "无量寿佛（狮座）",
+        "ja": "無量寿仏（獅子座）",
+        "ko": "무량수불 (사자좌)",
+        "vi": "Phật Vô Lượng Thọ (tòa sư tử)",
+        "th": "พระอมิตายุส (บนสิงหาสน์)"
       }
     },
     {
       "file": "marici-seven-sow.webp",
       "title": {
         "en": "Mārīcī on seven-sow chariot",
-        "zh-Hant": "摩利支天（七豬車）"
+        "zh-Hant": "摩利支天（七豬車）",
+        "zh-Hans": "摩利支天（七猪车）",
+        "ja": "摩利支天（七頭の猪の車）",
+        "ko": "마리지천 (일곱 돼지 수레)",
+        "vi": "Ma Lợi Chi Thiên (xe bảy heo)",
+        "th": "พระมารีจี (ราชรถสุกรเจ็ดตัว)"
       }
     },
     {
       "file": "avalokiteshvara-four-armed-lotus.webp",
       "title": {
         "en": "Four-armed Avalokiteśvara",
-        "zh-Hant": "四臂觀音"
+        "zh-Hant": "四臂觀音",
+        "zh-Hans": "四臂观音",
+        "ja": "四臂観音",
+        "ko": "사비관음",
+        "vi": "Quán Âm Tứ Thủ",
+        "th": "พระอวโลกิเตศวรสี่กร"
       }
     },
     {
       "file": "marici-pig-chariot-sky.webp",
       "title": {
         "en": "Mārīcī pig chariot",
-        "zh-Hant": "摩利支天（豬車）"
+        "zh-Hant": "摩利支天（豬車）",
+        "zh-Hans": "摩利支天（猪车）",
+        "ja": "摩利支天（猪の車）",
+        "ko": "마리지천 (돼지 수레)",
+        "vi": "Ma Lợi Chi Thiên (xe heo)",
+        "th": "พระมารีจี (ราชรถสุกร)"
       }
     },
     {
       "file": "longchen-nyingtik-refuge.webp",
       "title": {
         "en": "Longchen Nyingtik refuge tree",
-        "zh-Hant": "龍欽寧體皈依境"
+        "zh-Hant": "龍欽寧體皈依境",
+        "zh-Hans": "龙钦宁体皈依境",
+        "ja": "ロンチェン・ニンティクの帰依樹",
+        "ko": "롱첸 닝틱 귀의경",
+        "vi": "Cây quy y Longchen Nyingtik",
+        "th": "ต้นไม้แห่งที่พึ่งลองเชนญิงทิก"
       }
     },
     {
       "file": "nyingma-refuge-tree.webp",
       "title": {
         "en": "Nyingma refuge tree",
-        "zh-Hant": "寧瑪派皈依境"
+        "zh-Hant": "寧瑪派皈依境",
+        "zh-Hans": "宁玛派皈依境",
+        "ja": "ニンマ派の帰依樹",
+        "ko": "닝마파 귀의경",
+        "vi": "Cây quy y phái Nyingma",
+        "th": "ต้นไม้แห่งที่พึ่งนิกายญิงมา"
       }
     },
     {
@@ -1266,7 +2011,12 @@
       "hall": "zangmi",
       "title": {
         "en": "Amitābha in Sukhāvatī",
-        "zh-Hant": "阿彌陀佛極樂世界"
+        "zh-Hant": "阿彌陀佛極樂世界",
+        "zh-Hans": "阿弥陀佛极乐世界",
+        "ja": "極楽浄土の阿弥陀如来",
+        "ko": "극락세계의 아미타불",
+        "vi": "Phật A Di Đà nơi Thế giới Cực Lạc",
+        "th": "พระอมิตาภพุทธเจ้าในแดนสุขาวดี"
       },
       "slot": 9
     },
@@ -1275,7 +2025,12 @@
       "hall": "yangsheng",
       "title": {
         "en": "Eighteen-armed Cundī",
-        "zh-Hant": "十八臂準提佛母"
+        "zh-Hant": "十八臂準提佛母",
+        "zh-Hans": "十八臂准提佛母",
+        "ja": "十八臂准胝仏母",
+        "ko": "십팔비 준제불모",
+        "vi": "Chuẩn Đề Phật Mẫu mười tám tay",
+        "th": "พระจุณฑีสิบแปดกร"
       },
       "slot": 9
     },
@@ -1283,7 +2038,12 @@
       "file": "thirty-five-buddhas-palace.webp",
       "title": {
         "en": "Thirty-five Confession Buddhas",
-        "zh-Hant": "三十五佛"
+        "zh-Hant": "三十五佛",
+        "zh-Hans": "三十五佛",
+        "ja": "三十五仏",
+        "ko": "35불",
+        "vi": "Ba mươi lăm vị Phật Sám Hối",
+        "th": "พระพุทธเจ้า 35 พระองค์"
       },
       "hall": "yangsheng",
       "slot": 4
@@ -1292,14 +2052,24 @@
       "file": "green-tara-twenty-one-gold.webp",
       "title": {
         "en": "Green Tārā with Twenty-one Tārās",
-        "zh-Hant": "綠度母與二十一尊度母"
+        "zh-Hant": "綠度母與二十一尊度母",
+        "zh-Hans": "绿度母与二十一尊度母",
+        "ja": "緑ターラーと二十一ターラー",
+        "ko": "녹색 타라와 21타라",
+        "vi": "Lục Độ Mẫu cùng 21 Độ Mẫu",
+        "th": "พระนางตาราเขียวกับพระนางตารา 21 องค์"
       }
     },
     {
       "file": "green-tara-twenty-one-palace-gold.webp",
       "title": {
         "en": "Green Tārā palace with Twenty-one Tārās",
-        "zh-Hant": "綠度母宮殿與二十一尊度母"
+        "zh-Hant": "綠度母宮殿與二十一尊度母",
+        "zh-Hans": "绿度母宫殿与二十一尊度母",
+        "ja": "緑ターラーの宮殿と二十一ターラー",
+        "ko": "녹색 타라의 궁전과 21타라",
+        "vi": "Cung điện Lục Độ Mẫu cùng 21 Độ Mẫu",
+        "th": "ปราสาทพระนางตาราเขียวกับพระนางตารา 21 องค์"
       }
     },
     {
@@ -1307,7 +2077,12 @@
       "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla with assembly",
-        "zh-Hant": "六臂大黑天與聖眾"
+        "zh-Hant": "六臂大黑天與聖眾",
+        "zh-Hans": "六臂大黑天与圣众",
+        "ja": "六臂大黒天と聖衆",
+        "ko": "육비 대흑천과 성중",
+        "vi": "Lục Tý Đại Hắc Thiên cùng thánh chúng",
+        "th": "มหากาฬหกกรกับหมู่เทพ"
       },
       "slot": 5
     },
@@ -1315,7 +2090,12 @@
       "file": "mahakala-six-armed-black.webp",
       "title": {
         "en": "Six-armed Mahākāla (black ground)",
-        "zh-Hant": "六臂大黑天（黑底）"
+        "zh-Hant": "六臂大黑天（黑底）",
+        "zh-Hans": "六臂大黑天（黑底）",
+        "ja": "六臂大黒天（黒地）",
+        "ko": "육비 대흑천 (검은 바탕)",
+        "vi": "Lục Tý Đại Hắc Thiên (nền đen)",
+        "th": "มหากาฬหกกร (พื้นดำ)"
       }
     },
     {
@@ -1323,7 +2103,12 @@
       "hall": "caishen",
       "title": {
         "en": "Six-armed Mahākāla (landscape)",
-        "zh-Hant": "六臂大黑天（山水）"
+        "zh-Hant": "六臂大黑天（山水）",
+        "zh-Hans": "六臂大黑天（山水）",
+        "ja": "六臂大黒天（山水）",
+        "ko": "육비 대흑천 (산수)",
+        "vi": "Lục Tý Đại Hắc Thiên (sơn thủy)",
+        "th": "มหากาฬหกกร (ทิวทัศน์)"
       },
       "slot": 8
     },
@@ -1332,7 +2117,12 @@
       "hall": "caishen",
       "title": {
         "en": "White six-armed Mahākāla",
-        "zh-Hant": "白色六臂大黑天"
+        "zh-Hant": "白色六臂大黑天",
+        "zh-Hans": "白色六臂大黑天",
+        "ja": "白い六臂大黒天",
+        "ko": "백색 육비 대흑천",
+        "vi": "Bạch Lục Tý Đại Hắc Thiên",
+        "th": "มหากาฬขาวหกกร"
       },
       "slot": 4
     },
@@ -1340,14 +2130,24 @@
       "file": "mahakala-six-armed-tree.webp",
       "title": {
         "en": "Six-armed Mahākāla (with tree)",
-        "zh-Hant": "六臂大黑天"
+        "zh-Hant": "六臂大黑天",
+        "zh-Hans": "六臂大黑天",
+        "ja": "六臂大黒天",
+        "ko": "육비 대흑천",
+        "vi": "Lục Tý Đại Hắc Thiên",
+        "th": "มหากาฬหกกร"
       }
     },
     {
       "file": "mahakala-two-armed-flame.webp",
       "title": {
         "en": "Mahākāla (flame mandorla)",
-        "zh-Hant": "大黑天（火光）"
+        "zh-Hant": "大黑天（火光）",
+        "zh-Hans": "大黑天（火光）",
+        "ja": "大黒天（火炎光背）",
+        "ko": "대흑천 (화염 광배)",
+        "vi": "Đại Hắc Thiên (vầng lửa)",
+        "th": "มหากาฬ (รัศมีเปลวไฟ)"
       }
     },
     {
@@ -1355,7 +2155,12 @@
       "hall": "wenshu",
       "title": {
         "en": "Seated blue Mahākāla",
-        "zh-Hant": "大黑天（坐姿）"
+        "zh-Hant": "大黑天（坐姿）",
+        "zh-Hans": "大黑天（坐姿）",
+        "ja": "大黒天（坐像）",
+        "ko": "대흑천 (좌상)",
+        "vi": "Đại Hắc Thiên (tư thế ngồi)",
+        "th": "มหากาฬ (ปางประทับนั่ง)"
       },
       "slot": 7
     },
@@ -1363,28 +2168,48 @@
       "file": "vaishravana-banner-lion.webp",
       "title": {
         "en": "Vaiśravaṇa on snow lion",
-        "zh-Hant": "毘沙門天（騎獅）"
+        "zh-Hant": "毘沙門天（騎獅）",
+        "zh-Hans": "毗沙门天（骑狮）",
+        "ja": "毘沙門天（獅子に乗る）",
+        "ko": "비사문천 (사자를 탄)",
+        "vi": "Tỳ Sa Môn Thiên (cưỡi sư tử)",
+        "th": "ท้าวเวสสุวรรณ (ทรงสิงห์)"
       }
     },
     {
       "file": "vaishravana-retinue.webp",
       "title": {
         "en": "Vaiśravaṇa with retinue",
-        "zh-Hant": "毘沙門天與眷屬"
+        "zh-Hant": "毘沙門天與眷屬",
+        "zh-Hans": "毗沙门天与眷属",
+        "ja": "毘沙門天と眷属",
+        "ko": "비사문천과 권속",
+        "vi": "Tỳ Sa Môn Thiên cùng quyến thuộc",
+        "th": "ท้าวเวสสุวรรณกับบริวาร"
       }
     },
     {
       "file": "vaishravana-torana.webp",
       "title": {
         "en": "Vaiśravaṇa under torana",
-        "zh-Hant": "毘沙門天（華蓋）"
+        "zh-Hant": "毘沙門天（華蓋）",
+        "zh-Hans": "毗沙门天（华盖）",
+        "ja": "毘沙門天（天蓋の下）",
+        "ko": "비사문천 (화개)",
+        "vi": "Tỳ Sa Môn Thiên (dưới tán lọng)",
+        "th": "ท้าวเวสสุวรรณ (ใต้ซุ้ม)"
       }
     },
     {
       "file": "vaishravana-throne.webp",
       "title": {
         "en": "Vaiśravaṇa on jeweled throne",
-        "zh-Hant": "毘沙門天（寶座）"
+        "zh-Hant": "毘沙門天（寶座）",
+        "zh-Hans": "毗沙门天（宝座）",
+        "ja": "毘沙門天（宝座）",
+        "ko": "비사문천 (보좌)",
+        "vi": "Tỳ Sa Môn Thiên (bảo tọa)",
+        "th": "ท้าวเวสสุวรรณ (บนบัลลังก์)"
       }
     },
     {
@@ -1392,7 +2217,12 @@
       "hall": "caishen",
       "title": {
         "en": "Vaiśravaṇa palace assembly",
-        "zh-Hant": "毘沙門天宮殿聖眾"
+        "zh-Hant": "毘沙門天宮殿聖眾",
+        "zh-Hans": "毗沙门天宫殿圣众",
+        "ja": "毘沙門天の宮殿と聖衆",
+        "ko": "비사문천 궁전 성중",
+        "vi": "Tỳ Sa Môn Thiên, cung điện và thánh chúng",
+        "th": "ท้าวเวสสุวรรณกับหมู่เทพในปราสาท"
       },
       "slot": 6
     },
@@ -1401,7 +2231,12 @@
       "hall": "baosheng",
       "title": {
         "en": "Vaiśravaṇa amid peonies",
-        "zh-Hant": "毘沙門天（牡丹）"
+        "zh-Hant": "毘沙門天（牡丹）",
+        "zh-Hans": "毗沙门天（牡丹）",
+        "ja": "毘沙門天（牡丹）",
+        "ko": "비사문천 (모란)",
+        "vi": "Tỳ Sa Môn Thiên (mẫu đơn)",
+        "th": "ท้าวเวสสุวรรณ (ดอกโบตั๋น)"
       },
       "slot": 7
     },
@@ -1409,35 +2244,60 @@
       "file": "yellow-jambhala-three.webp",
       "title": {
         "en": "Yellow Jambhala with two attendants",
-        "zh-Hant": "黃財神與二尊"
+        "zh-Hant": "黃財神與二尊",
+        "zh-Hans": "黄财神与二尊",
+        "ja": "黄財神と二尊",
+        "ko": "황재신과 이존",
+        "vi": "Hoàng Thần Tài cùng hai vị",
+        "th": "ชัมภลเหลืองกับสององค์"
       }
     },
     {
       "file": "yellow-jambhala-floral.webp",
       "title": {
         "en": "Yellow Jambhala (floral)",
-        "zh-Hant": "黃財神（花卉）"
+        "zh-Hant": "黃財神（花卉）",
+        "zh-Hans": "黄财神（花卉）",
+        "ja": "黄財神（花模様）",
+        "ko": "황재신 (꽃무늬)",
+        "vi": "Hoàng Thần Tài (hoa văn)",
+        "th": "ชัมภลเหลือง (ลายดอกไม้)"
       }
     },
     {
       "file": "yellow-jambhala-mountains.webp",
       "title": {
         "en": "Yellow Jambhala (mountains)",
-        "zh-Hant": "黃財神（山水）"
+        "zh-Hant": "黃財神（山水）",
+        "zh-Hans": "黄财神（山水）",
+        "ja": "黄財神（山水）",
+        "ko": "황재신 (산수)",
+        "vi": "Hoàng Thần Tài (sơn thủy)",
+        "th": "ชัมภลเหลือง (ทิวทัศน์)"
       }
     },
     {
       "file": "yellow-jambhala-ratnasambhava.webp",
       "title": {
         "en": "Yellow Jambhala with Ratnasambhava",
-        "zh-Hant": "黃財神（寶生佛）"
+        "zh-Hant": "黃財神（寶生佛）",
+        "zh-Hans": "黄财神（宝生佛）",
+        "ja": "黄財神と宝生如来",
+        "ko": "황재신과 보생불",
+        "vi": "Hoàng Thần Tài cùng Phật Bảo Sinh",
+        "th": "ชัมภลเหลืองกับพระรัตนสัมภวพุทธะ"
       }
     },
     {
       "file": "padmasambhava-peony-gold.webp",
       "title": {
         "en": "Padmasambhava amid peonies (gold on black)",
-        "zh-Hant": "蓮花生大士（牡丹·金線）"
+        "zh-Hant": "蓮花生大士（牡丹·金線）",
+        "zh-Hans": "莲花生大士（牡丹·金线）",
+        "ja": "パドマサンバヴァ（牡丹・金線描き）",
+        "ko": "연화생 대사 (모란·금선)",
+        "vi": "Đức Liên Hoa Sinh (mẫu đơn, nét vàng trên nền đen)",
+        "th": "คุรุปัทมสมภพ (ดอกโบตั๋น ลายเส้นทองบนพื้นดำ)"
       },
       "hall": "xukongzang",
       "slot": 9
@@ -1446,49 +2306,84 @@
       "file": "white-tara-lion-throne-alt.webp",
       "title": {
         "en": "White Tārā on lion throne",
-        "zh-Hant": "白度母（獅座）"
+        "zh-Hant": "白度母（獅座）",
+        "zh-Hans": "白度母（狮座）",
+        "ja": "白ターラー（獅子座）",
+        "ko": "백색 타라 (사자좌)",
+        "vi": "Bạch Độ Mẫu (tòa sư tử)",
+        "th": "พระนางตาราขาว (บนสิงหาสน์)"
       }
     },
     {
       "file": "yellow-jambhala-assembly.webp",
       "title": {
         "en": "Yellow Jambhala with assembly",
-        "zh-Hant": "黃財神與聖眾"
+        "zh-Hant": "黃財神與聖眾",
+        "zh-Hans": "黄财神与圣众",
+        "ja": "黄財神と聖衆",
+        "ko": "황재신과 성중",
+        "vi": "Hoàng Thần Tài cùng thánh chúng",
+        "th": "ชัมภลเหลืองกับหมู่เทพ"
       }
     },
     {
       "file": "yellow-jambhala-citron-landscape.webp",
       "title": {
         "en": "Yellow Jambhala (citron, landscape)",
-        "zh-Hant": "黃財神（持柑·山水）"
+        "zh-Hant": "黃財神（持柑·山水）",
+        "zh-Hans": "黄财神（持柑·山水）",
+        "ja": "黄財神（シトロン・山水）",
+        "ko": "황재신 (시트론·산수)",
+        "vi": "Hoàng Thần Tài (thanh yên, sơn thủy)",
+        "th": "ชัมภลเหลือง (ส้มซ่า ทิวทัศน์)"
       }
     },
     {
       "file": "yellow-jambhala-four-kings.webp",
       "title": {
         "en": "Yellow Jambhala with Four Heavenly Kings",
-        "zh-Hant": "黃財神與四大天王"
+        "zh-Hant": "黃財神與四大天王",
+        "zh-Hans": "黄财神与四大天王",
+        "ja": "黄財神と四天王",
+        "ko": "황재신과 사천왕",
+        "vi": "Hoàng Thần Tài cùng Tứ Đại Thiên Vương",
+        "th": "ชัมภลเหลืองกับท้าวจตุโลกบาล"
       }
     },
     {
       "file": "yellow-jambhala-peony.webp",
       "title": {
         "en": "Yellow Jambhala amid peonies",
-        "zh-Hant": "黃財神（牡丹）"
+        "zh-Hant": "黃財神（牡丹）",
+        "zh-Hans": "黄财神（牡丹）",
+        "ja": "黄財神（牡丹）",
+        "ko": "황재신 (모란)",
+        "vi": "Hoàng Thần Tài (mẫu đơn)",
+        "th": "ชัมภลเหลือง (ดอกโบตั๋น)"
       }
     },
     {
       "file": "manjushri-orange-peony.webp",
       "title": {
         "en": "Mañjuśrī amid peonies (ochre)",
-        "zh-Hant": "文殊菩薩（牡丹·赭地）"
+        "zh-Hant": "文殊菩薩（牡丹·赭地）",
+        "zh-Hans": "文殊菩萨（牡丹·赭地）",
+        "ja": "文殊菩薩（牡丹・黄土色の地）",
+        "ko": "문수보살 (모란·황토 바탕)",
+        "vi": "Bồ Tát Văn Thù (mẫu đơn, nền son)",
+        "th": "พระมัญชุศรีโพธิสัตว์ (ดอกโบตั๋น พื้นสีดินแดง)"
       }
     },
     {
       "file": "manjushri-floral-circle.webp",
       "title": {
         "en": "Mañjuśrī in floral circle",
-        "zh-Hant": "文殊菩薩（花環）"
+        "zh-Hant": "文殊菩薩（花環）",
+        "zh-Hans": "文殊菩萨（花环）",
+        "ja": "文殊菩薩（花の輪）",
+        "ko": "문수보살 (꽃 둘레)",
+        "vi": "Bồ Tát Văn Thù (vòng hoa)",
+        "th": "พระมัญชุศรีโพธิสัตว์ (วงดอกไม้)"
       },
       "hall": "wenshu",
       "slot": 10
@@ -1497,14 +2392,24 @@
       "file": "manjushri-blue.webp",
       "title": {
         "en": "Mañjuśrī (navy ground)",
-        "zh-Hant": "文殊菩薩（藍底）"
+        "zh-Hant": "文殊菩薩（藍底）",
+        "zh-Hans": "文殊菩萨（蓝底）",
+        "ja": "文殊菩薩（紺地）",
+        "ko": "문수보살 (남색 바탕)",
+        "vi": "Bồ Tát Văn Thù (nền xanh đậm)",
+        "th": "พระมัญชุศรีโพธิสัตว์ (พื้นน้ำเงิน)"
       }
     },
     {
       "file": "manjushri-torana-gold.webp",
       "title": {
         "en": "Mañjuśrī on torana throne (gold on black)",
-        "zh-Hant": "文殊菩薩（寶座·金線）"
+        "zh-Hant": "文殊菩薩（寶座·金線）",
+        "zh-Hans": "文殊菩萨（宝座·金线）",
+        "ja": "文殊菩薩（宝座・金線描き）",
+        "ko": "문수보살 (보좌·금선)",
+        "vi": "Bồ Tát Văn Thù (bảo tọa, nét vàng trên nền đen)",
+        "th": "พระมัญชุศรีโพธิสัตว์ (บนบัลลังก์ ลายเส้นทองบนพื้นดำ)"
       },
       "hall": "wenshu",
       "slot": 9

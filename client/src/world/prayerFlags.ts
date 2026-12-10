@@ -26,10 +26,11 @@ export function buildPrayerFlags(ctx: WorldContext, stupas: StupaSpot[]) {
   const lines: Line[] = FLAG_LINES.map(([a, b]) => ({ a: anchor(a), b: anchor(b), scale: 1 }));
 
   // Ridge: from spire to spire between neighbouring stupas (bigger flags so they read from the valley).
+  const spire = (p: { x: number; y: number; z: number; s: number }) => new THREE.Vector3(p.x, p.y + 8.6 * p.s, p.z);
   for (let i = 0; i + 1 < stupas.length; i++) {
     const p = stupas[i], q = stupas[i + 1];
     if (Math.hypot(p.x - q.x, p.z - q.z) > 45) continue;
-    lines.push({ a: new THREE.Vector3(p.x, p.y + 8.6 * p.s, p.z), b: new THREE.Vector3(q.x, q.y + 8.6 * q.s, q.z), scale: 2.4 });
+    lines.push({ a: spire(p), b: spire(q), scale: 2.4 });
   }
 
   // Poles under anchors that ask for one (deduplicated).
@@ -111,26 +112,33 @@ export function buildPrayerFlags(ctx: WorldContext, stupas: StupaSpot[]) {
   const print = firstTexture(assetUrl('flags', 'lungta.jpg'));
   print.colorSpace = THREE.SRGBColorSpace;
   print.anisotropy = 4;
-  const flags = new THREE.InstancedMesh(flagGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, map: print, roughness: 0.9, side: THREE.DoubleSide }), base.length);
-  flags.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  base.forEach((_, i) => flags.setColorAt(i, COLORS[i % COLORS.length]));
+  // Each flag leans downwind with a gusty flutter, swung on its string by the graphics chip (each its own phase), not
+  // set again from here (a few hundred along the ridge: no matrices sent each frame).
+  const flagMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: print, roughness: 0.9, side: THREE.DoubleSide });
+  const flutterTime = { value: 0 };
+  const nightLight = THREE.MeshStandardMaterial.prototype.onBeforeCompile;
+  flagMat.onBeforeCompile = (shader, renderer) => {
+    nightLight.call(flagMat, shader, renderer);
+    shader.uniforms.uFlutter = flutterTime;
+    const swing = (v: string) => `{ float fa = 0.3 + 0.32 * sin( uFlutter * 2.3 + aPhase ) + 0.12 * sin( uFlutter * 5.7 + aPhase * 1.7 ), fc = cos( fa ), fs = sin( fa );
+\t${v} = vec3( ${v}.x, ${v}.y * fc - ${v}.z * fs, ${v}.y * fs + ${v}.z * fc ); }`;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aPhase;\nuniform float uFlutter;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n\t${swing('objectNormal')}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n\t${swing('transformed')}`);
+  };
+  flagMat.customProgramCacheKey = () => 'prayerFlagFlutter';
+  const flags = new THREE.InstancedMesh(flagGeo, flagMat, base.length);
+  const phases = new Float32Array(base.length), sv = new THREE.Vector3();
+  base.forEach((f, i) => {
+    flags.setMatrixAt(i, m.compose(f.p, f.q, sv.setScalar(f.s)));
+    flags.setColorAt(i, COLORS[i % COLORS.length]);
+    phases[i] = f.phase;
+  });
+  flagGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
   flags.frustumCulled = false;
   ctx.scene.add(flags);
-
-  const swing = new THREE.Quaternion(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), xAxis = new THREE.Vector3(1, 0, 0);
-  let lastFlutter = -1;
-  ctx.updaters.push((_dt, time) => {
-    if (time - lastFlutter < 1 / 30) return; // (30 times a second is plenty for a flag in the wind)
-    lastFlutter = time;
-    base.forEach((f, i) => {
-      // Lean downwind with a gust-y flutter.
-      const angle = 0.3 + 0.32 * Math.sin(time * 2.3 + f.phase) + 0.12 * Math.sin(time * 5.7 + f.phase * 1.7);
-      swing.setFromAxisAngle(xAxis, angle);
-      q.copy(f.q).multiply(swing);
-      flags.setMatrixAt(i, m.compose(f.p, q, sv.setScalar(f.s)));
-    });
-    flags.instanceMatrix.needsUpdate = true;
-  });
+  ctx.updaters.push((_dt, time) => (flutterTime.value = time % 6283.185)); // (wrapped: the sines stay smooth in a long day's float)
 }
 
 const groundAt = (ground: Ground, x: number, z: number) => ground.heightAt(x, z);

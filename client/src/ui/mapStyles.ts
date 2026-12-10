@@ -187,83 +187,7 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
   }
 
   // ---- names (gate halls: 休門◯臨 / 準提殿 — 九字 in a circle on the gate line)
-  if (opts.labels !== false) {
-    labelSpots.clear();
-    const label = (key: I18nKey, x: number, z: number, big = false, syllable?: string) => {
-      const b = drawLabel(g, S, style, key, x, z, big, false, syllable);
-      labelSpots.set(key, { x, z, big, box: [b[0] / S, b[1] / S, b[2] / S, b[3] / S] });
-    };
-    const wheelLogo = (x: number, z: number) => {
-      const px = X(x), py = Y(z), r = 2.82 * k;
-      g.save();
-      const rim = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8a6a4a' : '#8a6a4a';
-      const spoke = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8e2b1f' : '#a3291f';
-      g.fillStyle = style === 'garden' ? 'rgba(244,236,220,0.96)' : L.paper;
-      g.strokeStyle = rim;
-      g.lineWidth = 0.65 * k;
-      g.beginPath();
-      g.arc(px, py, r, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      g.beginPath();
-      g.arc(px, py, r * 0.74, 0, Math.PI * 2);
-      g.stroke();
-      g.strokeStyle = spoke;
-      g.lineWidth = 0.5 * k;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        g.beginPath();
-        g.moveTo(px + Math.cos(a) * r * 0.22, py + Math.sin(a) * r * 0.22);
-        g.lineTo(px + Math.cos(a) * r * 0.68, py + Math.sin(a) * r * 0.68);
-        g.stroke();
-        g.beginPath();
-        g.arc(px + Math.cos(a) * r * 0.82, py + Math.sin(a) * r * 0.82, 0.42 * k, 0, Math.PI * 2);
-        g.fillStyle = spoke;
-        g.fill();
-      }
-      g.beginPath();
-      g.strokeStyle = rim;
-      g.arc(px, py, r * 0.22, 0, Math.PI * 2);
-      g.fillStyle = style === 'garden' ? '#f4ecdc' : L.paper;
-      g.fill();
-      g.stroke();
-      g.restore();
-    };
-    for (const h of HALLS) if (!h.lamps) label(h.nameKey as I18nKey, h.id === 'xukongzang' ? h.x + 8 : h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]); // (not the lamp hall, nor the flower garden: not places to fly to)
-    // 皆 with 萬佛塔: ◯皆 / 萬佛塔 (same pattern as gate halls)
-    label('map.stupa', GREAT_STUPA.x, GREAT_STUPA.z, true, NINE_SYLLABLE_MIDDLE);
-    for (const p of PAGODAS) {
-      const dx = p.x - GREAT_STUPA.x, dz = p.z - GREAT_STUPA.z, l = Math.hypot(dx, dz) || 1;
-      label(p.nameKey as I18nKey, p.x + (dx / l) * 10, p.z + (dz / l) * 10);
-    }
-    label('map.plaza', PLAZA.x, PLAZA.z);
-    for (const w of GREAT_WHEELS) wheelLogo(w.x, w.z); // (all four, where they stand: asked; the south pair only, by hand, before)
-    label('map.pond', POND.x, POND.z);
-    // (where you land, before the falls' pool, and the cliff temple's ledge: asked. Kept in from the map's edge and the West
-    // seal by drawLabelText, as the falls' name was once covered by it)
-    label('map.waterfall', WATERFALL_SPOT.x, WATERFALL_SPOT.z);
-    if (travelAccess.testers) label('map.taktsang', TAKTSANG_SPOT.x, TAKTSANG_SPOT.z); // (flytest's only, while it's being built)
-    label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2); // (its beds' middle: where its ring is, Fast travel)
-    // 風馬旗: a string of five little flags at each hut where one is written; the first one named (and ridden to: TRAVEL_SPOTS)
-    const flagString = (x: number, z: number) => {
-      const px = X(x), py = Y(z), w = 1.5 * k;
-      g.save();
-      g.strokeStyle = 'rgba(70,50,34,0.9)';
-      g.lineWidth = 0.35 * k;
-      g.beginPath();
-      g.moveTo(px - 2.5 * w - 0.4 * k, py - 0.9 * k);
-      g.lineTo(px + 2.5 * w + 0.4 * k, py - 0.9 * k);
-      g.stroke();
-      ['#2f6fb5', '#f6f1e4', '#c23b2b', '#3f8f52', '#e6b93a'].forEach((c, i) => {
-        g.fillStyle = c;
-        g.fillRect(px + (i - 2.5) * w + 0.12 * k, py - 0.9 * k, w - 0.24 * k, 1.9 * k);
-        g.strokeRect(px + (i - 2.5) * w + 0.12 * k, py - 0.9 * k, w - 0.24 * k, 1.9 * k);
-      });
-      g.restore();
-    };
-    for (const f of FLAG_TABLES) flagString(f.x, f.z);
-    label('lectern.flags.title', FLAG_LABEL.x, FLAG_LABEL.z);
-  }
+  if (opts.labels !== false) drawStyledLabels(g, S, style);
 
   // ---- compass: four seals
   const seal = (txt: string, x: number, y: number) => {
@@ -281,6 +205,87 @@ export function drawStyledMap(g: CanvasRenderingContext2D, S: number, style: Map
   seal(t('map.n'), S / 2, S - 9 * k);
   seal(t('map.e'), 9 * k, S / 2);
   seal(t('map.w'), S - 9 * k, S / 2);
+}
+
+/** The names, wheel logos and flag strings over the map (their hit boxes into labelSpots). Drawn on their own by the big
+  * map: live over its picture, each frame, so a name stays sharp and its size steady while panning a zoomed map. */
+export function drawStyledLabels(g: CanvasRenderingContext2D, S: number, style: MapStyle) {
+  const L = LOOKS[style], { k, X, Y } = mapProjector(S);
+  labelSpots.clear();
+  const label = (key: I18nKey, x: number, z: number, big = false, syllable?: string) => {
+    const b = drawLabel(g, S, style, key, x, z, big, false, syllable);
+    labelSpots.set(key, { x, z, big, box: [b[0] / S, b[1] / S, b[2] / S, b[3] / S] });
+  };
+  const wheelLogo = (x: number, z: number) => {
+    const px = X(x), py = Y(z), r = 2.82 * k;
+    g.save();
+    const rim = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8a6a4a' : '#8a6a4a';
+    const spoke = style === 'lacquer' ? '#e3be6a' : style === 'garden' ? '#8e2b1f' : '#a3291f';
+    g.fillStyle = style === 'garden' ? 'rgba(244,236,220,0.96)' : L.paper;
+    g.strokeStyle = rim;
+    g.lineWidth = 0.65 * k;
+    g.beginPath();
+    g.arc(px, py, r, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.arc(px, py, r * 0.74, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = spoke;
+    g.lineWidth = 0.5 * k;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(px + Math.cos(a) * r * 0.22, py + Math.sin(a) * r * 0.22);
+      g.lineTo(px + Math.cos(a) * r * 0.68, py + Math.sin(a) * r * 0.68);
+      g.stroke();
+      g.beginPath();
+      g.arc(px + Math.cos(a) * r * 0.82, py + Math.sin(a) * r * 0.82, 0.42 * k, 0, Math.PI * 2);
+      g.fillStyle = spoke;
+      g.fill();
+    }
+    g.beginPath();
+    g.strokeStyle = rim;
+    g.arc(px, py, r * 0.22, 0, Math.PI * 2);
+    g.fillStyle = style === 'garden' ? '#f4ecdc' : L.paper;
+    g.fill();
+    g.stroke();
+    g.restore();
+  };
+  for (const h of HALLS) if (!h.lamps) label(h.nameKey as I18nKey, h.id === 'xukongzang' ? h.x + 8 : h.x, h.z, h.kind === 'hall', NINE_SYLLABLE_ON_HALL[h.id]); // (not the lamp hall, nor the flower garden: not places to fly to)
+  // 皆 with 萬佛塔: ◯皆 / 萬佛塔 (same pattern as gate halls)
+  label('map.stupa', GREAT_STUPA.x, GREAT_STUPA.z, true, NINE_SYLLABLE_MIDDLE);
+  for (const p of PAGODAS) {
+    const dx = p.x - GREAT_STUPA.x, dz = p.z - GREAT_STUPA.z, l = Math.hypot(dx, dz) || 1;
+    label(p.nameKey as I18nKey, p.x + (dx / l) * 10, p.z + (dz / l) * 10);
+  }
+  label('map.plaza', PLAZA.x, PLAZA.z);
+  for (const w of GREAT_WHEELS) wheelLogo(w.x, w.z); // (all four, where they stand: asked; the south pair only, by hand, before)
+  label('map.pond', POND.x, POND.z);
+  // (where you land, before the falls' pool, and the cliff temple's ledge: asked. Kept in from the map's edge and the West
+  // seal by drawLabelText, as the falls' name was once covered by it)
+  label('map.waterfall', WATERFALL_SPOT.x, WATERFALL_SPOT.z);
+  if (travelAccess.testers) label('map.taktsang', TAKTSANG_SPOT.x, TAKTSANG_SPOT.z); // (flytest's only, while it's being built)
+  label('map.orchard', (ORCHARD.minX + ORCHARD.maxX) / 2, (ORCHARD.minZ + ORCHARD.maxZ) / 2); // (its beds' middle: where its ring is, Fast travel)
+  // 風馬旗: a string of five little flags at each hut where one is written; the first one named (and ridden to: TRAVEL_SPOTS)
+  const flagString = (x: number, z: number) => {
+    const px = X(x), py = Y(z), w = 1.5 * k;
+    g.save();
+    g.strokeStyle = 'rgba(70,50,34,0.9)';
+    g.lineWidth = 0.35 * k;
+    g.beginPath();
+    g.moveTo(px - 2.5 * w - 0.4 * k, py - 0.9 * k);
+    g.lineTo(px + 2.5 * w + 0.4 * k, py - 0.9 * k);
+    g.stroke();
+    ['#2f6fb5', '#f6f1e4', '#c23b2b', '#3f8f52', '#e6b93a'].forEach((c, i) => {
+      g.fillStyle = c;
+      g.fillRect(px + (i - 2.5) * w + 0.12 * k, py - 0.9 * k, w - 0.24 * k, 1.9 * k);
+      g.strokeRect(px + (i - 2.5) * w + 0.12 * k, py - 0.9 * k, w - 0.24 * k, 1.9 * k);
+    });
+    g.restore();
+  };
+  for (const f of FLAG_TABLES) flagString(f.x, f.z);
+  label('lectern.flags.title', FLAG_LABEL.x, FLAG_LABEL.z);
 }
 
 /** A place name: calligraphy with a red seal (ink), gold (lacquer), a little wooden plaque (garden; `lit` when hovered). */
@@ -321,13 +326,21 @@ export function drawLabel(g: CanvasRenderingContext2D, S: number, style: MapStyl
 }
 
 /**
+ * The big map zoomed in `z` times (minimap.ts BigMap). Its names are drawn smaller on the map, by the zoom's square
+ * root, so on the screen they grow only that much (at 4× twice the size, not four times: still names, not signboards),
+ * and come apart from each other as the places do.
+ */
+export const labelZoom = { z: 1 };
+
+/**
  * Draw a plaque from raw lines; optional `syllable` is circled after the first line's text. Says where its plaque is
  * (left, top, right, bottom, in the map's pixels). A name in words (English, Vietnamese, Thai), several times as wide
  * as the same name in characters, in smaller letters, both its lines alike, and no wider than a hall's room on the map.
  */
 export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: MapStyle, lines: string[], x: number, z: number, big = false, lit = false, syllable?: string): [number, number, number, number] {
-  const L = LOOKS[style], { k, X, Y } = mapProjector(S);
-  const font = (n: number) => `600 ${Math.round(n)}px "Noto Serif TC", "Songti TC", serif`;
+  const L = LOOKS[style], P = mapProjector(S), { X, Y } = P, Z = labelZoom.z, k = P.k / Math.sqrt(Z);
+  const whole = (n: number) => Math.round(n * Z) / Z; // (whole pixels on the screen, at the zoom it's drawn at)
+  const font = (n: number) => `600 ${whole(n)}px "Noto Serif TC", "Songti TC", serif`;
   const words = !/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/.test(lines.join(''));
   let size = (big ? 5.4 : 4.7) * k * (words ? 0.74 : 1);
   if (words) { // (no wider than this: smaller still, to a point)
@@ -335,7 +348,7 @@ export function drawLabelText(g: CanvasRenderingContext2D, S: number, style: Map
     const widest = Math.max(1, ...lines.map((l) => g.measureText(l).width)), most = (big ? 26 : 25) * k;
     if (widest > most) size *= Math.max(0.72, most / widest);
   }
-  size = Math.round(size);
+  size = whole(size);
   const py = Y(z), lh = size * 1.12;
   let px = X(x);
   const sizeOf = (i: number) => (!words && lines.length > 1 && i < lines.length - 1 ? size * 0.82 : size);

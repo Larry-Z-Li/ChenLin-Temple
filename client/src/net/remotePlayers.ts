@@ -93,6 +93,7 @@ export class RemotePlayers {
       r.avatar.holdBowl(flags & FLAG_WATER ? 2 : 0); // (a bowl of water from the pond, before them in both hands)
       r.avatar.wheelArm = (flags & FLAG_WHEEL) !== 0;
       r.circling = (flags & FLAG_CIRCLE) !== 0;
+      r.avatar.hold = r.circling ? 'pHeart' : null; // (circling the stupa: the palms joined at the heart as they walk, as on their own screen)
       r.avatar.holdLantern(flags & FLAG_LANTERN ? (this.lanternOf(id) ?? 0xffc46a) : null, 1 + ((flags >> FLAG_GLOW_SHIFT) & 3) * ((BLESS_GLOW - 1) / 3), undefined, flags & FLAG_LANTERN ? this.lampKindOf(id) : 'lantern');
       const trail = (flags >> FLAG_TRAIL_SHIFT) & 7; // their trail of light from walking round the stupa
       if (trail && !r.trail) r.trail = new LightTrail(this.scene);

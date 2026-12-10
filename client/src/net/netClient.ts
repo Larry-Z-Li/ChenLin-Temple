@@ -106,6 +106,8 @@ export interface NetEvents {
   /** Where your perfume stands: 0 nothing in the mortar, 1 the almond in, 2 the flower in too (`flower`: which went in). */
   perfumeStage: (stage: 0 | 1 | 2, flower?: Flower) => void;
   offered: (hall: string, offering: Offering, by: string) => void;
+  /** A busy table cut these offerings' time short: how long each has left now (ms). */
+  offeringsCut: (hall: string, cuts: { id: string; left: number }[]) => void;
   offerDenied: (reason: Extract<ServerMsg, { t: 'offerDenied' }>['reason']) => void;
   /** Only part of your fruit was offered (the hall's daily limit): the rest stays with you. */
   offerPartial: (hall: string, offered: number, kept: number) => void;
@@ -366,6 +368,7 @@ export class NetClient {
       case 'mortar': return this.emit('mortar', msg.n, msg.by);
       case 'perfumeStage': return this.emit('perfumeStage', msg.stage, msg.flower);
       case 'offered': return this.emit('offered', msg.hall, msg.offering, msg.by);
+      case 'offeringsCut': return this.emit('offeringsCut', msg.hall, msg.cuts);
       case 'offerDenied': return this.emit('offerDenied', msg.reason);
       case 'offerPartial': return this.emit('offerPartial', msg.hall, msg.offered, msg.kept);
       case 'newDay': return this.emit('newDay');
@@ -428,16 +431,16 @@ export class NetClient {
 
   /** Offline the lantern goes up locally (lost on reload). */
   hangWish(title: string, text: string, color: number, name: string, slot: number, board: WishBoard = 'garden', side?: number, anon = false, hidden = false) {
-    if (!this.send({ t: 'wish', title, text, color, board, side, slot, anon, hidden })) {
+    if (!this.send({ t: 'wish', title, text, color, board, side, slot, anon, hidden, name })) {
       this.emit('wishAdded', { id: `l${++this.localSeq}`, board, slot, title, text, color, name: anon ? '' : name, at: Date.now(), ...(anon ? { anon: true as const } : {}), ...(hidden ? { hidden: true as const } : {}) }, true);
     }
   }
 
   /** Change title, wish text, light colour or privacy (the name, the words) on a lantern you hung (offline: applied locally). */
-  editWish(id: string, title: string, text: string, color: number, prev: Wish, anon = !!prev.anon, hidden = !!prev.hidden) {
-    if (!this.send({ t: 'wishEdit', id, title, text, color, anon, hidden })) {
+  editWish(id: string, title: string, text: string, color: number, prev: Wish, anon = !!prev.anon, hidden = !!prev.hidden, name?: string) {
+    if (!this.send({ t: 'wishEdit', id, title, text, color, anon, hidden, name })) {
       const { anon: _a, hidden: _h, ...rest } = prev;
-      this.emit('wishUpdated', { ...rest, title, text, color, ...(anon ? { anon: true as const, name: '' } : {}), ...(hidden ? { hidden: true as const } : {}) });
+      this.emit('wishUpdated', { ...rest, title, text, color, ...(name ? { name } : {}), ...(anon ? { anon: true as const, name: '' } : {}), ...(hidden ? { hidden: true as const } : {}) });
     }
   }
 

@@ -131,6 +131,7 @@ export class CircleWalk {
     this.speed = 0;
     this.player.speed = 0;
     this.player.avatar.anim = 'idle';
+    this.player.avatar.hold = this.player.holdAnim; // (the palms part again: back to whatever was in hand)
     this.rig.setYaw(this.rig.yaw); // (the camera is free again)
   }
 
@@ -174,6 +175,16 @@ export class CircleWalk {
       if (v > 0.01) yaw = Math.atan2(-q.dx, -q.dz);
     }
     const y = this.ctx.ground.heightAt(x, z);
-    p.puppet(dt, x, y, z, yaw, v > 0.15 ? v : 0, v > 4.9);
+    // round the stupa with the palms joined at the heart (合掌), walking or waiting (asked by a visitor: before, the arms
+    // swung as on any walk, and there was no joining them while circling)
+    p.avatar.hold = 'pHeart';
+    p.puppet(dt, x, y, z, yaw, v > 0.15 ? v : 0, v > 4.9, 'pHeart');
+    // The camera comes round with you: outside you and a little behind, looking in at the stupa, so each side's Buddha is
+    // seen face on as you come to it (left where it was, half the way round showed the court with the stupa behind you,
+    // and the Buddhas only from their corners: a visitor's report). Drag to look about: it comes back two seconds after.
+    if (!this.rig.userLooking()) {
+      const ox = x - cx, oz = z - cz, ol = Math.hypot(ox, oz) || 1, q = lanePoint(h, this.s);
+      this.rig.lookAlong(Math.atan2(ox / ol - q.dx * 0.55, oz / ol - q.dz * 0.55));
+    }
   }
 }

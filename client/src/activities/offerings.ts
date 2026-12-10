@@ -2,12 +2,12 @@ import { PERFUME_ON_TABLE } from '../buildings/offeringTable';
 import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import * as THREE from 'three';
 import {
-  FLOWER_REGROW_MS, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, offeringLive,
+  FLOWER_REGROW_MS, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, OFFERING_ROOM, offeringLasts, offeringLive,
   type Anim, type Flower, type Fruit, type Offering,
 } from '../../../shared/protocol';
 import { isTreeSeed } from '../../../shared/garden';
 import { cap } from '../config/devCaps';
-import { FRUIT_TYPES } from '../config/theme';
+import { FRUIT_TYPES, fruitShape } from '../config/theme';
 import type { OfferingTable, WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
 import { getLocale, t, type I18nKey } from '../i18n';
@@ -83,13 +83,18 @@ interface TableVisual {
   /** Perfume: bottles on the two trays (instance = its place), their glass and their gilt tops two instanced meshes. */
   perfume: Map<string, { at: number; spot: number }>;
   perfumeMeshes: [THREE.InstancedMesh, THREE.InstancedMesh] | null;
+  /**
+   * Every fruit, flower and perfume the server told of here, drawn or not (a short table draws what fits), and when
+   * each goes: a day after it was offered, or sooner when the server says a busy table cut it short (offeringsCut).
+   */
+  told: Map<string, number>;
 }
 
 /**
  * Fruit picking (orchard), flower picking (flower garden) and offerings (incense, fruit, flowers, water) at every
  * hall's table. Server-authoritative: everyone sees the same picked fruit and flowers, burning incense, fruit, bunches
- * in the vases and water in the chalices. Incense burns out after INCENSE_BURN_MS, fruit goes after an hour; the
- * tables are cleared every five hours.
+ * in the vases and water in the chalices. Incense burns out after INCENSE_BURN_MS; fruit, flowers and perfume go after a
+ * day, the earliest sooner when a table is past half full (crowdTable, the server's).
  *
  * Standing before a hall's table, three buttons are up: offer fruit, offer flowers, offer water (the HUD's: see
  * `offers` and `offer`). Incense is its own, at the bowl. Water is a jug drawn at the release pond (waterTable.ts),
@@ -152,6 +157,7 @@ export class Offerings {
   private stickGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.3, 5).translate(0, 0.15, 0);
   private stickMat = new THREE.MeshStandardMaterial({ color: 0x9c4a2a, roughness: 0.9 });
   private fruitGeo = new THREE.SphereGeometry(0.065, 12, 9);
+  private fruitSize = new THREE.Vector3();
   private fruitMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }); // (each fruit its colour: the instance's)
   private fruitColours = new Map<Fruit, THREE.Color>();
   // Incense smoke
@@ -266,7 +272,7 @@ export class Offerings {
       this.endPour(); // (a connection made again in the middle of one: your jug is gone with the old one)
     });
     net.on('almond', (n) => {
-      if (n > this.almond) this.hud.toast(t('pick.gotAlmond'));
+      if (n > this.almond) this.hud.toast(t('pick.gotAlmond'), undefined, false, 'pick'); // ('pick': one message with what its planter receives, garden.ts)
       else if (n === this.almond && n > 0) this.hud.toast(t('pick.oneAlmond'));
       this.almond = n;
       this.hud.setPerfume(this.almond, this.perfumes);
@@ -296,11 +302,11 @@ export class Offerings {
       if (isTreeSeed(seed)) {
         this.inventory.push(seed);
         this.hud.setInventory(this.inventory);
-        this.hud.toast(t('pick.got', { fruit: fruitName(seed) }));
+        this.hud.toast(t('pick.got', { fruit: fruitName(seed) }), undefined, false, 'pick');
       } else {
         this.flowers.push(seed);
         this.hud.setFlowers(this.flowers);
-        this.hud.toast(t('pick.gotFlower', { flower: flowerName(seed) }));
+        this.hud.toast(t('pick.gotFlower', { flower: flowerName(seed) }), undefined, false, 'pick');
       }
     });
     net.on('pickDenied', (_id, reason) => this.hud.toast(t(reason === 'full' ? 'prompt.handsFull' : 'prompt.noRipe')));
@@ -324,6 +330,10 @@ export class Offerings {
       this.water = WATER_CARRY_MAX; // (the server says you carry all you may already)
       this.hud.setWater(this.water);
       this.hud.toast(t('prompt.carryingWater'));
+    });
+    net.on('offeringsCut', (hall, cuts) => { // (a busy table: these go sooner; the next look at the tables takes them off when due)
+      const told = this.tables.get(hall)?.told, now = Date.now();
+      if (told) for (const { id, left } of cuts) if (told.has(id)) told.set(id, now + left);
     });
     net.on('offered', (hall, o, by) => {
       if (!o.unseen) this.addOffering(hall, o); // (unseen: the table was full; taken all the same, only not drawn)
@@ -475,7 +485,7 @@ export class Offerings {
   }
 
   private addTable(table: OfferingTable) {
-    const vis: TableVisual = { table, sticks: new Map(), order: [], fruits: new Map(), fruitSpots: null, fruitSides: [], fruitMesh: null, flowers: new Map(), bouquets: [], water: { level: 0, dropAt: 0, shown: new Array(WATER_CHALICES).fill(0), settled: true }, waterMesh: null, perfume: new Map(), perfumeMeshes: null };
+    const vis: TableVisual = { table, sticks: new Map(), order: [], fruits: new Map(), fruitSpots: null, fruitSides: [], fruitMesh: null, flowers: new Map(), bouquets: [], water: { level: 0, dropAt: 0, shown: new Array(WATER_CHALICES).fill(0), settled: true }, waterMesh: null, perfume: new Map(), perfumeMeshes: null, told: new Map() };
     this.tables.set(table.hallId, vis);
     // visitors stand on the table's front side (south, unless the hall is turned)
     const fx = Math.sin(table.facing ?? 0), fz = Math.cos(table.facing ?? 0);
@@ -650,8 +660,9 @@ export class Offerings {
 
   private addOffering(hall: string, o: Offering) {
     const vis = this.tables.get(hall);
-    if (!vis || !offeringLive(o.kind, o.ago)) return;
+    if (!vis || !offeringLive(o.kind, o.ago) || (o.left !== undefined && o.left <= 0)) return;
     const { table } = vis, at = Date.now() - o.ago;
+    if (o.kind in OFFERING_ROOM) vis.told.set(o.id, o.left !== undefined ? Date.now() + o.left : at + offeringLasts(o.kind));
     if (o.kind === 'incense') {
       if (vis.sticks.has(o.id)) return;
       const bowl = table.bowl ?? { x: table.x, y: table.y + 0.2, z: table.z, r: 0.21 };
@@ -676,7 +687,8 @@ export class Offerings {
       const [si, k] = spots[spot], slot = table.slots[si], [px, py, pz] = (slot.pile ?? PILE)[k];
       let c = this.fruitColours.get(o.fruit);
       if (!c) this.fruitColours.set(o.fruit, (c = new THREE.Color(FRUIT_TYPES[o.fruit].color)));
-      mesh.setMatrixAt(spot, this.m.makeTranslation(slot.x + px, slot.y + 0.065 + py, slot.z + pz));
+      const [fx, fy, fz] = fruitShape(o.fruit, true); // (a mango lies long, each its own way)
+      mesh.setMatrixAt(spot, this.m.makeRotationY(spot * 2.4).scale(this.fruitSize.set(fx, fy, fz)).setPosition(slot.x + px, slot.y + 0.065 * fy + py, slot.z + pz));
       mesh.setColorAt(spot, c);
       this.changed(mesh, vis.fruits.size);
     } else if (o.kind === 'flower' && o.flower) {
@@ -903,6 +915,7 @@ export class Offerings {
       vis.sticks.clear();
       vis.order = [];
       for (const id of [...vis.fruits.keys(), ...vis.perfume.keys()]) this.removeOffering(vis, id); // (the chalices' water isn't cleared: it goes of itself)
+      vis.told.clear();
       if (vis.flowers.size) vis.flowers.clear(), this.rebuildBouquets(vis);
     }
   }
@@ -944,12 +957,18 @@ export class Offerings {
       for (const [id, at] of this.picked) if (now - at >= FRUIT_REGROW_MS) this.regrow(id);
       for (const [id, at] of this.flowerPicked) if (now - at >= FLOWER_REGROW_MS) this.bloom(id);
     }
-    // Fruit whose hour is up, off the tables (checked every few seconds).
+    // Fruit, flowers and perfume whose time is up (a day; the earliest on a busy table sooner), off the tables (checked every few seconds).
     if ((this.expireAcc += dt) > 5) {
       this.expireAcc = 0;
       for (const vis of this.tables.values()) {
-        for (const [id, f] of vis.fruits) if (!offeringLive('fruit', now - f.at)) this.removeOffering(vis, id);
-        for (const [id, b] of vis.perfume) if (!offeringLive('perfume', now - b.at)) this.removeOffering(vis, id);
+        let bunches = false;
+        for (const [id, until] of vis.told) {
+          if (now < until) continue;
+          vis.told.delete(id);
+          if (vis.flowers.delete(id)) bunches = true;
+          else this.removeOffering(vis, id);
+        }
+        if (bunches) this.rebuildBouquets(vis);
       }
     }
 

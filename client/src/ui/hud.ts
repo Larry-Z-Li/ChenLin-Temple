@@ -1,6 +1,6 @@
 import type { Flower, Fruit } from '../../../shared/protocol';
 import { leavingOnPurpose } from '../config/device';
-import { fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings } from '../config/settings';
+import { fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, settings } from '../config/settings';
 import { zoomReloadReason } from '../config/zoomCrumb';
 import { FRUIT_TYPES } from '../config/theme';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
@@ -111,7 +111,6 @@ export class Hud {
     const gfx = (level: 'high' | 'medium' | 'low', key: I18nKey) =>
       h('button', { class: 'seg-btn', i18n: key, onclick: () => {
         settings.graphics = level;
-        setSessionGraphics(null); // manual pick: drop the auto probe override
         saveSettings();
         this.renderGraphics();
         cb.onGraphics();
@@ -812,10 +811,22 @@ export class Hud {
     setInterval(tick, 1000);
   }
 
-  toast(msg: string, ms = 2800, warn = false) {
+  /** The last toast of each `key` (see toast), and when it went up. */
+  private keyedToasts = new Map<string, { el: HTMLElement; at: number }>();
+  /**
+   * A word to the player, for a few seconds. `key`: toasts of one key that come within a second of each other are one
+   * message, a line each (a fruit picked off someone's tree: what you picked, and the merit its planter will receive).
+   */
+  toast(msg: string, ms = 2800, warn = false, key?: string) {
+    const last = key ? this.keyedToasts.get(key) : undefined;
+    if (last && performance.now() - last.at < 1000 && last.el.isConnected && !last.el.classList.contains('out')) {
+      last.el.append(h('br'), msg);
+      return;
+    }
     // (every one stays half as long again as it was asked to, and none under five seconds: they went before they were read)
     ms = Math.max(5000, Math.round(ms * 1.5));
     const el = h('div', { class: warn ? 'toast warn' : 'toast' }, msg); // (`warn`: in red: a warning from the temple's keepers)
+    if (key) this.keyedToasts.set(key, { el, at: performance.now() });
     this.toasts.append(el);
     setTimeout(() => el.classList.add('out'), ms);
     setTimeout(() => el.remove(), ms + 600);

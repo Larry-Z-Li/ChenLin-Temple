@@ -168,6 +168,7 @@ export class DeityViewer {
 
     dom.addEventListener('pointerdown', (e) => {
       if (!this.active || (this.cult !== 'off' && !this.orbiting)) return;
+      if (e.isPrimary) this.pointers.clear(); // (the first finger down: forget any whose lift never came)
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.pinch = this.spread();
     });
@@ -197,6 +198,7 @@ export class DeityViewer {
     const end = (e: PointerEvent) => (this.pointers.delete(e.pointerId), (this.pinch = 0));
     dom.addEventListener('pointerup', end);
     dom.addEventListener('pointercancel', end);
+    dom.addEventListener('lostpointercapture', end);
     dom.addEventListener('wheel', (e) => {
       if (!this.active) return;
       const f = e.deltaY > 0 ? 1.1 : 0.91;

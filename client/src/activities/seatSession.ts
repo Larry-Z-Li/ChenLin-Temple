@@ -323,7 +323,13 @@ export class SeatSession {
         return true;
       case 'ArrowRight':
       case 'ArrowLeft':
-        if (this.beads) this.d.mala.step(e.code === 'ArrowRight' ? 1 : -1);
+        if (this.beads) return this.d.mala.step(e.code === 'ArrowRight' ? 1 : -1), true;
+      // fall through: no beads in hand, ← → walk like the rest
+      case 'KeyW': case 'KeyA': case 'KeyS': case 'KeyD': case 'ArrowUp': case 'ArrowDown':
+        // walking off: up from the seat, and on your way (the key still held walks you). Before, these did nothing seated,
+        // and someone dressed alike walking about behind you looked like your own keys moving them (a teacher's report).
+        // Not in a live session's meeting (Zoom over the temple: a stray key mustn't take you out of it).
+        if (!e.repeat && !this.liveRoom?.inMeeting) this.stand();
         return true;
     }
     return false;

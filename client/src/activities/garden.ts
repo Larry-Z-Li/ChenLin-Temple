@@ -6,7 +6,7 @@ import {
 import { ALMOND_MAX, FLOWERS, FLOWERS_CARRY_MAX, FRUITS, HERBS, INVENTORY_MAX, type Flower, type Fruit } from '../../../shared/protocol';
 import { FLOWER_GARDEN, FLOWER_PLOT_BEDS, FLOWER_PLOT_SPOTS, ORCHARD_TREES, SEED_HUT, TREE_PLOT_SPOTS } from '../config/layout';
 import { cap, capText } from '../config/devCaps';
-import { FRUIT_TYPES } from '../config/theme';
+import { FRUIT_TYPES, fruitShape } from '../config/theme';
 import type { WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
@@ -115,6 +115,9 @@ export class Garden {
   private wiltGlow: THREE.InstancedMesh;
   private wiltSize: THREE.InstancedBufferAttribute;
   private wiltMat: THREE.ShaderMaterial;
+  /** And out of each, a soft column of gold light rising, fading as it goes up (seen across the garden, and from afar). */
+  private wiltBeam: THREE.InstancedMesh;
+  private beamMat: THREE.ShaderMaterial;
   /** How brightly the plants in their last day glow from within, now (breathing slowly). */
   private uWilt = { value: 0 };
   /** Gold motes of light rising from the plants in their last day, each on its own loop (drawn by the chip alone), and which plants they're for now. */
@@ -174,6 +177,24 @@ export class Garden {
     this.wiltGlow.count = 0;
     this.wiltGlow.renderOrder = 4;
     this.wiltGlow.name = 'wilting-glow';
+    // the column of light out of each: an open cone, a little wider at the top, scaled per plant (a tree's taller and
+    // wider); bright where you look at it square and fading to its edges and upward, slow ripples climbing it (its
+    // facing taken across only: stretched forty times its width, the cone's own slant turned it to face the sky)
+    this.beamMat = new THREE.ShaderMaterial({
+      uniforms: { color: { value: new THREE.Color(1.0, 0.8, 0.42) }, uTime: { value: 0 }, uBreath: { value: 1 } },
+      vertexShader: `varying float vH; varying vec3 vN; varying vec3 vV;
+        void main() { vH = uv.y; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * mat3(instanceMatrix) * normalize(vec3(normal.x, 0.0, normal.z))); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 color; uniform float uTime; uniform float uBreath; varying float vH; varying vec3 vN; varying vec3 vV;
+        void main() { float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.2);
+          float a = edge * pow(1.0 - vH, 1.8) * smoothstep(0.0, 0.12, vH) * (0.85 + 0.15 * sin(uTime * 1.6 - vH * 10.0)) * uBreath;
+          gl_FragColor = vec4(color * 1.4, a * 0.6);\n #include <colorspace_fragment>\n }`, // (not tone-mapped: that all but put it out)
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    this.wiltBeam = dyn(new THREE.InstancedMesh(new THREE.CylinderGeometry(1.5, 1, 1, 20, 1, true).translate(0, 0.5, 0), this.beamMat, NW));
+    this.wiltBeam.count = 0;
+    this.wiltBeam.renderOrder = 4;
+    this.wiltBeam.name = 'wilting-beam';
     // and rising off them, motes of gold light: each goes up in a slow widening spiral and fades, and starts again
     // (where, how fast and how wide all set once per mote: the chip moves them, nothing is done for them each frame)
     this.moteMat = new THREE.ShaderMaterial({
@@ -282,9 +303,10 @@ export class Garden {
       const s = this.spots.get(p), cur = this.plots.get(p), was = this.gone.get(p) ?? (cur ? { by: cur.by, mine: this.mine.has(p), wilt: inLastDay(cur.k, Date.now() - cur.at) } : null);
       this.gone.delete(p);
       if (s) this.burst(s);
-      if (by === net.id && was && !was.mine) hud.toast(t('garden.willReceive', { name: was.by, n: isTreeSeed(seed) ? FRUIT_PICK_MERIT : FLOWER_PLUCK_MERIT }), 4200);
+      // (one message with "Picked …", offerings.ts: the toasts of the key 'pick' together)
+      if (by === net.id && was && !was.mine) hud.toast(t('garden.willReceive', { name: was.by, n: isTreeSeed(seed) ? FRUIT_PICK_MERIT : FLOWER_PLUCK_MERIT }), 4200, false, 'pick');
       // (picked in its last day: a merit to the one who picked it, their own plant or another's)
-      if (by === net.id && was?.wilt) this.onMerit(WILT_PICK_MERIT), hud.toast(t('garden.wiltPick', { n: WILT_PICK_MERIT }), 3200);
+      if (by === net.id && was?.wilt) this.onMerit(WILT_PICK_MERIT), hud.toast(t('garden.wiltPick', { n: WILT_PICK_MERIT }), 3200, false, 'pick');
     });
     net.on('purse', (purse) => {
       const b = this.buying;
@@ -447,6 +469,7 @@ export class Garden {
 
     if (this.bursts.length) this.updateBursts();
     if (this.wiltGlow.count) this.wiltMat.uniforms.opacity.value = 0.17 + 0.07 * Math.sin(now / 900); // (breathing slowly, faint)
+    if (this.wiltBeam.count) this.beamMat.uniforms.uTime.value = (now % 3_600_000) / 1000, (this.beamMat.uniforms.uBreath.value = 0.85 + 0.15 * Math.sin(now / 900)); // (with them)
     if (this.motes.visible) this.moteMat.uniforms.uTime.value = (now % 3_600_000) / 1000;
     this.uWilt.value = this.wiltGlow.count ? 0.24 + 0.1 * Math.sin(now / 900) : 0; // (and the plants themselves, lit from within as a turning prayer wheel is)
     if (this.dirty || now >= this.nextRefresh) this.refresh(now);
@@ -545,6 +568,7 @@ export class Garden {
         moteAt.push({ s, tree: tr });
         this.wiltGlow.setMatrixAt(wilting, m.makeTranslation(s.x, s.y + (tr ? 2.4 * TREE_H : 0.32), s.z));
         this.wiltSize.setXY(wilting, tr ? 3.4 * TREE_W : 1.1, tr ? 1.5 : 0.45);
+        this.wiltBeam.setMatrixAt(wilting, m.makeScale(tr ? 0.6 : 0.18, tr ? 10 : 4.2, tr ? 0.6 : 0.18).setPosition(s.x, s.y, s.z)); // (out of the earth it grows from)
         wilting++;
       }
       if (isTreeSeed(pl.k)) {
@@ -558,10 +582,10 @@ export class Garden {
         // (an almond tree under its pale blossom, as the orchard's own almonds stood)
         this.crown.setColorAt(trees, col.copy(pl.k === 'almond' ? BLOSSOM[n % BLOSSOM.length] : this.greens[n % this.greens.length]).lerp(new THREE.Color(0xb08a3c), last * 0.8));
         trees++;
-        const left = fruitLeft({ ...pl, age });
+        const left = fruitLeft({ ...pl, age }), [fx, fy, fz] = pl.k === 'almond' ? [1, 1, 1] : fruitShape(pl.k); // (the small fruit small, a mango long)
         for (let i = 0; i < left; i++) {
           const a = hash(n * 31 + i * 7.3) * 6.28, e = -0.4 + hash(n * 17 + i * 3.1) * 1.0;
-          m.makeTranslation(s.x + Math.cos(a) * Math.cos(e) * 1.45 * TREE_W, s.y + (2.55 + Math.sin(e) * 1.2) * TREE_H, s.z + Math.sin(a) * Math.cos(e) * 1.45 * TREE_W);
+          m.makeScale(fx, fy, fz).setPosition(s.x + Math.cos(a) * Math.cos(e) * 1.45 * TREE_W, s.y + (2.55 + Math.sin(e) * 1.2) * TREE_H, s.z + Math.sin(a) * Math.cos(e) * 1.45 * TREE_W);
           this.fruit.setMatrixAt(fruit, m);
           this.fruit.setColorAt(fruit, col.set(seedColour(pl.k)));
           Garden.wiltOf(this.fruit).setX(fruit, glow);
@@ -604,7 +628,7 @@ export class Garden {
       const c = counts.get(kind) ?? [0, 0];
       done(set.meshes[0], c[0]), done(set.meshes[1], c[1]);
     }
-    done(this.wood, trees), done(this.crown, trees), done(this.fruit, fruit), done(this.wiltGlow, wilting);
+    done(this.wood, trees), done(this.crown, trees), done(this.fruit, fruit), done(this.wiltGlow, wilting), done(this.wiltBeam, wilting);
     this.setMotes(moteAt);
     this.wiltSize.needsUpdate = true;
   }

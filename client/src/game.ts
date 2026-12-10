@@ -56,7 +56,7 @@ import { saveResume, type Resume } from './ui/resume';
 import { TREE_PLOT_SPOTS, BASIN, BODHI_TREE, CHERRY_GROVE, GREAT_STUPA, HALLS, hallHalf, hallYaw, MOUNTAIN_GATE, PAGODAS, PLAZA, SPAWN, TRAVEL_SPOTS, travelAccess } from './config/layout';
 import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { zoomReloadReason } from './config/zoomCrumb';
-import { beginHighProbe, dropChosenHigh, endHighProbe, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, setSessionGraphics, settings, takeHighDropped } from './config/settings';
+import { dropChosenHigh, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, settings, takeHighDropped } from './config/settings';
 import { gentleStart, leavingOnPurpose, markCrashed, markGentle, phoneTier } from './config/device';
 import { loadModelMap, loadThangkas } from './content/manifest';
 import { buildModelGallery } from './world/modelGallery';
@@ -299,7 +299,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const applyGraphics = () => {
     const level = graphicsLevel(), low = level === 'low', shadows = level === 'high'; // (medium: high without the sun's shadows)
     lights.setActive(low ? 4 : 8);
-    scaleStep = Math.min(scaleStep, lastStep()); // (back to 1× from below it, Low left)
+    scaleStep = low ? SCALES.length - 1 : Math.min(scaleStep, ONE_X); // (Low: 0.75×, fixed, asked; High and Medium from 1× up, adapting)
     renderer.setPixelRatio(pixelRatio()), (SKY_PX.value = renderer.getPixelRatio());
     if (shadows && !renderer.shadowMap.enabled) sky.sun.shadow.needsUpdate = true; // (back on: drawn whole, not the map kept from before)
     renderer.shadowMap.enabled = shadows;
@@ -449,6 +449,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     }
   };
   const useWorld = (n: number) => {
+    if (n !== myWorld && seat.seated) seat.stand(); // (off to another server: you arrive on your feet, not back on that server's same cushion; `seat` is made further down, never reached at the start)
     myWorld = n;
     net.setWorld(n);
     hud.setWorld(n);
@@ -1125,10 +1126,9 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const lookDir = new THREE.Vector3();
   let landYaw = SPAWN.yaw;
 
-  // Frame rate: adaptive pixel ratio; phones on 'auto' boot low then probe high; desktop 'auto' may fall to low.
-  // Measured twice a second; a hidden / stalled tab doesn't count.
-  let fpsFrames = 0, fpsT = performance.now(), slowFor = 0, playedFor = 0, livedFor = 0, sagFor = 0, easyFor = 0, easyNeed = 10;
-  let warmFor = 0, holdFor = 0, probeFailFor = 0, probing = false;
+  // Frame rate: on High and Medium an adaptive pixel ratio (Low: 0.75×, fixed). Measured twice a second; a hidden /
+  // stalled tab doesn't count. The graphics level itself is left as it started (Auto's choice, or the one picked).
+  let fpsFrames = 0, fpsT = performance.now(), playedFor = 0, livedFor = 0, sagFor = 0, easyFor = 0, easyNeed = 10;
   let trial: { from: number; fps: number; t: number; frames: number } | null = null, floorStep = SCALES.length - 1, floorAt = 0, bigMapAt = 0;
   // The sharpest resolution not yet found too heavy this visit (SCALES index): a step up that sagged within a few seconds
   // isn't tried again (with the 60 cap, a steady 60 shows no headroom, so it was stepping up, sagging to 30, stepping
@@ -1140,9 +1140,6 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   /** The next step sharper than now that changes the picture, no sharper than the ceiling; −1 for none. */
   const sharper = () => { for (let j = scaleStep - 1; j >= ceilStep; j--) if (ratioAt(j) > pixelRatio() + 1e-3) return j; return -1; };
   const fpsHist: { fps: number; span: number }[] = []; // (the last ~2 s of readings: the baseline a resolution trial is judged against)
-  // (only a mid phone that hasn't tried high yet tries it: a weak one never does, a strong one starts there, and so does
-  // a mid one once a try held: see graphicsLevel)
-  let probeDone = settings.graphics !== 'auto' || !isTouchDevice || settings.autoLow || phoneTier !== 'mid' || settings.autoHigh;
   /** Below a 60 cap, the frame rates the graphics judge by scale down with it (capped at 30, 30 fps is all there is). */
   const capK = () => { const c = fpsCapNow(); return c > 0 && c < 60 ? c / 60 : 1; };
   let saidDropped = false; // (a picked high taken back after a crash: said once you stand in the temple)
@@ -1177,14 +1174,14 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
     }
     // (in a Zoom meeting nothing is judged: Zoom shares the chip, and a phone draws the temple at 20 a second on purpose,
     // so a slow frame there says nothing about the graphics; it pushed phones to Low for good. Counted afresh once left.)
-    if (seat.liveRoom?.inMeeting) return void ((sagFor = slowFor = easyFor = cpuFor = warmFor = probeFailFor = 0), (trial = null), (fpsHist.length = 0));
+    if (seat.liveRoom?.inMeeting) return void ((sagFor = easyFor = cpuFor = 0), (trial = null), (fpsHist.length = 0));
     // (a computer's chip being stepped back up, see core/chipFill.ts: the slow frames of those seconds aren't the graphics' doing)
-    if (chipFill?.settling) return void (sagFor = slowFor = 0);
+    if (chipFill?.settling) return void (sagFor = 0);
     // (another graphics level's shaders being built, a few at a time: those seconds' hitches aren't the level's doing)
-    if (gfxSwitching) return void (sagFor = slowFor = easyFor = cpuFor = warmFor = 0);
-    // Any graphics: drop the render resolution a step when the frame rate sags, raise it again when
-    // there's room. Only once it's at 1× does desktop 'auto' fall back to low graphics.
-    if (span <= 2) {
+    if (gfxSwitching) return void (sagFor = easyFor = cpuFor = 0);
+    // High and Medium: drop the render resolution a step when the frame rate sags, raise it again when there's room.
+    // (Low: 0.75×, always: see applyGraphics.)
+    if (span <= 2 && graphicsLevel() !== 'low') {
       // (a sag only counts against the resolution when the pixels could be the cause: if the frame's own work — the game's
       // code and handing the scene to the GPU — already fills most of the frame, fewer pixels won't help, so it stays sharp)
       const cpuBound = work > 0.8 * (1000 / Math.max(fps, 1));
@@ -1233,69 +1230,10 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
         if (step > 0) easyNeed = Math.min(120, easyNeed * 2); // stepped up too soon: wait longer next time
         if (step > 0 && now - upAt < 15000) ceilStep = Math.max(ceilStep, scaleStep); // (and that sharper step sagged: not again)
         if (step < 0) upAt = now;
-        if (step > 0) return void (slowFor = 0);
       }
-      // Touch 'auto', a mid phone's first time: after Low is stable, try High once; remember the outcome (crash mid-try →
-      // autoLow next visit; held → it starts high from then on). The switch rebuilds every shader, a freeze of seconds:
-      // so only standing in the temple, never on the start page or in the flight down.
-      if (!probeDone && settings.graphics === 'auto') {
-        const warmNeed = 3, holdNeed = 6;
-        if (!probing) {
-          warmFor = fps > 55 * capK() ? warmFor + span : 0;
-          if (phase === 'play' && !landing && livedFor >= warmNeed && warmFor >= warmNeed) {
-            probing = true;
-            holdFor = probeFailFor = 0;
-            beginHighProbe();
-            setSessionGraphics('high');
-            changeGraphics();
-            hud.renderGraphics();
-          }
-        } else {
-          if (fps < 40 * capK() && !phoneHeld()) probeFailFor += span;
-          else (probeFailFor = Math.max(0, probeFailFor - span)), (holdFor += span);
-          if (probeFailFor >= 3) {
-            probing = false;
-            probeDone = true;
-            setSessionGraphics('low');
-            endHighProbe(false);
-            changeGraphics();
-            hud.renderGraphics();
-            hud.toast(t('settings.autoLow'));
-          } else if (holdFor >= holdNeed) {
-            const first = !settings.autoHigh;
-            probing = false;
-            probeDone = true;
-            endHighProbe(true);
-            hud.renderGraphics();
-            if (first) hud.toast(t('settings.autoHigh'));
-          }
-        }
-        return void (slowFor = 0);
-      }
-      if (softer() >= 0) return void (slowFor = 0); // (resolution can still give: try that first)
     }
-    if (span > 2 || phase !== 'play' || playedFor < 8 || settings.graphics !== 'auto' || graphicsLevel() === 'low') return void (slowFor = 0);
-    slowFor = fps < 40 * capK() && !phoneHeld() ? slowFor + span : Math.max(0, slowFor - span); // (a 30 cap: judged at 20)
-    if (slowFor < 6) return;
-    slowFor = 0;
-    if (!isTouchDevice && graphicsLevel() === 'high') {
-      // a computer: medium first (no sun shadows, no shade in corners: the two dearest things), low only if that's too slow as well
-      settings.autoMedium = true;
-      setSessionGraphics('medium');
-      saveSettings();
-      changeGraphics();
-      hud.renderGraphics();
-      hud.toast(t('settings.autoMedium'));
-      playedFor = 0; // (medium judged afresh, from when the rebuild's freeze has passed)
-      return;
-    }
-    settings.autoLow = true;
-    settings.autoHigh = false;
-    setSessionGraphics('low');
-    saveSettings();
-    changeGraphics();
-    hud.renderGraphics();
-    hud.toast(t('settings.autoLow'));
+    // (no graphics level changed by itself while you play any more: each change rebuilds every shader, a freeze of
+    // seconds on a phone, and the phone's try at High, a few seconds after landing, froze every first visit: asked)
   };
   // What the breadcrumb (see breadcrumb.ts) knows of where you are, twice a second: it's written out at most once a
   // second, and building it every frame was garbage and a pass over every statue, sixty times a second, on a phone.
@@ -1718,7 +1656,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   // For poking at from the console, and for `npm run tour` (scripts/tour.mjs).
   // 九字: on the gate halls' roofs, and 皆 under the great incense burner
   void buildNineSyllables(scene, (x, z) => ctx.ground.heightAt(x, z));
-  (window as unknown as Record<string, unknown>).temple = { frameLog, chipFill, scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ, garudaFlags };
+  (window as unknown as Record<string, unknown>).temple = { frameLog, chipFill, scene, player, ctx, net, seat, rig, wheels, greatWheel: gw, chants, remotes, offerings, garden: planted, waterTable, mala, cloud, instruments, wildlife, hallWishes, lights, bodhiBell, renderer, setDebugHours, intro, hud, bigMap, travelSpots: TRAVEL_SPOTS, lanternBlessing: blessing, circ, circle, garudaFlags };
 
   return {
     /** Once what the start page shows has all been sent to the graphics chip (GradualReveal: a share a frame), or after

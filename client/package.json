@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "obscenity": "^0.4.6",
     "three": "^0.170.0"
   },
   "devDependencies": {

@@ -85,6 +85,9 @@ export interface GreatWheelState {
   openings: (string | null)[];
   /** The queue at each stair, first to last. */
   queues: string[][];
+  /** When the server made it (its clock, ms): a client times the angle from then, not from when it came (it waited for
+   * the next send, and the line: up to a tenth of a second or so, and the drum pulled about by each). */
+  at?: number;
 }
 
 type Phase = 'queued' | 'riding' | 'exiting';

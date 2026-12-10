@@ -54,7 +54,7 @@ export class HallLanterns {
   private pending: string | null = null;
   /** What was last sent, a new lamp's ('new') or an edit's (its id), till it's taken: refused (too soon, the hook just
    * taken, a word not allowed), the form opens with it again rather than empty. */
-  private draft: { key: string; title: string; text: string; color: number; anon: boolean; hidden: boolean } | null = null;
+  private draft: { key: string; title: string; text: string; color: number; anon: boolean; hidden: boolean; name: string } | null = null;
   /** The wall (0 left, 1 right) the lamp being written is for: a refusal goes back to its menu. */
   private pendingSide = 0;
   /** The server your lamp in this hall hangs on, when it's another one (one a person in each hall, across them all), else 0. */
@@ -551,13 +551,13 @@ export class HallLanterns {
     this.said = null; // (on to the form: what was said is done with)
     this.view = null;
     const d = this.draft?.key === 'new' ? this.draft : undefined;
-    showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color, anon, hidden) => {
-      this.draft = { key: 'new', title, text, color, anon, hidden };
+    showWishForm(this.panel, this.hud, 'hallWish.heading', (title, text, color, anon, hidden, name) => {
+      this.draft = { key: 'new', title, text, color, anon, hidden, name };
       this.pending = title;
       this.pendingSide = side;
-      this.net.hangWish(title, text, color, this.myName, slot, this.hallId, side, anon, hidden);
+      this.net.hangWish(title, text, color, name || this.myName, slot, this.hallId, side, anon, hidden);
       this.player.gesture('reach', 0.8);
-    }, () => this.openGrid(side), d && { title: d.title, text: d.text, color: d.color, anon: d.anon, hidden: d.hidden });
+    }, () => this.openGrid(side), d ? { title: d.title, text: d.text, color: d.color, anon: d.anon, hidden: d.hidden, name: d.name } : { name: this.myName }); // (the name on it: yours, to begin with)
   }
 
   /** A claimed lantern: the wish, how often it's been blessed, and 祝福願望 (or Edit, if this address owns it). */
@@ -620,14 +620,14 @@ export class HallLanterns {
       this.panel,
       this.hud,
       'hallWish.heading',
-      (title, text, color, anon, hidden) => {
-        this.draft = { key: id, title, text, color, anon, hidden };
+      (title, text, color, anon, hidden, name) => {
+        this.draft = { key: id, title, text, color, anon, hidden, name };
         this.editing = id;
-        this.net.editWish(id, title, text, color, w, anon, hidden);
+        this.net.editWish(id, title, text, color, w, anon, hidden, name);
       },
       () => this.openWish(id),
       {
-        title: was.title, text: was.text, color: was.color, anon: !!was.anon, hidden: !!was.hidden, submitKey: 'wish.save',
+        title: was.title, text: was.text, color: was.color, anon: !!was.anon, hidden: !!was.hidden, name: was.name || this.myName, submitKey: 'wish.save', // (a private one comes back without its name: yours, then)
         // take it down for good (not while it's off the wall being blessed)
         onDelete: this.blessing.holder(id) ? undefined : () => {
           this.net.deleteWish(id);
