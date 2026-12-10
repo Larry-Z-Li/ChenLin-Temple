@@ -528,7 +528,7 @@
         "en": "Kālacakra mandala (corner emblems)",
         "zh-Hant": "時輪金剛壇城（角飾）"
       },
-      "slot": 5
+      "slot": 9
     },
     {
       "file": "hevajra-nairatma.webp",
@@ -537,7 +537,7 @@
         "en": "Hevajra and Nairātmyā",
         "zh-Hant": "喜金剛與無我佛母"
       },
-      "slot": 4
+      "slot": 5
     },
     {
       "file": "kalachakra-vishvamata.webp",
@@ -803,7 +803,8 @@
     },
     {
       "file": "chakrasamvara-dakinis.webp",
-      "hall": "zangmi",
+      "hall": "shilun",
+      "slot": 4,
       "title": {
         "en": "Cakrasaṃvara with ḍākinīs",
         "zh-Hant": "勝樂金剛與空行母"
@@ -811,7 +812,6 @@
     },
     {
       "file": "vajrayogini.webp",
-      "hall": "zangmi",
       "title": {
         "en": "Vajrayoginī",
         "zh-Hant": "金剛瑜伽母"
@@ -1150,12 +1150,10 @@
     },
     {
       "file": "mahakala-six-armed-gold.webp",
-      "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla",
         "zh-Hant": "六臂大黑天"
-      },
-      "slot": 10
+      }
     },
     {
       "file": "white-tara-assembly-gold.webp",
@@ -1194,6 +1192,8 @@
     },
     {
       "file": "vajravarahi.webp",
+      "hall": "shilun",
+      "slot": 10,
       "title": {
         "en": "Vajravārāhī",
         "zh-Hant": "金剛亥母"
@@ -1300,12 +1300,10 @@
     },
     {
       "file": "mahakala-six-armed-assembly.webp",
-      "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla with assembly",
         "zh-Hant": "六臂大黑天與聖眾"
-      },
-      "slot": 9
+      }
     },
     {
       "file": "mahakala-six-armed-black.webp",
