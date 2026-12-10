@@ -564,6 +564,10 @@ const th: Record<I18nKey, string> = {
   'map.close': "ปิด",
   'map.zoomIn': "ขยาย",
   'map.zoomOut': "ย่อ",
+  'map.mountainN': 'ทางเดินภูเขาทิศเหนือ',
+  'map.mountainE': 'ทางเดินภูเขาทิศตะวันออก',
+  'map.mountainS': 'ทางเดินภูเขาทิศใต้',
+  'map.mountainW': 'ทางเดินภูเขาทิศตะวันตก',
 
   'hall.south': "วิหารพระมัญชุศรี",
   'hall.marici': "ศาลพระนางมารีจี",

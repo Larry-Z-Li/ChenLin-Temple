@@ -10,6 +10,7 @@ import { assetUrl } from '../content/manifest';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addLamp } from './lightPool';
 import { haloPoints, nightGlow } from './nightGlow';
+import { stupaWalkPlan } from './stupaWalk';
 
 /** Traditional order: blue (sky), white (air), red (fire), green (water), yellow (earth). */
 const COLORS = [0x2a6fd6, 0xf4f1e8, 0xc8302c, 0x2f9e4f, 0xf2c230].map((c) => new THREE.Color(c));
@@ -31,6 +32,12 @@ export function buildPrayerFlags(ctx: WorldContext, stupas: StupaSpot[]) {
     const p = stupas[i], q = stupas[i + 1];
     if (Math.hypot(p.x - q.x, p.z - q.z) > 45) continue;
     lines.push({ a: spire(p), b: spire(q), scale: 2.4 });
+  }
+  // and the same all the way round the mountains, from each of the hundred and eight to the next: one garland (the
+  // walk goes by them now: the ridge's own flags, not a plainer kind). Across the waterfall's ravine, say, no line.
+  for (const [p, q] of stupaWalkPlan().strings) {
+    const len = Math.hypot(p.x - q.x, p.z - q.z);
+    if (len > 4 && len < 90) lines.push({ a: spire(p), b: spire(q), scale: 2.4 });
   }
 
   // Poles under anchors that ask for one (deduplicated).
@@ -113,7 +120,7 @@ export function buildPrayerFlags(ctx: WorldContext, stupas: StupaSpot[]) {
   print.colorSpace = THREE.SRGBColorSpace;
   print.anisotropy = 4;
   // Each flag leans downwind with a gusty flutter, swung on its string by the graphics chip (each its own phase), not
-  // set again from here (a few hundred along the ridge: no matrices sent each frame).
+  // set again from here: the hundred and eight's garland is some three thousand of them, the ridge's a few hundred.
   const flagMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: print, roughness: 0.9, side: THREE.DoubleSide });
   const flutterTime = { value: 0 };
   const nightLight = THREE.MeshStandardMaterial.prototype.onBeforeCompile;

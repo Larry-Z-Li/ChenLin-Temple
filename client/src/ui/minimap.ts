@@ -4,6 +4,7 @@ import { h } from './dom';
 import { TRAVEL_SPOTS, travelAccess, travelOpen, type TravelSpot } from '../config/layout';
 import { drawTempleMap, mapProjector } from './mapDraw';
 import { drawStyledLabels, drawStyledMap, labelSpots, labelZoom } from './mapStyles';
+import { walkArrival } from '../world/stupaWalk';
 
 /** Small round map in the corner (south-up). Click it for the big map. */
 export class Minimap {
@@ -50,6 +51,17 @@ export class Minimap {
 const ZOOM_MAX = 4;
 /** The sharp picture reaches this far past each side of the view (of its width): a drag shows sharp map, not a blur. */
 const OVER = 0.25;
+/** Room round the map's circle for the mountain marks (CSS px a side; styles.css .bigmap-ring, the same). */
+const RING_PAD = 26;
+/** A mountain: two peaks, snow on the higher. */
+const MOUNTAIN_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M1.5 20 9 6.5l4.2 7.4L16 9.8 22.5 20z" fill="currentColor"/><path d="M9 6.5 6.9 10.3l1.5-.8.9 1.1 1-1.2 1.4.9z" fill="#fff6e6"/></svg>';
+/** The four marks: where each sits round the map (south up: the south on top, the east on the left) and its way. */
+const MOUNTAIN_WAYS = [
+  { side: 'top', key: 'map.mountainS', dx: 0, dz: 1 },
+  { side: 'bottom', key: 'map.mountainN', dx: 0, dz: -1 },
+  { side: 'left', key: 'map.mountainE', dx: 1, dz: 0 },
+  { side: 'right', key: 'map.mountainW', dx: -1, dz: 0 },
+] as const;
 type Spots = typeof labelSpots;
 type Marks = { me: { x: number; z: number; yaw: number }; others: { x: number; z: number }[] };
 
@@ -100,7 +112,7 @@ export class BigMap {
     this.el = h(
       'div',
       { class: 'bigmap hidden', onclick: (e: MouseEvent) => e.target === this.el && this.show(false) },
-      h('div', { class: 'bigmap-card' }, this.title, this.canvas, this.zoomOut, zoomIn, h('button', { class: 'icon-btn bigmap-close', i18nTitle: 'map.close', onclick: () => this.show(false) }, '✕')),
+      h('div', { class: 'bigmap-card' }, this.title, h('div', { class: 'bigmap-ring' }, this.canvas, ...MOUNTAIN_WAYS.map((w) => this.mountainMark(w))), this.zoomOut, zoomIn, h('button', { class: 'icon-btn bigmap-close', i18nTitle: 'map.close', onclick: () => this.show(false) }, '✕')),
     );
     const c = this.canvas, at = (e: { clientX: number; clientY: number }) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     c.addEventListener('pointerdown', (e) => {
@@ -149,6 +161,23 @@ export class BigMap {
     if (typeof document !== 'undefined') void document.fonts?.ready.then(() => this.repaintAll());
     onLocaleChange(() => this.repaintAll());
     parent.append(this.el);
+  }
+
+  /**
+   * A mountain mark outside the circle, on the side it points to: pressed, flown (as to any place on the map) onto the
+   * walk up on the mountains that way (world/stupaWalk.ts walkArrival).
+   */
+  private mountainMark(w: (typeof MOUNTAIN_WAYS)[number]) {
+    const b = h('button', {
+      class: `icon-btn bigmap-mountain bigmap-mountain-${w.side}`, i18nTitle: w.key,
+      onclick: () => {
+        const at = walkArrival(w.dx, w.dz);
+        this.show(false);
+        this.onTravel({ key: `mountain-${w.side}`, nameKey: w.key, at, arrive: at });
+      },
+    });
+    b.innerHTML = MOUNTAIN_SVG;
+    return b;
   }
 
   show(open: boolean) {
@@ -244,7 +273,7 @@ export class BigMap {
     if (!this.isOpen) return;
     // (on a phone on its side, room above it for the title on two lines and the card's edges: the map ran off the screen's foot)
     // (and room all round it for the mountain marks)
-    const css = Math.floor(Math.min(window.innerHeight * 0.8, window.innerHeight - 106, window.innerWidth * 0.9 - 32));
+    const css = Math.floor(Math.min(window.innerHeight * 0.8, window.innerHeight - 106, window.innerWidth * 0.9 - 32) - 2 * RING_PAD);
     const dpr = Math.min(3, window.devicePixelRatio || 1); // (phones are 3×: draw at their full sharpness)
     if (this.canvas.width !== css * dpr) {
       this.canvas.width = this.canvas.height = css * dpr;

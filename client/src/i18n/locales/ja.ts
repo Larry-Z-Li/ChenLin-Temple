@@ -565,6 +565,10 @@ const ja: Record<I18nKey, string> = {
   'map.close': '閉じる',
   'map.zoomIn': '拡大',
   'map.zoomOut': '縮小',
+  'map.mountainN': '北の山道',
+  'map.mountainE': '東の山道',
+  'map.mountainS': '南の山道',
+  'map.mountainW': '西の山道',
 
   'hall.south': '文殊殿',
   'hall.marici': '摩利支天堂',

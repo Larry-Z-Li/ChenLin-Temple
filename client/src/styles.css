@@ -140,6 +140,12 @@ body.reading .minimap { display: none; }
 .bigmap-zoom-in { right: 12px; }
 .bigmap-zoom:disabled { opacity: 0.35; cursor: default; }
 .bigmap-close { position: absolute; top: 10px; right: 10px; }
+.bigmap-ring { position: relative; padding: 26px; } /* round the map's circle: room for its mountain marks (minimap.ts RING_PAD) */
+.bigmap-ring .bigmap-mountain { position: absolute; width: 28px; min-width: 28px; height: 28px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #e9cf96; }
+.bigmap-mountain-top { top: 0; left: 50%; transform: translateX(-50%); }
+.bigmap-mountain-bottom { bottom: 0; left: 50%; transform: translateX(-50%); }
+.bigmap-mountain-left { left: 0; top: 50%; transform: translateY(-50%); }
+.bigmap-mountain-right { right: 0; top: 50%; transform: translateY(-50%); }
 .news { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(10, 8, 6, 0.55); pointer-events: auto; } /* 寺院消息 from a news board (ui/newsPanel.ts) */
 .news.hidden { display: none; }
 .news-card { position: relative; box-sizing: border-box; width: min(520px, calc(100vw - 24px)); max-height: min(78vh, 680px); display: flex; flex-direction: column; padding: 14px 0 0; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f6efe0; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35); }

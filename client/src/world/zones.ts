@@ -6,6 +6,7 @@ import { onLookout, onLookoutTop } from './fallsLookout';
 import { onCliffTemple } from './cliffTemple';
 import { smoothstep } from '../core/math';
 import { onRidgeTerrace } from './ridgeWalk';
+import { onStupaWalk } from './stupaWalk';
 import { asPlanted as plantedRivers, nearestOnStream, nearestRiver, nearStream } from './stream';
 
 const POLES = [...FLAG_LINES.flat().filter((a) => a.pole), ...FLAG_POLES_TAKEN_DOWN]; // (with those taken down: the valley was planted round them)
@@ -48,6 +49,7 @@ export function fallsGardenTaken(x: number, z: number, margin = 0) {
  * now: a hall, a path, a stream led another way).
  */
 export function builtSince(x: number, z: number, margin = 1.5, orchard = true) {
+  if (onStupaWalk(x, z, margin)) return true; // (the walk round the hundred and eight, and its ways up: stupaWalk.ts)
   if (Math.abs(x - PERFUME_HUT.x) < PERFUME_HUT.reach + margin && Math.abs(z - PERFUME_HUT.z) < PERFUME_HUT.reach + margin) return true; // (the perfume hut)
   if (Math.abs(x - SEED_HUT.x) < SEED_HUT.reach + margin && Math.abs(z - SEED_HUT.z) < SEED_HUT.reach + margin) return true; // (the seed hut)
   if (Math.hypot(x - GARDEN_LECTERN.x, z - GARDEN_LECTERN.z) < 1 + margin) return true; // (the gardens' lectern)

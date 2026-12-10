@@ -564,6 +564,10 @@ const vi: Record<I18nKey, string> = {
   'map.close': "Đóng",
   'map.zoomIn': "Phóng to",
   'map.zoomOut': "Thu nhỏ",
+  'map.mountainN': 'Đường núi phía Bắc',
+  'map.mountainE': 'Đường núi phía Đông',
+  'map.mountainS': 'Đường núi phía Nam',
+  'map.mountainW': 'Đường núi phía Tây',
 
   'hall.south': "Điện Văn Thù",
   'hall.marici': "Miếu Ma Lợi Chi Thiên",

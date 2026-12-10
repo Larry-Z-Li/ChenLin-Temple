@@ -565,6 +565,10 @@ const ko: Record<I18nKey, string> = {
   'map.close': '닫기',
   'map.zoomIn': '확대',
   'map.zoomOut': '축소',
+  'map.mountainN': '북쪽 산길',
+  'map.mountainE': '동쪽 산길',
+  'map.mountainS': '남쪽 산길',
+  'map.mountainW': '서쪽 산길',
 
   'hall.south': '문수전',
   'hall.marici': '마리지천 사당',

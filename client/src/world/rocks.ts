@@ -6,6 +6,7 @@ import { asPlanted, nearestRiver } from './stream';
 import { plantedTerrainHeight, terrainHeight } from './terrain';
 import { scattered } from './vegetation';
 import { builtSince, isReserved as reservedNow } from './zones';
+import { inBand } from './stupaWalk';
 import { plantedAnswers } from './plantingRecord';
 
 /** The scatter's question, where no answer is kept as the valley was planted (plantingRecord.ts); what's built since is left out after the drawing. */
@@ -45,6 +46,7 @@ export function buildRocks(ctx: WorldContext) {
     d.updateMatrix();
     const s = Math.floor(rng() * 3), colour = new THREE.Color().setHSL(0.09 + rng() * 0.04, 0.06 + rng() * 0.05, 0.2 + rng() * 0.08);
     if (builtSince(x, z, 2) || reservedNow(x, z, margin)) return; // (drawn and counted, as it always was; not put down)
+    if (size > 0.5 && inBand(x, z)) ctx.collisions.addCircle(x, z, size * 0.7); // (up between the walks round the hundred and eight, where people go: solid)
     per[s].push(d.matrix.clone());
     cols[s].push(colour);
   };

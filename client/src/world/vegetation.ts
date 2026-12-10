@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ridgePlan } from './ridgeWalk';
+import { inBand } from './stupaWalk';
 import { BASIN, BODHI_TREE, CHERRY_GROVE, PLAZA, spreadPoint, ALMOND_TREES, TREE_PLOT_SPOTS } from '../config/layout';
 import { ORCHARD_COLS, ORCHARD_ROWS } from '../../../shared/ids';
 import { type FruitType } from '../config/theme';
@@ -167,7 +168,7 @@ export function buildVegetation(ctx: WorldContext) {
     const turn = rng() * Math.PI * 2;
     if (builtSince(x, z, 3) || (margin != null && reservedNow(x, z, margin))) return; // (drawn, as it always was; not planted)
     s.add(x, terrainHeight(x, z) - 0.1, z, scale, turn, tint);
-    if (collide && basinDist(x, z) < BASIN.radius + 15) ctx.collisions.addCircle(x, z, 0.35 * scale, false, true);
+    if (collide && (basinDist(x, z) < BASIN.radius + 15 || inBand(x, z))) ctx.collisions.addCircle(x, z, 0.35 * scale, false, true); // (and up between the walks round the hundred and eight, where people go now: stupaWalk.ts)
   };
 
   // Forest ring at the foot of the mountains, thinning up the slopes.

@@ -565,6 +565,10 @@ const zhHans: Record<I18nKey, string> = {
   'map.close': '关闭',
   'map.zoomIn': '放大',
   'map.zoomOut': '缩小',
+  'map.mountainN': '北山步道',
+  'map.mountainE': '东山步道',
+  'map.mountainS': '南山步道',
+  'map.mountainW': '西山步道',
 
   'hall.south': '文殊殿',
   'hall.marici': '摩利支天堂',

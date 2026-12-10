@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, cylinder, mat } from '../buildings/materials';
 import {
-  NEWS_BOARDS, BENCHES, BODHI_TREE, BRIDGE_APPROACH, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT, WAYMARKS,
+  BASIN, NEWS_BOARDS, BENCHES, BODHI_TREE, BRIDGE_APPROACH, FLAG_LINES, FOOT_BRIDGES, FOOTPATHS, hallHalf, HALLS, LANTERN_CANOPY, LANTERN_STRINGS, PAGODAS, PATH_LIGHT_RUNS, PAVED, POND, POND_LIGHT_RING, STONE_LANTERNS, STUPA_COURT, WAYMARKS,
 } from '../config/layout';
 import { stupaStelePlaces } from '../buildings/stupaSteles';
 import { FOOTPATH_HALF, footpathCorners, footpathDist } from './paths';
@@ -13,6 +13,8 @@ import { colourGlowMaterial, haloPoints, nightGlow, whiteColors } from './nightG
 import { addLamp } from './lightPool';
 import { bridgePoint } from './bridgePlan';
 import { ridgePlan } from './ridgeWalk';
+import { walkLanternSpots } from './stupaWalk';
+import { glowTexture } from '../core/textures';
 import { nearestRiver } from './stream';
 import { scattered } from './vegetation';
 
@@ -232,7 +234,8 @@ function pathLightSpots() {
   }
   // Up the mountain: along the ridge walk, on the stupas' side.
   const ridge = ridgePlan().samples;
-  for (let i = 2; i < ridge.length - 2; i += 5) spots.push([ridge[i].x + ridge[i].nx * 1.5, ridge[i].z + ridge[i].nz * 1.5]);
+  for (let i = 2; i < ridge.length - 2; i += 5) spots.push([ridge[i].x + ridge[i].nx * 1.8, ridge[i].z + ridge[i].nz * 1.8]); // (clear of its tread: stupaWalk.ts)
+  spots.push(...walkLanternSpots()); // (and the same all along the hundred and eight's walk, round the mountains)
   for (const b of FOOT_BRIDGES)
     for (const e of [-1, 1] as const) spots.push(bridgePoint(b, e * (b.length / 2 + BRIDGE_APPROACH + 0.9), e * 1.7));
   for (const pg of PAGODAS) {
@@ -277,15 +280,49 @@ function buildPathLights(ctx: WorldContext) {
   const paperGeo = new THREE.BoxGeometry(0.24, 0.38, 0.24).translate(0, 0.74, 0);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   const haloPos: number[] = [], haloCol: number[] = [], mats: THREE.Matrix4[] = [];
+  const far: number[] = [];
   spots.forEach(([x, z]) => {
-    const yy = ctx.ground.heightAt(x, z);
+    const yy = ctx.ground.heightAt(x, z), hill = Math.hypot(x - BASIN.x, z - BASIN.z) > BASIN.radius + 20;
     m.compose(p.set(x, yy, z), q.setFromAxisAngle(up, (x * 7 + z * 3) % 1.5), one);
     mats.push(m.clone());
     haloPos.push(x, yy + 0.74, z);
     haloCol.push(1, 0.78, 0.5);
-    addLamp({ x, y: yy + 0.74, z, color: 0xffc48a, intensity: 4, range: 6.5, decay: 1.6, ground: true });
+    if (hill) far.push(x, yy + 0.8, z);
+    // (up on the mountains: a lamp on the map of the night's light as any other, but never one of the stacked lamps
+    // done in 3D: one over another on a zigzag, they'd have stretched that box across the valley, and the cliff stair's
+    // light, which needs it, gone coarse)
+    addLamp({ x, y: yy + 0.74, z, color: 0xffc48a, intensity: 4, range: 6.5, decay: 1.6, ground: true, flat: hill });
     ctx.collisions.addCircle(x, z, 0.22);
   });
+  if (far.length) ctx.scene.add(farLampPoints(far));
   // (squares of 64 m, no shadows; the halos are one Points, drawn from anywhere, so each lamp still glows from afar)
   ctx.scene.add(scattered(frameGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), mats, null, 150), scattered(paperGeo, nightGlow.paper, mats, null, 150), haloPoints(haloPos, haloCol, 1.9, 0.6));
+}
+
+/**
+ * The mountain walks' lanterns seen from afar after dark: a point of light at each, never smaller than a few pixels, so
+ * the walks read from the valley as strings of lights round the mountains. Near (where the lantern itself is drawn,
+ * within its 150 m) there's none: the lantern's own paper glows. One draw for them all.
+ */
+function farLampPoints(at: number[]) {
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  const m = new THREE.PointsMaterial({ map: glowTexture(), color: 0xffd08a, size: 1.7, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vNear;')
+      .replace('if ( isPerspective ) gl_PointSize *= ( scale / - mvPosition.z );', 'if ( isPerspective ) gl_PointSize = clamp( gl_PointSize * ( scale / - mvPosition.z ), 3.2, 46.0 );\n\tvNear = smoothstep( 120.0, 160.0, - mvPosition.z );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vNear;')
+      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n\tdiffuseColor.a *= vNear;');
+  };
+  m.customProgramCacheKey = () => 'farLampPoints';
+  const points = new THREE.Points(g, m);
+  points.name = 'mountain-walk-lamps';
+  points.visible = false;
+  points.frustumCulled = false; // (its bounds the whole valley's)
+  nightGlow.track((n) => {
+    m.opacity = 0.95 * n;
+    points.visible = n > 0.02;
+  });
+  return points;
 }

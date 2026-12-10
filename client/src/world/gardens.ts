@@ -286,29 +286,6 @@ function buildFootpaths(ctx: WorldContext) {
   buildPaths(ctx); // flagstones along FOOTPATHS and stepping stones to the prayer wheels (paths.ts)
 }
 
-function gravelRibbon(ctx: WorldContext, points: [number, number][], w: number) {
-  const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  const n = Math.ceil(curve.getLength() / 0.6);
-  const pos: number[] = [], idx: number[] = [];
-  const p = new THREE.Vector3(), tng = new THREE.Vector3();
-  for (let i = 0; i <= n; i++) {
-    curve.getPointAt(i / n, p);
-    curve.getTangentAt(i / n, tng);
-    const nx = -tng.z, nz = tng.x;
-    for (const s of [-1, 1]) {
-      const x = p.x + nx * w * s, z = p.z + nz * w * s;
-      pos.push(x, ctx.ground.heightAt(x, z) + 0.04, z);
-    }
-    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  }
-  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const ribbon = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xbdb3a0, roughness: 1, side: THREE.DoubleSide }));
-  ribbon.receiveShadow = true;
-  ctx.scene.add(ribbon);
-}
-
 /** Octagonal pavilion (亭) on the pond and the covered walkway out to it. */
 function buildPavilion(ctx: WorldContext) {
   const P = POND_PAVILION, FLOOR = 0.2;
@@ -370,11 +347,9 @@ function buildPavilion(ctx: WorldContext) {
 }
 
 /**
- * A walking path along the mountain ridge, just uphill of the line of stupas (the entry
- * screen's monk paces on it). Returns its points.
+ * The walking path along the mountain ridge, just uphill of the line of stupas (the entry screen's monk paces on it):
+ * its points. (Its tread is the hundred and eight's walk's: stupaWalk.ts plans it, stupas.ts lays it.)
  */
-export function buildRidgePath(ctx: WorldContext): [number, number][] {
-  const pts = ridgePlan().path;
-  if (pts.length > 1) gravelRibbon(ctx, pts, 0.6);
-  return pts;
+export function buildRidgePath(_ctx: WorldContext): [number, number][] {
+  return ridgePlan().path;
 }

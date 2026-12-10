@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ANIMS, type Anim, type Transform } from '../../../shared/protocol';
 import { BASIN, PLAY_RADIUS, SPAWN, caveFallsLocal } from '../config/layout';
 import { inCut } from '../world/caveFalls';
+import { mountainKeep } from '../world/stupaWalk';
 import type { CollisionWorld } from '../core/collisions';
 import type { Ground } from '../core/ground';
 import type { Input } from '../core/input';
@@ -125,11 +126,13 @@ export class LocalPlayer {
     const p = _p;
     p.x = this.pos.x + this.vel.x * dt; p.z = this.pos.z + this.vel.y * dt; p.y = this.pos.y; // (its height: up on the gallery only its own walls count)
     collisions.resolve(p, RADIUS, ground.onLayer); // (up on a deck or a stair over other ground: only what stands up there)
-    // Soft boundary around the valley
+    // Soft boundary around the valley; past it, up on the mountain, only between the two walks round the hundred and
+    // eight (5 m past either) or on a way up to them (stupaWalk.ts)
     const dx = p.x - BASIN.x, dz = p.z - BASIN.z, r = Math.hypot(dx, dz);
     if (r > PLAY_RADIUS && !inCut(...caveFallsLocal(p.x, p.z))) { // (the cave waterfall's floor reaches a little further)
-      p.x = BASIN.x + (dx / r) * PLAY_RADIUS;
-      p.z = BASIN.z + (dz / r) * PLAY_RADIUS;
+      const up = mountainKeep(p.x, p.z);
+      if (up) [p.x, p.z] = up;
+      else (p.x = BASIN.x + (dx / r) * PLAY_RADIUS), (p.z = BASIN.z + (dz / r) * PLAY_RADIUS);
     }
     this.pos.x = p.x;
     this.pos.z = p.z;

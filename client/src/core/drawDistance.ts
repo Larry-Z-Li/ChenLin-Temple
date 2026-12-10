@@ -7,6 +7,11 @@ import * as THREE from 'three';
  */
 const items: { objs: THREE.Object3D[]; c: THREE.Vector3; r: number; max: number }[] = [];
 let acc = 1;
+/** Told where the camera is at each check (a few times a second): things drawn one way near and another far. */
+const watchers: ((eye: THREE.Vector3) => void)[] = [];
+export function onEyeCheck(fn: (eye: THREE.Vector3) => void) {
+  watchers.push(fn);
+}
 
 /**
  * Take on everything already in the scene that stays put: meshes (instanced too) whose bounds are known, that aren't
@@ -68,4 +73,5 @@ export function updateDrawDistance(dt: number, eye: THREE.Vector3, dist: number,
     const show = all || d < Math.min(it.max, dist * (it.r < 1.5 ? 0.25 : it.r < 6 ? 0.55 : 1));
     for (const o of it.objs) o.visible = show;
   }
+  for (const w of watchers) w(eye);
 }

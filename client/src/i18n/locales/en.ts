@@ -563,6 +563,10 @@ const en = {
   'map.close': 'Close',
   'map.zoomIn': 'Zoom in',
   'map.zoomOut': 'Zoom out',
+  'map.mountainN': 'Mountain walk, north',
+  'map.mountainE': 'Mountain walk, east',
+  'map.mountainS': 'Mountain walk, south',
+  'map.mountainW': 'Mountain walk, west',
 
   'hall.south': 'Hall of Mañjuśrī',
   'hall.marici': 'Shrine of Marīcī',

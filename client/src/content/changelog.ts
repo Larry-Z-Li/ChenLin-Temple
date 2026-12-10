@@ -9,13 +9,13 @@ export const CHANGELOG: ChangeDay[] = [
   {
     date: '2026-12-10',
     items: {
-      en: ["The map zooms and pans (pinch on phones).", "News boards have a calendar: Buddhist holidays in the next 60 days.", "Four new fruit trees.", "The great prayer wheel turns smoothly.", "The deities glow brighter at night.", "Thangka titles in every language.", "A sixth server."],
-      'zh-Hant': ["地圖可放大、拖曳（手機用雙指縮放）。", "公告亭新增日曆：未來六十天的佛教節日。", "新增四種果樹。", "大轉經輪轉動更順暢。", "夜裡諸尊像更明亮。", "唐卡標題以各種語言顯示。", "新增第六個伺服器。"],
-      'zh-Hans': ["地图可放大、拖动（手机用双指缩放）。", "公告亭新增日历：未来六十天的佛教节日。", "新增四种果树。", "大转经轮转动更顺畅。", "夜里诸尊像更明亮。", "唐卡标题以各种语言显示。", "新增第六个服务器。"],
-      ja: ["地図の拡大・移動（スマートフォンはピンチで）。", "掲示板にカレンダー：これから60日の仏教行事。", "新しい果樹が4種。", "大マニ車がなめらかに回ります。", "夜、尊像がより明るく。", "タンカの題名が全言語に。", "6つ目のサーバーを追加。"],
-      ko: ["지도 확대·이동 (휴대폰은 두 손가락으로).", "게시판에 달력: 앞으로 60일의 불교 기념일.", "새 과일나무 4종.", "큰 마니차가 부드럽게 돕니다.", "밤에 존상들이 더 밝게 빛납니다.", "탱화 제목이 모든 언어로.", "여섯 번째 서버 추가."],
-      vi: ["Bản đồ phóng to và kéo được (chụm hai ngón trên điện thoại).", "Bảng tin có lịch: ngày lễ Phật giáo trong 60 ngày tới.", "Bốn loại cây ăn quả mới.", "Bánh xe cầu nguyện lớn quay mượt hơn.", "Ban đêm các tôn tượng sáng hơn.", "Tên tranh thangka bằng mọi ngôn ngữ.", "Thêm máy chủ thứ sáu."],
-      th: ["แผนที่ซูมและเลื่อนได้ (บนโทรศัพท์ใช้สองนิ้ว)", "ป้ายข่าวมีปฏิทิน: วันสำคัญทางพุทธศาสนาใน 60 วันข้างหน้า", "ต้นไม้ผลใหม่ 4 ชนิด", "กงล้อมนต์ใหญ่หมุนลื่นขึ้น", "พระรูปสว่างขึ้นในยามค่ำคืน", "ชื่อทังกาแสดงทุกภาษา", "เพิ่มเซิร์ฟเวอร์ที่หก"],
+      en: ["Walk the mountains: a path round all 108 stupas, free to roam between its two rings.", "The map zooms and pans (pinch on phones).", "Mountain buttons round the map fly you up to the mountain walk.", "News boards have a calendar: Buddhist holidays in the next 60 days.", "The 108 stupas strung with prayer flags as one garland.", "Four new fruit trees.", "The great prayer wheel turns smoothly.", "The deities glow brighter at night.", "Thangka titles in every language.", "A sixth server."],
+      'zh-Hant': ["登山步道：繞行一百零八塔，兩圈塔之間可隨意漫步。", "地圖可放大、拖曳（手機用雙指縮放）。", "地圖四周的山形按鈕，帶你飛上山間步道。", "公告亭新增日曆：未來六十天的佛教節日。", "一百零八塔以經幡串成一圈。", "新增四種果樹。", "大轉經輪轉動更順暢。", "夜裡諸尊像更明亮。", "唐卡標題以各種語言顯示。", "新增第六個伺服器。"],
+      'zh-Hans': ["登山步道：绕行一百零八塔，两圈塔之间可随意漫步。", "地图可放大、拖动（手机用双指缩放）。", "地图四周的山形按钮，带你飞上山间步道。", "公告亭新增日历：未来六十天的佛教节日。", "一百零八塔以经幡串成一圈。", "新增四种果树。", "大转经轮转动更顺畅。", "夜里诸尊像更明亮。", "唐卡标题以各种语言显示。", "新增第六个服务器。"],
+      ja: ["山の道：108基の仏塔をめぐり、二つの輪の間を自由に歩けます。", "地図の拡大・移動（スマートフォンはピンチで）。", "地図の周りの山のボタンで山道へ。", "掲示板にカレンダー：これから60日の仏教行事。", "108基の仏塔を祈祷旗が一つの輪につなぎます。", "新しい果樹が4種。", "大マニ車がなめらかに回ります。", "夜、尊像がより明るく。", "タンカの題名が全言語に。", "6つ目のサーバーを追加。"],
+      ko: ["산길: 108탑을 도는 길, 두 탑 고리 사이 어디든 걸을 수 있습니다.", "지도 확대·이동 (휴대폰은 두 손가락으로).", "지도 둘레의 산 버튼으로 산길까지 날아갑니다.", "게시판에 달력: 앞으로 60일의 불교 기념일.", "108탑을 기도 깃발이 하나의 고리로 잇습니다.", "새 과일나무 4종.", "큰 마니차가 부드럽게 돕니다.", "밤에 존상들이 더 밝게 빛납니다.", "탱화 제목이 모든 언어로.", "여섯 번째 서버 추가."],
+      vi: ["Đường núi: đi quanh 108 bảo tháp, tự do giữa hai vòng tháp.", "Bản đồ phóng to và kéo được (chụm hai ngón trên điện thoại).", "Nút hình núi quanh bản đồ đưa bạn bay lên đường núi.", "Bảng tin có lịch: ngày lễ Phật giáo trong 60 ngày tới.", "108 bảo tháp nối thành một vòng cờ cầu nguyện.", "Bốn loại cây ăn quả mới.", "Bánh xe cầu nguyện lớn quay mượt hơn.", "Ban đêm các tôn tượng sáng hơn.", "Tên tranh thangka bằng mọi ngôn ngữ.", "Thêm máy chủ thứ sáu."],
+      th: ["ทางเดินภูเขา: เดินรอบสถูป 108 องค์ และเดินได้อิสระระหว่างสองวง", "แผนที่ซูมและเลื่อนได้ (บนโทรศัพท์ใช้สองนิ้ว)", "ปุ่มภูเขารอบแผนที่พาคุณบินไปยังทางเดินภูเขา", "ป้ายข่าวมีปฏิทิน: วันสำคัญทางพุทธศาสนาใน 60 วันข้างหน้า", "สถูป 108 องค์ร้อยด้วยธงมนต์เป็นวงเดียว", "ต้นไม้ผลใหม่ 4 ชนิด", "กงล้อมนต์ใหญ่หมุนลื่นขึ้น", "พระรูปสว่างขึ้นในยามค่ำคืน", "ชื่อทังกาแสดงทุกภาษา", "เพิ่มเซิร์ฟเวอร์ที่หก"],
     },
   },
   {

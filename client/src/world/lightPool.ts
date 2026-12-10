@@ -32,6 +32,8 @@ export interface Lamp {
   /** A hall's own lamp: painted into its hall (day and night, kept within its walls), never a real light, so a hall
    * looks the same from any distance (real lights go only to the nearest few, and would switch on as you came near). */
   hallLight?: boolean;
+  /** Painted flat into the map, never one of the stacked lamps (in 3D): the mountain walk's, out round the valley. */
+  flat?: boolean;
 }
 
 const lamps: Lamp[] = [];
@@ -211,7 +213,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = nightLight;
 const baseOf = (l: Lamp) => l.y - (l.ground ? 1 : 4.5);
 /** Lamps whose light the top-down map can't place: a short-reach lamp with another over or under it (flights of a stair up a cliff). */
 function stackedLamps() {
-  const out = lamps.filter((l) => !l.indoor), set = new Set<Lamp>();
+  const out = lamps.filter((l) => !l.indoor && !l.flat), set = new Set<Lamp>();
   for (const a of out) {
     if (a.range > 8) continue;
     for (const b of out) {
