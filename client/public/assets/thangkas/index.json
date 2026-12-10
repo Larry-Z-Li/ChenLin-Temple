@@ -236,7 +236,7 @@
         "en": "Yamāntaka",
         "zh-Hant": "大威德金剛"
       },
-      "slot": 9
+      "slot": 3
     },
     {
       "file": "manjushri-torana.webp",
@@ -519,7 +519,7 @@
         "en": "Kālacakra mandala",
         "zh-Hant": "時輪金剛壇城"
       },
-      "slot": 10
+      "slot": 8
     },
     {
       "file": "kalachakra-mandala-2.webp",
@@ -528,25 +528,25 @@
         "en": "Kālacakra mandala (corner emblems)",
         "zh-Hant": "時輪金剛壇城（角飾）"
       },
-      "slot": 6
+      "slot": 5
     },
     {
-      "file": "kalachakra-yab-yum.webp",
+      "file": "hevajra-nairatma.webp",
       "hall": "shilun",
       "title": {
-        "en": "Kālacakra",
-        "zh-Hant": "時輪金剛"
+        "en": "Hevajra and Nairātmyā",
+        "zh-Hant": "喜金剛與無我佛母"
+      },
+      "slot": 4
+    },
+    {
+      "file": "kalachakra-vishvamata.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Kālacakra and Viśvamātā",
+        "zh-Hant": "時輪金剛與遍母"
       },
       "slot": 1
-    },
-    {
-      "file": "chakrasamvara-yab-yum-2.webp",
-      "hall": "shilun",
-      "title": {
-        "en": "Cakrasaṃvara",
-        "zh-Hant": "勝樂金剛"
-      },
-      "slot": 3
     },
     {
       "file": "marici-sow-face.webp",
@@ -1016,12 +1016,10 @@
     },
     {
       "file": "kurukulla-red.webp",
-      "hall": "shilun",
       "title": {
         "en": "Kurukullā (red)",
         "zh-Hant": "作明佛母（紅）"
-      },
-      "slot": 8
+      }
     },
     {
       "file": "kurukulla-dance.webp",
@@ -1157,7 +1155,7 @@
         "en": "Six-armed Mahākāla",
         "zh-Hant": "六臂大黑天"
       },
-      "slot": 7
+      "slot": 10
     },
     {
       "file": "white-tara-assembly-gold.webp",
@@ -1196,12 +1194,10 @@
     },
     {
       "file": "vajravarahi.webp",
-      "hall": "shilun",
       "title": {
         "en": "Vajravārāhī",
         "zh-Hant": "金剛亥母"
-      },
-      "slot": 4
+      }
     },
     {
       "file": "chakrasamvara-yab-yum.webp",
@@ -1210,7 +1206,7 @@
         "en": "Cakrasaṃvara",
         "zh-Hant": "勝樂金剛"
       },
-      "slot": 2
+      "slot": 6
     },
     {
       "file": "amitayus-seated-red.webp",
@@ -1309,7 +1305,7 @@
         "en": "Six-armed Mahākāla with assembly",
         "zh-Hant": "六臂大黑天與聖眾"
       },
-      "slot": 5
+      "slot": 9
     },
     {
       "file": "mahakala-six-armed-black.webp",
@@ -1508,6 +1504,31 @@
       },
       "hall": "wenshu",
       "slot": 9
+    },
+    {
+      "file": "kalachakra-mandala-5.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Kālacakra mandala (green ground)",
+        "zh-Hant": "時輪金剛壇城（綠底）"
+      },
+      "slot": 2
+    },
+    {
+      "file": "kalachakra-mandala-6.webp",
+      "title": {
+        "en": "Kālacakra mandala (gold ground)",
+        "zh-Hant": "時輪金剛壇城（金底）"
+      }
+    },
+    {
+      "file": "guhyasamaja.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Guhyasamāja",
+        "zh-Hant": "密集金剛"
+      },
+      "slot": 7
     }
   ]
 }
