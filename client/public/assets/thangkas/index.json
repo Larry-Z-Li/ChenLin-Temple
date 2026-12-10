@@ -158,7 +158,7 @@
       "file": "avalokiteshvara-four-armed-blue.webp",
       "hall": "guanyin",
       "title": {
-        "en": "Four-armed Avalokiteśvara (navy ground)",
+        "en": "Four-armed Avalokiteśvara (navy grund)",
         "zh-Hant": "四臂觀音（藍底）",
         "zh-Hans": "四臂观音（蓝底）",
         "ja": "四臂観音（紺地）",
@@ -371,7 +371,7 @@
         "vi": "Đại Uy Đức Kim Cương",
         "th": "ยมานตกะ"
       },
-      "slot": 9
+      "slot": 3
     },
     {
       "file": "manjushri-torana.webp",
@@ -814,7 +814,7 @@
         "vi": "Mạn-đà-la Thời Luân Kim Cương",
         "th": "กาลจักรมณฑล"
       },
-      "slot": 10
+      "slot": 8
     },
     {
       "file": "kalachakra-mandala-2.webp",
@@ -828,35 +828,35 @@
         "vi": "Mạn-đà-la Thời Luân Kim Cương (họa tiết góc)",
         "th": "กาลจักรมณฑล (ลายมุม)"
       },
-      "slot": 6
+      "slot": 9
     },
     {
-      "file": "kalachakra-yab-yum.webp",
+      "file": "hevajra-nairatma.webp",
       "hall": "shilun",
       "title": {
-        "en": "Kālacakra",
-        "zh-Hant": "時輪金剛",
-        "zh-Hans": "时轮金刚",
-        "ja": "時輪金剛",
-        "ko": "시륜금강",
-        "vi": "Thời Luân Kim Cương",
-        "th": "กาลจักร"
+        "en": "Hevajra and Nairātmyā",
+        "zh-Hant": "喜金剛與無我佛母",
+        "zh-Hans": "喜金刚与无我佛母",
+        "ja": "喜金剛と無我女",
+        "ko": "희금강과 무아불모",
+        "vi": "Hỷ Kim Cương và Vô Ngã Phật Mẫu",
+        "th": "เหวัชระและนัยราตมยา"
+      },
+      "slot": 5
+    },
+    {
+      "file": "kalachakra-vishvamata.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Kālacakra and Viśvamātā",
+        "zh-Hant": "時輪金剛與遍母",
+        "zh-Hans": "时轮金刚与遍母",
+        "ja": "時輪金剛と遍母",
+        "ko": "시륜금강과 변모",
+        "vi": "Thời Luân Kim Cương và Biến Mẫu",
+        "th": "กาลจักรและวิศวมาตา"
       },
       "slot": 1
-    },
-    {
-      "file": "chakrasamvara-yab-yum-2.webp",
-      "hall": "shilun",
-      "title": {
-        "en": "Cakrasaṃvara",
-        "zh-Hant": "勝樂金剛",
-        "zh-Hans": "胜乐金刚",
-        "ja": "勝楽金剛",
-        "ko": "승락금강",
-        "vi": "Thắng Lạc Kim Cương",
-        "th": "จักรสังวร"
-      },
-      "slot": 3
     },
     {
       "file": "marici-sow-face.webp",
@@ -1258,7 +1258,8 @@
     },
     {
       "file": "chakrasamvara-dakinis.webp",
-      "hall": "zangmi",
+      "hall": "shilun",
+      "slot": 4,
       "title": {
         "en": "Cakrasaṃvara with ḍākinīs",
         "zh-Hant": "勝樂金剛與空行母",
@@ -1271,7 +1272,6 @@
     },
     {
       "file": "vajrayogini.webp",
-      "hall": "zangmi",
       "title": {
         "en": "Vajrayoginī",
         "zh-Hant": "金剛瑜伽母",
@@ -1596,7 +1596,6 @@
     },
     {
       "file": "kurukulla-red.webp",
-      "hall": "shilun",
       "title": {
         "en": "Kurukullā (red)",
         "zh-Hant": "作明佛母（紅）",
@@ -1605,8 +1604,7 @@
         "ko": "작명불모 (붉은색)",
         "vi": "Tác Minh Phật Mẫu (đỏ)",
         "th": "พระนางกุรุกุลลา (แดง)"
-      },
-      "slot": 8
+      }
     },
     {
       "file": "kurukulla-dance.webp",
@@ -1822,7 +1820,6 @@
     },
     {
       "file": "mahakala-six-armed-gold.webp",
-      "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla",
         "zh-Hant": "六臂大黑天",
@@ -1831,8 +1828,7 @@
         "ko": "육비 대흑천",
         "vi": "Lục Tý Đại Hắc Thiên",
         "th": "มหากาฬหกกร"
-      },
-      "slot": 7
+      }
     },
     {
       "file": "white-tara-assembly-gold.webp",
@@ -1897,6 +1893,7 @@
     {
       "file": "vajravarahi.webp",
       "hall": "shilun",
+      "slot": 10,
       "title": {
         "en": "Vajravārāhī",
         "zh-Hant": "金剛亥母",
@@ -1905,8 +1902,7 @@
         "ko": "금강해모",
         "vi": "Kim Cương Hợi Mẫu",
         "th": "วัชรวาราหี"
-      },
-      "slot": 4
+      }
     },
     {
       "file": "chakrasamvara-yab-yum.webp",
@@ -1920,7 +1916,7 @@
         "vi": "Thắng Lạc Kim Cương",
         "th": "จักรสังวร"
       },
-      "slot": 2
+      "slot": 6
     },
     {
       "file": "amitayus-seated-red.webp",
@@ -2074,7 +2070,6 @@
     },
     {
       "file": "mahakala-six-armed-assembly.webp",
-      "hall": "shilun",
       "title": {
         "en": "Six-armed Mahākāla with assembly",
         "zh-Hant": "六臂大黑天與聖眾",
@@ -2083,8 +2078,7 @@
         "ko": "육비 대흑천과 성중",
         "vi": "Lục Tý Đại Hắc Thiên cùng thánh chúng",
         "th": "มหากาฬหกกรกับหมู่เทพ"
-      },
-      "slot": 5
+      }
     },
     {
       "file": "mahakala-six-armed-black.webp",
@@ -2413,6 +2407,46 @@
       },
       "hall": "wenshu",
       "slot": 9
+    },
+    {
+      "file": "kalachakra-mandala-5.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Kālacakra mandala (green ground)",
+        "zh-Hant": "時輪金剛壇城（綠底）",
+        "zh-Hans": "时轮金刚坛城（绿底）",
+        "ja": "時輪金剛曼荼羅（緑地）",
+        "ko": "시륜금강 만다라 (녹색 바탕)",
+        "vi": "Mạn-đà-la Thời Luân Kim Cương (nền xanh lá)",
+        "th": "กาลจักรมณฑล (พื้นเขียว)"
+      },
+      "slot": 2
+    },
+    {
+      "file": "kalachakra-mandala-6.webp",
+      "title": {
+        "en": "Kālacakra mandala (gold ground)",
+        "zh-Hant": "時輪金剛壇城（金底）",
+        "zh-Hans": "时轮金刚坛城（金底）",
+        "ja": "時輪金剛曼荼羅（金地）",
+        "ko": "시륜금강 만다라 (금색 바탕)",
+        "vi": "Mạn-đà-la Thời Luân Kim Cương (nền vàng)",
+        "th": "กาลจักรมณฑล (พื้นทอง)"
+      }
+    },
+    {
+      "file": "guhyasamaja.webp",
+      "hall": "shilun",
+      "title": {
+        "en": "Guhyasamāja",
+        "zh-Hant": "密集金剛",
+        "zh-Hans": "密集金刚",
+        "ja": "秘密集会金剛",
+        "ko": "밀집금강",
+        "vi": "Mật Tập Kim Cương",
+        "th": "คุหยสมาช"
+      },
+      "slot": 7
     }
   ]
 }
