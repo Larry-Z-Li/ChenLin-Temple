@@ -2495,7 +2495,7 @@
         "vi": "Thiện Vô Úy Tam Tạng",
         "th": "พระศุภกรสิงห์"
       },
-      "slot": 4
+      "slot": 5
     },
     {
       "file": "shingon-kukai.webp",
@@ -2537,7 +2537,7 @@
         "vi": "Kim Cương Trí Tam Tạng",
         "th": "พระวัชรโพธิ"
       },
-      "slot": 3
+      "slot": 11
     },
     {
       "file": "shingon-nagabodhi.webp",
@@ -2551,7 +2551,7 @@
         "vi": "Long Trí A-xà-lê",
         "th": "พระนาคโพธิ"
       },
-      "slot": 5
+      "slot": 4
     },
     {
       "file": "shingon-nagarjuna.webp",
@@ -2565,7 +2565,7 @@
         "vi": "Long Thọ Bồ Tát",
         "th": "พระนาคารชุน"
       },
-      "slot": 11
+      "slot": 3
     }
   ]
 }
