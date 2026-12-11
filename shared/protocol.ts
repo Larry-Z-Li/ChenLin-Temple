@@ -10,8 +10,8 @@ export const WORLDS = 6, WORLD_MAX = 48;
 export const PROTOCOL_VERSION = 17; // (17: each is sent only those near them, moves in binary: see view.ts)
 export const SNAPSHOT_HZ = 10;
 export const MAX_NAME_LEN = 20;
-/** Prayer flags one account may hang in any 7 days (guests can't hang them). */
-export const FLAGS_PER_WEEK = 5;
+/** Prayer flags one account may hang in any 24 hours (guests can't hang them): one a day since 10 Dec 2026 (5 a week before). */
+export const FLAGS_PER_DAY = 1;
 /** Flag huts (the client's FLAG_TABLES, in order): one ceremony at a time at each, held at most this long (ms). */
 export const FLAG_STATIONS = 3, FLAG_STATION_HOLD_MS = 120_000;
 /** The testers' names: they go about unseen (no avatar, no name, no map dot, not counted as present). */
@@ -127,7 +127,7 @@ export function wheelSpeedAfter(speed: number, dtSec: number) {
 
 // ---- Fruit & offerings ----
 /** The fruits (the first six the old orchard's rows, in this order: shared/ids.ts isFruitId; the rest grown from seed only). */
-export const FRUITS = ['orange', 'apple', 'peach', 'pear', 'pomegranate', 'persimmon', 'lychee', 'longan', 'mango', 'jujube'] as const;
+export const FRUITS = ['orange', 'apple', 'peach', 'pear', 'pomegranate', 'persimmon', 'lychee', 'longan', 'mango', 'jujube', 'buddhahand'] as const;
 export type Fruit = (typeof FRUITS)[number];
 /** Picked fruit grows back after this long. */
 export const FRUIT_REGROW_MS = 10 * 60 * 1000;
@@ -372,7 +372,7 @@ export type ServerMsg =
   | {
       t: 'welcome';
       id: string;
-      /** Prayer flags you may still hang this week (FLAGS_PER_WEEK in any 7 days), and when the next frees up if none. */
+      /** Prayer flags you may still hang today (FLAGS_PER_DAY in any 24 hours), and when the next frees up if none. */
       flagsLeft: number;
       flagsNext: number;
       /** Flag huts someone is giving a flag at now (one Garuda a hut at a time). */
@@ -433,11 +433,11 @@ export type ServerMsg =
   | { t: 'flag'; line: number; slot: number; color: number; by: string }
   /** A flag taken down (a month after it was hung): its place is free again. */
   | { t: 'flagGone'; line: number; slot: number }
-  /** Your flag wasn't hung: 'login' (accounts only), 'verify' (the account's email isn't confirmed yet), 'week' (FLAGS_PER_WEEK already this week; `next`: when one frees up), 'slow' (one at a time), 'full' (no room). */
-  | { t: 'flagDenied'; reason: 'login' | 'verify' | 'week' | 'slow' | 'full' | 'station'; next?: number }
+  /** Your flag wasn't hung: 'login' (accounts only), 'verify' (the account's email isn't confirmed yet), 'day' (FLAGS_PER_DAY already in the last 24 hours; `next`: when one frees up), 'slow' (one at a time), 'full' (no room). */
+  | { t: 'flagDenied'; reason: 'login' | 'verify' | 'day' | 'slow' | 'full' | 'station'; next?: number }
   /** A flag hut is taken (someone's Garuda is on his way from it) or free again. */
   | { t: 'flagStation'; station: number; busy: boolean }
-  /** How many prayer flags you may still hang this week (after each of yours), and when the next frees up if none. */
+  /** How many prayer flags you may still hang today (after each of yours), and when the next frees up if none. */
   | { t: 'flagsLeft'; left: number; next: number }
   /** An announcement for everyone: the temple is about to be updated (in `in` ms; everyone reconnects by themselves). */
   | { t: 'notice'; kind: 'update'; in: number }

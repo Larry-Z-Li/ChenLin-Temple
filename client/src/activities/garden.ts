@@ -16,6 +16,7 @@ import { account } from '../ui/account';
 import { h } from '../ui/dom';
 import type { Hud } from '../ui/hud';
 import { flowerColour, flowerInstances } from '../world/flowerBeds';
+import { buddhaHandGeometry } from '../world/buddhaHand';
 import { fruitTreeParts } from '../world/vegetation';
 
 /** A planting as kept here: `at`, when it was planted by this page's clock (now less its age as the server said it). */
@@ -96,6 +97,8 @@ export class Garden {
   private wood: THREE.InstancedMesh;
   private crown: THREE.InstancedMesh;
   private fruit: THREE.InstancedMesh;
+  /** 佛手 on the trees: their own shape (world/buddhaHand.ts), so their own mesh. */
+  private hands: THREE.InstancedMesh;
   private greens: THREE.Color[];
   private ring: THREE.Mesh;
   private tag: HTMLElement;
@@ -144,13 +147,14 @@ export class Garden {
     this.wood = dyn(new THREE.InstancedMesh(parts.wood, parts.bark, N));
     this.crown = dyn(new THREE.InstancedMesh(parts.crown, parts.leaf, N));
     this.fruit = dyn(new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), N * TREE_FRUIT));
-    for (const m of [this.wood, this.crown, this.fruit]) {
+    this.hands = dyn(new THREE.InstancedMesh(buddhaHandGeometry(0.12), this.fruit.material, N * TREE_FRUIT));
+    for (const m of [this.wood, this.crown, this.fruit, this.hands]) {
       m.setColorAt(0, new THREE.Color(1, 1, 1));
       m.count = 0;
       m.castShadow = m.receiveShadow = true;
     }
-    this.wood.name = 'planted-wood', this.crown.name = 'planted-crowns', this.fruit.name = 'planted-fruit';
-    for (const m of [this.wood, this.crown, this.fruit]) this.canGlow(m); // (in their last day they glow, as a prayer wheel does)
+    this.wood.name = 'planted-wood', this.crown.name = 'planted-crowns', this.fruit.name = 'planted-fruit', this.hands.name = 'planted-buddhahands';
+    for (const m of [this.wood, this.crown, this.fruit, this.hands]) this.canGlow(m); // (in their last day they glow, as a prayer wheel does)
 
     // the plot underfoot, lit: a soft gold round lying on it
     this.ring = dyn(new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })));
@@ -555,7 +559,7 @@ export class Garden {
     this.nextRefresh = now + 20_000;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
     const counts = new Map<Seed, [number, number]>();
-    let trees = 0, fruit = 0, wilting = 0;
+    let trees = 0, fruit = 0, hands = 0, wilting = 0;
     const moteAt: { s: Spot; tree: boolean }[] = [];
     for (const [id, pl] of this.plots) {
       const s = this.spots.get(id);
@@ -583,13 +587,16 @@ export class Garden {
         this.crown.setColorAt(trees, col.copy(pl.k === 'almond' ? BLOSSOM[n % BLOSSOM.length] : this.greens[n % this.greens.length]).lerp(new THREE.Color(0xb08a3c), last * 0.8));
         trees++;
         const left = fruitLeft({ ...pl, age }), [fx, fy, fz] = pl.k === 'almond' ? [1, 1, 1] : fruitShape(pl.k); // (the small fruit small, a mango long)
+        const hand = pl.k === 'buddhahand';
         for (let i = 0; i < left; i++) {
           const a = hash(n * 31 + i * 7.3) * 6.28, e = -0.4 + hash(n * 17 + i * 3.1) * 1.0;
-          m.makeScale(fx, fy, fz).setPosition(s.x + Math.cos(a) * Math.cos(e) * 1.45 * TREE_W, s.y + (2.55 + Math.sin(e) * 1.2) * TREE_H, s.z + Math.sin(a) * Math.cos(e) * 1.45 * TREE_W);
-          this.fruit.setMatrixAt(fruit, m);
-          this.fruit.setColorAt(fruit, col.set(seedColour(pl.k)));
-          Garden.wiltOf(this.fruit).setX(fruit, glow);
-          fruit++;
+          if (hand) m.makeRotationY(hash(n * 43 + i * 5.7) * 6.28); // (each hanging its own way round)
+          else m.makeScale(fx, fy, fz);
+          m.setPosition(s.x + Math.cos(a) * Math.cos(e) * 1.45 * TREE_W, s.y + (2.55 + Math.sin(e) * 1.2) * TREE_H, s.z + Math.sin(a) * Math.cos(e) * 1.45 * TREE_W);
+          const mesh = hand ? this.hands : this.fruit, at = hand ? hands++ : fruit++;
+          mesh.setMatrixAt(at, m);
+          mesh.setColorAt(at, col.set(seedColour(pl.k)));
+          Garden.wiltOf(mesh).setX(at, glow);
         }
         continue;
       }
@@ -628,7 +635,7 @@ export class Garden {
       const c = counts.get(kind) ?? [0, 0];
       done(set.meshes[0], c[0]), done(set.meshes[1], c[1]);
     }
-    done(this.wood, trees), done(this.crown, trees), done(this.fruit, fruit), done(this.wiltGlow, wilting), done(this.wiltBeam, wilting);
+    done(this.wood, trees), done(this.crown, trees), done(this.fruit, fruit), done(this.hands, hands), done(this.wiltGlow, wilting), done(this.wiltBeam, wilting);
     this.setMotes(moteAt);
     this.wiltSize.needsUpdate = true;
   }

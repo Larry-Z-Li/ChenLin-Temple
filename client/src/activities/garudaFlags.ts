@@ -14,7 +14,7 @@ import { buildGarudaModel, garudaModelReady, preloadGarudaModel } from '../world
 import { TABLE_BELL, flagTableFrame, type FlagTableFrame } from '../buildings/hut';
 import { bell as bellSound, loadWings, wingBeat } from '../audio/sfx';
 import { isReserved } from '../world/zones';
-import { FLAGS_PER_WEEK } from '../../../shared/protocol';
+import { FLAGS_PER_DAY } from '../../../shared/protocol';
 import { account } from '../ui/account';
 
 type Phase = 'ring' | 'light' | 'circle' | 'descend' | 'approach' | 'snatch' | 'carry' | 'hang' | 'leave' | 'outro';
@@ -142,12 +142,12 @@ export class GarudaFlags {
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camFresh = false;
-  /** Prayer flags you may still hang this week, and when the next frees up (ms epoch) if none. */
-  private flagsLeft = FLAGS_PER_WEEK;
+  /** Prayer flags you may still hang today, and when the next frees up (ms epoch) if none. */
+  private flagsLeft = FLAGS_PER_DAY;
   private flagsNext = 0;
-  private weekNote() {
+  private dayNote() {
     const when = this.flagsNext ? new Date(this.flagsNext).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-    return t('flag.week', { n: FLAGS_PER_WEEK, when });
+    return t('flag.day', { when });
   }
   /** Called when a flag has been hung (for merit). */
   onHung: () => void = () => {};
@@ -174,14 +174,14 @@ export class GarudaFlags {
     this.useStation(0);
     net.on('flag', (line, slot, color, by) => (by === net.id && this.phase ? (this.target = [line, slot]) : ring.hang(line, slot, color)));
     net.on('flagGone', (line, slot) => ring.take(line, slot)); // (a month after it was hung)
-    // FLAGS_PER_WEEK a person in any 7 days (the server keeps count): how many are left, and when the next frees up
-    net.on('welcome', (msg) => ((this.flagsLeft = msg.flagsLeft ?? FLAGS_PER_WEEK), (this.flagsNext = msg.flagsNext ?? 0), (this.busy = new Set(msg.flagStations ?? []))));
+    // FLAGS_PER_DAY a person in any 24 hours (the server keeps count): how many are left, and when the next frees up
+    net.on('welcome', (msg) => ((this.flagsLeft = msg.flagsLeft ?? FLAGS_PER_DAY), (this.flagsNext = msg.flagsNext ?? 0), (this.busy = new Set(msg.flagStations ?? []))));
     net.on('flagStation', (st, busy) => (busy ? this.busy.add(st) : this.busy.delete(st)));
     net.on('flagsLeft', (left, next) => ((this.flagsLeft = left), (this.flagsNext = next)));
     net.on('flagDenied', (reason, next) => {
-      if (reason === 'week') (this.flagsLeft = 0), (this.flagsNext = next ?? this.flagsNext);
+      if (reason === 'day' || (reason as string) === 'week') (this.flagsLeft = 0), (this.flagsNext = next ?? this.flagsNext);
       if (this.phase !== null || this.target === null) this.finish(); // (Garuda turns back: the flag wasn't taken)
-      this.hud.toast(reason === 'week' ? this.weekNote() : (reason as string) === 'verify' ? t('account.verifyFirst') : t(reason === 'login' ? (account.current ? 'account.relinking' : 'flag.login') : reason === 'full' ? 'flag.full' : reason === 'station' ? 'flag.busy' : 'flag.slow'), 5000);
+      this.hud.toast(reason === 'day' || (reason as string) === 'week' ? this.dayNote() : (reason as string) === 'verify' ? t('account.verifyFirst') : t(reason === 'login' ? (account.current ? 'account.relinking' : 'flag.login') : reason === 'full' ? 'flag.full' : reason === 'station' ? 'flag.busy' : 'flag.slow'), 5000);
     });
   }
 
@@ -259,7 +259,7 @@ export class GarudaFlags {
   private open(station = 0) {
     if (!account.current) return this.hud.toast(t('flag.login'), 5000); // (prayer flags need an account: signing in is on the start screen)
     if (account.unverified) return this.hud.toast(t('account.verifyFirst'), 5000);
-    if (this.flagsLeft <= 0) return this.hud.toast(this.weekNote(), 5000); // (this week's flags all given: say when the next one is)
+    if (this.flagsLeft <= 0) return this.hud.toast(this.dayNote(), 5000); // (today's flag given: say when the next one can go up)
     if (this.active) return;
     if (this.busy.has(station)) return this.hud.toast(t('flag.busy'), 5000); // (one Garuda a hut: another's is on his way from here)
     this.useStation(station); // (the table you're at: its bell, where you walk out from)
@@ -287,7 +287,7 @@ export class GarudaFlags {
       h('div', { class: 'wish-card' },
         h('div', { class: 'wish-heading', i18n: 'flag.heading' }),
         h('div', { class: 'wish-note', i18n: 'flag.note' }),
-        h('div', { class: 'wish-note flag-left' }, t('flag.left', { n: this.flagsLeft, max: FLAGS_PER_WEEK })),
+        h('div', { class: 'wish-note flag-left' }, t('flag.left', { n: this.flagsLeft })),
         text,
         h('div', { class: 'wish-swatches' }, ...swatches),
         h('div', { class: 'wish-actions' },

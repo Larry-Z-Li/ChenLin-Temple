@@ -8,6 +8,7 @@ import {
 import { isTreeSeed } from '../../../shared/garden';
 import { cap } from '../config/devCaps';
 import { FRUIT_TYPES, fruitShape } from '../config/theme';
+import { buddhaHandGeometry } from '../world/buddhaHand';
 import type { OfferingTable, WorldContext } from '../core/context';
 import { glowTexture } from '../core/textures';
 import { getLocale, t, type I18nKey } from '../i18n';
@@ -65,11 +66,13 @@ interface TableVisual {
   sticks: Map<string, Stick>;
   order: string[];
   /** Fruit: one instanced mesh for the table (instance = its place, a plate filled at a time: see fruitSpots). */
-  fruits: Map<string, { at: number; spot: number }>;
+  fruits: Map<string, { at: number; spot: number; hand?: boolean }>;
   fruitSpots: [number, number][] | null;
   /** Each of those places' end of the table (1: the right as you face it, -1: the left, 0: the middle). */
   fruitSides: number[];
   fruitMesh: THREE.InstancedMesh | null;
+  /** 佛手 in those same places: their own shape (world/buddhaHand.ts), so their own mesh; a place is drawn in one or the other. */
+  handMesh: THREE.InstancedMesh | null;
   /** Flowers: one a vase (left to right), drawn as bunches (two meshes for the table, rebuilt as they change). */
   flowers: Map<string, { flower: Flower; vase: number }>;
   bouquets: THREE.InstancedMesh[];
@@ -157,6 +160,7 @@ export class Offerings {
   private stickGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.3, 5).translate(0, 0.15, 0);
   private stickMat = new THREE.MeshStandardMaterial({ color: 0x9c4a2a, roughness: 0.9 });
   private fruitGeo = new THREE.SphereGeometry(0.065, 12, 9);
+  private handGeo: THREE.BufferGeometry | null = null;
   private fruitSize = new THREE.Vector3();
   private fruitMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }); // (each fruit its colour: the instance's)
   private fruitColours = new Map<Fruit, THREE.Color>();
@@ -485,7 +489,7 @@ export class Offerings {
   }
 
   private addTable(table: OfferingTable) {
-    const vis: TableVisual = { table, sticks: new Map(), order: [], fruits: new Map(), fruitSpots: null, fruitSides: [], fruitMesh: null, flowers: new Map(), bouquets: [], water: { level: 0, dropAt: 0, shown: new Array(WATER_CHALICES).fill(0), settled: true }, waterMesh: null, perfume: new Map(), perfumeMeshes: null, told: new Map() };
+    const vis: TableVisual = { table, sticks: new Map(), order: [], fruits: new Map(), fruitSpots: null, fruitSides: [], fruitMesh: null, handMesh: null, flowers: new Map(), bouquets: [], water: { level: 0, dropAt: 0, shown: new Array(WATER_CHALICES).fill(0), settled: true }, waterMesh: null, perfume: new Map(), perfumeMeshes: null, told: new Map() };
     this.tables.set(table.hallId, vis);
     // visitors stand on the table's front side (south, unless the hall is turned)
     const fx = Math.sin(table.facing ?? 0), fz = Math.cos(table.facing ?? 0);
@@ -498,13 +502,16 @@ export class Offerings {
     // Instanced fruit and water bowls, made now (hidden) so their shaders compile with the rest at the start.
     const spots = this.fruitSpots(vis);
     if (spots.length) {
-      const mesh = (vis.fruitMesh = new THREE.InstancedMesh(this.fruitGeo, this.fruitMat, spots.length));
-      for (let i = 0; i < spots.length; i++) mesh.setMatrixAt(i, this.hidden(table.x, table.y, table.z));
-      mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-      mesh.castShadow = true;
-      mesh.visible = false;
-      mesh.name = `fruit-${table.hallId}`;
-      this.ctx.scene.add(mesh);
+      vis.fruitMesh = new THREE.InstancedMesh(this.fruitGeo, this.fruitMat, spots.length);
+      vis.handMesh = new THREE.InstancedMesh((this.handGeo ??= buddhaHandGeometry(0.1, true).translate(0, 0.1 - 0.065, 0)), this.fruitMat, spots.length);
+      for (const mesh of [vis.fruitMesh, vis.handMesh]) {
+        for (let i = 0; i < spots.length; i++) mesh.setMatrixAt(i, this.hidden(table.x, table.y, table.z));
+        mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+        mesh.castShadow = true;
+        mesh.visible = false;
+        mesh.name = `fruit-${table.hallId}`;
+        this.ctx.scene.add(mesh);
+      }
     }
     if (table.chalices?.length) {
       const kit = waterChaliceKit(), mesh = (vis.waterMesh = new THREE.InstancedMesh(kit.water, kit.waterMat, table.chalices.length));
@@ -679,18 +686,18 @@ export class Offerings {
       vis.sticks.set(o.id, { mesh, tip, at, emit: Math.random() });
     } else if (o.kind === 'fruit' && o.fruit) {
       // onto the plate being filled, into its first place free (a short table shows what fits)
-      const mesh = vis.fruitMesh, spots = this.fruitSpots(vis);
+      const hand = o.fruit === 'buddhahand', mesh = hand ? vis.handMesh : vis.fruitMesh, spots = this.fruitSpots(vis);
       if (!mesh || vis.fruits.has(o.id)) return;
       const spot = this.freeFruitSpot(vis, o.side);
       if (spot < 0) return;
-      vis.fruits.set(o.id, { at, spot });
+      vis.fruits.set(o.id, { at, spot, hand });
       const [si, k] = spots[spot], slot = table.slots[si], [px, py, pz] = (slot.pile ?? PILE)[k];
       let c = this.fruitColours.get(o.fruit);
       if (!c) this.fruitColours.set(o.fruit, (c = new THREE.Color(FRUIT_TYPES[o.fruit].color)));
-      const [fx, fy, fz] = fruitShape(o.fruit, true); // (a mango lies long, each its own way)
+      const [fx, fy, fz] = fruitShape(o.fruit, true); // (a mango lies long, each its own way; a 佛手 stands, fingers up)
       mesh.setMatrixAt(spot, this.m.makeRotationY(spot * 2.4).scale(this.fruitSize.set(fx, fy, fz)).setPosition(slot.x + px, slot.y + 0.065 * fy + py, slot.z + pz));
       mesh.setColorAt(spot, c);
-      this.changed(mesh, vis.fruits.size);
+      this.changed(mesh, this.fruitsIn(vis, hand));
     } else if (o.kind === 'flower' && o.flower) {
       if (vis.flowers.has(o.id)) return;
       const vase = this.freeSpot([...vis.flowers.values()].map((f) => ({ spot: f.vase })), MAX_FLOWERS_PER_HALL);
@@ -711,6 +718,13 @@ export class Offerings {
     } // (water: not a thing on the table any more, but the chalices' level, told on its own: see setLevel)
   }
 
+  /** How many of the table's fruit are drawn in its 佛手 mesh (`hand`) or in its round fruit's. */
+  private fruitsIn(vis: TableVisual, hand: boolean) {
+    let n = 0;
+    for (const f of vis.fruits.values()) if (!!f.hand === hand) n++;
+    return n;
+  }
+
   /** Instances moved: upload, re-bound, and draw the mesh only while it has something in it. */
   private changed(mesh: THREE.InstancedMesh, live: number) {
     mesh.instanceMatrix.needsUpdate = true;
@@ -722,10 +736,11 @@ export class Offerings {
   /** Take an offering off its table (fruit, or a bottle of perfume, whose hour is up). */
   private removeOffering(vis: TableVisual, id: string) {
     const f = vis.fruits.get(id), b = vis.perfume.get(id), table = vis.table;
-    if (f && vis.fruitMesh) {
+    const fm = f?.hand ? vis.handMesh : vis.fruitMesh;
+    if (f && fm) {
       vis.fruits.delete(id);
-      vis.fruitMesh.setMatrixAt(f.spot, this.hidden(table.x, table.y, table.z));
-      this.changed(vis.fruitMesh, vis.fruits.size);
+      fm.setMatrixAt(f.spot, this.hidden(table.x, table.y, table.z));
+      this.changed(fm, this.fruitsIn(vis, !!f.hand));
     }
     if (b && vis.perfumeMeshes && table.perfume) {
       vis.perfume.delete(id);

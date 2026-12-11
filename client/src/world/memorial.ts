@@ -3,6 +3,8 @@ import { HALLS, PLATFORM_H } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { chipKeepsCanvas } from '../core/phoneMemory';
 import { canvasTexture } from '../core/textures';
+import { firstTexture } from '../core/loadQueue';
+import { assetUrl } from '../content/manifest';
 
 /**
  * 梁杰财's memorial in 西密苑 (Amitābha's hall), asked for on 10 Dec 2026 (the look is dev/casketMocks.ts's A):
@@ -12,6 +14,7 @@ import { canvasTexture } from '../core/textures';
  * - chrysanthemums banked at its head and at its foot;
  * - a pair of 花籃 by the head, white and yellow chrysanthemums on bamboo tripods, their ribbons 往生淨土 and 蓮品高昇;
  * - his name on a white silk banner on a red stand behind the head, facing the door.
+ * - his portrait (遺像), black-framed under a black silk bow, on an easel at the foot, facing the door (assets/portraits).
  * All of it in the aisle, clear of the seat carpets (asked): the aisle's half 1.6 m, the carpets from 1.5 (hall.ts
  * buildCushions, hallFurnishings.ts furnishHall), so nothing here reaches past 1.45 from the centre line. Built inside the
  * hall's walls, so it goes on the hall's own layer (core/interiorCull.ts): drawn only from in or before the doorway.
@@ -498,6 +501,45 @@ export function buildMemorial(ctx: WorldContext) {
   backSilk.rotation.y = Math.PI;
   backSilk.position.set(X, SB + SH / 2, BZ + 0.028);
 
+  // ---- his portrait (遺像): his photo in a black frame, black silk across its top corners and a black bow over it,
+  // on a dark easel at the foot, facing the door: the first thing seen coming up the aisle (asked 10 Dec 2026)
+  const PZ = Z + 2.05, PW = 0.4, PH = 0.5, PY = FLOOR + 1.22, TILT = 0.12; // (its middle z; the photo's width, height, middle's height; leaning back)
+  const photo = firstTexture(assetUrl('portraits', 'liang-jiecai.webp'));
+  photo.colorSpace = THREE.SRGBColorSpace;
+  photo.anisotropy = 4;
+  const wood = std(0x3b2617, { roughness: 0.5 }), frameBlack = std(0x0f0d0c, { roughness: 0.3 }), crape = std(0x141214, { roughness: 0.85, side: THREE.DoubleSide });
+  for (const sx of [-1, 1]) rod(new V3(X + sx * 0.24, FLOOR, PZ + 0.06), new V3(X + sx * 0.08, FLOOR + 1.56, PZ - 0.1), 0.018, wood); // (the easel's front legs, behind the frame, their tops behind the bow)
+  rod(new V3(X, FLOOR, PZ - 0.5), new V3(X, FLOOR + 1.54, PZ - 0.12), 0.018, wood);
+  const pg = new THREE.Group();
+  pg.position.set(X, PY, PZ);
+  pg.rotation.x = -TILT;
+  root.add(pg);
+  const part = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rz = 0) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z), (mesh.rotation.z = rz), (mesh.castShadow = mesh.receiveShadow = true);
+    pg.add(mesh);
+    return mesh;
+  };
+  const FB = 0.06, OW = PW + 2 * FB, OH = PH + 2 * FB; // (the frame's border, and its outside)
+  part(new THREE.BoxGeometry(OW, OH, 0.012), frameBlack, 0, 0, -0.012); // (its back)
+  for (const sy of [-1, 1]) part(new THREE.BoxGeometry(OW, FB, 0.03), frameBlack, 0, sy * (PH / 2 + FB / 2), 0);
+  for (const sx of [-1, 1]) part(new THREE.BoxGeometry(FB, PH, 0.03), frameBlack, sx * (PW / 2 + FB / 2), 0, 0);
+  for (const sy of [-1, 1]) part(new THREE.BoxGeometry(PW + 0.016, 0.008, 0.02), gold, 0, sy * (PH / 2 + 0.004), 0.004); // (a gold slip round the photo)
+  for (const sx of [-1, 1]) part(new THREE.BoxGeometry(0.008, PH, 0.02), gold, sx * (PW / 2 + 0.004), 0, 0.004);
+  part(new THREE.PlaneGeometry(PW, PH), new THREE.MeshStandardMaterial({ map: photo, roughness: 0.45 }), 0, 0, 0.002).castShadow = false;
+  for (const sx of [-1, 1]) part(new THREE.BoxGeometry(0.05, 0.22, 0.006), crape, sx * (OW / 2 - 0.055), OH / 2 - 0.055, 0.02, sx * Math.PI / 4); // (black silk across the top corners)
+  const bowY = OH / 2 + 0.02;
+  part(new THREE.SphereGeometry(1, 12, 8), crape, 0, bowY, 0.03).scale.set(0.03, 0.026, 0.018); // (the bow: its knot, two loops, two tails)
+  for (const sx of [-1, 1]) {
+    part(new THREE.SphereGeometry(1, 12, 8), crape, sx * 0.07, bowY + 0.008, 0.025, sx * 0.25).scale.set(0.07, 0.04, 0.016);
+    part(new THREE.BoxGeometry(0.035, 0.15, 0.006), crape, sx * 0.045, bowY - 0.07, 0.035, sx * 0.35);
+  }
+  part(new THREE.BoxGeometry(0.6, 0.025, 0.08), wood, 0, -OH / 2 - 0.0125, 0.02); // (the ledge it stands on)
+  for (let i = 0; i < 7; i++) { // (white chrysanthemums laid along the ledge)
+    const u = (i - 3) / 3;
+    bloom('chrys', new V3(X + u * 0.24, PY - (OH / 2) * Math.cos(TILT) + 0.01, PZ + (OH / 2) * Math.sin(TILT) + 0.07), new V3(u * 0.3, 0.55, 1), 0.052 * (0.9 + rnd() * 0.2), i % 3 === 1 ? CCREAM : CW);
+  }
+
   // ---- the flowers: three instanced draws for them all
   const flowerMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.72 });
   const geos: Record<Kind, THREE.BufferGeometry> = { chrys: chrysGeo(), lily: lilyGeo(), leaf: leafGeo() };
@@ -512,7 +554,7 @@ export function buildMemorial(ctx: WorldContext) {
   }
 
   // ---- solid: the bier with its flowers and the banner behind them, and each 花籃's tripod
-  ctx.collisions.addBox(X - 0.66, X + 0.66, BZ - 0.25, Z + 1.8);
+  ctx.collisions.addBox(X - 0.66, X + 0.66, BZ - 0.25, PZ + 0.2); // (from behind the banner to before the portrait)
   for (const side of [-1, 1]) ctx.collisions.addCircle(X + side * BASKET_X, BASKET_Z - 0.25, 0.42);
   ctx.scene.add(root);
 }

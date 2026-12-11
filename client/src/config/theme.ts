@@ -35,6 +35,7 @@ export const FRUIT_TYPES = {
   longan: { nameKey: 'fruit.longan', color: 0xc19a5b },
   mango: { nameKey: 'fruit.mango', color: 0xf3b232 },
   jujube: { nameKey: 'fruit.jujube', color: 0x873a1f },
+  buddhahand: { nameKey: 'fruit.buddhahand', color: 0xf0cf33 }, // (佛手: its own fingered shape, world/buddhaHand.ts)
 } as const;
 export type FruitType = keyof typeof FRUIT_TYPES;
 const ROUND = [1, 1, 1] as const;

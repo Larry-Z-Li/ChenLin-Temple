@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { gzipSync } from 'node:zlib';
 import {
-  FLAGS_PER_WEEK,
+  FLAGS_PER_DAY,
   FLAG_STATIONS,
   FLAG_STATION_HOLD_MS,
   COLOR_RE,
@@ -474,40 +474,40 @@ function keeper(key: () => string, what: string, value: () => string, enabled: (
   catchers.push({ what, key, merge, mark, kick: () => dirty && mark() });
   return mark;
 }
-// Who hung flags when (account 'a:<id>' or a guest's address hash → times), for FLAGS_PER_WEEK in any 7 days. Kept in
-// the store, so a restart or a deploy doesn't hand everyone a fresh week.
-const WEEK_MS = 7 * 24 * 3600_000;
+// Who hung flags when (account 'a:<id>' or a guest's address hash → times), for FLAGS_PER_DAY in any 24 hours. Kept in
+// the store, so a restart or a deploy doesn't hand everyone a fresh day.
+const FLAG_DAY_MS = 24 * 3600_000;
 const flagGivers = new Map<string, number[]>();
 let giversLoaded = false;
 try {
   const now = Date.now(), saved = JSON.parse((await loadSure('flag-givers.json', 'flags')) ?? '{}') as Record<string, number[]>;
   for (const [who, times] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
-    const recent = (Array.isArray(times) ? times : []).filter((t) => Number.isFinite(t) && now - t < WEEK_MS);
+    const recent = (Array.isArray(times) ? times : []).filter((t) => Number.isFinite(t) && now - t < FLAG_DAY_MS);
     if (recent.length) flagGivers.set(who, recent);
   }
   giversLoaded = true;
 } catch (e) {
-  console.warn('[flags] givers load failed: the weekly limit starts afresh this run, and is not saved (what is kept stays)', (e as Error).message);
+  console.warn('[flags] givers load failed: the daily limit starts afresh this run, and is not saved (what is kept stays)', (e as Error).message);
 }
 /** Flags `who` may still hang now, and when the next frees up (0 if some are left). */
 function flagsLeft(who: string, now: number) {
-  const recent = (flagGivers.get(who) ?? []).filter((t) => now - t < WEEK_MS);
+  const recent = (flagGivers.get(who) ?? []).filter((t) => now - t < FLAG_DAY_MS);
   if (recent.length) flagGivers.set(who, recent);
   else flagGivers.delete(who);
-  const left = Math.max(0, FLAGS_PER_WEEK - recent.length);
-  return { left, next: left > 0 ? 0 : Math.min(...recent) + WEEK_MS };
+  const left = Math.max(0, FLAGS_PER_DAY - recent.length);
+  return { left, next: left > 0 ? 0 : Math.min(...recent) + FLAG_DAY_MS };
 }
-/** The givers kept (shared by every world: the weekly number is a person's, wherever they hang them). */
+/** The givers kept (shared by every world: the day's number is a person's, wherever they hang them). */
 const saveGivers = keeper(() => 'flag-givers.json', 'flags', () => {
   const now = Date.now();
-  for (const who of [...flagGivers.keys()]) flagsLeft(who, now); // (drop what's older than a week)
+  for (const who of [...flagGivers.keys()]) flagsLeft(who, now); // (drop what's older than a day)
   return JSON.stringify(Object.fromEntries(flagGivers));
 }, () => giversLoaded, (stored) => { // (flags hung on the server before: each person's times, both servers')
   const now = Date.now();
   let more = false;
   for (const [who, times] of Object.entries(parsed<Record<string, unknown>>(stored, {}))) {
     const have = flagGivers.get(who) ?? [];
-    const add = (Array.isArray(times) ? times : []).filter((t): t is number => Number.isFinite(t) && now - (t as number) < WEEK_MS && !have.includes(t as number));
+    const add = (Array.isArray(times) ? times : []).filter((t): t is number => Number.isFinite(t) && now - (t as number) < FLAG_DAY_MS && !have.includes(t as number));
     if (add.length) flagGivers.set(who, [...have, ...add].sort((a, b) => a - b)), (more = true);
   }
   return more;
@@ -1040,8 +1040,8 @@ function zoomJoin(acct: LiveSession['zoom']): RoomJoin | null {
 }
 
 /**
- * POST /api/reset-flags (the admin key): everyone's count of flags hung this week set back to nothing, so each may hang
- * FLAGS_PER_WEEK again from now. The flags already on the lines stay up. Those in the temple are told at once.
+ * POST /api/reset-flags (the admin key): everyone's count of flags hung today set back to nothing, so each may hang
+ * FLAGS_PER_DAY again from now. The flags already on the lines stay up. Those in the temple are told at once.
  *   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" https://<host>/api/reset-flags
  */
 /**
@@ -1110,9 +1110,9 @@ function resetFlagCounts(req: http.IncomingMessage, res: http.ServerResponse) {
   flagGivers.clear();
   saveGivers();
   let told = 0;
-  for (const c of allClients.values()) if (c.info) (send(c, { t: 'flagsLeft', left: FLAGS_PER_WEEK, next: 0 }), told++);
-  console.log(`[flags] weekly counts reset by hand: ${people} people's cleared, ${told} in the temple told`);
-  res.writeHead(200).end(`reset: ${people} people's weekly flag counts cleared (${told} in the temple told)`);
+  for (const c of allClients.values()) if (c.info) (send(c, { t: 'flagsLeft', left: FLAGS_PER_DAY, next: 0 }), told++);
+  console.log(`[flags] daily counts reset by hand: ${people} people's cleared, ${told} in the temple told`);
+  res.writeHead(200).end(`reset: ${people} people's daily flag counts cleared (${told} in the temple told)`);
 }
 
 /** A signed-in person's profile (the start page's Profile): their lanterns still lit in every world (which wall, which
@@ -2051,13 +2051,13 @@ async function createWorld(W: number): Promise<World> {
         if (!Number.isInteger(msg.color) || msg.color < 0 || msg.color >= FLAG_COLOURS.length) return;
         if (!c.account) return send(c, { t: 'flagDenied', reason: 'login' }); // (prayer flags need an account, like wishes)
         if (!c.account.verified) return send(c, { t: 'flagDenied', reason: 'verify' }); // (…whose email is confirmed)
-        if (!flagsLoaded) return send(c, { t: 'flagDenied', reason: 'slow' }); // (this server's flags didn't load: hung now, they'd be lost, the week's allowance spent)
+        if (!flagsLoaded) return send(c, { t: 'flagDenied', reason: 'slow' }); // (this server's flags didn't load: hung now, they'd be lost, the day's allowance spent)
         const st = Number.isInteger(msg.station) && msg.station! >= 0 && msg.station! < FLAG_STATIONS ? msg.station! : 0;
         const held = flagStations.get(st);
         if (held && held.by !== c && now < held.until) return send(c, { t: 'flagDenied', reason: 'station' }); // (one Garuda a hut: someone's is on his way)
         if (now - c.lastFlag < 20000) return send(c, { t: 'flagDenied', reason: 'slow' });
-        const quota = flagsLeft(c.who, now); // (FLAGS_PER_WEEK a person in any 7 days: an account's on any device)
-        if (quota.left <= 0) return send(c, { t: 'flagDenied', reason: 'week', next: quota.next });
+        const quota = flagsLeft(c.who, now); // (FLAGS_PER_DAY a person in any 24 hours: an account's on any device)
+        if (quota.left <= 0) return send(c, { t: 'flagDenied', reason: 'day', next: quota.next });
         const at = freeFlagSlot();
         if (!at) return send(c, { t: 'flagDenied', reason: 'full' });
         c.lastFlag = now;
