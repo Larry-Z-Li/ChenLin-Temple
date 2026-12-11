@@ -1,0 +1,22 @@
+---
+description: Convert game images to WebP (quality 75) at 4096px desktop and 1536px mobile before applying them to the game
+alwaysApply: true
+---
+
+# Game Image Asset Conversion
+
+Before adding or replacing images in `client/public/assets/` for the game, convert them to WebP at quality 75 using Lanczos downscaling:
+
+- **Format:** `.webp`, stripped metadata, `-quality 75`
+- **Desktop:** max `4096×4096` (do not upscale smaller sources)
+- **Mobile:** max `1536×1536` (save alongside as `<name>-mobile.webp` when a mobile variant is used)
+
+## ImageMagick Commands
+
+```powershell
+# Desktop (max 4096px, quality 75)
+magick input.png -filter Lanczos -resize "4096x4096>" -strip -quality 75 output.webp
+
+# Mobile (max 1536px, quality 75)
+magick input.png -filter Lanczos -resize "1536x1536>" -strip -quality 75 output-mobile.webp
+```
