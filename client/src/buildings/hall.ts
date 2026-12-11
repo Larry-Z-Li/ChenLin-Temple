@@ -582,11 +582,12 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       }
     }
 
-    // Slots 3–8: side walls. Left 3–5 (−x), right 6–8 (+x). Rows altar→door: 3|6, 4|7, 5|8.
+    // Slots 3–8 (plus 11–12 when a hall has 4 per side wall): side walls. Left 3–5, 11 (−x), right 6–8, 12 (+x). Rows altar→door: 3|6, 4|7, 5|8, 11|12.
     const sideRows: [number, number][] = [
       [3, 6],
       [4, 7],
       [5, 8],
+      [11, 12],
     ];
     const rows = Math.min(def.thangkas, sideRows.length, thangkaZs.length);
     for (let r = 0; r < rows; r++) {
