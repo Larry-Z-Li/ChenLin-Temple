@@ -151,7 +151,7 @@ export const HALLS: HallDef[] = [
   // 時輪金剛殿: north-west, behind 觀音殿, where the brook ran before it was brought round the north-west (asked, at world
   // (-68.6, -105.4), facing south): 觀音殿 again, its size and all; 時輪金剛 on the floor where the altar would be, on his own lotus.
   // Its front in line with Chengjiu's (asked: it stood 9.4 m further south, at z −105.4)
-  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.jpg', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
+  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
