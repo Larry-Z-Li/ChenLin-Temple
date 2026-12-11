@@ -7,7 +7,7 @@ import type { Instrument, OfferingTable, Seat, WorldContext } from '../core/cont
 import { groundShadow } from '../world/groundShadows';
 import { ceilingTexture } from '../core/textures';
 import { assetUrl, ownServerUrl, type ThangkaEntry } from '../content/manifest';
-import { canvasScale, chipKeepsCanvas } from '../core/phoneMemory';
+import { canvasScale, chipKeepsCanvas, pictureCap } from '../core/phoneMemory';
 import { showThangka } from '../ui/thangkaView';
 import { inscription, localized, t, type I18nKey } from '../i18n';
 import { clamp } from '../core/math';
@@ -261,9 +261,10 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         g.add(box(0.16, 0.16, rd + 0.2, mat(THEME.goldLeaf, { metalness: 0.7, roughness: 0.35 }), hx + s * rw / 2, y - 0.08, hz, false));
       }
     } else if (def.ceiling) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: paintedCeiling(def.ceiling, width / depth), roughness: 0.8, side: THREE.DoubleSide }));
-      m.position.set(hx, F + H - 0.02, hz);
-      g.add(blocker(m));
+      const { base, painting } = paintedCeiling(def.ceiling, width, depth);
+      base.position.set(hx, F + H - 0.02, hz);
+      painting.position.set(hx, F + H - 0.025, hz);
+      g.add(blocker(base), painting);
     } else ceilPlane(width, depth, hx, hz, F + H - 0.02);
   }
 
@@ -705,8 +706,9 @@ export function buildRedLantern(cord = 0.55, tassel = true) {
  * as deep as the ceiling in its middle, the rest rainbow ribbons round it. Its top over the door: facing the deity and
  * looking up, the door's end is the top of what you see (checked). The ribbons until the painting comes in.
  */
-function paintedCeiling(file: string, aspect: number) {
-  const W = Math.round(2048 * canvasScale(2048, 2048 / aspect)), H = Math.round(W / aspect);
+function paintedCeiling(file: string, width: number, depth: number) {
+  const aspect = width / depth;
+  const W = Math.round(1024 * canvasScale(1024, 1024 / aspect)), H = Math.round(W / aspect);
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -741,24 +743,41 @@ function paintedCeiling(file: string, aspect: number) {
   const tex = chipKeepsCanvas(new THREE.CanvasTexture(c), () => done);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(width, depth).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide }));
+  const ph = depth * 0.96;
   const img = new Image();
-  img.crossOrigin = 'anonymous'; // (from the CDN: allowed into the canvas)
+  img.crossOrigin = 'anonymous'; // (from the CDN: allowed into the texture)
+  const paintTex = new THREE.Texture(img);
+  paintTex.colorSpace = THREE.SRGBColorSpace;
+  paintTex.anisotropy = 8;
+  const painting = new THREE.Mesh(new THREE.PlaneGeometry(ph, ph).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: paintTex, roughness: 0.8, side: THREE.DoubleSide }));
+  painting.visible = false;
   img.onload = () => {
     // (a gold line and a thin cream one round it, outside the painting's own red mount: the 時輪殿's is the whole
     // painting, its mount and corners in, given 2026-12-08)
-    const dw = (dh * img.naturalWidth) / Math.max(1, img.naturalHeight), x = (W - dw) / 2;
+    const ratio = img.naturalWidth / Math.max(1, img.naturalHeight);
+    const dw = dh * ratio, x = (W - dw) / 2;
     ground(dw);
     g.fillStyle = gold;
     g.fillRect(x - 3 * lw, m - 3 * lw, dw + 6 * lw, dh + 6 * lw);
     g.fillStyle = '#efe4cc';
     g.fillRect(x - lw, m - lw, dw + 2 * lw, dh + 2 * lw);
-    g.drawImage(img, x, m, dw, dh);
     done = true;
     tex.needsUpdate = true;
+    painting.scale.x = ratio;
+    paintTex.needsUpdate = true;
+    painting.visible = true;
   };
-  img.onerror = () => { const own = ownServerUrl(img.src); if (own && img.src !== own) img.src = own; else done = true; }; // (CDN failed: our own server)
-  img.src = assetUrl('ceilings', file);
-  return tex;
+  const mobileFile = pictureCap() ? file.replace(/(\.[^.]+)$/, '-mobile$1') : null;
+  let triedFull = !mobileFile;
+  img.onerror = () => {
+    const own = ownServerUrl(img.src);
+    if (own && img.src !== own) img.src = own;
+    else if (!triedFull) { triedFull = true; img.src = assetUrl('ceilings', file); }
+    else done = true;
+  }; // (CDN failed: our own server; mobile copy missing: fall back to full)
+  img.src = assetUrl('ceilings', mobileFile ?? file);
+  return { base, painting };
 }
 /** The ribbons' rainbow, from the painting outwards (a little deeper than a spectrum's, as painted on the beams). */
 const RAINBOW = ['#c4302a', '#df7a2c', '#e6bd3e', '#3e9650', '#2f6fae', '#5b3f8e'];
