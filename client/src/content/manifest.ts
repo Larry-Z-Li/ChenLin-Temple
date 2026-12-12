@@ -14,6 +14,8 @@ export interface SutraEntry {
   group?: string;
   /** The folder of the shelf it's on (a ListFolder's id); none: on its own, above the folders. */
   folder?: string;
+  /** Body text alignment in the reader (PDF-style pages use center). */
+  align?: 'start' | 'center';
 }
 
 /**

@@ -4,6 +4,7 @@
  * ?flowers=N for N flowers in the table's vases, ?table=d,h for an eye on the table (d m in front, h m above its top),
  * ?cam=x,y,z,tx,ty,tz for an eye and its target placed from the table
  * Deity name buttons open the cultivation-scoped 梵唄 list for that statue.
+ * A 經文 button opens the sutra shelf (same SutraReader as the game).
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -11,6 +12,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { ChantPanel } from '../activities/chantPanel';
 import { HallLanterns } from '../activities/hallLanterns';
 import type { LanternBlessing } from '../activities/lanternBlessing';
+import { SutraReader } from '../activities/sutraReader';
 import { ChantPlayer } from '../audio/chantPlayer';
 import { buildHall } from '../buildings/hall';
 import { updateStatueDetail } from '../buildings/statue';
@@ -100,9 +102,16 @@ const uiEl = document.getElementById('ui') as HTMLElement;
 
 const chants = new ChantPlayer();
 const chantPanel = new ChantPanel(uiEl, chants);
+const sutra = new SutraReader(uiEl);
 void chants.init();
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && chantPanel.isOpen) {
+  if (e.code !== 'Escape') return;
+  if (sutra.isOpen) {
+    e.preventDefault();
+    void sutra.show(false);
+    return;
+  }
+  if (chantPanel.isOpen) {
     e.preventDefault();
     chantPanel.show(false);
   }
@@ -129,14 +138,26 @@ const paintChrome = () => {
   doorBtn.textContent = zh ? '門口' : 'Door';
   nightBtn.textContent = night ? (zh ? '日' : 'Day') : (zh ? '夜' : 'Night');
   langSel.value = getLocale();
-  // Second row: 「梵唄 · 聖號」 — opens that deity's scoped chant list (same as cultivation).
+  // Second row: 經文 + 「梵唄 · 聖號」 (deity-scoped chant list, same as cultivation).
+  const sutraBtn = document.createElement('button');
+  sutraBtn.type = 'button';
+  sutraBtn.className = 'sutra-btn';
+  sutraBtn.textContent = t('seat.sutras');
+  sutraBtn.onclick = () => {
+    if (chantPanel.isOpen) chantPanel.show(false);
+    void sutra.show(!sutra.isOpen);
+  };
   const chantLabel = t('hud.chants');
   chantsEl.replaceChildren(
+    sutraBtn,
     ...def.deities.map((id) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = `${chantLabel} · ${t(DEITIES[id].nameKey as I18nKey)}`;
-      b.onclick = () => (chantPanel.isOpen ? chantPanel.show(false) : chantPanel.showAllAt(id));
+      b.onclick = () => {
+        if (sutra.isOpen) void sutra.show(false);
+        chantPanel.isOpen ? chantPanel.show(false) : chantPanel.showAllAt(id);
+      };
       return b;
     }),
   );
