@@ -1,6 +1,7 @@
 import type { AccountPublic } from '../../../shared/protocol';
 import { MUSIC_FIX, isTouchDevice, saveSettings, settings, onSettingsSaved } from '../config/settings';
 import { getLocale, t, type I18nKey } from '../i18n';
+import { apiFetch, apiUrl } from '../net/apiOrigin';
 import { h } from './dom';
 
 /**
@@ -37,7 +38,7 @@ const emit = (kind: AuthChange) => listeners.forEach((fn) => fn(current, kind));
 
 async function api(method: string, path: string, body?: unknown, keepalive = false): Promise<{ status: number; data: Record<string, unknown> }> {
   try {
-    const r = await fetch(path, {
+    const r = await apiFetch(path, {
       method,
       keepalive, // (a save as the page goes: it still reaches the server)
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
@@ -610,7 +611,7 @@ function openPanel(opts: { note?: I18nKey; onDone?: () => void }) {
         if (code) showErr(code);
         else done();
       },
-      ...(nonce ? { ux_mode: 'redirect', login_uri: `${location.origin}/api/auth/google/return`, nonce } : {}),
+      ...(nonce ? { ux_mode: 'redirect', login_uri: apiUrl('/api/auth/google/return'), nonce } : {}),
     });
     gbox.classList.remove('hidden');
     or.classList.remove('hidden');

@@ -7,6 +7,8 @@
  * reloads the whole page); or, gone without a word, the tab died (memory, most likely), or the visitor reloaded it.
  * A meeting left as usual takes the mark away.
  */
+import { apiFetch } from '../net/apiOrigin';
+
 const KEY = 'temple.zoomCrumb';
 const PENDING = 'temple.zoomCrumbPending';
 /** What Zoom keeps in the tab's storage of its "most videos" setting, just before its Rejoin reloads the page. */
@@ -102,7 +104,7 @@ export function reportZoomRestart() {
     }
   } catch { /* (no storage: nothing to send) */ }
   if (!body) return;
-  void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).then(
+  void apiFetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).then(
     (r) => { if (r.status !== 429) try { localStorage.removeItem(PENDING); } catch { /* ignore */ } },
     () => { /* (offline: next load) */ },
   );

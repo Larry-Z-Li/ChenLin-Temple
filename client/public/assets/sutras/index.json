@@ -207,6 +207,21 @@
         "ko": "초복 의궤 · 천물묘구"
       },
       "file": "zhaofu.zh-Hant.md"
+    },
+    {
+      "id": "amitayus-mahayana-dharani-sutra",
+      "folder": "chenlin",
+      "group": "amitayus-mahayana-dharani-sutra",
+      "lang": "zh-Hant",
+      "align": "center",
+      "title": {
+        "en": "Mahāyāna Dhāraṇī Sūtra of the Holy Amitāyus Wisdom",
+        "zh-Hant": "佛說聖者無量壽智大乘陀羅尼經",
+        "zh-Hans": "佛说圣者无量寿智大乘陀罗尼经",
+        "ja": "仏説聖者無量寿智大乗陀羅尼経",
+        "ko": "불설 성자 무량수지 대승다라니경"
+      },
+      "file": "amitayus-mahayana-dharani-sutra/amitayus-mahayana-dharani-sutra.zh-Hant.md"
     }
   ]
 }

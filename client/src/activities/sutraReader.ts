@@ -2,8 +2,8 @@ import { assetUrl, fetchCanon, loadSutras, type Canon, type ListFolder, type Sut
 import { getLocale, localized, t } from '../i18n';
 import { escapeHtml, h } from '../ui/dom';
 
-/** Minimal Markdown: #/## headings, blank-line paragraphs, single newlines kept (verse). */
-function renderText(src: string, isMarkdown: boolean) {
+/** Minimal Markdown: #/## headings, ![alt](file) images, blank-line paragraphs, single newlines kept (verse). */
+function renderText(src: string, isMarkdown: boolean, resolveAsset?: (file: string) => string) {
   return src
     .replace(/\r\n/g, '\n')
     .split(/\n{2,}/)
@@ -13,6 +13,12 @@ function renderText(src: string, isMarkdown: boolean) {
       if (isMarkdown) {
         const m = /^(#{1,3})\s+(.*)$/.exec(b);
         if (m) return `<h${m[1].length + 1}>${escapeHtml(m[2])}</h${m[1].length + 1}>`;
+        const img = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(b);
+        if (img) {
+          const file = img[2].replace(/^\.\//, '');
+          const srcUrl = file.includes('://') || file.startsWith('/') ? file : (resolveAsset?.(file) ?? file);
+          return `<img class="sutra-illust" src="${escapeHtml(srcUrl)}" alt="${escapeHtml(img[1])}">`;
+        }
       }
       let html = escapeHtml(b).replace(/\n/g, '<br>');
       if (isMarkdown) html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
@@ -37,6 +43,13 @@ function forLocale(items: SutraEntry[]) {
 const juansOf = (w: Canon['works'][string]) => (typeof w[2] === 'number' ? Array.from({ length: w[2] }, (_, i) => i + 1) : w[2]);
 const MOST = 200; // rows of a search shown (the canon has thousands of titles: type more to narrow it)
 
+type Geom = { top: number; left: number; width: number; height: number };
+type WinMode = 'normal' | 'max' | 'min';
+
+const MIN_W = 280;
+const MIN_H = 180;
+const MARGIN = 8;
+
 /**
  * The sutra shelf and its reader. The shelf: the temple's own texts in their folders (辰霖密修法本), then the canon
  * (CBETA's, some 4,700 works) by CBETA's own categories (部類), with a search by title or number. A work of the canon
@@ -46,8 +59,18 @@ export class SutraReader {
   readonly el: HTMLElement;
   private body: HTMLElement;
   private header: HTMLElement;
+  private headEl: HTMLElement;
+  private minBtn: HTMLButtonElement;
+  private maxBtn: HTMLButtonElement;
   private fontSize = 19;
   private open = false;
+  private mode: WinMode = 'normal';
+  /** Last free-floating size (after a resize or drag); null until the reader is moved or resized. */
+  private geom: Geom | null = null;
+  /** Geometry to restore when leaving maximised (null → default CSS box). */
+  private beforeMax: Geom | null = null;
+  /** Mode/geometry under a minimise, so restore brings the same window back. */
+  private beforeMin: { mode: 'normal' | 'max'; geom: Geom | null } | null = null;
   /** The ✕ in the corner (set by the game: puts the sutra away as the 經文 button would). */
   onClose: () => void = () => void this.show(false);
 
@@ -65,12 +88,21 @@ export class SutraReader {
   constructor(parent: HTMLElement) {
     this.header = h('div', { class: 'panel-title' });
     this.body = h('div', { class: 'sutra-body' });
-    const smaller = h('button', { class: 'icon-btn', i18nTitle: 'sutra.smaller', onclick: () => this.zoom(-2) }, 'A−');
-    const larger = h('button', { class: 'icon-btn', i18nTitle: 'sutra.larger', onclick: () => this.zoom(2) }, 'A+');
+    const smaller = h('button', { class: 'icon-btn sutra-zoom', i18nTitle: 'sutra.smaller', onclick: () => this.zoom(-2) }, 'A−');
+    const larger = h('button', { class: 'icon-btn sutra-zoom', i18nTitle: 'sutra.larger', onclick: () => this.zoom(2) }, 'A+');
+    this.minBtn = h('button', { class: 'icon-btn sutra-win-btn', i18nTitle: 'sutra.minimize', onclick: () => this.setMode('min') }, '−') as HTMLButtonElement;
+    this.maxBtn = h('button', { class: 'icon-btn sutra-win-btn', i18nTitle: 'sutra.maximize', onclick: () => this.toggleMax() }, '□') as HTMLButtonElement;
     // a close button of its own: on a phone the panel covers most of the screen (and there's no Esc key)
     const close = h('button', { class: 'icon-btn', i18nTitle: 'common.close', onclick: () => this.onClose() }, '✕');
-    this.el = h('aside', { class: 'panel sutra-panel hidden' }, h('div', { class: 'panel-head' }, this.header, h('div', { class: 'row' }, smaller, larger, close)), this.body);
+    this.headEl = h('div', { class: 'panel-head sutra-head' }, this.header, h('div', { class: 'row sutra-head-actions' }, smaller, larger, this.minBtn, this.maxBtn, close));
+    const handles = h(
+      'div',
+      { class: 'sutra-resizers', 'aria-hidden': 'true' },
+      ...(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const).map((dir) => h('div', { class: `sutra-resize sutra-resize-${dir}`, 'data-dir': dir })),
+    );
+    this.el = h('aside', { class: 'panel sutra-panel hidden' }, this.headEl, this.body, handles);
     parent.append(this.el);
+    this.bindWindowChrome();
   }
 
   get isOpen() {
@@ -80,13 +112,187 @@ export class SutraReader {
   async show(v: boolean) {
     this.open = v;
     this.el.classList.toggle('hidden', !v);
-    document.body.classList.toggle('reading', v);
+    if (!v) {
+      // closing puts the window away; next open starts restored (same size as last free window)
+      if (this.mode === 'min' && this.beforeMin) {
+        this.mode = this.beforeMin.mode;
+        this.geom = this.beforeMin.geom;
+        this.beforeMin = null;
+      }
+      this.syncWindow();
+    }
+    document.body.classList.toggle('reading', v && this.mode !== 'min');
     if (v) await this.showList();
   }
 
   private zoom(d: number) {
     this.fontSize = Math.max(14, Math.min(30, this.fontSize + d));
     this.body.style.fontSize = `${this.fontSize}px`;
+  }
+
+  private toggleMax() {
+    if (this.mode === 'min') {
+      // from the strip: restore first, then the maximise button can enlarge
+      this.setMode(this.beforeMin?.mode === 'max' ? 'max' : 'normal');
+      return;
+    }
+    this.setMode(this.mode === 'max' ? 'normal' : 'max');
+  }
+
+  private setMode(next: WinMode) {
+    if (!this.open) return;
+    if (next === this.mode) {
+      if (next === 'min') this.setMode(this.beforeMin?.mode ?? 'normal');
+      return;
+    }
+    if (next === 'min') {
+      if (this.mode === 'normal') this.geom = this.geom ?? this.readGeom();
+      this.beforeMin = { mode: this.mode === 'max' ? 'max' : 'normal', geom: this.mode === 'max' ? this.beforeMax : this.geom };
+    } else if (this.mode === 'min') {
+      const prev = this.beforeMin;
+      this.beforeMin = null;
+      this.geom = prev?.geom ?? this.geom;
+      if (next === 'max') this.beforeMax = this.geom;
+      else this.beforeMax = null;
+    } else if (next === 'max') {
+      this.beforeMax = this.geom ?? this.readGeom();
+      this.geom = this.beforeMax;
+    } else if (this.mode === 'max') {
+      this.geom = this.beforeMax;
+      this.beforeMax = null;
+    }
+    this.mode = next;
+    this.syncWindow();
+    document.body.classList.toggle('reading', this.open && this.mode !== 'min');
+  }
+
+  private syncWindow() {
+    const el = this.el;
+    el.classList.toggle('is-max', this.mode === 'max');
+    el.classList.toggle('is-min', this.mode === 'min');
+    el.classList.toggle('is-custom', this.mode === 'normal' && !!this.geom);
+    if (this.mode === 'normal' && this.geom) this.applyGeom(this.geom);
+    else {
+      el.style.top = el.style.left = el.style.width = el.style.height = el.style.right = el.style.bottom = '';
+    }
+    const restored = this.mode !== 'normal';
+    this.maxBtn.textContent = restored ? '❐' : '□';
+    this.maxBtn.dataset.i18nTitle = restored ? 'sutra.restore' : 'sutra.maximize';
+    this.maxBtn.title = t(restored ? 'sutra.restore' : 'sutra.maximize');
+    this.maxBtn.setAttribute('aria-label', this.maxBtn.title);
+    this.minBtn.hidden = this.mode === 'min';
+  }
+
+  private readGeom(): Geom {
+    const r = this.el.getBoundingClientRect();
+    return { top: r.top, left: r.left, width: r.width, height: r.height };
+  }
+
+  private applyGeom(g: Geom) {
+    const maxW = window.innerWidth - MARGIN * 2;
+    const maxH = window.innerHeight - MARGIN * 2;
+    const width = Math.min(Math.max(MIN_W, g.width), maxW);
+    const height = Math.min(Math.max(MIN_H, g.height), maxH);
+    const left = Math.min(Math.max(MARGIN, g.left), window.innerWidth - width - MARGIN);
+    const top = Math.min(Math.max(MARGIN, g.top), window.innerHeight - height - MARGIN);
+    this.geom = { top, left, width, height };
+    Object.assign(this.el.style, {
+      top: `${top}px`,
+      left: `${left}px`,
+      width: `${width}px`,
+      height: `${height}px`,
+      right: 'auto',
+      bottom: 'auto',
+    });
+  }
+
+  private bindWindowChrome() {
+    // drag the title bar to move (normal window only); a click on the minimised strip restores
+    this.headEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if ((e.target as HTMLElement).closest('button')) return;
+      if (this.mode === 'min') {
+        e.preventDefault();
+        this.setMode(this.beforeMin?.mode ?? 'normal');
+        return;
+      }
+      if (this.mode !== 'normal') return;
+      e.preventDefault();
+      const start = this.readGeom();
+      const ox = e.clientX - start.left;
+      const oy = e.clientY - start.top;
+      this.el.classList.add('is-custom', 'is-dragging');
+      this.applyGeom(start);
+      const move = (ev: PointerEvent) => this.applyGeom({ ...start, left: ev.clientX - ox, top: ev.clientY - oy });
+      const up = () => {
+        this.el.classList.remove('is-dragging');
+        this.headEl.releasePointerCapture(e.pointerId);
+        this.headEl.removeEventListener('pointermove', move);
+        this.headEl.removeEventListener('pointerup', up);
+        this.headEl.removeEventListener('pointercancel', up);
+      };
+      this.headEl.setPointerCapture(e.pointerId);
+      this.headEl.addEventListener('pointermove', move);
+      this.headEl.addEventListener('pointerup', up);
+      this.headEl.addEventListener('pointercancel', up);
+    });
+    this.headEl.addEventListener('dblclick', (e) => {
+      if ((e.target as HTMLElement).closest('button')) return;
+      if (this.mode === 'min') this.setMode(this.beforeMin?.mode ?? 'normal');
+      else this.toggleMax();
+    });
+    for (const handle of this.el.querySelectorAll<HTMLElement>('.sutra-resize')) {
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || this.mode !== 'normal') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const dir = handle.dataset.dir ?? '';
+        const start = this.readGeom();
+        const sx = e.clientX;
+        const sy = e.clientY;
+        this.el.classList.add('is-custom', 'is-resizing');
+        this.applyGeom(start);
+        const move = (ev: PointerEvent) => {
+          const dx = ev.clientX - sx;
+          const dy = ev.clientY - sy;
+          let { top, left, width, height } = start;
+          if (dir.includes('e')) width = start.width + dx;
+          if (dir.includes('s')) height = start.height + dy;
+          if (dir.includes('w')) {
+            width = start.width - dx;
+            left = start.left + dx;
+            if (width < MIN_W) {
+              left -= MIN_W - width;
+              width = MIN_W;
+            }
+          }
+          if (dir.includes('n')) {
+            height = start.height - dy;
+            top = start.top + dy;
+            if (height < MIN_H) {
+              top -= MIN_H - height;
+              height = MIN_H;
+            }
+          }
+          this.applyGeom({ top, left, width, height });
+        };
+        const up = () => {
+          this.el.classList.remove('is-resizing');
+          handle.releasePointerCapture(e.pointerId);
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', up);
+          handle.removeEventListener('pointercancel', up);
+        };
+        handle.setPointerCapture(e.pointerId);
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', up);
+        handle.addEventListener('pointercancel', up);
+      });
+    }
+    addEventListener('resize', () => {
+      if (!this.open || this.mode !== 'normal' || !this.geom) return;
+      this.applyGeom(this.geom);
+    });
   }
 
   /** A new page: its header (a title, or a way back) and what's in it, from the top. */
@@ -288,8 +494,16 @@ export class SutraReader {
       if (!res.ok) throw new Error(String(res.status));
       const text = await res.text();
       if (at !== this.page) return;
-      const article = h('article', { class: 'sutra-text', lang: entry.lang ?? 'en' });
-      article.innerHTML = `<h1>${escapeHtml(localized(entry.title))}</h1>` + renderText(text, entry.file.endsWith('.md'));
+      const align = entry.align === 'center' ? ' sutra-center' : '';
+      const article = h('article', { class: `sutra-text${align}`, lang: entry.lang ?? 'en' });
+      // Images: path is under /assets/sutras/ (same-folder names resolve next to the .md).
+      const dir = entry.file.includes('/') ? entry.file.slice(0, entry.file.lastIndexOf('/') + 1) : '';
+      const resolve = (file: string) => {
+        const rel = file.replace(/^\.\//, '');
+        const path = rel.includes('/') ? rel : dir + rel;
+        return assetUrl('sutras', path);
+      };
+      article.innerHTML = `<h1>${escapeHtml(localized(entry.title))}</h1>` + renderText(text, entry.file.endsWith('.md'), resolve);
       this.turn(head, article);
     } catch {
       if (at === this.page) this.turn(head, h('p', { class: 'muted' }, t('sutra.error')));
@@ -298,7 +512,7 @@ export class SutraReader {
 
   /** Arrow/Page keys scroll the text while open (not while typing in the search box). */
   handleKey(e: KeyboardEvent) {
-    if (!this.open || e.target instanceof HTMLInputElement) return false;
+    if (!this.open || this.mode === 'min' || e.target instanceof HTMLInputElement) return false;
     const page = this.body.clientHeight * 0.85;
     const map: Record<string, number> = { ArrowDown: 60, ArrowUp: -60, PageDown: page, PageUp: -page, Space: page };
     if (e.code in map) {

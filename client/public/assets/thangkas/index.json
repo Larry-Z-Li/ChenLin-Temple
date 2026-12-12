@@ -440,7 +440,6 @@
     },
     {
       "file": "mahakala.webp",
-      "hall": "caishen",
       "title": {
         "en": "Mahākāla",
         "zh-Hant": "大黑天",
@@ -449,8 +448,7 @@
         "ko": "대흑천",
         "vi": "Đại Hắc Thiên",
         "th": "มหากาฬ"
-      },
-      "slot": 2
+      }
     },
     {
       "file": "yellow-jambhala-mandala.webp",
@@ -468,7 +466,6 @@
     },
     {
       "file": "jambhala-snow-lion.webp",
-      "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala on snow lion",
         "zh-Hant": "黃財神（騎雪獅）",
@@ -477,8 +474,7 @@
         "ko": "황재신 (설사자를 탄)",
         "vi": "Hoàng Thần Tài (cưỡi sư tử tuyết)",
         "th": "ชัมภลเหลือง (ทรงสิงโตหิมะ)"
-      },
-      "slot": 5
+      }
     },
     {
       "file": "yellow-jambhala-red.webp",
@@ -988,7 +984,7 @@
         "vi": "Ma Lợi Chi Thiên (xe heo)",
         "th": "พระมารีจี (ราชรถสุกร)"
       },
-      "slot": 9
+      "slot": 1
     },
     {
       "file": "marici-chariot-embers.webp",
@@ -1002,7 +998,7 @@
         "vi": "Ma Lợi Chi Thiên (xe heo, trời đỏ thẫm)",
         "th": "พระมารีจี (ราชรถสุกร ฟ้าสีอิฐ)"
       },
-      "slot": 1
+      "slot": 9
     },
     {
       "file": "buddha-eyes-1.webp",
@@ -2112,7 +2108,7 @@
         "vi": "Bạch Lục Tý Đại Hắc Thiên",
         "th": "มหากาฬขาวหกกร"
       },
-      "slot": 4
+      "slot": 5
     },
     {
       "file": "mahakala-six-armed-tree.webp",
@@ -2304,6 +2300,7 @@
     },
     {
       "file": "yellow-jambhala-assembly.webp",
+      "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala with assembly",
         "zh-Hant": "黃財神與聖眾",
@@ -2312,7 +2309,8 @@
         "ko": "황재신과 성중",
         "vi": "Hoàng Thần Tài cùng thánh chúng",
         "th": "ชัมภลเหลืองกับหมู่เทพ"
-      }
+      },
+      "slot": 2
     },
     {
       "file": "yellow-jambhala-citron-landscape.webp",
@@ -2328,6 +2326,7 @@
     },
     {
       "file": "yellow-jambhala-four-kings.webp",
+      "hall": "caishen",
       "title": {
         "en": "Yellow Jambhala with Four Heavenly Kings",
         "zh-Hant": "黃財神與四大天王",
@@ -2336,7 +2335,8 @@
         "ko": "황재신과 사천왕",
         "vi": "Hoàng Thần Tài cùng Tứ Đại Thiên Vương",
         "th": "ชัมภลเหลืองกับท้าวจตุโลกบาล"
-      }
+      },
+      "slot": 4
     },
     {
       "file": "yellow-jambhala-peony.webp",

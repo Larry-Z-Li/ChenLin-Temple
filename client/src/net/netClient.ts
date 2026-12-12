@@ -21,6 +21,7 @@ import {
 } from '../../../shared/protocol';
 import type { GardenPlot, Purse, Seed } from '../../../shared/garden';
 import { BIN_CROWD, BIN_SNAP, BIN_TICK, BIN_WORLD, readCrowd, readSnap } from '../../../shared/view';
+import { wsBase } from './apiOrigin';
 
 const utf8 = new TextDecoder();
 
@@ -211,7 +212,7 @@ export class NetClient {
       old.onclose = null;
       try { old.close(1000, 'replaced'); } catch { /* (already closing) */ }
     }
-    const base = import.meta.env.VITE_WS_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    const base = wsBase();
     const url = `${base}${base.includes('?') ? '&' : '?'}w=${this.worldNo}`; // (VITE_WS_URL may carry a query already)
     let ws: WebSocket;
     try {

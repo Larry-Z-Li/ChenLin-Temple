@@ -1,5 +1,6 @@
 import { openSitting, type RoomJoin } from '../../../shared/rooms';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
+import { apiFetch } from '../net/apiOrigin';
 import type { NetClient } from '../net/netClient';
 import { h } from '../ui/dom';
 import { MeetingPanel } from '../ui/meetingPanel';
@@ -141,7 +142,7 @@ export class LiveRoom {
     this.joining = true;
     this.refresh();
     try {
-      const res = await fetch(`/api/room/join?hall=${encodeURIComponent(r)}`, { cache: 'no-store' });
+      const res = await apiFetch(`/api/room/join?hall=${encodeURIComponent(r)}`, { cache: 'no-store' });
       const body = (await res.json().catch(() => ({}))) as { join?: RoomJoin };
       if (this.open[r] && this.hall === r && res.ok && body.join) {
         this.inRoom = r;
@@ -166,6 +167,6 @@ export class LiveRoom {
   /** (A local dev run: the server takes it from this machine without the admin key, and tells everyone.) */
   private toggle() {
     const r = this.hall;
-    if (r) void fetch(`/api/room?hall=${r}&open=${this.open[r] ? 0 : 1}`, { method: 'POST' });
+    if (r) void apiFetch(`/api/room?hall=${r}&open=${this.open[r] ? 0 : 1}`, { method: 'POST' });
   }
 }

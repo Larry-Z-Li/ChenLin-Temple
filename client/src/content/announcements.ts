@@ -1,5 +1,6 @@
 import { announcementOver, pickText, type Announcement } from '../../../shared/news';
 import { getLocale, t, type I18nKey } from '../i18n';
+import { apiFetch } from '../net/apiOrigin';
 
 /**
  * The notices posted by hand (shared/news.ts: POST /api/news, no push), as the news boards (buildings/newsBoards.ts) and
@@ -15,7 +16,7 @@ export function refreshAnnouncements(maxAgeMs = 30_000): Promise<void> {
   if (asking) return asking;
   if (performance.now() - askedAt < maxAgeMs) return Promise.resolve();
   askedAt = performance.now();
-  asking = fetch('/api/news', { cache: 'no-cache' })
+  asking = apiFetch('/api/news', { cache: 'no-cache' })
     .then((r) => (r.ok ? (r.json() as Promise<{ news?: Announcement[] }>) : null))
     .then((j) => {
       if (!j || !Array.isArray(j.news)) return;

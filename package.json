@@ -11,6 +11,7 @@
     "build": "npm run build -w client",
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck -w client && npm run typecheck -w server",
+    "test": "node tests/protocol-smoke.mjs",
     "tour": "node scripts/tour.mjs"
   },
   "devDependencies": {
