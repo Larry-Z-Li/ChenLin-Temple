@@ -56,5 +56,6 @@ export function loadNote(): string {
   if (slow.length) parts.push(`slowest ${slow.join(', ')}`);
   if (nav) parts.push(`page ${(nav.responseEnd / 1000).toFixed(1)} s`);
   parts.push(`fonts ${document.fonts?.status ?? '?'}`);
+  // (CDN vs origin probe: see config/cdnProbe.ts — also sent as ctx.cdn on /api/bug)
   return parts.join(' · ');
 }

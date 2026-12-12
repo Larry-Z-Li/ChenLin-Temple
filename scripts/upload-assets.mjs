@@ -47,9 +47,22 @@ async function s3(method, key, { query = {}, body = Buffer.alloc(0), headers = {
 const TYPES = { '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.html': 'text/html; charset=utf-8' };
 
 if (process.argv.includes('--cors')) {
-  const xml = Buffer.from('<CORSConfiguration><CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><MaxAgeSeconds>86400</MaxAgeSeconds></CORSRule></CORSConfiguration>');
+  // ExposeHeaders: browser JS can read CF cache status on fetch() probes (client/src/config/cdnProbe.ts).
+  // Timing-Allow-Origin on object responses (for Resource Timing TTFB) needs a Cloudflare Transform Rule on
+  // assets.chenlin9.com — CORS alone does not set that header.
+  const xml = Buffer.from(
+    '<CORSConfiguration><CORSRule>' +
+      '<AllowedOrigin>*</AllowedOrigin>' +
+      '<AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod>' +
+      '<AllowedHeader>*</AllowedHeader>' +
+      '<ExposeHeader>cf-cache-status</ExposeHeader>' +
+      '<ExposeHeader>CF-Cache-Status</ExposeHeader>' +
+      '<ExposeHeader>Age</ExposeHeader>' +
+      '<MaxAgeSeconds>86400</MaxAgeSeconds>' +
+      '</CORSRule></CORSConfiguration>',
+  );
   await s3('PUT', '', { query: { cors: '' }, body: xml, headers: { 'content-md5': createHash('md5').update(xml).digest('base64'), 'content-type': 'application/xml' } });
-  console.log('CORS set: GET/HEAD from any site');
+  console.log('CORS set: GET/HEAD from any site; exposes cf-cache-status (re-run after changing this)');
 }
 
 // what's there already

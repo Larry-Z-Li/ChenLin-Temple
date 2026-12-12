@@ -1303,7 +1303,12 @@ async function bugReport(req: http.IncomingMessage, res: http.ServerResponse) {
   // what the page said of itself (build, server, where, device, crash notes): short strings only
   const ctx: Record<string, string> = {};
   const raw = typeof body.ctx === 'object' && body.ctx ? (body.ctx as Record<string, unknown>) : {};
-  for (const k of Object.keys(raw).slice(0, 24)) if (/^[a-z][a-z0-9]{0,11}$/i.test(k)) ctx[k] = sanitizeText(String(raw[k]), 400);
+  for (const k of Object.keys(raw).slice(0, 24)) {
+    if (k.toLowerCase() !== 'country' && /^[a-z][a-z0-9]{0,11}$/i.test(k)) ctx[k] = sanitizeText(String(raw[k]), 400);
+  }
+  // Best-effort diagnostics only. Cloudflare sends XX for unknown locations and T1 for Tor.
+  const country = req.headers['cf-ipcountry'];
+  if (typeof country === 'string' && /^[a-z]{2}$/i.test(country) && country.toUpperCase() !== 'XX') ctx.country = country.toUpperCase();
   const s = await auth.upgradeSession(req);
   const report: BugReport = { at: Date.now(), text, who: s ? `a:${s.account.id}` : `ip:${hashWho(ip)}`, ctx };
   bugs.push(report);

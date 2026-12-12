@@ -15,6 +15,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
     this.closePath();
   };
 import './config/diag'; // (counting from the first moment: how the loading goes, for a report)
+import { cdnProbeNote, finishCdnBoot, startCdnProbe } from './config/cdnProbe';
 import { notePhase, patchBreadcrumb, reportOomBreadcrumb, startBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { reportZoomRestart } from './config/zoomCrumb';
 import { leavingOnPurpose } from './config/device';
@@ -26,6 +27,7 @@ import { account } from './ui/account';
 import { takeResume } from './ui/resume';
 
 watchScrollFades(); // (a dark fade at the foot of whatever scrolls and has more below)
+startCdnProbe(); // (CDN vs origin timings for /api/bug · docs/MAIN-PAGE-LOAD.md)
 
 const app = document.getElementById('app')!;
 const ui = document.getElementById('ui')!;
@@ -48,8 +50,9 @@ const progress = (p: number) => {
 function bootFailed(e: unknown) {
   console.error('[boot]', e);
   try {
+    finishCdnBoot();
     const text = `[auto] boot: ${e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e)}`.slice(0, 1000);
-    const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent };
+    const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent, cdn: cdnProbeNote() };
     void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }), keepalive: true }).catch(() => {});
   } catch { /* (the note below still shows) */ }
   // (a part of the code that didn't come: a new version put up as it loaded, or the line dropped; once, it loads again by
@@ -97,6 +100,7 @@ game.onHeadcount((present, max) => entry.setFull(present >= max)); // full: the 
 await game.whenShown(navigator.maxTouchPoints > 0 ? 8000 : 4000); // (what the start page shows, all drawn behind the loading screen)
 progress(1);
 notePhase('intro');
+finishCdnBoot();
 setTimeout(() => {
   loader?.classList.add('done'); // the name fades, then the white
   setTimeout(() => loader?.remove(), 2200);
