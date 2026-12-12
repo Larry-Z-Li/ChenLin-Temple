@@ -21,7 +21,7 @@ import { surface } from './surfaces';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { roofTileNormal } from '../core/surfaceDetail';
 import { buildOfferingTable, TABLE_LENGTH } from './offeringTable';
-import { doorPlaque, doorPlaqueHeight } from './doorPlaques';
+import { doorMantra, doorMantraForHall, doorMantraNameKey, doorMantraSrc, doorPlaque, doorPlaqueHeight, doorPlaquesFlankingForHall } from './doorPlaques';
 import { buildStatueSlot } from './statue';
 import { nameBoard } from './signs';
 import { haloPoints, nightGlow } from '../world/nightGlow';
@@ -165,7 +165,11 @@ function turnedContext(ctx: WorldContext, ox: number, oz: number, yaw: number, r
       }),
   };
   const instruments = { push: (i: Instrument) => ctx.instruments.push({ ...i, x: X(i.x, i.z), z: Z(i.x, i.z) }) };
-  return { ...ctx, scene: root as unknown as THREE.Scene, collisions, ground, seats, offeringTables, instruments } as unknown as WorldContext;
+  const interactions = {
+    add: (item: Parameters<WorldContext['interactions']['add']>[0]) =>
+      ctx.interactions.add({ ...item, x: X(item.x, item.z), z: Z(item.x, item.z) }),
+  };
+  return { ...ctx, scene: root as unknown as THREE.Scene, collisions, ground, seats, offeringTables, instruments, interactions } as unknown as WorldContext;
 }
 
 function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, string>, thangkas: ThangkaEntry[]) {
@@ -324,17 +328,45 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       }
   }
 
-  // ---- Door plaques (時輪金剛殿's 十相自在): either side of the door, each centred on the plaster between the door and the
-  // next post, hung over the tie beam with its middle a little above your eyes ----
-  if (def.doorPlaques && !isShrine) {
+  // ---- Flanking door plaques (十相自在 etc.): from assets/plaques/index.json halls.*.flanking — either side of the door ----
+  const flankingId = !isShrine ? doorPlaquesFlankingForHall(def.id) : null;
+  if (flankingId) {
     const nX = Math.max(3, Math.round(width / 3.2)), posts = Array.from({ length: nX + 1 }, (_, i) => hx - hw + (i * width) / nX);
     const near = Math.min(...posts.filter((x) => x > hx + fd / 2 + 0.2)) - hx - 0.13; // (the first post past the door: its near edge)
     const w = Math.min(2.05, near - fd / 2 - 0.3), ph = doorPlaqueHeight(w); // (all but filling the plaster: 15 cm clear each side)
     for (const s of [-1, 1]) {
-      const p = doorPlaque(w);
+      const p = doorPlaque(flankingId, w);
       p.position.set(hx + (s * (fd / 2 + near)) / 2, F + 2.6 - ph / 2, front + T / 2 + 0.085); // (clear of the tie beam's face)
       g.add(p);
     }
+  }
+
+  // ---- 门槛咒牌: doorway mantra from assets/plaques/index.json, inside above every hall door ----
+  if (!isShrine) {
+    // Compact yellow stickers on the small lamp hall; tall banners on ordinary halls
+    const small = !!def.lamps || H < 5.5 || width < 20;
+    const hangMenkan = (doorW: number, z: number, inward: 1 | -1, which: 'frontDoorMantra' | 'backDoorMantra') => {
+      const id = doorMantraForHall(def.id, which);
+      const nameKey = doorMantraNameKey(id);
+      const w = small ? Math.min(doorW * 0.42, 1.7) : Math.min(doorW * 0.52, 2.6);
+      const p = doorMantra(id, w);
+      // 0.7 m above the door lip on tall halls; a little lower in a short lintel band
+      const y = F + doorH + (small ? 0.45 : 0.7);
+      p.position.set(hx, y, z + inward * (T / 2 + 0.03));
+      p.rotation.y = inward > 0 ? 0 : Math.PI; // face into the hall
+      g.add(p);
+      // E to view whole, as with a thangka (stand inside the hall facing the door)
+      ctx.interactions.add({
+        id: `doorway-mantra-${def.id}-${which}`,
+        x: hx,
+        z: z + inward * 1.4,
+        radius: small ? 1.6 : 2.2,
+        prompt: () => ({ text: t('prompt.viewThangka', { name: t(nameKey) }) }),
+        onInteract: () => showThangka(doorMantraSrc(id), t(nameKey)),
+      });
+    };
+    hangMenkan(fd, front, -1, 'frontDoorMantra');
+    if (def.backDoor) hangMenkan(4, back, 1, 'backDoorMantra');
   }
 
   // ---- Roof ----
@@ -479,10 +511,10 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       bowlMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by, bz));
       waterMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by + 0.06, bz));
     }
-    // Hanging canopy (華蓋) centred over the statue's head (one on its own throne, tall, has it right up under the ceiling).
+    // Hanging canopy (華蓋) centred over the statue's head.
     if (!isShrine) {
       const c = buildCanopy();
-      c.position.set(sx, F + H - (ownBase ? 0.25 : 0.9), statueZ);
+      c.position.set(sx, F + H - 0.9, statueZ);
       g.add(c);
     }
     // Name plate, standing on the altar between the statue's plinth and the water bowls (up where it reads over the

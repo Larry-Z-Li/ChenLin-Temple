@@ -1,0 +1,12 @@
+---
+description: Never git push unless the user explicitly asks
+alwaysApply: true
+---
+
+# No push until asked
+
+Do **not** run `git push` (or otherwise publish commits to a remote) unless the user explicitly asks to push, deploy, or update a remote PR/branch.
+
+- Local commits are fine when the user asks to commit.
+- Opening/updating a PR that requires a push still needs an explicit push request first.
+- “Deploy when quiet” / merge scripts are fine when asked; that is not a blanket OK to push later commits.

@@ -1,7 +1,7 @@
 // Wait until chenlin9.com has nobody present, then merge a PR (so a Render deploy
 // doesn't land on people who are mid-visit).
 //
-//   node scripts/merge-when-quiet.mjs [pr] [everyMin=15] [statusUrl]
+//   node scripts/merge-when-quiet.mjs [pr] [everyMin=5] [statusUrl]
 //
 // Defaults: open PR on this branch if you pass none, else require a PR number;
 // status from https://www.chenlin9.com/api/status. Exits 0 after a successful
@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process';
 
 const prArg = process.argv[2];
-const everyMin = Math.max(1, Number(process.argv[3] ?? 15) || 15);
+const everyMin = Math.max(1, Number(process.argv[3] ?? 5) || 5);
 const statusUrl = process.argv[4] ?? 'https://www.chenlin9.com/api/status';
 const everyMs = everyMin * 60_000;
 
@@ -23,7 +23,7 @@ function resolvePr() {
   } catch {
     /* no PR for this branch */
   }
-  console.error('Usage: node scripts/merge-when-quiet.mjs <pr> [everyMin=15] [statusUrl]');
+  console.error('Usage: node scripts/merge-when-quiet.mjs <pr> [everyMin=5] [statusUrl]');
   process.exit(1);
 }
 

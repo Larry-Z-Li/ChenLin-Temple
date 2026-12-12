@@ -5,6 +5,7 @@
  * ?cam=x,y,z,tx,ty,tz for an eye and its target placed from the table
  * Deity name buttons open the cultivation-scoped 梵唄 list for that statue.
  * A 經文 button opens the sutra shelf (same SutraReader as the game).
+ * 觀看… dropdown opens hung thangkas / doorway mantras full-screen (same as E in-game).
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -19,16 +20,24 @@ import { updateStatueDetail } from '../buildings/statue';
 import { updateThangkas } from '../buildings/thangka';
 import { DEITIES } from '../config/deities';
 import { HALLS } from '../config/layout';
-import { loadModelMap, loadThangkas } from '../content/manifest';
+import { assetUrl, loadDoorMantras, loadModelMap, loadThangkas } from '../content/manifest';
+import {
+  doorMantraForHall,
+  doorMantraNameKey,
+  doorMantraSrc,
+  doorPlaquesFlankingForHall,
+  setDoorMantraCatalog,
+} from '../buildings/doorPlaques';
 import type { WorldContext } from '../core/context';
 import { CollisionWorld } from '../core/collisions';
 import { Ground } from '../core/ground';
 import { InteractionSystem } from '../core/interaction';
 import { initModelLoading } from '../core/modelLoader';
-import { DEFAULT_LOCALE, getLocale, LOCALES, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
+import { DEFAULT_LOCALE, getLocale, localized, LOCALES, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import type { LocalPlayer } from '../player/localPlayer';
 import type { Hud } from '../ui/hud';
+import { closeThangka, showThangka, thangkaShown } from '../ui/thangkaView';
 import '../styles.css';
 import { FLOWERS, MAX_FLOWERS_PER_HALL } from '../../../shared/protocol';
 import { vaseBouquets } from '../world/flowerBeds';
@@ -79,7 +88,8 @@ const ctx: WorldContext = {
   detailMeshes: [],
 };
 
-const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
+const [models, thangkas, doorMantras] = await Promise.all([loadModelMap(), loadThangkas(), loadDoorMantras()]);
+setDoorMantraCatalog(doorMantras);
 buildHall(ctx, def, models, thangkas);
 // ?flowers=N: the table's vases with N flowers in them, filled as the game fills them (?flowers=240: a full table)
 const flowerCount = Math.min(MAX_FLOWERS_PER_HALL, Number(params.get('flowers')) || 0), vases = ctx.offeringTables[0]?.vases;
@@ -95,6 +105,7 @@ if (def.kind === 'hall') {
 const altarBtn = document.getElementById('altar') as HTMLButtonElement;
 const doorBtn = document.getElementById('door') as HTMLButtonElement;
 const nightBtn = document.getElementById('night') as HTMLButtonElement;
+const viewArtSel = document.getElementById('viewArt') as HTMLSelectElement;
 const langSel = document.getElementById('lang') as HTMLSelectElement;
 const chantsEl = document.getElementById('chants') as HTMLElement;
 const hallsEl = document.getElementById('halls') as HTMLElement;
@@ -105,6 +116,12 @@ const chantPanel = new ChantPanel(uiEl, chants);
 const sutra = new SutraReader(uiEl);
 void chants.init();
 addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' && e.code !== 'KeyE') return;
+  if (thangkaShown()) {
+    e.preventDefault();
+    closeThangka();
+    return;
+  }
   if (e.code !== 'Escape') return;
   if (sutra.isOpen) {
     e.preventDefault();
@@ -131,6 +148,51 @@ const hrefFor = (id: string) => {
   return `?${q}`;
 };
 
+/** Options for the 觀看 dropdown: this hall's hung thangkas + doorway / flanking plaques. */
+type ViewArtItem = { value: string; label: string; src: string; title: string };
+
+const hallViewArt = (): ViewArtItem[] => {
+  const items: ViewArtItem[] = [];
+  const hung = thangkas
+    .filter((e) => e.hall === def.id && e.slot != null)
+    .sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+  for (const e of hung) {
+    const title = localized(e.title) || t('prompt.thangka');
+    items.push({
+      value: `thangka:${e.slot}:${e.file}`,
+      label: `${t('prompt.thangka')} · ${title}`,
+      src: assetUrl('thangkas', e.file),
+      title,
+    });
+  }
+  const doors: ('frontDoorMantra' | 'backDoorMantra')[] = ['frontDoorMantra'];
+  if (def.backDoor) doors.push('backDoorMantra');
+  for (const which of doors) {
+    const id = doorMantraForHall(def.id, which);
+    const title = t(doorMantraNameKey(id));
+    const doorLabel = which === 'backDoorMantra'
+      ? (getLocale().startsWith('zh') ? '後門' : 'Back door')
+      : (getLocale().startsWith('zh') ? '前門' : 'Front door');
+    items.push({
+      value: `mantra:${which}:${id}`,
+      label: `${doorLabel} · ${title}`,
+      src: doorMantraSrc(id),
+      title,
+    });
+  }
+  const flanking = doorPlaquesFlankingForHall(def.id);
+  if (flanking) {
+    const title = t(doorMantraNameKey(flanking));
+    items.push({
+      value: `flanking:${flanking}`,
+      label: `${getLocale().startsWith('zh') ? '門旁' : 'Beside door'} · ${title}`,
+      src: doorMantraSrc(flanking),
+      title,
+    });
+  }
+  return items;
+};
+
 const paintChrome = () => {
   const zh = getLocale().startsWith('zh');
   document.title = `${t(def.nameKey as I18nKey)} · ${def.id}`;
@@ -138,6 +200,20 @@ const paintChrome = () => {
   doorBtn.textContent = zh ? '門口' : 'Door';
   nightBtn.textContent = night ? (zh ? '日' : 'Day') : (zh ? '夜' : 'Night');
   langSel.value = getLocale();
+  const art = hallViewArt();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = zh ? '觀看…' : 'View…';
+  viewArtSel.replaceChildren(
+    placeholder,
+    ...art.map((item) => {
+      const o = document.createElement('option');
+      o.value = item.value;
+      o.textContent = item.label;
+      return o;
+    }),
+  );
+  viewArtSel.hidden = art.length === 0;
   // Second row: 經文 + 「梵唄 · 聖號」 (deity-scoped chant list, same as cultivation).
   const sutraBtn = document.createElement('button');
   sutraBtn.type = 'button';
@@ -160,6 +236,7 @@ const paintChrome = () => {
       };
       return b;
     }),
+    viewArtSel,
   );
   hallsEl.replaceChildren(
     ...HALLS.filter((h) => h.kind === 'hall').map((h) => {
@@ -210,6 +287,14 @@ if (cv?.length === 6 && tb) {
 
 altarBtn.onclick = lookAltar;
 doorBtn.onclick = lookDoor;
+viewArtSel.onchange = () => {
+  const item = hallViewArt().find((a) => a.value === viewArtSel.value);
+  viewArtSel.value = '';
+  if (!item) return;
+  if (sutra.isOpen) void sutra.show(false);
+  if (chantPanel.isOpen) chantPanel.show(false);
+  showThangka(item.src, item.title);
+};
 nightBtn.onclick = () => {
   night = !night;
   paintChrome();

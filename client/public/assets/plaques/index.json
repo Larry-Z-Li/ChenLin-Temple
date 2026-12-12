@@ -1,0 +1,56 @@
+{
+  "default": "zhoupai",
+  "variants": {
+    "zhoupai": {
+      "file": "doorway-mantra-zhoupai.webp",
+      "aspect": 3.225,
+      "nameKey": "plaque.doorwayMantra",
+      "note": "Red banner with stupas + English (Padma Ushnisha); hung inside above the door"
+    },
+    "captions": {
+      "file": "doorway-mantra-padma-captions.webp",
+      "aspect": 3.256,
+      "nameKey": "plaque.doorwayMantraCaptions",
+      "note": "Red banner with captions (Padma Ushnisha, alternate); hung inside above the door"
+    },
+    "lantsa": {
+      "file": "doorway-mantra-lantsa.webp",
+      "aspect": 3.225,
+      "nameKey": "plaque.doorwayMantraLantsa",
+      "note": "Black-on-white Lantsa + Tibetan; hung inside above the door"
+    },
+    "vajra": {
+      "file": "doorway-mantra-vajra.webp",
+      "aspect": 5.0,
+      "nameKey": "plaque.doorwayMantraVajra",
+      "note": "Compact yellow sticker with vajra seals (small halls); hung inside above the door"
+    },
+    "dharmachakra": {
+      "file": "doorway-mantra-dharmachakra.webp",
+      "aspect": 5.0,
+      "nameKey": "plaque.doorwayMantraDharmachakra",
+      "note": "Compact yellow sticker with dharmachakra + lotus (small halls); hung inside above the door"
+    },
+    "kalachakra": {
+      "file": "kalachakra-symbol.webp",
+      "aspect": 0.857,
+      "nameKey": "plaque.kalachakra",
+      "hang": "flanking",
+      "note": "十相自在 / Namchu Wangden monogram; shaped plaques either side of the front door"
+    }
+  },
+  "halls": {
+    "guanyin": { "frontDoorMantra": "zhoupai" },
+    "yangsheng": { "frontDoorMantra": "captions" },
+    "caishen": { "frontDoorMantra": "lantsa" },
+    "zangmi": { "frontDoorMantra": "lantsa" },
+    "dongmi": { "frontDoorMantra": "captions" },
+    "dizang": { "frontDoorMantra": "zhoupai" },
+    "wenshu": { "frontDoorMantra": "lantsa" },
+    "xukongzang": { "frontDoorMantra": "captions" },
+    "chengjiu": { "frontDoorMantra": "zhoupai" },
+    "baosheng": { "frontDoorMantra": "captions" },
+    "shilun": { "frontDoorMantra": "lantsa", "flanking": "kalachakra" },
+    "qiandeng": { "frontDoorMantra": "vajra", "backDoorMantra": "dharmachakra" }
+  }
+}

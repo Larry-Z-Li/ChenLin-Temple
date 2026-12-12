@@ -58,7 +58,8 @@ import { notePhase, patchBreadcrumb, writeBreadcrumb } from './config/breadcrumb
 import { zoomReloadReason } from './config/zoomCrumb';
 import { dropChosenHigh, fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, settings, takeHighDropped } from './config/settings';
 import { gentleStart, leavingOnPurpose, markCrashed, markGentle, phoneTier } from './config/device';
-import { loadModelMap, loadThangkas } from './content/manifest';
+import { loadDoorMantras, loadModelMap, loadThangkas } from './content/manifest';
+import { setDoorMantraCatalog } from './buildings/doorPlaques';
 import { buildModelGallery } from './world/modelGallery';
 import { buildCourtLights } from './world/courtLights';
 import { buildFlagRing } from './world/flagRing';
@@ -226,7 +227,8 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   }
   const terrainRoots = ((before) => (buildTerrain(scene), scene.children.filter((c) => !before.has(c))))(new Set(scene.children)); // (the ground: still, for core/interiorCull.ts assignOutside)
   const skirt = buildTerrainSkirt(scene); // beyond the world's edge, for the flight in only (hidden once landed)
-  const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
+  const [models, thangkas, doorMantras] = await Promise.all([loadModelMap(), loadThangkas(), loadDoorMantras()]);
+  setDoorMantraCatalog(doorMantras);
   // Builders whose output never moves (apart from parts flagged userData.dynamic): merged into big meshes later.
   const staticRoots: THREE.Object3D[] = [];
   const staticBuild = <T>(fn: () => T): T => {

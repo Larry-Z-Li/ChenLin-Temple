@@ -83,9 +83,6 @@ export interface HallDef {
   facing?: 'south' | 'north' | 'east' | 'west';
   /** A hall of nothing but stepped terraces of butter-lamp chalices (光明燈): no deity, altar, cushions or thangkas. */
   lamps?: boolean;
-  /** A picture on a plaque of its own shape on the front wall either side of the door (時輪金剛殿: the 十相自在 symbol;
-   * buildings/doorPlaques.ts). Its prayer wheels stand a little further out than other halls', just clear of the plaques. */
-  doorPlaques?: 'kalachakra';
   /** One painting over the whole ceiling (its file in assets/ceilings): as deep as the hall, in its middle, the rest red
    * (時輪金剛殿: the Kālacakra mandala). Halls with a raised bay (roofTiers 2) keep their coffers. */
   ceiling?: string;
@@ -151,8 +148,9 @@ export const HALLS: HallDef[] = [
   // 時輪金剛殿: north-west, behind 觀音殿, where the brook ran before it was brought round the north-west (asked, at world
   // (-68.6, -105.4), facing south): 觀音殿 again, its size and all; 時輪金剛 on the floor where the altar would be, on his own lotus.
   // Its front in line with Chengjiu's (asked: it stood 9.4 m further south, at z −105.4)
-  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
-  // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
+  // (flanking 十相自在 plaques: assets/plaques/index.json halls.shilun.flanking)
+  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
+  // 千燈殿: small walk-through (door mantra stickers: assets/plaques/index.json)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
     deities: [], frontDoor: true, backDoor: true, seats: 0, thangkas: 0, roofTiers: 1, lamps: true,
@@ -628,7 +626,9 @@ const FALLS_CROSSING = (() => { const [x, z] = streamMap([-163, -9]); return { x
 /** Beside a hall's steps (k −1 on the visitor's left, 1 the right; `back`: its back steps). */
 /** How far out to the side of the middle a hall's front prayer wheels stand: beside its steps, or with plaques by its door
  * a bay further out, in the middle of the next gap between its porch columns (8.4 on a 30 m hall). */
-const wheelLat = (h: HallDef) => (h.doorPlaques ? 6.4 : (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2); // (時輪殿's just clear of its plaques, seen from the front)
+/** Halls with flanking door plaques in assets/plaques/index.json — wheels sit a bay further out (keep in sync with `halls.*.flanking`). */
+const FLANKING_PLAQUE_HALLS = new Set(['shilun']);
+const wheelLat = (h: HallDef) => (FLANKING_PLAQUE_HALLS.has(h.id) ? 6.4 : (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2);
 const stairSpot = (h: HallDef, k: -1 | 1, back = false): [number, number] => {
   const yaw = hallYaw(h), c = Math.cos(yaw), s = Math.sin(yaw);
   const lz = (h.depth / 2 + 1.6 + 1.2) * (back ? -1 : 1), half = back ? 5 / 2 + 1.2 : wheelLat(h);
@@ -1004,10 +1004,9 @@ export function inFallsGarden(x: number, z: number, margin = 0) {
   return lz > 9 - margin && Math.hypot((lx + 4) / (44 + margin), (lz - 30) / (30 + margin)) < 1;
 }
 export const PICNIC_TABLES = [
-  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t.x === -52 && t.z === 80 ? { ...t, x: -45.9, z: 86.7 } : t.x === 52 && t.z === 80 ? { ...t, x: 47.8, z: 85.4 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board; the south-west one up the bank, 2026-12-07; the south-east one likewise, 2026-12-11)
+  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t.x === -52 && t.z === 80 ? { ...t, x: -45.9, z: 86.7 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board; the south-west one up the bank, 2026-12-07)
     (t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2) && !inFallsGarden(t.x, t.z)),
   (() => { const t = FALLS_GARDEN.table, [x, z] = caveFallsAt(t.lx, t.lz); return { x, z, yaw: t.yaw + CAVE_FALLS.yaw }; })(), // (the falls garden's: the one its pond displaced, set down again)
-  { x: 159.7, z: -6.7, yaw: 0 }, // (added where asked, 2026-12-11)
 ];
 
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */

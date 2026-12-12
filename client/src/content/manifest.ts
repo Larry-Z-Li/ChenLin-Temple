@@ -188,3 +188,26 @@ export const loadAmbient = () => getJson<{ items: AudioEntry[] }>(`${BASE}/ambie
 export const loadThangkas = () => getJson<{ items: ThangkaEntry[] }>(`${BASE}/thangkas/index.json`, { items: [] }).then((m) => m.items ?? []);
 /** deity id → .glb file in /assets/models/ */
 export const loadModelMap = () => getJson<Record<string, string>>(`${BASE}/models/index.json`, {});
+
+/** One plaque / doorway-mantra variant under /assets/plaques/. */
+export interface DoorMantraVariant {
+  file: string;
+  /** Width ÷ height of the picture. */
+  aspect: number;
+  /** i18n key for the E prompt / full-screen title. */
+  nameKey: string;
+  /**
+   * Where it hangs: omit / `lintel` = flat banner inside above the door;
+   * `flanking` = shaped plaques either side of the front door (十相自在).
+   */
+  hang?: 'lintel' | 'flanking';
+  note?: string;
+}
+/** /assets/plaques/index.json: variants + which hall door gets which. */
+export interface DoorMantraCatalog {
+  default: string;
+  variants: Record<string, DoorMantraVariant>;
+  halls: Record<string, { frontDoorMantra?: string; backDoorMantra?: string; flanking?: string }>;
+}
+export const loadDoorMantras = () =>
+  getJson<DoorMantraCatalog>(`${BASE}/plaques/index.json`, { default: 'zhoupai', variants: {}, halls: {} });
