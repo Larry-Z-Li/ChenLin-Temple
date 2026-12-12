@@ -191,8 +191,7 @@
         "ko": "아촉불 만다라",
         "vi": "Mạn-đà-la Phật A Súc",
         "th": "มณฑลพระอักโษภยพุทธะ"
-      },
-      "slot": 5
+      }
     },
     {
       "file": "bhaisajyaguru.webp",
@@ -206,7 +205,7 @@
         "vi": "Phật Dược Sư",
         "th": "พระไภษัชยคุรุพุทธเจ้า"
       },
-      "slot": 3
+      "slot": 9
     },
     {
       "file": "amitayus-assembly.webp",
@@ -219,8 +218,7 @@
         "ko": "무량수불 성중",
         "vi": "Phật Vô Lượng Thọ cùng thánh chúng",
         "th": "พระอมิตายุสกับหมู่เทพ"
-      },
-      "slot": 4
+      }
     },
     {
       "file": "bhaisajyaguru-blue-ground.webp",
@@ -259,8 +257,7 @@
         "ko": "약사여래와 일광·월광보살",
         "vi": "Phật Dược Sư cùng Bồ Tát Nhật Quang và Nguyệt Quang",
         "th": "พระไภษัชยคุรุพุทธเจ้ากับพระสุริยประภาและพระจันทรประภาโพธิสัตว์"
-      },
-      "slot": 9
+      }
     },
     {
       "file": "bhaisajyaguru-red-peony.webp",
@@ -286,8 +283,7 @@
         "ko": "약초 만다라",
         "vi": "Mạn-đà-la dược thảo",
         "th": "มณฑลสมุนไพร"
-      },
-      "slot": 8
+      }
     },
     {
       "file": "bhaisajyaguru-eight.webp",
@@ -314,8 +310,7 @@
         "ko": "금강연화 만다라",
         "vi": "Mạn-đà-la Kim Cương Liên Hoa",
         "th": "มณฑลวัชรปทุม"
-      },
-      "slot": 10
+      }
     },
     {
       "file": "vajradhatu-mandala.webp",
@@ -1306,8 +1301,7 @@
         "ko": "대일여래",
         "vi": "Đại Nhật Như Lai",
         "th": "พระไวโรจนพุทธเจ้า"
-      },
-      "slot": 7
+      }
     },
     {
       "file": "vairocana-floral.webp",
@@ -1321,7 +1315,7 @@
         "vi": "Đại Nhật Như Lai (mẫu đơn)",
         "th": "พระไวโรจนพุทธเจ้า (ดอกโบตั๋น)"
       },
-      "slot": 6
+      "slot": 10
     },
     {
       "file": "vairocana-assembly.webp",
@@ -2447,6 +2441,131 @@
         "th": "คุหยสมาช"
       },
       "slot": 7
+    },
+    {
+      "file": "akshobhya-five-buddhas.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Akṣobhya with the Five Wisdom Buddhas (sand ground)",
+        "zh-Hant": "阿閦佛與五方佛（沙色底）",
+        "zh-Hans": "阿閦佛与五方佛（沙色底）",
+        "ja": "阿閦如来と五智如来（砂地）",
+        "ko": "아촉불과 오방불 (모래색 바탕)",
+        "vi": "Phật A Súc cùng Ngũ Phương Phật (nền cát)",
+        "th": "พระอักโษภยพุทธะกับพระธยานิพุทธะห้าพระองค์ (พื้นสีทราย)"
+      }
+    },
+    {
+      "file": "shingon-yixing.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Yixing (Shingon patriarch)",
+        "zh-Hant": "一行",
+        "zh-Hans": "一行",
+        "ja": "一行",
+        "ko": "일행",
+        "vi": "Nhất Hành (Tổ Chân Ngôn)",
+        "th": "พระอี้ซิง"
+      },
+      "slot": 12
+    },
+    {
+      "file": "shingon-amoghavajra.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Amoghavajra (Shingon patriarch)",
+        "zh-Hant": "不空三藏",
+        "zh-Hans": "不空三藏",
+        "ja": "不空三蔵",
+        "ko": "불공삼장",
+        "vi": "Bất Không Tam Tạng",
+        "th": "พระอโมฆวัชระ"
+      },
+      "slot": 8
+    },
+    {
+      "file": "shingon-subhakarasimha.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Śubhākarasiṃha (Shingon patriarch)",
+        "zh-Hant": "善無畏三藏",
+        "zh-Hans": "善无畏三藏",
+        "ja": "善無畏三蔵",
+        "ko": "선무외삼장",
+        "vi": "Thiện Vô Úy Tam Tạng",
+        "th": "พระศุภกรสิงห์"
+      },
+      "slot": 5
+    },
+    {
+      "file": "shingon-kukai.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Kūkai, Kōbō Daishi (Shingon patriarch)",
+        "zh-Hant": "弘法大師（空海）",
+        "zh-Hans": "弘法大师（空海）",
+        "ja": "弘法大師（空海）",
+        "ko": "홍법대사 (구카이)",
+        "vi": "Hoằng Pháp Đại Sư (Không Hải)",
+        "th": "พระคูไค (โกโบ ไดชิ)"
+      },
+      "slot": 6
+    },
+    {
+      "file": "shingon-huiguo.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Huiguo (Shingon patriarch)",
+        "zh-Hant": "惠果阿闍梨",
+        "zh-Hans": "惠果阿阇梨",
+        "ja": "恵果阿闍梨",
+        "ko": "혜과 아사리",
+        "vi": "Huệ Quả A-xà-lê",
+        "th": "พระฮุ่ยกว่อ"
+      },
+      "slot": 7
+    },
+    {
+      "file": "shingon-vajrabodhi.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Vajrabodhi (Shingon patriarch)",
+        "zh-Hant": "金剛智三藏",
+        "zh-Hans": "金刚智三藏",
+        "ja": "金剛智三蔵",
+        "ko": "금강지삼장",
+        "vi": "Kim Cương Trí Tam Tạng",
+        "th": "พระวัชรโพธิ"
+      },
+      "slot": 11
+    },
+    {
+      "file": "shingon-nagabodhi.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Nāgabodhi (Shingon patriarch)",
+        "zh-Hant": "龍智阿闍梨",
+        "zh-Hans": "龙智阿阇梨",
+        "ja": "龍智阿闍梨",
+        "ko": "용지 아사리",
+        "vi": "Long Trí A-xà-lê",
+        "th": "พระนาคโพธิ"
+      },
+      "slot": 4
+    },
+    {
+      "file": "shingon-nagarjuna.webp",
+      "hall": "dongmi",
+      "title": {
+        "en": "Nāgārjuna (Shingon patriarch)",
+        "zh-Hant": "龍猛菩薩",
+        "zh-Hans": "龙猛菩萨",
+        "ja": "龍猛菩薩",
+        "ko": "용맹보살",
+        "vi": "Long Thọ Bồ Tát",
+        "th": "พระนาคารชุน"
+      },
+      "slot": 3
     }
   ]
 }

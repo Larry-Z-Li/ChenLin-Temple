@@ -138,7 +138,7 @@ export const HALLS: HallDef[] = [
   resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
   resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
   resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'vajrapani']), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 金剛手菩薩 on the right (as you face them; 大勢至菩薩 stood there from 30 Nov to 6 Dec)
-  resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya']), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
+  resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya'], { thangkas: 4 }), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
   resized(gateHall('dizang', -39.5, 45, ['ksitigarbha']), 30, 21), // 地藏殿 SW · 地藏王菩薩
   resized(gateHall('wenshu', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
   resized(gateHall('xukongzang', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
