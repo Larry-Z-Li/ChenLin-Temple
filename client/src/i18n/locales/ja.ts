@@ -192,6 +192,7 @@ const ja: Record<I18nKey, string> = {
   'plaque.menkanLantsa': 'ランツァの戸口真言',
   'plaque.menkanVajra': 'ヴァジュラの戸口真言',
   'plaque.menkanDharmachakra': '法輪の戸口真言',
+  'plaque.kalachakra': '十相自在',
   'prompt.qimenDoor': '仏家奇門オーディオブック · {char} →',
   'prompt.feedDeer': '鹿に{fruit}をあげる',
   'prompt.deerWantsApple': '鹿は果物がほしそうです（果樹園で摘めます）',

@@ -192,6 +192,7 @@ const zhHans: Record<I18nKey, string> = {
   'plaque.menkanLantsa': '兰札体门槛咒',
   'plaque.menkanVajra': '金刚门槛咒',
   'plaque.menkanDharmachakra': '法轮门槛咒',
+  'plaque.kalachakra': '十相自在',
   'prompt.qimenDoor': '佛家奇门有声书 · {char} →',
   'prompt.feedDeer': '喂小鹿吃{fruit}',
   'prompt.deerWantsApple': '小鹿想吃水果（可到果园摘）',

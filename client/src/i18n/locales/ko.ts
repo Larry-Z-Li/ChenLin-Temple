@@ -192,6 +192,7 @@ const ko: Record<I18nKey, string> = {
   'plaque.menkanLantsa': '란차 문턱 진언',
   'plaque.menkanVajra': '금강 문턱 진언',
   'plaque.menkanDharmachakra': '법륜 문턱 진언',
+  'plaque.kalachakra': '십상자재',
   'prompt.qimenDoor': '불가기문 오디오북 · {char} →',
   'prompt.feedDeer': '사슴에게 먹이 주기 ({fruit})',
   'prompt.deerWantsApple': '사슴이 과일을 좋아합니다 (과수원에서 따 오세요)',

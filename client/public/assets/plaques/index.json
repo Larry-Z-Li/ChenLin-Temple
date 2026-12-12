@@ -5,31 +5,38 @@
       "file": "menkan-zhoupai.webp",
       "aspect": 3.225,
       "nameKey": "plaque.menkan",
-      "note": "Red banner with stupas + English (Padma Ushnisha)"
+      "note": "Red banner with stupas + English (Padma Ushnisha); hung inside above the door"
     },
     "captions": {
       "file": "menkan-padma-captions.webp",
       "aspect": 3.256,
       "nameKey": "plaque.menkanCaptions",
-      "note": "Red banner with captions (Padma Ushnisha, alternate)"
+      "note": "Red banner with captions (Padma Ushnisha, alternate); hung inside above the door"
     },
     "lantsa": {
       "file": "menkan-lantsa.webp",
       "aspect": 3.225,
       "nameKey": "plaque.menkanLantsa",
-      "note": "Black-on-white Lantsa + Tibetan"
+      "note": "Black-on-white Lantsa + Tibetan; hung inside above the door"
     },
     "vajra": {
       "file": "menkan-vajra.webp",
       "aspect": 5.0,
       "nameKey": "plaque.menkanVajra",
-      "note": "Compact yellow sticker with vajra seals (small halls)"
+      "note": "Compact yellow sticker with vajra seals (small halls); hung inside above the door"
     },
     "dharmachakra": {
       "file": "menkan-dharmachakra.webp",
       "aspect": 5.0,
       "nameKey": "plaque.menkanDharmachakra",
-      "note": "Compact yellow sticker with dharmachakra + lotus (small halls)"
+      "note": "Compact yellow sticker with dharmachakra + lotus (small halls); hung inside above the door"
+    },
+    "kalachakra": {
+      "file": "kalachakra-symbol.webp",
+      "aspect": 0.857,
+      "nameKey": "plaque.kalachakra",
+      "hang": "flanking",
+      "note": "十相自在 / Namchu Wangden monogram; shaped plaques either side of the front door"
     }
   },
   "halls": {
@@ -43,7 +50,7 @@
     "xukongzang": { "front": "captions" },
     "chengjiu": { "front": "zhoupai" },
     "baosheng": { "front": "captions" },
-    "shilun": { "front": "lantsa" },
+    "shilun": { "front": "lantsa", "flanking": "kalachakra" },
     "qiandeng": { "front": "vajra", "back": "dharmachakra" }
   }
 }

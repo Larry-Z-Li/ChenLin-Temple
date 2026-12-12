@@ -189,20 +189,25 @@ export const loadThangkas = () => getJson<{ items: ThangkaEntry[] }>(`${BASE}/th
 /** deity id → .glb file in /assets/models/ */
 export const loadModelMap = () => getJson<Record<string, string>>(`${BASE}/models/index.json`, {});
 
-/** One doorway-dharani / 门槛咒牌 variant under /assets/plaques/. */
+/** One plaque / doorway-dharani variant under /assets/plaques/. */
 export interface DoorMantraVariant {
   file: string;
   /** Width ÷ height of the picture. */
   aspect: number;
   /** i18n key for the E prompt / full-screen title. */
   nameKey: string;
+  /**
+   * Where it hangs: omit / `lintel` = flat banner inside above the door;
+   * `flanking` = shaped plaques either side of the front door (十相自在).
+   */
+  hang?: 'lintel' | 'flanking';
   note?: string;
 }
 /** /assets/plaques/index.json: variants + which hall door gets which. */
 export interface DoorMantraCatalog {
   default: string;
   variants: Record<string, DoorMantraVariant>;
-  halls: Record<string, { front?: string; back?: string }>;
+  halls: Record<string, { front?: string; back?: string; flanking?: string }>;
 }
 export const loadDoorMantras = () =>
   getJson<DoorMantraCatalog>(`${BASE}/plaques/index.json`, { default: 'zhoupai', variants: {}, halls: {} });

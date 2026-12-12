@@ -192,6 +192,7 @@ const vi: Record<I18nKey, string> = {
   'plaque.menkanLantsa': 'chú cửa Lantsa',
   'plaque.menkanVajra': 'chú cửa kim cương',
   'plaque.menkanDharmachakra': 'chú cửa pháp luân',
+  'plaque.kalachakra': 'Thập Tướng Tự Tại',
   'prompt.qimenDoor': "Sách nói Phật Gia Kỳ Môn · {char} →",
   'prompt.feedDeer': "Cho hươu ăn ({fruit})",
   'prompt.deerWantsApple': "Hươu rất thích ăn quả (hãy hái ở vườn cây ăn quả)",

@@ -21,7 +21,7 @@ import { surface } from './surfaces';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { roofTileNormal } from '../core/surfaceDetail';
 import { buildOfferingTable, TABLE_LENGTH } from './offeringTable';
-import { doorMantra, doorMantraForHall, doorMantraNameKey, doorMantraSrc, doorPlaque, doorPlaqueHeight } from './doorPlaques';
+import { doorMantra, doorMantraForHall, doorMantraNameKey, doorMantraSrc, doorPlaque, doorPlaqueHeight, doorPlaquesFlankingForHall } from './doorPlaques';
 import { buildStatueSlot } from './statue';
 import { nameBoard } from './signs';
 import { haloPoints, nightGlow } from '../world/nightGlow';
@@ -328,14 +328,14 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       }
   }
 
-  // ---- Door plaques (時輪金剛殿's 十相自在): either side of the door, each centred on the plaster between the door and the
-  // next post, hung over the tie beam with its middle a little above your eyes ----
-  if (def.doorPlaques && !isShrine) {
+  // ---- Flanking door plaques (十相自在 etc.): from assets/plaques/index.json halls.*.flanking — either side of the door ----
+  const flankingId = !isShrine ? doorPlaquesFlankingForHall(def.id) : null;
+  if (flankingId) {
     const nX = Math.max(3, Math.round(width / 3.2)), posts = Array.from({ length: nX + 1 }, (_, i) => hx - hw + (i * width) / nX);
     const near = Math.min(...posts.filter((x) => x > hx + fd / 2 + 0.2)) - hx - 0.13; // (the first post past the door: its near edge)
     const w = Math.min(2.05, near - fd / 2 - 0.3), ph = doorPlaqueHeight(w); // (all but filling the plaster: 15 cm clear each side)
     for (const s of [-1, 1]) {
-      const p = doorPlaque(w);
+      const p = doorPlaque(flankingId, w);
       p.position.set(hx + (s * (fd / 2 + near)) / 2, F + 2.6 - ph / 2, front + T / 2 + 0.085); // (clear of the tie beam's face)
       g.add(p);
     }

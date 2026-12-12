@@ -5,13 +5,11 @@ import type { I18nKey } from '../i18n/locales/en';
 import { mat } from './materials';
 
 /**
- * 時輪金剛殿's door plaques: the 十相自在 (the Kālacakra monogram, from /assets/plaques/kalachakra-symbol.jpg, cut out of
- * its photo) on a plaque of the picture's own shape, either side of the front door (hall.ts).
- *
- * Also 门槛咒牌 / doorway dharanis: hung inside above hall doors (hall.ts). Variants and hall assignments live in
- * /assets/plaques/index.json (loaded via setDoorMantraCatalog before the halls are built).
+ * Door plaques from /assets/plaques/index.json (setDoorMantraCatalog before halls are built):
+ * - lintel 门槛咒牌: flat banners inside above hall doors (hall.ts)
+ * - flanking 十相自在: shaped cutouts either side of the front door (時輪金剛殿)
  */
-const ASPECT = 498 / 581; // (the picture's width over its height)
+const ASPECT = 498 / 581; // (kalachakra-symbol.webp width / height; outline drawn in that square)
 /** The photo's bottom rows are the plaque's lit lower edge, not its face: the outline stops this far up (of its height). */
 const FOOT = 0.03;
 /** The plaque's right half, top to foot (FOOT), in pairs: across from its middle (0 to 0.5 of its width), up from its foot (0 to 1 of its height). */
@@ -35,35 +33,6 @@ const HALF = [
   0.0345, 0.351, 0.03,
 ];
 
-let picture: THREE.Texture | null = null;
-const pictureTexture = () => {
-  if (picture) return picture;
-  const img = new Image(), tex = (picture = new THREE.Texture(img));
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  img.crossOrigin = 'anonymous';
-  img.onload = () => (tex.needsUpdate = true);
-  img.onerror = () => { const own = ownServerUrl(img.src); if (own && img.src !== own) img.src = own; }; // (CDN failed: our own server)
-  img.src = assetUrl('plaques', 'kalachakra-symbol.jpg');
-  return tex;
-};
-
-/** One plaque `w` wide (its height from the picture), `depth` thick: its back on z = 0, its foot's middle at x = y = 0. */
-export function doorPlaque(w: number, depth = 0.05): THREE.Mesh {
-  const shape = new THREE.Shape(), n = HALF.length / 2;
-  // (drawn in the picture's own 0–1 square, so the extrusion's face takes those as its texture coordinates; then sized)
-  for (let i = 0; i < n; i++) i ? shape.lineTo(0.5 + HALF[2 * i], HALF[2 * i + 1]) : shape.moveTo(0.5 + HALF[0], HALF[1]);
-  for (let i = n - 1; i > 0; i--) shape.lineTo(0.5 - HALF[2 * i], HALF[2 * i + 1]);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
-  geo.scale(w, w / ASPECT, 1).translate(-w / 2, (-FOOT * w) / ASPECT, 0); // (its foot on y = 0)
-  geo.computeVertexNormals();
-  const face = new THREE.MeshStandardMaterial({ map: pictureTexture(), roughness: 0.5 });
-  const edge = mat(0x4a2216, { roughness: 0.6 }); // (the wood of its border, round its edge)
-  return new THREE.Mesh(geo, [face, edge]);
-}
-/** Its height for a given width. */
-export const doorPlaqueHeight = (w: number) => (w / ASPECT) * (1 - FOOT);
-
 export type DoorMantraId = string;
 
 /** Fallback if /assets/plaques/index.json failed to load. */
@@ -71,8 +40,14 @@ const FALLBACK: DoorMantraCatalog = {
   default: 'zhoupai',
   variants: {
     zhoupai: { file: 'menkan-zhoupai.webp', aspect: 3.225, nameKey: 'plaque.menkan' },
+    kalachakra: {
+      file: 'kalachakra-symbol.webp',
+      aspect: 0.857,
+      nameKey: 'plaque.kalachakra',
+      hang: 'flanking',
+    },
   },
-  halls: {},
+  halls: { shilun: { front: 'zhoupai', flanking: 'kalachakra' } },
 };
 
 let catalog: DoorMantraCatalog = FALLBACK;
@@ -84,12 +59,61 @@ export function setDoorMantraCatalog(data: DoorMantraCatalog) {
 
 export const doorMantraVariant = (id: DoorMantraId): DoorMantraVariant | undefined => catalog.variants[id];
 
-/** Which variant hangs on a hall door (`front` or `back`). */
+/** Which lintel variant hangs on a hall door (`front` or `back`). */
 export function doorMantraForHall(hallId: string, which: 'front' | 'back'): DoorMantraId {
   const entry = catalog.halls[hallId];
   const id = (which === 'back' ? entry?.back : entry?.front) ?? entry?.front ?? catalog.default;
   return catalog.variants[id] ? id : catalog.default;
 }
+
+/** Shaped flanking plaques either side of the front door (`halls.*.flanking` in index.json). */
+export function doorPlaquesFlankingForHall(hallId: string): DoorMantraId | null {
+  const id = catalog.halls[hallId]?.flanking;
+  return id && catalog.variants[id] ? id : null;
+}
+
+const flankingTextures = new Map<string, THREE.Texture>();
+const flankingTexture = (id: DoorMantraId) => {
+  let tex = flankingTextures.get(id);
+  if (tex) return tex;
+  const v = catalog.variants[id];
+  const file = v?.file ?? 'kalachakra-symbol.webp';
+  const img = new Image();
+  tex = new THREE.Texture(img);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  flankingTextures.set(id, tex);
+  img.crossOrigin = 'anonymous';
+  const mobileFile = pictureCap() ? file.replace(/(\.[^.]+)$/, '-mobile$1') : null;
+  let triedFull = !mobileFile;
+  img.onload = () => (tex!.needsUpdate = true);
+  img.onerror = () => {
+    const own = ownServerUrl(img.src);
+    if (own && img.src !== own) img.src = own;
+    else if (!triedFull) { triedFull = true; img.src = assetUrl('plaques', file); }
+  };
+  img.src = assetUrl('plaques', mobileFile ?? file);
+  return tex;
+};
+
+/**
+ * One flanking plaque `w` wide (its height from the picture), `depth` thick: its back on z = 0, its foot's middle at
+ * x = y = 0. Cutout outline matches kalachakra-symbol.webp (十相自在).
+ */
+export function doorPlaque(id: DoorMantraId, w: number, depth = 0.05): THREE.Mesh {
+  const shape = new THREE.Shape(), n = HALF.length / 2;
+  // (drawn in the picture's own 0–1 square, so the extrusion's face takes those as its texture coordinates; then sized)
+  for (let i = 0; i < n; i++) i ? shape.lineTo(0.5 + HALF[2 * i], HALF[2 * i + 1]) : shape.moveTo(0.5 + HALF[0], HALF[1]);
+  for (let i = n - 1; i > 0; i--) shape.lineTo(0.5 - HALF[2 * i], HALF[2 * i + 1]);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
+  geo.scale(w, w / ASPECT, 1).translate(-w / 2, (-FOOT * w) / ASPECT, 0); // (its foot on y = 0)
+  geo.computeVertexNormals();
+  const face = new THREE.MeshStandardMaterial({ map: flankingTexture(id), roughness: 0.5 });
+  const edge = mat(0x4a2216, { roughness: 0.6 }); // (the wood of its border, round its edge)
+  return new THREE.Mesh(geo, [face, edge]);
+}
+/** Its height for a given width. */
+export const doorPlaqueHeight = (w: number) => (w / ASPECT) * (1 - FOOT);
 
 const textures = new Map<string, THREE.Texture>();
 const mantraTexture = (id: DoorMantraId) => {

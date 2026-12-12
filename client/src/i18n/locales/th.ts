@@ -192,6 +192,7 @@ const th: Record<I18nKey, string> = {
   'plaque.menkanLantsa': 'มนตราประตูลันซา',
   'plaque.menkanVajra': 'มนตราประตูวัชระ',
   'plaque.menkanDharmachakra': 'มนตราประตูธรรมจักร',
+  'plaque.kalachakra': 'ทศลักษณ์แห่งกาลจักร',
   'prompt.qimenDoor': "หนังสือเสียงฉีเหมินสายพุทธ · {char} →",
   'prompt.feedDeer': "ให้อาหารกวาง ({fruit})",
   'prompt.deerWantsApple': "กวางอยากกินผลไม้ (เก็บได้ที่สวนผลไม้)",

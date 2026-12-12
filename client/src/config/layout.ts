@@ -83,9 +83,6 @@ export interface HallDef {
   facing?: 'south' | 'north' | 'east' | 'west';
   /** A hall of nothing but stepped terraces of butter-lamp chalices (光明燈): no deity, altar, cushions or thangkas. */
   lamps?: boolean;
-  /** A picture on a plaque of its own shape on the front wall either side of the door (時輪金剛殿: the 十相自在 symbol;
-   * buildings/doorPlaques.ts). Its prayer wheels stand a little further out than other halls', just clear of the plaques. */
-  doorPlaques?: 'kalachakra';
   /** One painting over the whole ceiling (its file in assets/ceilings): as deep as the hall, in its middle, the rest red
    * (時輪金剛殿: the Kālacakra mandala). Halls with a raised bay (roofTiers 2) keep their coffers. */
   ceiling?: string;
@@ -151,7 +148,8 @@ export const HALLS: HallDef[] = [
   // 時輪金剛殿: north-west, behind 觀音殿, where the brook ran before it was brought round the north-west (asked, at world
   // (-68.6, -105.4), facing south): 觀音殿 again, its size and all; 時輪金剛 on the floor where the altar would be, on his own lotus.
   // Its front in line with Chengjiu's (asked: it stood 9.4 m further south, at z −105.4)
-  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
+  // (flanking 十相自在 plaques: assets/plaques/index.json halls.shilun.flanking)
+  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
   // 千燈殿: small walk-through (door mantra stickers: assets/plaques/index.json)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
@@ -623,7 +621,9 @@ const FALLS_CROSSING = (() => { const [x, z] = streamMap([-163, -9]); return { x
 /** Beside a hall's steps (k −1 on the visitor's left, 1 the right; `back`: its back steps). */
 /** How far out to the side of the middle a hall's front prayer wheels stand: beside its steps, or with plaques by its door
  * a bay further out, in the middle of the next gap between its porch columns (8.4 on a 30 m hall). */
-const wheelLat = (h: HallDef) => (h.doorPlaques ? 6.4 : (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2); // (時輪殿's just clear of its plaques, seen from the front)
+/** Halls with flanking door plaques in assets/plaques/index.json — wheels sit a bay further out (keep in sync with `halls.*.flanking`). */
+const FLANKING_PLAQUE_HALLS = new Set(['shilun']);
+const wheelLat = (h: HallDef) => (FLANKING_PLAQUE_HALLS.has(h.id) ? 6.4 : (h.kind === 'shrine' ? 4 : 7) / 2 + 1.2);
 const stairSpot = (h: HallDef, k: -1 | 1, back = false): [number, number] => {
   const yaw = hallYaw(h), c = Math.cos(yaw), s = Math.sin(yaw);
   const lz = (h.depth / 2 + 1.6 + 1.2) * (back ? -1 : 1), half = back ? 5 / 2 + 1.2 : wheelLat(h);

@@ -190,6 +190,7 @@ const en = {
   'plaque.menkanLantsa': 'the Lantsa doorway mantra',
   'plaque.menkanVajra': 'the vajra doorway mantra',
   'plaque.menkanDharmachakra': 'the dharmachakra doorway mantra',
+  'plaque.kalachakra': 'the Tenfold Powerful One',
   'prompt.qimenDoor': 'Fo-Jia Qimen audiobook · {char} →',
   'prompt.feedDeer': 'Feed the deer ({fruit})',
   'prompt.deerWantsApple': 'The deer would love some fruit (pick some in the orchard)',
