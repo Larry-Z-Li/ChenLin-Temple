@@ -86,6 +86,11 @@ export interface HallDef {
   /** A picture on a plaque of its own shape on the front wall either side of the door (時輪金剛殿: the 十相自在 symbol;
    * buildings/doorPlaques.ts). Its prayer wheels stand a little further out than other halls', just clear of the plaques. */
   doorPlaques?: 'kalachakra';
+  /**
+   * Doorway dharani / 门槛咒牌 hung inside above the door (buildings/doorPlaques.ts DOOR_MANTRAS).
+   * Default `zhoupai` when omitted.
+   */
+  doorMantra?: 'zhoupai' | 'captions' | 'lantsa' | 'vajra' | 'dharmachakra';
   /** One painting over the whole ceiling (its file in assets/ceilings): as deep as the hall, in its middle, the rest red
    * (時輪金剛殿: the Kālacakra mandala). Halls with a raised bay (roofTiers 2) keep their coffers. */
   ceiling?: string;
@@ -134,28 +139,28 @@ const CHENGJIU = resized({
 const GUANYIN = resized(gateHall('guanyin', -39.5, -27, ['chenrezig', 'cintamanicakra', 'qianshou']), 30, 21);
 
 export const HALLS: HallDef[] = [
-  GUANYIN, // 開門觀音殿 NW · 如意輪觀音, 四臂觀音 on the left, 千手觀音 on the right (as you face them)
-  resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
-  resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana']), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
-  resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'vajrapani']), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 金剛手菩薩 on the right (as you face them; 大勢至菩薩 stood there from 30 Nov to 6 Dec)
-  resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya'], { thangkas: 4 }), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
-  resized(gateHall('dizang', -39.5, 45, ['ksitigarbha']), 30, 21), // 地藏殿 SW · 地藏王菩薩
-  resized(gateHall('wenshu', 0, 45, ['manjushri'], { depth: 21, backDoor: true }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
-  resized(gateHall('xukongzang', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya']), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
-  CHENGJIU,
+  { ...GUANYIN, doorMantra: 'zhoupai' }, // 開門觀音殿 NW · 如意輪觀音, 四臂觀音 on the left, 千手觀音 on the right (as you face them)
+  resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true, doorMantra: 'vajra' }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
+  resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana'], { doorMantra: 'dharmachakra' }), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
+  resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'vajrapani'], { doorMantra: 'lantsa' }), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 金剛手菩薩 on the right (as you face them; 大勢至菩薩 stood there from 30 Nov to 6 Dec)
+  resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya'], { thangkas: 4, doorMantra: 'captions' }), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
+  resized(gateHall('dizang', -39.5, 45, ['ksitigarbha'], { doorMantra: 'vajra' }), 30, 21), // 地藏殿 SW · 地藏王菩薩
+  resized(gateHall('wenshu', 0, 45, ['manjushri'], { depth: 21, backDoor: true, doorMantra: 'lantsa' }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
+  resized(gateHall('xukongzang', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya'], { doorMantra: 'dharmachakra' }), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
+  { ...CHENGJIU, doorMantra: 'zhoupai' },
   resized({
     id: 'baosheng', kind: 'hall', nameKey: 'hall.baosheng', ...at(0, 70.4), width: 30, depth: 22, wallHeight: 7.5,
     deities: ['marici', 'ratnasambhava', 'acala'], frontDoor: true, backDoor: true, seats: 48, thangkas: 3, roofTiers: 2, // 寶光明殿: 寶生佛, 摩利支天 on the left, 不動明王 on the right (as you face them)
-    couplet: ['寶光普照開福慧', '法雨均霑潤群生'],
+    couplet: ['寶光普照開福慧', '法雨均霑潤群生'], doorMantra: 'captions',
   }, 30, 23.5),
   // 時輪金剛殿: north-west, behind 觀音殿, where the brook ran before it was brought round the north-west (asked, at world
   // (-68.6, -105.4), facing south): 觀音殿 again, its size and all; 時輪金剛 on the floor where the altar would be, on his own lotus.
   // Its front in line with Chengjiu's (asked: it stood 9.4 m further south, at z −105.4)
-  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1 },
+  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1, doorMantra: 'dharmachakra' },
   // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
-    deities: [], frontDoor: true, backDoor: true, seats: 0, thangkas: 0, roofTiers: 1, lamps: true,
+    deities: [], frontDoor: true, backDoor: true, seats: 0, thangkas: 0, roofTiers: 1, lamps: true, doorMantra: 'lantsa',
   },
 ];
 const hall = (id: string) => HALLS.find((h) => h.id === id)!;
@@ -587,11 +592,6 @@ export const BENCHES_PLANTED: BenchDef[] = BENCHES.map((b, i) => (i === 0 ? { ..
  * with irregular spacing so it reads as natural rather than planned.
  */
 export const STUPA_RIDGE = { count: 15, bearingFrom: -2.35, bearingTo: -0.75, rMin: 278, rMax: 375, seed: 108 };
-/**
- * The knoll on the ridge just behind the start screen's walk, planed down (world/ridgeWalk.ts planeKnoll): rising 7 m
- * between the phone's camera and him, it hid him from the far end of his walk (asked 2026-12-11).
- */
-export const INTRO_KNOLL = { x: -373, z: -135, r: 16 };
 
 /** A prayer-flag anchor: (x, z) and height above the ground there; `pole` puts a wooden pole under it. */
 export interface FlagAnchor { x: number; z: number; h: number; pole?: boolean }
@@ -1004,10 +1004,9 @@ export function inFallsGarden(x: number, z: number, margin = 0) {
   return lz > 9 - margin && Math.hypot((lx + 4) / (44 + margin), (lz - 30) / (30 + margin)) < 1;
 }
 export const PICNIC_TABLES = [
-  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t.x === -52 && t.z === 80 ? { ...t, x: -45.9, z: 86.7 } : t.x === 52 && t.z === 80 ? { ...t, x: 47.8, z: 85.4 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board; the south-west one up the bank, 2026-12-07; the south-east one likewise, 2026-12-11)
+  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t.x === -52 && t.z === 80 ? { ...t, x: -45.9, z: 86.7 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board; the south-west one up the bank, 2026-12-07)
     (t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2) && !inFallsGarden(t.x, t.z)),
   (() => { const t = FALLS_GARDEN.table, [x, z] = caveFallsAt(t.lx, t.lz); return { x, z, yaw: t.yaw + CAVE_FALLS.yaw }; })(), // (the falls garden's: the one its pond displaced, set down again)
-  { x: 159.7, z: -6.7, yaw: 0 }, // (added where asked, 2026-12-11)
 ];
 
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */

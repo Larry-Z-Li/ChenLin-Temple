@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import { pictureCap } from '../core/phoneMemory';
 import { mat } from './materials';
+import type { I18nKey } from '../i18n/locales/en';
 
 /**
  * 時輪金剛殿's door plaques: the 十相自在 (the Kālacakra monogram, from /assets/plaques/kalachakra-symbol.jpg, cut out of
  * its photo) on a plaque of the picture's own shape, either side of the front door (hall.ts).
  *
- * Also the 门槛咒牌 (Padma Ushnisha doorway dharani): hung inside above every hall door (hall.ts).
+ * Also 门槛咒牌 / doorway dharanis: hung inside above hall doors (hall.ts). Variants in DOOR_MANTRAS.
  */
 const ASPECT = 498 / 581; // (the picture's width over its height)
 /** The photo's bottom rows are the plaque's lit lower edge, not its face: the outline stops this far up (of its height). */
@@ -62,19 +63,36 @@ export function doorPlaque(w: number, depth = 0.05): THREE.Mesh {
 /** Its height for a given width. */
 export const doorPlaqueHeight = (w: number) => (w / ASPECT) * (1 - FOOT);
 
-/** 门槛咒牌: Padma Ushnisha doorway dharani (red banner, gold Lantsa / Tibetan / Chinese / English). */
-const MENKAN_ASPECT = 4096 / 1270;
-let menkan: THREE.Texture | null = null;
-const menkanTexture = () => {
-  if (menkan) return menkan;
-  const img = new Image(), tex = (menkan = new THREE.Texture(img));
+/** Doorway dharani / 门槛咒牌 variants (assets/plaques/<file>.webp). */
+export const DOOR_MANTRAS = {
+  /** Red banner with stupas + English (Padma Ushnisha). */
+  zhoupai: { file: 'menkan-zhoupai.webp', aspect: 4096 / 1270, nameKey: 'plaque.menkan' as I18nKey },
+  /** Red banner with captions (Padma Ushnisha, alternate). */
+  captions: { file: 'menkan-padma-captions.webp', aspect: 2048 / 629, nameKey: 'plaque.menkanCaptions' as I18nKey },
+  /** Black-on-white Lantsa + Tibetan (classic doorway mantra). */
+  lantsa: { file: 'menkan-lantsa.webp', aspect: 4096 / 1270, nameKey: 'plaque.menkanLantsa' as I18nKey },
+  /** Yellow field, red Lantsa between vajra seals. */
+  vajra: { file: 'menkan-vajra.webp', aspect: 3640 / 728, nameKey: 'plaque.menkanVajra' as I18nKey },
+  /** Yellow field, red Tibetan between dharmachakra and lotus. */
+  dharmachakra: { file: 'menkan-dharmachakra.webp', aspect: 3640 / 728, nameKey: 'plaque.menkanDharmachakra' as I18nKey },
+} as const;
+
+export type DoorMantraId = keyof typeof DOOR_MANTRAS;
+
+const textures = new Map<DoorMantraId, THREE.Texture>();
+const mantraTexture = (id: DoorMantraId) => {
+  let tex = textures.get(id);
+  if (tex) return tex;
+  const { file } = DOOR_MANTRAS[id];
+  const img = new Image();
+  tex = new THREE.Texture(img);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  textures.set(id, tex);
   img.crossOrigin = 'anonymous';
-  const file = 'menkan-zhoupai.webp';
-  const mobileFile = pictureCap() ? 'menkan-zhoupai-mobile.webp' : null;
+  const mobileFile = pictureCap() ? file.replace(/(\.[^.]+)$/, '-mobile$1') : null;
   let triedFull = !mobileFile;
-  img.onload = () => (tex.needsUpdate = true);
+  img.onload = () => (tex!.needsUpdate = true);
   img.onerror = () => {
     const own = ownServerUrl(img.src);
     if (own && img.src !== own) img.src = own;
@@ -85,15 +103,16 @@ const menkanTexture = () => {
 };
 
 /**
- * One 门槛咒牌 `w` wide (height from the picture): a flat face with its back on z = 0, centred at the origin.
- * Hung inside above each hall door (hall.ts).
+ * One doorway dharani `w` wide (height from that variant's picture): flat face, back on z = 0, centred at the origin.
+ * Hung inside above hall doors (hall.ts).
  */
-export function menkanZhoupai(w: number): THREE.Mesh {
-  const h = w / MENKAN_ASPECT;
+export function doorMantra(id: DoorMantraId, w: number): THREE.Mesh {
+  const { aspect } = DOOR_MANTRAS[id];
+  const h = w / aspect;
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
     new THREE.MeshStandardMaterial({
-      map: menkanTexture(),
+      map: mantraTexture(id),
       roughness: 0.55,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -104,5 +123,6 @@ export function menkanZhoupai(w: number): THREE.Mesh {
   m.receiveShadow = false;
   return m;
 }
-/** Its height for a given width. */
-export const menkanZhoupaiHeight = (w: number) => w / MENKAN_ASPECT;
+
+/** Full-size asset URL for the E viewer (desktop webp). */
+export const doorMantraSrc = (id: DoorMantraId) => assetUrl('plaques', DOOR_MANTRAS[id].file);

@@ -21,7 +21,7 @@ import { surface } from './surfaces';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { roofTileNormal } from '../core/surfaceDetail';
 import { buildOfferingTable, TABLE_LENGTH } from './offeringTable';
-import { doorPlaque, doorPlaqueHeight, menkanZhoupai } from './doorPlaques';
+import { DOOR_MANTRAS, doorMantra, doorMantraSrc, doorPlaque, doorPlaqueHeight, type DoorMantraId } from './doorPlaques';
 import { buildStatueSlot } from './statue';
 import { nameBoard } from './signs';
 import { haloPoints, nightGlow } from '../world/nightGlow';
@@ -341,11 +341,13 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
-  // ---- 门槛咒牌: Padma Ushnisha dharani, inside above every hall door (front, and back when there is one) ----
+  // ---- 门槛咒牌: doorway dharani, inside above every hall door (front, and back when there is one) ----
   if (!isShrine) {
-    const menkanSrc = assetUrl('plaques', 'menkan-zhoupai.webp');
+    const mantraId: DoorMantraId = def.doorMantra ?? 'zhoupai';
+    const { nameKey } = DOOR_MANTRAS[mantraId];
+    const src = doorMantraSrc(mantraId);
     const hangMenkan = (doorW: number, z: number, inward: 1 | -1, which: 'front' | 'back') => {
-      const p = menkanZhoupai(Math.min(doorW * 0.52, 2.6));
+      const p = doorMantra(mantraId, Math.min(doorW * 0.52, 2.6));
       // 0.7 m above the door lip (centre of the plaque)
       p.position.set(hx, F + doorH + 0.7, z + inward * (T / 2 + 0.03));
       p.rotation.y = inward > 0 ? 0 : Math.PI; // face into the hall
@@ -356,8 +358,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         x: hx,
         z: z + inward * 1.4,
         radius: 2.2,
-        prompt: () => ({ text: t('prompt.viewThangka', { name: t('plaque.menkan') }) }),
-        onInteract: () => showThangka(menkanSrc, t('plaque.menkan')),
+        prompt: () => ({ text: t('prompt.viewThangka', { name: t(nameKey) }) }),
+        onInteract: () => showThangka(src, t(nameKey)),
       });
     };
     hangMenkan(fd, front, -1, 'front');
