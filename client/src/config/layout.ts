@@ -585,6 +585,11 @@ export const BENCHES_PLANTED: BenchDef[] = BENCHES.map((b, i) => (i === 0 ? { ..
  * with irregular spacing so it reads as natural rather than planned.
  */
 export const STUPA_RIDGE = { count: 15, bearingFrom: -2.35, bearingTo: -0.75, rMin: 278, rMax: 375, seed: 108 };
+/**
+ * The knoll on the ridge just behind the start screen's walk, planed down (world/ridgeWalk.ts planeKnoll): rising 7 m
+ * between the phone's camera and him, it hid him from the far end of his walk (asked 2026-12-11).
+ */
+export const INTRO_KNOLL = { x: -373, z: -135, r: 16 };
 
 /** A prayer-flag anchor: (x, z) and height above the ground there; `pole` puts a wooden pole under it. */
 export interface FlagAnchor { x: number; z: number; h: number; pole?: boolean }
