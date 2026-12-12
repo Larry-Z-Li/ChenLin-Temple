@@ -165,7 +165,11 @@ function turnedContext(ctx: WorldContext, ox: number, oz: number, yaw: number, r
       }),
   };
   const instruments = { push: (i: Instrument) => ctx.instruments.push({ ...i, x: X(i.x, i.z), z: Z(i.x, i.z) }) };
-  return { ...ctx, scene: root as unknown as THREE.Scene, collisions, ground, seats, offeringTables, instruments } as unknown as WorldContext;
+  const interactions = {
+    add: (item: Parameters<WorldContext['interactions']['add']>[0]) =>
+      ctx.interactions.add({ ...item, x: X(item.x, item.z), z: Z(item.x, item.z) }),
+  };
+  return { ...ctx, scene: root as unknown as THREE.Scene, collisions, ground, seats, offeringTables, instruments, interactions } as unknown as WorldContext;
 }
 
 function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, string>, thangkas: ThangkaEntry[]) {
@@ -339,15 +343,25 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
   // ---- 门槛咒牌: Padma Ushnisha dharani, inside above every hall door (front, and back when there is one) ----
   if (!isShrine) {
-    const hangMenkan = (doorW: number, z: number, inward: 1 | -1) => {
+    const menkanSrc = assetUrl('plaques', 'menkan-zhoupai.webp');
+    const hangMenkan = (doorW: number, z: number, inward: 1 | -1, which: 'front' | 'back') => {
       const p = menkanZhoupai(Math.min(doorW * 0.52, 2.6));
       // 0.7 m above the door lip (centre of the plaque)
       p.position.set(hx, F + doorH + 0.7, z + inward * (T / 2 + 0.03));
       p.rotation.y = inward > 0 ? 0 : Math.PI; // face into the hall
       g.add(p);
+      // E to view whole, as with a thangka (stand inside the hall facing the door)
+      ctx.interactions.add({
+        id: `menkan-${def.id}-${which}`,
+        x: hx,
+        z: z + inward * 1.4,
+        radius: 2.2,
+        prompt: () => ({ text: t('prompt.viewThangka', { name: t('plaque.menkan') }) }),
+        onInteract: () => showThangka(menkanSrc, t('plaque.menkan')),
+      });
     };
-    hangMenkan(fd, front, -1);
-    if (def.backDoor) hangMenkan(4, back, 1);
+    hangMenkan(fd, front, -1, 'front');
+    if (def.backDoor) hangMenkan(4, back, 1, 'back');
   }
 
   // ---- Roof ----
@@ -492,10 +506,10 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       bowlMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by, bz));
       waterMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by + 0.06, bz));
     }
-    // Hanging canopy (華蓋) centred over the statue's head (one on its own throne, tall, has it right up under the ceiling).
+    // Hanging canopy (華蓋) centred over the statue's head.
     if (!isShrine) {
       const c = buildCanopy();
-      c.position.set(sx, F + H - (ownBase ? 0.25 : 0.9), statueZ);
+      c.position.set(sx, F + H - 0.9, statueZ);
       g.add(c);
     }
     // Name plate, standing on the altar between the statue's plinth and the water bowls (up where it reads over the

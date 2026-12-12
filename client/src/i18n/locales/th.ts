@@ -187,6 +187,7 @@ const th: Record<I18nKey, string> = {
   'news.session': "{when} — {title} · {hall} (ประมาณ {min} นาที)",
   'prompt.viewThangka': "ดู{name}",
   'prompt.thangka': "ภาพทังกา",
+  'plaque.menkan': 'แผ่นมนตราที่ประตู',
   'prompt.qimenDoor': "หนังสือเสียงฉีเหมินสายพุทธ · {char} →",
   'prompt.feedDeer': "ให้อาหารกวาง ({fruit})",
   'prompt.deerWantsApple': "กวางอยากกินผลไม้ (เก็บได้ที่สวนผลไม้)",

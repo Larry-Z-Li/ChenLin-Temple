@@ -187,6 +187,7 @@ const vi: Record<I18nKey, string> = {
   'news.session': "{when} — {title} · {hall} (khoảng {min} phút)",
   'prompt.viewThangka': "Xem {name}",
   'prompt.thangka': "bức thangka",
+  'plaque.menkan': 'bài chú cửa',
   'prompt.qimenDoor': "Sách nói Phật Gia Kỳ Môn · {char} →",
   'prompt.feedDeer': "Cho hươu ăn ({fruit})",
   'prompt.deerWantsApple': "Hươu rất thích ăn quả (hãy hái ở vườn cây ăn quả)",

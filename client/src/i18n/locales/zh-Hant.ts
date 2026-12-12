@@ -187,6 +187,7 @@ const zhHant: Record<I18nKey, string> = {
   'news.session': "{when}　{title}・{hall}（約 {min} 分鐘）",
   'prompt.viewThangka': '觀看{name}',
   'prompt.thangka': '唐卡',
+  'plaque.menkan': '門檻咒牌',
   'prompt.qimenDoor': '佛家奇門有聲書 · {char} →',
   'prompt.feedDeer': '餵小鹿吃{fruit}',
   'prompt.deerWantsApple': '小鹿想吃水果（可到果園摘）',

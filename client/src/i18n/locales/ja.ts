@@ -187,6 +187,7 @@ const ja: Record<I18nKey, string> = {
   'news.session': "{when}　{title}・{hall}（約{min}分）",
   'prompt.viewThangka': '{name}を見る',
   'prompt.thangka': 'タンカ',
+  'plaque.menkan': '戸口の陀羅尼',
   'prompt.qimenDoor': '仏家奇門オーディオブック · {char} →',
   'prompt.feedDeer': '鹿に{fruit}をあげる',
   'prompt.deerWantsApple': '鹿は果物がほしそうです（果樹園で摘めます）',

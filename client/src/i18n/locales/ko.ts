@@ -187,6 +187,7 @@ const ko: Record<I18nKey, string> = {
   'news.session': "{when} — {title} · {hall} (약 {min}분)",
   'prompt.viewThangka': '{name} 보기',
   'prompt.thangka': '탱화',
+  'plaque.menkan': '문턱 진언패',
   'prompt.qimenDoor': '불가기문 오디오북 · {char} →',
   'prompt.feedDeer': '사슴에게 먹이 주기 ({fruit})',
   'prompt.deerWantsApple': '사슴이 과일을 좋아합니다 (과수원에서 따 오세요)',
