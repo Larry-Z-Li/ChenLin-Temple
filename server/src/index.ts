@@ -78,7 +78,7 @@ import { BIN_SNAP, BIN_TICK, BIN_WORLD, CROWD_MS, SNAP_ENTRY, VIEW_MAX, VIEW_NEA
 import { GW_AT, GW_IDS, GW_MAX_PRESS_HZ, GreatWheelSim, isGwId, type GreatWheelState } from '../../shared/greatWheel';
 import { FLAG_COLOURS, FLAG_LINES_N, FLAG_ORDER, flagSlots } from '../../shared/flagRing';
 import { isBlocked, isBlockedName } from '../../shared/moderation';
-import { EARLY_MIN, LIVE_SESSIONS, OVERRUN_MIN, openSitting, sessionHalls, sittings, type LiveSession, type RoomJoin, type Sitting } from '../../shared/rooms';
+import { AFTER_MIN, EARLY_MIN, LIVE_SESSIONS, OVERRUN_MIN, SESSION_TZ, allSessions, nextSitting, noticeSitting, openSitting, parseSession, sessionHalls, setPostedSessions, sittings, type LiveSession, type RoomJoin, type Sitting } from '../../shared/rooms';
 import { OFFERING_HALL_IDS, WISH_BOARDS, isWheelId } from '../../shared/ids';
 import { NEWS_BODY_MAX, NEWS_MAX, NEWS_TITLE_MAX, announcementOver, type Announcement, type Texts } from '../../shared/news';
 import { openStore } from './store';
@@ -155,6 +155,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url?.startsWith('/api/remove-wish')) return removeWishByHand(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/notice')) return announce(req, res);
   if (req.url === '/api/news' || req.url?.startsWith('/api/news?')) return void newsRoute(req, res);
+  if (req.url === '/api/sessions' || req.url?.startsWith('/api/sessions?')) return void sessionsRoute(req, res);
   if (req.method === 'POST' && req.url?.startsWith('/api/room?')) return void setRoom(req, res);
   if (req.method === 'GET' && req.url?.startsWith('/api/room/join?')) return void roomJoin(req, res);
   if (req.method === 'POST' && req.url === '/api/reset-flags') return resetFlagCounts(req, res);
@@ -806,7 +807,8 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
 
 // ---------- 寺院消息 notices, posted by hand with the admin key: on every news board and in their card, without a push
 // (shared/news.ts). One at a time, as JSON: title and body a string, or one per language ({"zh-Hans": "…", "en": "…"});
-// start and end ISO times with their offset; tz the zone they're set in; hall a hall's id; id an earlier one's, to replace it:
+// start and end ISO times with their offset; tz the zone they're set in; hall a hall's id (with a start: that hall's Zoom
+// room opens for it, from 20 minutes before; zoom "B" account B's meeting, "none" no room); id an earlier one's, to replace it:
 //   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" -H "content-type: application/json" --data-binary @notice.json https://<host>/api/news
 //   curl -X DELETE -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/news?id=<id>"
 //   curl https://<host>/api/news   (what's up: anyone, and every page)
@@ -815,8 +817,13 @@ function announce(req: http.IncomingMessage, res: http.ServerResponse) {
 // ETag, so a 304 with nothing in it while nothing's changed. ----------
 const NEWS_KEY = 'news.json';
 let notices: Announcement[] = [], noticesTag = '"0"';
-const retagNotices = () => (noticesTag = `"${createHash('sha1').update(JSON.stringify(notices)).digest('base64url').slice(0, 16)}"`);
-const noticesReady = store.load(NEWS_KEY).then(
+/** The live sessions added on the server (POST /api/sessions, below): sent with the notices. */
+let postedSessions: LiveSession[] = [];
+const SESSIONS_KEY = 'sessions.json', SESSIONS_MAX = 50;
+/** Whether the kept sessions were read (till then, none changed: saving would lose them). */
+let sessionsLoaded = false;
+const retagNotices = () => (noticesTag = `"${createHash('sha1').update(JSON.stringify([notices, postedSessions])).digest('base64url').slice(0, 16)}"`);
+const noticesReady = Promise.all([sessionsReady0(), store.load(NEWS_KEY)]).then(([, raw]) => raw).then(
   (raw) => {
     if (raw) notices = (JSON.parse(raw) as Announcement[]).filter((a) => a && typeof a.id === 'string');
     retagNotices();
@@ -846,7 +853,7 @@ async function newsRoute(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'GET') {
     const head = { etag: noticesTag, 'cache-control': 'no-cache' };
     if (req.headers['if-none-match'] === noticesTag) return void res.writeHead(304, head).end();
-    return void res.writeHead(200, { ...head, 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ news: notices }));
+    return void res.writeHead(200, { ...head, 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ news: notices, sessions: postedSessions }));
   }
   if (!isAdmin(req) && !fromThisMachine(req)) return void res.writeHead(403).end(); // (a local dev run, from this machine: no key needed)
   const save = () => (retagNotices(), store.save(NEWS_KEY, JSON.stringify(notices)));
@@ -855,6 +862,7 @@ async function newsRoute(req: http.IncomingMessage, res: http.ServerResponse) {
     notices = notices.filter((a) => a.id !== id);
     if (notices.length === before) return void res.writeHead(404).end('no such notice');
     try { await save(); } catch { return void res.writeHead(500).end('not saved'); }
+    refreshHalls('a notice taken down');
     return void res.writeHead(200).end('removed');
   }
   if (req.method !== 'POST') return void res.writeHead(405).end();
@@ -869,28 +877,101 @@ async function newsRoute(req: http.IncomingMessage, res: http.ServerResponse) {
     try { tz = new Intl.DateTimeFormat('en', { timeZone: String(body.tz) }).resolvedOptions().timeZone; } catch { return void res.writeHead(400).end('tz: an IANA zone, e.g. America/Los_Angeles'); }
   }
   const hall = typeof body.hall === 'string' && /^[a-z]{2,20}$/.test(body.hall) ? body.hall : undefined;
+  const zoom = body.zoom === 'B' || body.zoom === 'none' ? body.zoom : undefined;
   const old = typeof body.id === 'string' ? notices.find((a) => a.id === body.id) : undefined;
   const n: Announcement = {
     id: old?.id ?? randomUUID().slice(0, 8), title,
-    ...(start ? { start } : {}), ...(end ? { end } : {}), ...(tz ? { tz } : {}), ...(hall ? { hall } : {}), ...(text ? { body: text } : {}),
+    ...(start ? { start } : {}), ...(end ? { end } : {}), ...(tz ? { tz } : {}), ...(hall ? { hall } : {}), ...(zoom ? { zoom } : {}), ...(text ? { body: text } : {}),
     at: old?.at ?? Date.now(),
   };
   const monthAgo = Date.now() - 30 * 86400_000;
   notices = [n, ...notices.filter((a) => a.id !== n.id && !announcementOver(a, monthAgo))].slice(0, NEWS_MAX);
   try { await save(); } catch { return void res.writeHead(500).end('not saved'); }
+  refreshHalls('a notice');
   res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(n, null, 1));
 }
 
+// ---------- Live sessions added, changed and taken down by hand (the admin key), no push: kept in the store
+// (sessions.json), after those in the code (shared/rooms.ts LIVE_SESSIONS); on every news board, their halls' rooms
+// opened by them, as by those. One at a time, as JSON (shared/rooms.ts parseSession says what it takes, and what's wrong):
+//   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" -H "content-type: application/json" \
+//     --data '{"id":"marici-sat","hall":"baosheng","minutes":60,"weekly":[6],"at":"19:30","title":{"en":"Marīcī practice","zh-Hant":"摩利支天共修"}}' \
+//     https://<host>/api/sessions
+//   (once: "2026-12-14 10:00" in place of weekly and at; times the temple's, Los Angeles; zoom "B": account B's meeting;
+//   the same id again: that one changed. It answers with the session and when it's next held, to check.)
+//   curl -X DELETE -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/sessions?id=marici-sat"
+//   curl https://<host>/api/sessions   (anyone: the sessions, and every room to open in the next two weeks, from the
+//   sessions and from the board's notices that give a hall and a time)
+function sessionsReady0() {
+  return store.load(SESSIONS_KEY).then(
+    (raw) => {
+      const list = raw ? (JSON.parse(raw) as unknown[]) : [];
+      postedSessions = (Array.isArray(list) ? list : []).flatMap((o) => { const x = parseSession(o); return typeof x === 'string' ? [] : [x]; });
+      setPostedSessions(postedSessions);
+      sessionsLoaded = true;
+    },
+    (e) => console.warn('[sessions] not loaded (none can be changed till the server restarts):', e),
+  );
+}
+/** An instant as the temple's clocks show it: "Sat, Dec 12, 5:30 PM PST". */
+const templeWhen = (t: number) => new Intl.DateTimeFormat('en-US', { timeZone: SESSION_TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(t);
+const sittingOut = (x: Sitting | null) => x && { opens: templeWhen(x.start - EARLY_MIN * 60_000), starts: templeWhen(x.start), ends: templeWhen(x.end), closes: templeWhen(x.end + AFTER_MIN * 60_000) };
+/** A one-time session that's over (a day past its end): dropped as the list's next changed. */
+const sessionOver = (x: LiveSession, now: number) => 'once' in x && !nextSitting(x, now - 86_400_000);
+async function sessionsRoute(req: http.IncomingMessage, res: http.ServerResponse) {
+  await noticesReady;
+  const json = (code: number, body: unknown) => void res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(body, null, 1));
+  const now = Date.now();
+  if (req.method === 'GET') {
+    const after = AFTER_MIN * 60_000, stillOn = (y: Sitting) => y.end + after > now; // (still open: its hour after the end)
+    const rooms = [...allSessions().flatMap((x) => sittings(x, now - after, now + 14 * 86_400_000).filter(stillOn)), ...noticeSittings().filter((y) => stillOn(y) && y.start < now + 14 * 86_400_000)]
+      .sort((a, b) => a.start - b.start)
+      .map((y) => ({ hall: y.session.hall, title: y.session.title.en, zoom: y.session.zoom, from: y.session.id.startsWith('news-') ? 'notice' : LIVE_SESSIONS.includes(y.session) ? 'code' : 'session', ...sittingOut(y) }));
+    return json(200, { sessions: postedSessions.map((x) => ({ ...x, next: sittingOut(nextSitting(x, now)) })), inCode: LIVE_SESSIONS.map((x) => x.id), rooms });
+  }
+  if (!isAdmin(req) && !fromThisMachine(req)) return void res.writeHead(403).end(); // (a local dev run, from this machine: no key needed)
+  if (!sessionsLoaded) return void res.writeHead(503).end('the sessions kept were not read from the store: none can be changed till the server restarts');
+  const commit = async (list: LiveSession[]) => {
+    await store.save(SESSIONS_KEY, JSON.stringify(list));
+    postedSessions = list;
+    setPostedSessions(list);
+    retagNotices();
+    refreshHalls('the sessions changed');
+    void pollZoom();
+  };
+  if (req.method === 'DELETE') {
+    const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
+    if (LIVE_SESSIONS.some((x) => x.id === id)) return void res.writeHead(400).end(`${id} is in the code (shared/rooms.ts LIVE_SESSIONS): taken out there`);
+    if (!postedSessions.some((x) => x.id === id)) return void res.writeHead(404).end('no such session');
+    try { await commit(postedSessions.filter((x) => x.id !== id)); } catch { return void res.writeHead(500).end('not saved'); }
+    console.log(`[sessions] ${id} taken down`);
+    return json(200, { removed: id });
+  }
+  if (req.method !== 'POST') return void res.writeHead(405).end();
+  let body: Record<string, unknown>;
+  try { body = await readSmallJson(req, 16 * 1024); } catch { return void res.writeHead(400).end('not JSON (or over 16 KB)'); }
+  const x = parseSession({ id: randomUUID().slice(0, 8), ...body });
+  if (typeof x === 'string') return void res.writeHead(400).end(x);
+  if (LIVE_SESSIONS.some((y) => y.id === x.id)) return void res.writeHead(400).end(`${x.id} is in the code (shared/rooms.ts LIVE_SESSIONS): another id, please`);
+  const list = [x, ...postedSessions.filter((y) => y.id !== x.id && !sessionOver(y, now))];
+  if (list.length > SESSIONS_MAX) return void res.writeHead(400).end(`${SESSIONS_MAX} at most: take one down first`);
+  try { await commit(list); } catch { return void res.writeHead(500).end('not saved'); }
+  const next = nextSitting(x, now);
+  console.log(`[sessions] ${x.id} set: ${x.hall}, next ${next ? templeWhen(next.start) : 'none to come'}`);
+  json(200, { session: x, next: sittingOut(next), ...(next ? {} : { warning: 'it is not held again: a time in the past?' }) });
+}
+
 // ---------- Live sessions (shared/rooms.ts LIVE_SESSIONS): a Zoom meeting at a set time in a hall, joined from that
-// hall's cushions. A hall is open (its Join shown to those sitting there) from EARLY_MIN before a session to its planned
-// end; past that while its Zoom meeting is still going on (OVERRUN_MIN at most); and shut early once its meeting, seen
-// going on, has ended (the host finished before the time planned). Open, its Join shows greyed till the meeting's on
+// hall's cushions. A hall is open (its Join shown to those sitting there) from EARLY_MIN before a session to AFTER_MIN
+// past its planned end, its meeting over or not; past that while its Zoom meeting is still going on (OVERRUN_MIN past the
+// end at most). Open, its Join shows greyed till the meeting's on
 // (hallLive: Zoom says it's started; or, where Zoom can't be asked, from the session's start, or at once by hand).
 // Looked at every 10 s; everyone in every world told when a hall opens or shuts, or its meeting comes on or goes off. By hand (the admin key): a hall opened for a session not on the list (or to try it), or
 // one shut:
 //   curl -X POST -H "authorization: Bearer $TEMPLE_ADMIN_KEY" "https://<host>/api/room?hall=baosheng&open=1&minutes=90"
 //   (open=0: shut till its session's over; minutes: 120 if not said; zoom=B: account B's meeting)
-// (A local dev run, from this machine: no key needed, the seat's dev switch.) Joining is a short-lived signature for
+// A notice on the news boards with a hall and a start opens that hall the same way, that once (shared/rooms.ts noticeSitting:
+// posted with the admin key, /api/news above, no push). (A local dev run, from this machine: no key needed, the seat's dev switch.) Joining is a short-lived signature for
 // Zoom's Meeting SDK (its meeting shown in the game: zoomJoin), or the mock panel without the keys (a local run). ----------
 /** The halls open now, and whether each one's meeting is on (Join can be pressed) or not yet. */
 const hallsOpen = new Map<string, boolean>();
@@ -910,16 +991,14 @@ function fromThisMachine(req: http.IncomingMessage) {
     && !['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip'].some((k) => req.headers[k] !== undefined)
     && (!origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
 }
-/** Sittings (session id @ start) whose Zoom meeting was seen going on while they were open. */
-const seenLive = new Set<string>();
-const sittingKey = (x: Sitting) => `${x.session.id}@${x.start}`;
+/** The board's notices for an event in a hall, as sittings (their rooms open like a session on the list's). */
+const noticeSittings = () => notices.flatMap((a) => noticeSitting(a) ?? []);
 /** Whose meeting a hall is open for now (null: it's shut). */
 function hallOpenFor(hall: string, now = Date.now()): LiveSession['zoom'] | null {
   const hand = byHand.get(hall);
   if (hand && hand.until > now) return hand.open ? hand.zoom : null;
-  const x = openSitting(hall, now, (z) => zoomWas.get(z) === true);
+  const x = openSitting(hall, now, (z) => zoomWas.get(z) === true, noticeSittings());
   if (!x) return null;
-  if (now > x.start && seenLive.has(sittingKey(x)) && zoomWas.get(x.session.zoom) === false) return null; // (over early)
   return x.session.zoom;
 }
 /** Whether Zoom can be asked about an account's meeting (its status app's keys, and the meeting's number). */
@@ -932,7 +1011,7 @@ function hallLive(hall: string, acct: LiveSession['zoom'], now = Date.now()) {
   if (zoomAskable(acct) && !zoomErr.has(acct)) return false; // (not asked yet: greyed till it answers, seconds)
   const hand = byHand.get(hall);
   if (hand && hand.until > now) return hand.open;
-  const x = openSitting(hall, now, () => false);
+  const x = openSitting(hall, now, () => false, noticeSittings());
   return !!x && now >= x.start;
 }
 /** Every hall with sessions (or opened by hand) looked at again: those that opened or shut, or whose meeting came on
@@ -940,7 +1019,7 @@ function hallLive(hall: string, acct: LiveSession['zoom'], now = Date.now()) {
 function refreshHalls(why = 'its session') {
   const now = Date.now();
   for (const [h, x] of byHand) if (x.until <= now) byHand.delete(h);
-  for (const hall of new Set([...sessionHalls(), ...byHand.keys(), ...hallsOpen.keys()])) {
+  for (const hall of new Set([...sessionHalls(), ...noticeSittings().map((x) => x.session.hall), ...byHand.keys(), ...hallsOpen.keys()])) {
     const acct = hallOpenFor(hall, now), open = !!acct, live = !!acct && hallLive(hall, acct, now);
     if (open === hallsOpen.has(hall) && (!open || hallsOpen.get(hall) === live)) continue;
     if (open) hallsOpen.set(hall, live);
@@ -956,7 +1035,7 @@ function setRoom(req: http.IncomingMessage, res: http.ServerResponse) {
   if (!isAdmin(req) && !fromThisMachine(req)) return void res.writeHead(403).end();
   const q = new URL(req.url ?? '', 'http://x').searchParams, hall = q.get('hall') ?? '', open = q.get('open') === '1', now = Date.now();
   if (!/^[a-z]{2,20}$/.test(hall)) return void res.writeHead(400).end('hall?');
-  const x = openSitting(hall, now, (z) => zoomWas.get(z) === true);
+  const x = openSitting(hall, now, (z) => zoomWas.get(z) === true, noticeSittings());
   const until = open ? now + Math.min(600, Math.max(5, Number(q.get('minutes')) || 120)) * 60_000 : Math.max(now + 60_000, x ? x.end + OVERRUN_MIN * 60_000 : 0);
   byHand.set(hall, { open, until, zoom: q.get('zoom') === 'B' ? 'B' : 'A' });
   refreshHalls('by hand');
@@ -964,7 +1043,7 @@ function setRoom(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200).end(`${hall}: ${open ? 'open' : 'shut'} till ${new Date(until).toISOString()}`);
 }
 
-// ---------- Whether a session's Zoom meeting is going on (Join greyed till it is; one running over its time, or over early) ----------
+// ---------- Whether a session's Zoom meeting is going on (Join greyed till it is; one running over its time) ----------
 // Every 10 s while one of its sessions is open or about to be, the server asks Zoom whether the account's meeting has
 // started, with its server-to-server app (ZOOM_<account>_ACCOUNT_ID, _CLIENT_ID, _CLIENT_SECRET: "Temple room status",
 // its scope "View a meeting"). Without those keys, the schedule alone.
@@ -1000,7 +1079,8 @@ async function zoomLive(acct: LiveSession['zoom']): Promise<boolean | null> {
 const zoomWas = new Map<LiveSession['zoom'], boolean>(), zoomErr = new Map<string, string>();
 async function pollZoom() {
   const now = Date.now(), MIN = 60_000, open: Sitting[] = [];
-  for (const s of LIVE_SESSIONS) open.push(...sittings(s, now - OVERRUN_MIN * MIN, now + EARLY_MIN * MIN).filter((x) => now >= x.start - EARLY_MIN * MIN));
+  for (const s of allSessions()) open.push(...sittings(s, now - OVERRUN_MIN * MIN, now + EARLY_MIN * MIN).filter((x) => now >= x.start - EARLY_MIN * MIN));
+  open.push(...noticeSittings().filter((x) => now >= x.start - EARLY_MIN * MIN && now <= x.end + OVERRUN_MIN * MIN));
   const wanted = new Set<LiveSession['zoom']>([...open.map((x) => x.session.zoom), ...[...byHand.values()].filter((x) => x.open).map((x) => x.zoom)]);
   for (const acct of ['A', 'B'] as const) {
     if (!wanted.has(acct)) { zoomWas.delete(acct); continue; } // (nothing on: not asked, and nothing kept from before)
@@ -1010,13 +1090,11 @@ async function pollZoom() {
       if (live === null) { zoomWas.delete(acct); continue; }
       if (zoomWas.get(acct) !== live) console.log(`[rooms] Zoom ${acct}: meeting ${live ? 'started' : 'not going on'}`);
       zoomWas.set(acct, live);
-      if (live) for (const x of open) if (x.session.zoom === acct) seenLive.add(sittingKey(x));
     } catch (e) {
       const m = String((e as Error)?.message ?? e);
       if (zoomErr.get(acct) !== m) console.log(`[rooms] Zoom ${acct}: ${m}`), zoomErr.set(acct, m); // (once, not every 20 s)
     }
   }
-  for (const k of seenLive) if (Number(k.split('@').pop()) < now - 86_400_000) seenLive.delete(k);
   refreshHalls();
 }
 setTimeout(() => void pollZoom(), 3000);

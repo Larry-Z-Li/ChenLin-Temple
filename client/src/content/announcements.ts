@@ -1,14 +1,16 @@
 import { announcementOver, pickText, type Announcement } from '../../../shared/news';
+import { parseSession, setPostedSessions, type LiveSession } from '../../../shared/rooms';
 import { getLocale, t, type I18nKey } from '../i18n';
 
 /**
  * The notices posted by hand (shared/news.ts: POST /api/news, no push), as the news boards (buildings/newsBoards.ts) and
  * their card (ui/newsPanel.ts) show them, first, above the live sessions. Asked for at boot, every ten minutes and as a
- * card opens (at most every half minute): an ETag, so a 304 with nothing in it while nothing's changed.
+ * card opens (at most every half minute): an ETag, so a 304 with nothing in it while nothing's changed. The live sessions
+ * added on the server (POST /api/sessions, no push) come with them, into shared/rooms.ts (setPostedSessions).
  */
-let list: Announcement[] = [], askedAt = -Infinity, asking: Promise<void> | null = null;
+let list: Announcement[] = [], sessions: LiveSession[] = [], askedAt = -Infinity, asking: Promise<void> | null = null;
 const listeners: (() => void)[] = [];
-/** Told when the notices change. */
+/** Told when the notices change (or the sessions added on the server). */
 export const onAnnouncements = (fn: () => void) => void listeners.push(fn);
 
 export function refreshAnnouncements(maxAgeMs = 30_000): Promise<void> {
@@ -16,12 +18,14 @@ export function refreshAnnouncements(maxAgeMs = 30_000): Promise<void> {
   if (performance.now() - askedAt < maxAgeMs) return Promise.resolve();
   askedAt = performance.now();
   asking = fetch('/api/news', { cache: 'no-cache' })
-    .then((r) => (r.ok ? (r.json() as Promise<{ news?: Announcement[] }>) : null))
+    .then((r) => (r.ok ? (r.json() as Promise<{ news?: Announcement[]; sessions?: unknown[] }>) : null))
     .then((j) => {
       if (!j || !Array.isArray(j.news)) return;
-      const was = JSON.stringify(list);
+      const was = JSON.stringify([list, sessions]);
       list = j.news;
-      if (JSON.stringify(list) !== was) for (const f of listeners) f();
+      sessions = (Array.isArray(j.sessions) ? j.sessions : []).flatMap((o) => { const x = parseSession(o); return typeof x === 'string' ? [] : [x]; });
+      setPostedSessions(sessions);
+      if (JSON.stringify([list, sessions]) !== was) for (const f of listeners) f();
     })
     .catch(() => {})
     .finally(() => void (asking = null));

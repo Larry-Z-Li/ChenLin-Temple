@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NEWS_BOARDS } from '../config/layout';
-import { LIVE_SESSIONS } from '../../../shared/rooms';
+import { allSessions } from '../../../shared/rooms';
 import { announcementsNow, announcementTitle, announcementWhen, announcementWhere, onAnnouncements, refreshAnnouncements } from '../content/announcements';
 import { TEMPLE_NEWS } from '../content/news';
 import { sessionLines } from '../content/sessionNews';
@@ -138,7 +138,7 @@ export function buildNewsBoards(ctx: WorldContext, openNews: () => void) {
   onAnnouncements(draw); // (a notice posted, changed or taken down)
   setInterval(() => {
     void refreshAnnouncements(0);
-    if (LIVE_SESSIONS.length || announcementsNow().length) draw(); // (a session or an event that's over drops off the paper)
+    if (allSessions().length || announcementsNow().length) draw(); // (a session or an event that's over drops off the paper)
   }, 10 * 60_000);
   const proto = pavilionBoard(new THREE.Mesh(new THREE.PlaneGeometry(W, H), paper), W, H, FOOT, () => inscription(t('news.title')));
 

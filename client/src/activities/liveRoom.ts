@@ -1,4 +1,5 @@
-import { openSitting, type RoomJoin } from '../../../shared/rooms';
+import { noticeSitting, openSitting, type RoomJoin } from '../../../shared/rooms';
+import { announcementsNow, onAnnouncements } from '../content/announcements';
 import { getLocale, onLocaleChange, t, type I18nKey } from '../i18n';
 import type { NetClient } from '../net/netClient';
 import { h } from '../ui/dom';
@@ -62,6 +63,7 @@ export class LiveRoom {
       this.check();
     });
     onLocaleChange(() => this.refresh());
+    onAnnouncements(() => this.refresh()); // (a notice for this hall come or changed: its name, its time)
     setInterval(() => this.hall && this.open[this.hall] && this.refresh(), 15_000); // ("starts 7:30" turns to "on now")
   }
 
@@ -88,9 +90,10 @@ export class LiveRoom {
     this.refresh();
   }
 
-  /** The session's name (in your language) and when it starts, if it's on the list (a hall opened by hand: neither). */
+  /** The session's name (in your language) and when it starts, if it's on the list or the board's notices (a hall opened
+   * by hand: neither). */
   private sitting(hall: string) {
-    const x = openSitting(hall, Date.now(), () => true);
+    const x = openSitting(hall, Date.now(), () => true, announcementsNow().flatMap((a) => noticeSitting(a) ?? []));
     return { title: x ? x.session.title[getLocale()] ?? x.session.title.en : t('room.title'), start: x?.start ?? 0 };
   }
 

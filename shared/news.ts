@@ -12,8 +12,10 @@ export interface Announcement {
   end?: string;
   /** The zone it was set in (IANA: America/Los_Angeles). */
   tz?: string;
-  /** Where: a hall's id (zangmi), shown by its name. */
+  /** Where: a hall's id (zangmi), shown by its name. With a start, that hall's room opens for it (shared/rooms.ts
+   * noticeSitting): from 20 minutes before, on Zoom account A, or `zoom`'s; 'none', no room (an event with no meeting). */
   hall?: string;
+  zoom?: 'B' | 'none';
   /** The longer text, folded under its title till opened (line breaks kept). */
   body?: Texts;
   /** Posted (ms). */
