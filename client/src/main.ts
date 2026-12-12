@@ -24,7 +24,6 @@ import { showEntry } from './ui/entry';
 import { watchScrollFades } from './ui/scrollFades';
 import { account } from './ui/account';
 import { takeResume } from './ui/resume';
-import { apiFetch } from './net/apiOrigin';
 
 watchScrollFades(); // (a dark fade at the foot of whatever scrolls and has more below)
 
@@ -51,7 +50,7 @@ function bootFailed(e: unknown) {
   try {
     const text = `[auto] boot: ${e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e)}`.slice(0, 1000);
     const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent };
-    void apiFetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }), keepalive: true }).catch(() => {});
+    void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }), keepalive: true }).catch(() => {});
   } catch { /* (the note below still shows) */ }
   // (a part of the code that didn't come: a new version put up as it loaded, or the line dropped; once, it loads again by
   // itself, not more than once in two minutes, or a part that never comes would reload it for ever)

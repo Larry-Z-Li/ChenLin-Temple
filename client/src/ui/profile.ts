@@ -1,7 +1,6 @@
 import type { ProfileInfo } from '../../../shared/protocol';
 import { settings } from '../config/settings';
 import { t, type I18nKey } from '../i18n';
-import { apiFetch } from '../net/apiOrigin';
 import { account } from './account';
 import { h } from './dom';
 
@@ -47,7 +46,7 @@ export function openProfile() {
   open = overlay;
   (document.getElementById('ui') ?? document.body).append(overlay);
   closeBtn.focus({ preventScroll: true });
-  void apiFetch('/api/profile')
+  void fetch('/api/profile')
     .then((r) => (r.ok ? (r.json() as Promise<ProfileInfo>) : Promise.reject(new Error(String(r.status)))))
     .then((p) => overlay.isConnected && body.replaceChildren(...render(p)))
     .catch(() => overlay.isConnected && body.replaceChildren(h('div', { class: 'profile-note', role: 'alert' }, t('profile.error'))));

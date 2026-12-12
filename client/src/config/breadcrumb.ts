@@ -3,7 +3,6 @@
  * first half-minute (load + lander), then calmer; also written at once on phase changes. Next boot, if the alive mark
  * said the last page died in view, that blob is POSTed to /api/bug (kept until it's taken).
  */
-import { apiFetch } from '../net/apiOrigin';
 import { oomSuspectedThisBoot, phoneTier } from './device';
 import { fpsCapNow, graphicsLevel, settings } from './settings';
 
@@ -127,7 +126,7 @@ export function reportOomBreadcrumb() {
     }
   }
   if (!body) return;
-  void apiFetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).then(
+  void fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).then(
     (r) => {
       if (r.status === 429) return; // (the hour's reports used up: next visit)
       try {

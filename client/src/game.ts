@@ -69,7 +69,6 @@ import { Ground } from './core/ground';
 import { Input } from './core/input';
 import { InteractionSystem } from './core/interaction';
 import { getLocale, onLocaleChange, setLocale, t, type I18nKey } from './i18n';
-import { apiFetch } from './net/apiOrigin';
 import { NetClient } from './net/netClient';
 import { account } from './ui/account';
 import { RemotePlayers } from './net/remotePlayers';
@@ -460,7 +459,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   };
   useWorld(myWorld);
   const pollHeadcount = () =>
-    apiFetch('/api/status')
+    fetch('/api/status')
       .then((r) => r.json())
       .then((s: Status) => {
         if (!inIntro()) return;
@@ -480,7 +479,7 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   let toldFull = false;
   // (Our server filled as we landed: another with room takes us instead, and says so. Only if all are full do we wait here.)
   net.on('full', () => {
-    void apiFetch('/api/status')
+    void fetch('/api/status')
       .then((r) => r.json())
       .then((s: Status) => {
         const n = lowestOpen(s.worlds ?? []);

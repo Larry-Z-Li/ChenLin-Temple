@@ -1,46 +1,42 @@
-# Render Blueprint: one Node web service (www.chenlin9.com) — SPA + /api + /ws on the same hostname.
-# Create / sync: Dashboard → New → Blueprint → this repo.
-#
-# One hostname ⇒ no CLIENT_ORIGINS / COOKIE_DOMAIN / VITE_API_ORIGIN (cookies stay host-only).
-# buildFilter skips deploys that can't change the running process (docs, CI, R2 assets already on Cloudflare).
-# Client or server code changes still redeploy and drop WebSockets (separate static host needs a reverse proxy).
+# Render Blueprint: one Node web service that serves the built client and the WebSocket server.
+# Create it in Render: Dashboard → New → Blueprint → pick this repo.
 services:
   - type: web
     name: nine-palace-temple
     runtime: node
+    # Free instances sleep after ~15 min idle (slow first load). Switch to "starter" to keep it always on.
     plan: starter # (paid since Nov 28 2026: no sleeping after 15 min, more CPU)
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /
     autoDeploy: true
-    buildFilter:
-      ignoredPaths:
-        - docs/**
-        - .github/**
-        - .cursor/**
-        - .agents/**
-        - scripts/**
-        - tests/**
-        - '**/*.md'
-        # Binaries / catalogs on Cloudflare R2 (assets.chenlin9.com); upload Action ships them without a Render restart.
-        - client/public/assets/**
-        - client/public/basis/**
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # (how many may come: 5 worlds of 50, shared/protocol.ts WORLDS and WORLD_MAX; how it bears up: the [load] log line)
+      # Offerings (incense, fruit) clear at midnight in this time zone.
       - key: TEMPLE_TZ
         value: America/Los_Angeles
+      # Where the wish lanterns are kept: Upstash Redis (free; upstash.com → create a Redis database → its
+      # REST URL and token). Without these they live in a file that the free plan wipes on every deploy.
       - key: UPSTASH_REDIS_REST_URL
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
+      # Optional: lets you take a lantern down by hand (see README). Render asks for the value.
       - key: ADMIN_KEY
         sync: false
+      # Optional: read-only key for /debugs and GET /api/debugs (OOM / bug reports). Not for remove-wish.
       - key: DEBUGS_KEY
         sync: false
+      # Optional: Google sign-in. The Web client ID from Google Cloud (APIs & Services → Credentials); without it
+      # the Google button is hidden and email + password sign-in still works.
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Optional: email for account confirmation and password reset (Resend, resend.com; chenlin9.com verified
+      # there, its DNS records in Cloudflare). Without it, sign-up works but no email is sent.
       - key: RESEND_API_KEY
         sync: false
+      # Optional: the sender (default: 辰霖學院 Chenlin Academy <no-reply@chenlin9.com>).
       - key: MAIL_FROM
         sync: false

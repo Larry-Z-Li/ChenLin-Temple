@@ -100,11 +100,7 @@ Default is Traditional Chinese (`zh-Hant`), with English selectable. Every UI st
 
 ## Deploying
 
-Render builds from `main` (`render.yaml`, Starter plan): one Node service on **one hostname** (`www.chenlin9.com`) serving the SPA, `/api`, and `/ws`. Same-origin cookies; no `CLIENT_ORIGINS` / `COOKIE_DOMAIN`.
-
-`buildFilter.ignoredPaths` skips deploys that don't change the running app (docs, CI, scripts, and `client/public/assets` / `basis` already shipped to Cloudflare R2). Changes under `client/src`, `server`, or `shared` still redeploy and drop WebSockets. Splitting the SPA onto a second host without breaking cookies would need a reverse proxy on that same hostname.
-
-Settings live in Render's environment, never in the repo:
+Render builds from `main` (`render.yaml`, Starter plan). Settings live in Render's environment, never in the repo:
 
 | Variable | What it's for |
 |---|---|

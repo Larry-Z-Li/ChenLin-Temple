@@ -4,7 +4,6 @@ import { fpsCapNow, graphicsLevel, isTouchDevice, saveSettings, settings } from 
 import { zoomReloadReason } from '../config/zoomCrumb';
 import { FRUIT_TYPES } from '../config/theme';
 import { LOCALES, getLocale, onLocaleChange, setLocale, t, type I18nKey } from '../i18n';
-import { apiFetch } from '../net/apiOrigin';
 import type { NetStatus } from '../net/netClient';
 import { refreshSky } from '../world/sky';
 import { isTreeSeed, type Seed } from '../../../shared/garden';
@@ -777,7 +776,7 @@ export class Hud {
     let place: Record<string, string | number> = {};
     try { place = this.bugContext(); } catch { /* (the game half-broken: the report still goes) */ }
     const ctx = { build: typeof __BUILD__ === 'string' ? __BUILD__ : 'dev', lang: getLocale(), screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent, ...place };
-    return apiFetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }), keepalive: true })
+    return fetch('/api/bug', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ctx }), keepalive: true })
       .then((r) => r.ok, () => false);
   }
   /** A problem the game ran into by itself (an error, the graphics lost): sent in like a report, at most 3 a visit. */
