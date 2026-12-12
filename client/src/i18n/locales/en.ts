@@ -185,7 +185,7 @@ const en = {
   'news.session': "{when} — {title} · {hall} (about {min} min)",
   'prompt.viewThangka': 'View {name}',
   'prompt.thangka': 'the thangka',
-  'plaque.menkan': 'the doorway dharani',
+  'plaque.menkan': 'the doorway mantra',
   'plaque.menkanCaptions': 'the Padma Ushnisha doorway mantra',
   'plaque.menkanLantsa': 'the Lantsa doorway mantra',
   'plaque.menkanVajra': 'the vajra doorway mantra',

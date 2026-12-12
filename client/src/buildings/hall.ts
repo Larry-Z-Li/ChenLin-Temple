@@ -341,7 +341,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
     }
   }
 
-  // ---- 门槛咒牌: doorway dharani from assets/plaques/index.json, inside above every hall door ----
+  // ---- 门槛咒牌: doorway mantra from assets/plaques/index.json, inside above every hall door ----
   if (!isShrine) {
     // Compact yellow stickers on the small lamp hall; tall banners on ordinary halls
     const small = !!def.lamps || H < 5.5 || width < 20;

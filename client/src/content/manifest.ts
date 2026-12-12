@@ -189,7 +189,7 @@ export const loadThangkas = () => getJson<{ items: ThangkaEntry[] }>(`${BASE}/th
 /** deity id → .glb file in /assets/models/ */
 export const loadModelMap = () => getJson<Record<string, string>>(`${BASE}/models/index.json`, {});
 
-/** One plaque / doorway-dharani variant under /assets/plaques/. */
+/** One plaque / doorway-mantra variant under /assets/plaques/. */
 export interface DoorMantraVariant {
   file: string;
   /** Width ÷ height of the picture. */

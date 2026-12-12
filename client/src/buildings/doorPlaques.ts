@@ -140,7 +140,7 @@ const mantraTexture = (id: DoorMantraId) => {
 };
 
 /**
- * One doorway dharani `w` wide (height from that variant's picture): flat face, back on z = 0, centred at the origin.
+ * One doorway mantra `w` wide (height from that variant's picture): flat face, back on z = 0, centred at the origin.
  * Hung inside above hall doors (hall.ts).
  */
 export function doorMantra(id: DoorMantraId, w: number): THREE.Mesh {
