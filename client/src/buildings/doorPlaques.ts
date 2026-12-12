@@ -39,7 +39,7 @@ export type DoorMantraId = string;
 const FALLBACK: DoorMantraCatalog = {
   default: 'zhoupai',
   variants: {
-    zhoupai: { file: 'menkan-zhoupai.webp', aspect: 3.225, nameKey: 'plaque.menkan' },
+    zhoupai: { file: 'doorway-mantra-zhoupai.webp', aspect: 3.225, nameKey: 'plaque.doorwayMantra' },
     kalachakra: {
       file: 'kalachakra-symbol.webp',
       aspect: 0.857,
@@ -165,11 +165,11 @@ export function doorMantra(id: DoorMantraId, w: number): THREE.Mesh {
 /** Full-size asset URL for the E viewer (desktop webp). */
 export const doorMantraSrc = (id: DoorMantraId) => {
   const v = catalog.variants[id] ?? catalog.variants[catalog.default];
-  return assetUrl('plaques', v?.file ?? 'menkan-zhoupai.webp');
+  return assetUrl('plaques', v?.file ?? 'doorway-mantra-zhoupai.webp');
 };
 
 /** Localized title key for the E prompt / viewer. */
 export const doorMantraNameKey = (id: DoorMantraId): I18nKey => {
   const v = catalog.variants[id] ?? catalog.variants[catalog.default];
-  return (v?.nameKey ?? 'plaque.menkan') as I18nKey;
+  return (v?.nameKey ?? 'plaque.doorwayMantra') as I18nKey;
 };

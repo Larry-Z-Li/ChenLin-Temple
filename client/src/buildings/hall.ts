@@ -357,7 +357,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       g.add(p);
       // E to view whole, as with a thangka (stand inside the hall facing the door)
       ctx.interactions.add({
-        id: `menkan-${def.id}-${which}`,
+        id: `doorway-mantra-${def.id}-${which}`,
         x: hx,
         z: z + inward * 1.4,
         radius: small ? 1.6 : 2.2,
