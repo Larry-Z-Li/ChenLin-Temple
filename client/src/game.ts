@@ -26,6 +26,7 @@ import { SutraReader } from './activities/sutraReader';
 import { Ambient } from './audio/ambient';
 import { ChantPlayer } from './audio/chantPlayer';
 import { audioNote, unlockAudio } from './audio/sfx';
+import { cdnProbeNote } from './config/cdnProbe';
 import { loadNote, noteFirstFrame } from './config/diag';
 import { Soundscape } from './audio/soundscape';
 import { buildBenches } from './buildings/benches';
@@ -425,7 +426,11 @@ export async function startGame(appEl: HTMLElement, uiEl: HTMLElement, onProgres
   const lowestOpen = (list: typeof worlds) => list.findIndex((w) => !w.full) + 1; // (0: none has room)
   // (sent with a bug report from Settings: which server, where you stood, what you were at)
   // `gfx`: what the graphics held (to tell a phone running out of graphics memory from one whose graphics gave up mid-frame).
-  hud.bugContext = () => ({ world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1), phase: landing ? 'landing' : phase, gfx: gfxNote(), scale: SCALES[scaleStep], full: fullStatueCount(), slow: slowNote(), load: loadNote(), audio: soundNote() });
+  hud.bugContext = () => ({
+    world: myWorld, x: player.pos.x.toFixed(1), z: player.pos.z.toFixed(1), y: player.pos.y.toFixed(1),
+    phase: landing ? 'landing' : phase, gfx: gfxNote(), scale: SCALES[scaleStep], full: fullStatueCount(),
+    slow: slowNote(), load: loadNote(), cdn: cdnProbeNote(), audio: soundNote(),
+  });
   // (the sound as it stood: the audio system, the three volumes, and what was playing; a chant how far in)
   const soundNote = () => {
     const on: string[] = [];

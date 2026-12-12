@@ -15,6 +15,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
     this.closePath();
   };
 import './config/diag'; // (counting from the first moment: how the loading goes, for a report)
+import { startCdnProbe } from './config/cdnProbe';
 import { notePhase, patchBreadcrumb, reportOomBreadcrumb, startBreadcrumb, writeBreadcrumb } from './config/breadcrumb';
 import { reportZoomRestart } from './config/zoomCrumb';
 import { leavingOnPurpose } from './config/device';
@@ -26,6 +27,7 @@ import { account } from './ui/account';
 import { takeResume } from './ui/resume';
 
 watchScrollFades(); // (a dark fade at the foot of whatever scrolls and has more below)
+startCdnProbe(); // (CDN vs origin timings for /api/bug · docs/MAIN-PAGE-LOAD.md)
 
 const app = document.getElementById('app')!;
 const ui = document.getElementById('ui')!;
