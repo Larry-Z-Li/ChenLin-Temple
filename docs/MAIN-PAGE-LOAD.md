@@ -48,7 +48,11 @@ Median first draw: **33 s**. Stage medians do not add up to the median total. Th
 
 - [ ] **Verify country reporting first.** After deploying the server change in `b47b91a`, record the rollout time in UTC. Submit a test report from a known mainland connection and one from outside mainland China. Check `/debugs` with the read key (`kind=all` for manual tests). Expect `ctx.country` to match each connection's IP country, e.g. `CN` and `AU`. If missing, verify that Cloudflare sends `CF-IPCountry` and Render forwards it to `/api/bug`. Missing country means unknown, not non-China.
 - [ ] **Compare like for like.** Read `/api/debugs?kind=auto&limit=500` before the rolling buffer fills. Count post-rollout reports by `CN`, other known countries and unknown. On the same client build, compare foreground navigations with first draws by device class and browser (especially WeChat). Record sample sizes, median and p75 for `ctx.load` first draw and the four `ctx.gfx` stages. Count suspected OOMs and missing first draws separately. If `CN` samples are sparse, leave the question open.
-- [ ] **Check the cause.** If `CN` starts are slower, capture matched cold loads from both regions. Measure when the form accepts input against the **<10 s** target, separately from first draw. Bug reports include `ctx.cdn` (`config/cdnProbe.ts`): wall-clock TTFB/total for a small file on CDN vs origin (`cache: no-store`), plus the slowest CDN boot downloads from Resource Timing. `cf=` is `?` until R2 CORS exposes `cf-cache-status` (`node scripts/upload-assets.mjs --cors`). Optional: Cloudflare Transform Rule on `assets.chenlin9.com` adding `Timing-Allow-Origin: *` for detailed Resource Timing TTFB. Only test regional servers or CDN changes if those probe times delay entry; a long shader stage alone is not evidence of a network problem.
+- [ ] **Check the cause.** If `CN` starts are slower, capture matched cold loads from both regions. Measure when the form accepts input against the **<10 s** target, separately from first draw. Compare `ctx.cdn` with actual asset waits before testing regional servers or CDN changes. The probes do not block entry, and a long shader stage alone is not evidence of a network problem.
+
+HUD and boot-failure reports include `ctx.cdn` (`config/cdnProbe.ts`). The client fetches `brand/seal.svg` (~1.1 KB) from the CDN and origin in parallel (`cache: no-store`, independent 10 s timeouts). This compares latency, not sustained download speed. Each result appears as soon as it finishes; `pending` means the report was sent first. Probe `ttfb` measures elapsed time until JavaScript receives the headers, so main-thread stalls can inflate it. `boot` lists the two slowest completed CDN resources through entry readiness or boot failure, excluding the diagnostic fetches.
+
+`cf=` is `?` until R2 CORS exposes `cf-cache-status` (`node scripts/upload-assets.mjs --cors`). Optional: Cloudflare Transform Rule on `assets.chenlin9.com` adding `Timing-Allow-Origin: *` for detailed Resource Timing TTFB.
 
 **Record findings here:** UTC window, server revision, client build, country coverage, group sizes, timings, limitations and next action. Pending deployment and verification.
 
@@ -114,6 +118,14 @@ Use the shortcut IDs in `ui/entry.ts`, `SPAWN`, `TRAVEL_SPOTS` and `HALLS[].deit
 - **Bell:** retain the procedural bell and interaction. Defer `bell.glb` (~4 MB) and the independent Marici request in `activities/bodhiBell.ts`; reuse the same Marici asset as 寶光明殿.
 - **Stupa court and falls garden:** defer `stupa-stele.glb` (~7 MB in the capture) and `garden-rocks.glb` (~1.6 MB) until their areas are relevant. Keep collisions and lightweight placeholders consistent. These builders use direct model loads, so changing the statue queue alone is insufficient.
 
+## P2 — WebP for every shipped PNG and JPEG
+
+Convert the PNG and JPEG files the game still downloads to WebP so the same pictures transfer smaller. This does not move the shader or world-setup stages; do it alongside the poster, and do not let it delay the intro split. `index.html` currently preloads three of them at high priority: `sky/milkyway-eso.jpg` (~2.7 MB, desktop), `sky/milkyway-eso.2k.jpg` (~0.7 MB, phones), and `flags/lungta.jpg` (~0.3 MB, everyone).
+
+Use the same encode as the poster: Lanczos, quality 75, stripped metadata, no upscaling, maximum 4096 px (1536 px for a `-mobile` variant when one is used). WebP keeps alpha, so the moon, Four Symbols, wheel mantra, and stupa emblem stay transparent. Normal and roughness maps are data, not photos: encode those lossless, or raise the quality, and compare the surface before replacing them. The Milky Way KTX2 path stays; only the JPEG preload and soft fallback change format.
+
+Update every URL with the file (`index.html`, `milkyWay.ts`, `prayerFlags.ts`, `flagRing.ts`, `cliffTemple.ts`, `lecterns.ts`, `skyChart.ts`, `sky.ts`, `greatWheelModel.ts`, `prayerWheels.ts`, `stupas.ts`, `surfaces.ts`). Delete the old PNG or JPEG once nothing references it, including unused sources already beside a WebP (`plaques/kalachakra-symbol.jpg`, `ceilings/kalachakra-mandala-original.jpg`), so the CDN does not keep serving both. Leave PWA and apple-touch icons as PNG, and leave `texture-mocks/` and `mocks/ui-bg.jpg` (dev pages only; mocks are not uploaded).
+
 ## Build and verification order
 
 1. Add timing marks and baseline the current menu, first draw, flight and landing on desktop, mobile Safari and WeChat.
@@ -121,3 +133,4 @@ Use the shortcut IDs in `ui/entry.ts`, `SPAWN`, `TRAVEL_SPOTS` and `HALLS[].deit
 3. Split the intro scene and shader work. Verify the poster never fades to an empty canvas, and compilation does not freeze the first flight.
 4. Test default Enter and each of the four shortcuts, both immediately and after idling. Confirm the selected hall jumps the queue, shared assets load once, and stalled optional GLBs do not delay entry.
 5. Enable incremental world batches. Check walking, seating, prostration, fast travel, memory pressure and context loss. Compare all milestones against baseline before considering CDN tuning.
+6. Convert shipped PNG and JPEG images to WebP and drop the old files. Check the sky preload, prayer-flag print, wall and floor surfaces, moon, Four Symbols, and any picture with transparency. Confirm normal maps still read correctly.
