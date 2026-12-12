@@ -345,7 +345,7 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
   if (!isShrine) {
     // Compact yellow stickers on the small lamp hall; tall banners on ordinary halls
     const small = !!def.lamps || H < 5.5 || width < 20;
-    const hangMenkan = (doorW: number, z: number, inward: 1 | -1, which: 'front' | 'back') => {
+    const hangMenkan = (doorW: number, z: number, inward: 1 | -1, which: 'frontDoor' | 'backDoor') => {
       const id = doorMantraForHall(def.id, which);
       const nameKey = doorMantraNameKey(id);
       const w = small ? Math.min(doorW * 0.42, 1.7) : Math.min(doorW * 0.52, 2.6);
@@ -365,8 +365,8 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         onInteract: () => showThangka(doorMantraSrc(id), t(nameKey)),
       });
     };
-    hangMenkan(fd, front, -1, 'front');
-    if (def.backDoor) hangMenkan(4, back, 1, 'back');
+    hangMenkan(fd, front, -1, 'frontDoor');
+    if (def.backDoor) hangMenkan(4, back, 1, 'backDoor');
   }
 
   // ---- Roof ----

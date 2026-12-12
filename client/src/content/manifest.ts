@@ -207,7 +207,7 @@ export interface DoorMantraVariant {
 export interface DoorMantraCatalog {
   default: string;
   variants: Record<string, DoorMantraVariant>;
-  halls: Record<string, { front?: string; back?: string; flanking?: string }>;
+  halls: Record<string, { frontDoor?: string; backDoor?: string; flanking?: string }>;
 }
 export const loadDoorMantras = () =>
   getJson<DoorMantraCatalog>(`${BASE}/plaques/index.json`, { default: 'zhoupai', variants: {}, halls: {} });
