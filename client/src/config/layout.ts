@@ -88,9 +88,12 @@ export interface HallDef {
   doorPlaques?: 'kalachakra';
   /**
    * Doorway dharani / 门槛咒牌 hung inside above the door (buildings/doorPlaques.ts DOOR_MANTRAS).
-   * Default `zhoupai` when omitted.
+   * Tall banners (`zhoupai` / `captions` / `lantsa`) for ordinary halls; compact yellow stickers
+   * (`vajra` / `dharmachakra`) for the small lamp hall. Default `zhoupai` when omitted.
    */
   doorMantra?: 'zhoupai' | 'captions' | 'lantsa' | 'vajra' | 'dharmachakra';
+  /** Override for a back door when it should differ (e.g. 千燈殿: vajra front, dharmachakra back). */
+  doorMantraBack?: 'zhoupai' | 'captions' | 'lantsa' | 'vajra' | 'dharmachakra';
   /** One painting over the whole ceiling (its file in assets/ceilings): as deep as the hall, in its middle, the rest red
    * (時輪金剛殿: the Kālacakra mandala). Halls with a raised bay (roofTiers 2) keep their coffers. */
   ceiling?: string;
@@ -140,13 +143,13 @@ const GUANYIN = resized(gateHall('guanyin', -39.5, -27, ['chenrezig', 'cintamani
 
 export const HALLS: HallDef[] = [
   { ...GUANYIN, doorMantra: 'zhoupai' }, // 開門觀音殿 NW · 如意輪觀音, 四臂觀音 on the left, 千手觀音 on the right (as you face them)
-  resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true, doorMantra: 'vajra' }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
-  resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana'], { doorMantra: 'dharmachakra' }), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
+  resized(gateHall('yangsheng', 0, -28, ['ragaraja', 'cundi', 'kurukulla'], { depth: 21, backDoor: true, doorMantra: 'captions' }), 30, 23.5), // 休門準提殿 N · 準提佛母, 愛染明王 on the left, 咕嚕咕咧佛母 on the right (as you face them) (a back door through to Chengjiu)
+  resized(gateHall('caishen', 39.5, -27, ['jambhala', 'sanmendaikoku', 'vaisravana'], { doorMantra: 'lantsa' }), 30, 23), // 生門財神殿 NE · 三面大黑天, 黃財神 on the left, 毘沙門天 on the right (as you face them)
   resized(gateHall('zangmi', -39.5, 9, ['padmasambhava', 'amitabha', 'vajrapani'], { doorMantra: 'lantsa' }), 30, 23), // 西密苑 W · 阿彌陀佛, 蓮花生大師 on the left, 金剛手菩薩 on the right (as you face them; 大勢至菩薩 stood there from 30 Nov to 6 Dec)
   resized(gateHall('dongmi', 39.5, 9, ['bhaisajyaguru', 'vairocana', 'akshobhya'], { thangkas: 4, doorMantra: 'captions' }), 30, 23), // 東密殿 E · 大日如來, 藥師佛 on the left, 阿閦佛 on the right (as you face them)
-  resized(gateHall('dizang', -39.5, 45, ['ksitigarbha'], { doorMantra: 'vajra' }), 30, 21), // 地藏殿 SW · 地藏王菩薩
+  resized(gateHall('dizang', -39.5, 45, ['ksitigarbha'], { doorMantra: 'zhoupai' }), 30, 21), // 地藏殿 SW · 地藏王菩薩
   resized(gateHall('wenshu', 0, 45, ['manjushri'], { depth: 21, backDoor: true, doorMantra: 'lantsa' }), 30, 23.5), // 景門文殊殿 S · 文殊菩薩 (a back door from the stupa court)
-  resized(gateHall('xukongzang', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya'], { doorMantra: 'dharmachakra' }), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
+  resized(gateHall('xukongzang', 39.5, 45, ['akashagarbha', 'shakyamuni', 'maitreya'], { doorMantra: 'captions' }), 30, 23), // 虛空藏苑 SE · 釋迦如來, 虛空藏菩薩 on the left, 彌勒菩薩 on the right (as you face them)
   { ...CHENGJIU, doorMantra: 'zhoupai' },
   resized({
     id: 'baosheng', kind: 'hall', nameKey: 'hall.baosheng', ...at(0, 70.4), width: 30, depth: 22, wallHeight: 7.5,
@@ -156,11 +159,11 @@ export const HALLS: HallDef[] = [
   // 時輪金剛殿: north-west, behind 觀音殿, where the brook ran before it was brought round the north-west (asked, at world
   // (-68.6, -105.4), facing south): 觀音殿 again, its size and all; 時輪金剛 on the floor where the altar would be, on his own lotus.
   // Its front in line with Chengjiu's (asked: it stood 9.4 m further south, at z −105.4)
-  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1, doorMantra: 'dharmachakra' },
-  // 千燈殿: where the dry sand garden was, on the plaza's west side, a low, wide walk-through hall facing the plaza's north edge, where the path leaves (its forecourt between)
+  { id: 'shilun', kind: 'hall', nameKey: 'hall.shilun', x: GUANYIN.x, z: CHENGJIU.z + CHENGJIU.depth / 2 - 21 / 2, width: 30, depth: 21, wallHeight: 6.2, deities: ['kalachakra'], doorPlaques: 'kalachakra', ceiling: 'kalachakra-mandala.webp', frontDoor: true, backDoor: false, seats: 48, thangkas: 3, roofTiers: 1, doorMantra: 'lantsa' },
+  // 千燈殿: small walk-through — compact yellow door stickers (not the tall red/Lantsa banners)
   {
     id: 'qiandeng', kind: 'hall', nameKey: 'hall.qiandeng', x: -16.5, z: 96.2 + DZ, width: 16, depth: 8, wallHeight: 4.5, facing: 'east', // (on the plaza's west side, facing in across it to the temple's axis; the back open to the west; clear of the stone lanterns south of it)
-    deities: [], frontDoor: true, backDoor: true, seats: 0, thangkas: 0, roofTiers: 1, lamps: true, doorMantra: 'lantsa',
+    deities: [], frontDoor: true, backDoor: true, seats: 0, thangkas: 0, roofTiers: 1, lamps: true, doorMantra: 'vajra', doorMantraBack: 'dharmachakra',
   },
 ];
 const hall = (id: string) => HALLS.find((h) => h.id === id)!;

@@ -343,13 +343,15 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
 
   // ---- 门槛咒牌: doorway dharani, inside above every hall door (front, and back when there is one) ----
   if (!isShrine) {
-    const mantraId: DoorMantraId = def.doorMantra ?? 'zhoupai';
-    const { nameKey } = DOOR_MANTRAS[mantraId];
-    const src = doorMantraSrc(mantraId);
-    const hangMenkan = (doorW: number, z: number, inward: 1 | -1, which: 'front' | 'back') => {
-      const p = doorMantra(mantraId, Math.min(doorW * 0.52, 2.6));
-      // 0.7 m above the door lip (centre of the plaque)
-      p.position.set(hx, F + doorH + 0.7, z + inward * (T / 2 + 0.03));
+    // Compact yellow stickers on the small lamp hall; tall banners on ordinary halls
+    const small = !!def.lamps || H < 5.5 || width < 20;
+    const hangMenkan = (doorW: number, z: number, inward: 1 | -1, which: 'front' | 'back', id: DoorMantraId) => {
+      const { nameKey } = DOOR_MANTRAS[id];
+      const w = small ? Math.min(doorW * 0.42, 1.7) : Math.min(doorW * 0.52, 2.6);
+      const p = doorMantra(id, w);
+      // 0.7 m above the door lip on tall halls; a little lower in a short lintel band
+      const y = F + doorH + (small ? 0.45 : 0.7);
+      p.position.set(hx, y, z + inward * (T / 2 + 0.03));
       p.rotation.y = inward > 0 ? 0 : Math.PI; // face into the hall
       g.add(p);
       // E to view whole, as with a thangka (stand inside the hall facing the door)
@@ -357,13 +359,13 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
         id: `menkan-${def.id}-${which}`,
         x: hx,
         z: z + inward * 1.4,
-        radius: 2.2,
+        radius: small ? 1.6 : 2.2,
         prompt: () => ({ text: t('prompt.viewThangka', { name: t(nameKey) }) }),
-        onInteract: () => showThangka(src, t(nameKey)),
+        onInteract: () => showThangka(doorMantraSrc(id), t(nameKey)),
       });
     };
-    hangMenkan(fd, front, -1, 'front');
-    if (def.backDoor) hangMenkan(4, back, 1, 'back');
+    hangMenkan(fd, front, -1, 'front', def.doorMantra ?? 'zhoupai');
+    if (def.backDoor) hangMenkan(4, back, 1, 'back', def.doorMantraBack ?? def.doorMantra ?? 'zhoupai');
   }
 
   // ---- Roof ----
