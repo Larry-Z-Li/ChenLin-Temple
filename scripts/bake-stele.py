@@ -5,14 +5,17 @@
 #   RDO=1 RDO_DATA=0.6 node scripts/ktx2-model.mjs <out.raw.glb> client/public/assets/models/stupa-stele.glb
 # As built: Meshy AI's Dragon Guardian Peace Monument (1.75 M triangles, 4k textures); 20000; 2048; 5; tablet 4, seal 3
 # (the inscription tablet and the small seal are each one flat front-projected island, drawn 4x / 3x larger than the rest).
-import bpy, sys, math, os
+# Welded before it is made small (imported with merge_vertices, then any doubles merged): glTF splits the vertices at every
+# texture seam, and reduced as split each patch shrank on its own, the seams opened into cracks, and the bake's rays through
+# them painted red and white slivers along the carving (re-baked so 2026-12-11; islands kept further apart too).
+import bpy, bmesh, sys, math, os
 from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:]
 src, out, TRIS, SIZE, HEIGHT = args[0], args[1], int(args[2]), int(args[3]), float(args[4])
 TABLET_K = float(args[5]) if len(args) > 5 else 4.0
 SEAL_K = float(args[6]) if len(args) > 6 else 3.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=src)
+bpy.ops.import_scene.gltf(filepath=src, merge_vertices=True)
 sc = bpy.context.scene
 def only(*objs, active=None):
     bpy.ops.object.select_all(action='DESELECT')
@@ -27,6 +30,10 @@ def tris(o):
 # the small one
 low = high.copy(); low.data = high.data.copy(); low.name = 'stele'; sc.collection.objects.link(low)
 only(low)
+bm = bmesh.new(); bm.from_mesh(low.data)
+span = max(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3))
+n0 = len(bm.verts); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=span * 1e-5)
+print('WELD', n0, '->', len(bm.verts)); bm.to_mesh(low.data); bm.free()
 m = low.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, TRIS / tris(low)); m.use_collapse_triangulate = True
 bpy.ops.object.modifier_apply(modifier='d')
 while low.data.uv_layers: low.data.uv_layers.remove(low.data.uv_layers[0])
@@ -47,7 +54,7 @@ low.data.materials.clear(); low.data.materials.append(mat)
 only(low)
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.004, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.008, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
 try:
     bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale()
 except Exception as e: print('SCALE', e)
@@ -74,7 +81,7 @@ plate('tablet', -0.006, 0.006, -0.17, 0.17, -0.115, 0.585, TABLET_K)
 plate('seal', -0.032, -0.022, -0.10, 0.08, 0.69, 0.86, SEAL_K)
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
 try:
-    bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=0.003)
+    bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=0.007)
 except Exception as e: print('PACK', e)
 bpy.ops.object.mode_set(mode='OBJECT')
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'
@@ -83,7 +90,7 @@ reach = max(dim) * 0.012  # (how far the small one strays from the full one's su
 def bake(kind, im, samples, **kw):
     target.image = im; sc.cycles.samples = samples
     only(high, low, active=low)
-    bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=reach, max_ray_distance=reach * 3, margin=6, use_clear=False, **kw)
+    bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=reach, max_ray_distance=reach * 3, margin=16, use_clear=False, **kw)
     print('BAKED', kind)
 bake('DIFFUSE', col, 4, pass_filter={'COLOR'})
 bake('NORMAL', nor, 4, normal_space='TANGENT')

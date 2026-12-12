@@ -81,7 +81,7 @@ export const DEITIES: Record<DeityId, DeityDef> = {
   jambhala: { nameKey: 'deity.jambhala', height: 2.6 }, // 黃財神 (藏巴拉)
   mahasthamaprapta: { nameKey: 'deity.mahasthamaprapta', height: 2.8 }, // 大勢至菩薩
   shakyamuni: { nameKey: 'deity.shakyamuni', height: 3.0 }, // 釋迦如來
-  kalachakra: { nameKey: 'deity.kalachakra', height: 3.2, base: 2.9 }, // 時輪金剛 with 毘濕縛母, on his own lotus (pieced together in the mock: scripts/bake-kalachakra.py)
+  kalachakra: { nameKey: 'deity.kalachakra', height: 4.0, base: 3.6 }, // (4 m, was 3.2: "too small", asked 2026-12-11; as tall as fits under the hall's ceiling with the canopy over him) 時輪金剛 with 毘濕縛母, on his own lotus (pieced together in the mock: scripts/bake-kalachakra.py)
   // 弘法大師 空海, seated, 2.1 m ("at least 2 meters", asked; 1.4 first) (no throne of his own: he sits on a big side table by
   // 東密殿's east wall, SIDE_STATUES)
   kukai: { nameKey: 'deity.kukai', height: 2.1, base: 0 },

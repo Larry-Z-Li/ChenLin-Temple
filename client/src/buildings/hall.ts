@@ -478,10 +478,10 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       bowlMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by, bz));
       waterMesh.setMatrixAt(i * 7 + k, bm.makeTranslation(bx, by + 0.06, bz));
     }
-    // Hanging canopy (華蓋) centred over the statue's head.
+    // Hanging canopy (華蓋) centred over the statue's head (one on its own throne, tall, has it right up under the ceiling).
     if (!isShrine) {
       const c = buildCanopy();
-      c.position.set(sx, F + H - 0.9, statueZ);
+      c.position.set(sx, F + H - (ownBase ? 0.25 : 0.9), statueZ);
       g.add(c);
     }
     // Name plate, standing on the altar between the statue's plinth and the water bowls (up where it reads over the

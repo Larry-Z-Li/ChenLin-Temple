@@ -233,6 +233,9 @@ export class Hud {
 
     this.info = h('div', { class: 'info hidden' });
     this.prompt = h('button', { class: 'prompt hidden', onclick: () => cb.onPrompt() });
+    // A touch counts the moment it lands, and is spent there (no click after it, so nothing counts twice): quick taps on
+    // the gold "tap fast" button, left to the browser, zoomed the page or picked out its words (asked 2026-12-11).
+    this.prompt.addEventListener('touchstart', (e) => { e.preventDefault(); cb.onPrompt(); }, { passive: false });
     // (an arc filling gold up to ten taps a second, the count in it rounded up, and the unit under it)
     const dial = h('div', { class: 'mm-dial' });
     dial.innerHTML = '<svg viewBox="0 0 76 42" aria-hidden="true"><path class="mm-track" d="M8 38 A30 30 0 0 1 68 38" pathLength="100"/><path class="mm-fill" d="M8 38 A30 30 0 0 1 68 38" pathLength="100"/></svg>';

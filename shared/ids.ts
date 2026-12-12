@@ -9,7 +9,7 @@ export type HallId = (typeof HALL_IDS)[number];
 /** Halls of nothing but lamps (HALLS' `lamps`: 千燈殿): no offering table. */
 export const LAMP_HALL_IDS: readonly HallId[] = ['qiandeng'];
 /** Where offerings are made (an `offer`'s hall): every hall's table but the lamp hall's, and the stupa court's incense burner. */
-export const OFFERING_HALL_IDS: ReadonlySet<string> = new Set([...HALL_IDS.filter((h) => !LAMP_HALL_IDS.includes(h)), 'courtyard']);
+export const OFFERING_HALL_IDS: ReadonlySet<string> = new Set([...HALL_IDS.filter((h) => !LAMP_HALL_IDS.includes(h)), 'courtyard', 'memorial']);
 /** Wish lantern walls (a `wish`'s board): every hall's, the lamp hall's too, and the old garden racks. */
 export const WISH_BOARDS: ReadonlySet<string> = new Set([...HALL_IDS, 'garden']);
 

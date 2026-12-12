@@ -38,6 +38,10 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em
 .hud > * { pointer-events: auto; }
 .topbar { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; transition: opacity 1.2s; }
 .topbar > * { pointer-events: auto; }
+/* (the buttons keep their row, or wrap only at their own limit on a phone: a long line on the left — the headcount, the frame-rate
+   readout — wraps its words instead; squeezed by it, the help button dropped under the others in a narrow window) */
+.topbar > .row { flex-shrink: 0; }
+.topbar > .brand { min-width: 0; }
 .brand .title { font: 600 20px var(--serif); letter-spacing: 0.04em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .fps { font: 12px var(--sans); color: var(--muted); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); font-variant-numeric: tabular-nums; }
 /* (what a drop in the frame rate is put down to: a line under the readout while it lasts and a little after) */
@@ -240,10 +244,10 @@ body.reading .minimap { display: none; }
 /* Help and settings never taller than the screen under the top buttons (a phone on its side is 390 px high, the settings 560): the title stays, the rest scrolls. */
 .help, .settings { max-height: calc(100vh - 76px); max-height: calc(100dvh - 76px - env(safe-area-inset-bottom)); }
 /* (more below to scroll to: a dark fade over the bottom edge, gone at the end; asked. dom.ts scrollFade, the meeting's own in meetingPanel.ts) */
-.panel.more-below::after, .meet.more-below::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 48px; border-radius: 0 0 var(--radius) var(--radius); background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8)); pointer-events: none; z-index: 5; }
+.panel.more-below::after, .meet.more-below::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 48px; border-radius: 0; border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8)); pointer-events: none; z-index: 5; } /* (its corners the panel's own: a fixed 12 px squared off rounder ones) */
 .meet.big.more-below::after { border-radius: 0; }
 /* (every other scroller, the class on the scroller itself: ui/scrollFades.ts. A strip stuck to its bottom edge, the last thing in it, taking no room; let out over the scroller's own padding) */
-.more-below:not(.panel):not(.meet)::after { content: ''; display: block; flex: none; grid-column: 1 / -1; position: sticky; bottom: calc(-1 * var(--fade-b, 0px)); height: 48px; margin: -48px calc(-1 * var(--fade-r, 0px)) calc(-1 * var(--fade-b, 0px)) calc(-1 * var(--fade-l, 0px)); background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8)); pointer-events: none; z-index: 2; }
+.more-below:not(.panel):not(.meet)::after { content: ''; display: block; flex: none; grid-column: 1 / -1; position: sticky; bottom: calc(-1 * var(--fade-b, 0px)); height: 48px; margin: -48px calc(-1 * var(--fade-r, 0px)) calc(-1 * var(--fade-b, 0px)) calc(-1 * var(--fade-l, 0px)); border-radius: 0 0 var(--fade-rr, 0px) var(--fade-rl, 0px); background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8)); pointer-events: none; z-index: 2; } /* (rounded as the corners it reaches: scrollFades.ts) */
 .help-list, .settings-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgba(243, 220, 170, 0.4) transparent; }
 
 /* ---------- Entry ---------- */

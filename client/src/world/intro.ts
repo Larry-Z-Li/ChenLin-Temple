@@ -45,6 +45,8 @@ export class Intro {
   private camPos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private started = false;
+  /** The camera's height and his ground's along the stretch, smoothed (see heights), for the shape of screen they're for. */
+  private prof: { portrait: boolean; cam: number[]; foot: number[] } | null = null;
 
   constructor(private ctx: WorldContext, private camera: THREE.PerspectiveCamera, private player: LocalPlayer, ridge: [number, number][]) {
     // Follow the same curve the gravel ribbon is laid on.
@@ -131,30 +133,59 @@ export class Intro {
     return [(best[0] * len) / N, (best[1] * len) / N];
   }
 
-  /** The camera, wherever he stands. */
-  private shot(x: number, y: number, z: number) {
-    const g = this.ctx.ground;
+  /**
+   * The camera, wherever he stands. `u` (how far along the stretch): its height and the ground's it looks from are the
+   * smoothed ones there (heights), not the ground's right here.
+   */
+  private shot(x: number, y: number, z: number, u?: number): { cam: THREE.Vector3; look: THREE.Vector3 } {
+    const g = this.ctx.ground, portrait = this.camera.aspect < 0.9;
     // Uphill of him and a little to his left, looking out toward the temple: over the stupas
     // (which slide past as he walks) to the valley and the temple, him on the right of the frame.
     const vl = Math.hypot(STUPA_COURT.x - x, STUPA_COURT.z - z) || 1;
     const vx = (STUPA_COURT.x - x) / vl, vz = (STUPA_COURT.z - z) / vl, rx = -vz, rz = vx;
-    const cx = x - vx * 9 - rx * 3, cz = z - vz * 9 - rz * 3;
+    const sm = u === undefined ? null : this.heights(portrait, u), foot = sm ? sm.foot : y;
     // High enough to see over the knolls the stupas stand on.
-    let knoll = -Infinity;
-    for (const d of [4, 8, 12, 16]) knoll = Math.max(knoll, g.heightAt(x + vx * d, z + vz * d));
-    let cam = new THREE.Vector3(cx, Math.max(y + 6, g.heightAt(cx, cz) + 2.5, knoll + 4), cz);
-    let look = new THREE.Vector3(x + vx * 50, y - 10, z + vz * 50);
-    if (this.camera.aspect < 0.9) {
-      // Portrait phone: too narrow to keep him off to one side. Lower and right behind him, centred
-      // a little above the middle, above the entry panel (which sits at the bottom).
-      const px = x - vx * 10 - rx * 0.8, pz = z - vz * 10 - rz * 0.8;
-      cam = new THREE.Vector3(px, Math.max(y + 3, g.heightAt(px, pz) + 2.5, knoll + 2), pz);
-      const hx = x - px, hz = z - pz, hl = Math.hypot(hx, hz) || 1;
-      const lift = Math.atan(0.2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
-      const pitch = Math.atan2(y + 1 - cam.y, hl) - lift;
-      look = cam.clone().add(new THREE.Vector3((hx / hl) * Math.cos(pitch), Math.sin(pitch), (hz / hl) * Math.cos(pitch)).multiplyScalar(50));
+    const knollOf = () => { let k = -Infinity; for (const d of [4, 8, 12, 16]) k = Math.max(k, g.heightAt(x + vx * d, z + vz * d)); return k; };
+    if (!portrait) {
+      const cx = x - vx * 9 - rx * 3, cz = z - vz * 9 - rz * 3;
+      const cam = new THREE.Vector3(cx, sm ? sm.cam : Math.max(y + 6, g.heightAt(cx, cz) + 2.5, knollOf() + 4), cz);
+      return { cam, look: new THREE.Vector3(x + vx * 50, foot - 10, z + vz * 50) };
     }
+    // Portrait phone: too narrow to keep him off to one side. Right behind him and as high as the computer's, him a little
+    // above the middle (over the entry panel at the bottom), looking out over the valley: never more than 25° down, so
+    // the park and the far hills fill the top half. Higher, it stands further back rather than tilting down (it looked
+    // steeply down at the hillside, the park a strip at the top: asked 2026-12-11).
+    const lift = Math.atan(0.12 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))), DOWN = THREE.MathUtils.degToRad(25);
+    const at = (d: number) => [x - vx * d - rx * 0.8, z - vz * d - rz * 0.8] as const;
+    const [qx, qz] = at(12);
+    const camY = sm ? sm.cam : Math.max(y + 6, g.heightAt(qx, qz) + 2.5, knollOf() + 4);
+    const back = Math.max(12, (camY - foot - 1) / Math.tan(DOWN - lift)); // (him no lower than DOWN − lift below the level)
+    const [px, pz] = at(back);
+    const cam = new THREE.Vector3(px, camY, pz);
+    const hx = x - px, hz = z - pz, hl = Math.hypot(hx, hz) || 1;
+    const pitch = Math.atan2(foot + 1 - cam.y, hl) - lift;
+    const look = cam.clone().add(new THREE.Vector3((hx / hl) * Math.cos(pitch), Math.sin(pitch), (hz / hl) * Math.cos(pitch)).multiplyScalar(50));
     return { cam, look };
+  }
+
+  /**
+   * The camera's height and the ground's under him at `u` along the stretch, worked out once for the whole of it and
+   * smoothed: the most the camera needs within 12 m either way (so it rises before a hill, not on it), then averaged
+   * twice over 6 m (long easy curves, never under what it needs). Chosen afresh each frame from the ground under it and
+   * the knolls before him, it climbed and dropped round every hill he passed (asked 2026-12-11).
+   */
+  private heights(portrait: boolean, u: number): { cam: number; foot: number } {
+    if (this.prof?.portrait !== portrait) {
+      const g = this.ctx.ground, n = this.line.length, r = (m: number) => Math.max(1, Math.round(m / this.step));
+      const foot = this.line.map((p) => g.heightAt(p.x, p.z));
+      const cam = this.line.map((p, i) => this.shot(p.x, foot[i], p.z).cam.y);
+      const span = (i: number, k: number) => [Math.max(0, i - k), Math.min(n - 1, i + k)];
+      const most = (a: number[], k: number) => a.map((_, i) => { const [lo, hi] = span(i, k); let m = -Infinity; for (let j = lo; j <= hi; j++) m = Math.max(m, a[j]); return m; });
+      const mean = (a: number[], k: number) => a.map((_, i) => { const [lo, hi] = span(i, k); let t = 0; for (let j = lo; j <= hi; j++) t += a[j]; return t / (hi - lo + 1); });
+      this.prof = { portrait, cam: mean(mean(most(cam, r(12)), r(6)), r(6)), foot: mean(mean(foot, r(5)), r(5)) };
+    }
+    const p = this.prof, f = clamp(u / this.step, 0, p.cam.length - 1), i = Math.min(p.cam.length - 2, Math.floor(f)), k = f - i;
+    return { cam: p.cam[i] + (p.cam[i + 1] - p.cam[i]) * k, foot: p.foot[i] + (p.foot[i + 1] - p.foot[i]) * k };
   }
 
   /** The centre line at u (metres along the stretch). */
@@ -165,7 +196,7 @@ export class Intro {
   }
 
   update(dt: number) {
-    let x: number, z: number, hx: number, hz: number;
+    let x: number, z: number, hx: number, hz: number, at = this.u; // (at: how far along the stretch, for the camera)
     if (this.stage === 'walk') {
       // Ease down toward the end, so he arrives at the turn's pace.
       const left = this.dir > 0 ? this.total - this.u : this.u;
@@ -193,7 +224,8 @@ export class Intro {
         if (!this.gazed && this.turnA >= Math.PI / 2) [this.turnA, this.stage, this.wait, this.v] = [Math.PI / 2, 'gaze', GAZE, 0];
         else if (this.gazed && this.turnA >= Math.PI) [this.turnA, this.stage, this.dir] = [Math.PI, 'walk', -this.dir];
       }
-      const e = this.at(this.stage === 'walk' ? this.u : this.dir > 0 ? this.total : 0);
+      at = this.stage === 'walk' ? this.u : this.dir > 0 ? this.total : 0;
+      const e = this.at(at);
       const d = this.stage === 'walk' ? -this.dir : this.dir; // the way he was going into the turn
       const c = Math.cos(this.turnA), s = Math.sin(this.turnA);
       x = e.x - e.nx * TURN_R * c + d * e.tx * TURN_R * s;
@@ -208,7 +240,7 @@ export class Intro {
     this.player.avatar.clasp = true;
     this.player.puppet(dt, x, y, z, this.yaw, this.stage === 'gaze' ? 0 : this.v);
 
-    const { cam, look } = this.shot(x, y, z);
+    const { cam, look } = this.shot(x, y, z, at);
     if (!this.started) {
       this.camPos.copy(cam);
       this.look.copy(look);

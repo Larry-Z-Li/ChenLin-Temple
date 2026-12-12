@@ -5,6 +5,7 @@ import type { WorldContext } from '../core/context';
 import { canvasTexture, glowTexture, stoneTexture } from '../core/textures';
 import { onLocaleChange, t, type I18nKey } from '../i18n';
 import { h } from '../ui/dom';
+import { glowQuads } from './greatWheelModel';
 import { assetUrl, ownServerUrl } from '../content/manifest';
 import { groundShadow } from '../world/groundShadows';
 
@@ -14,9 +15,10 @@ const SERIF = '"Noto Serif TC", "Songti TC", serif';
 
 /**
  * 說明台: help lecterns. A waist-high stone pedestal, its top tilted toward you with a bronze plaque in gold (what this
- * is, how to take part, in your language); E opens the full explanation. On the right of each great wheel's four stairs as you come up, of each of the
- * stupa court's four gates as you go in, and of every hall's front steps. The stone and plaques merge with the static world (built in staticBuild).
- * (No "?" badge over them any more: asked to take it away. helpMark below is still the help desk mock page's.)
+ * is, how to take part, in your language), and a blue "?" badge bobbing above it so it's found from across the court (taken
+ * away 2026-12-05, back by request 2026-12-11); E opens the full explanation. On the right of each great wheel's four stairs as
+ * you come up, of each of the stupa court's four gates as you go in, and of every hall's front steps. The stone and plaques
+ * merge with the static world (built in staticBuild); the badges bob.
  */
 export function buildLecterns(ctx: WorldContext) {
   const spots: { x: number; z: number; yaw: number; kind: Kind; nameKey?: string; deities?: DeityId[] }[] = [
@@ -60,6 +62,7 @@ export function buildLecterns(ctx: WorldContext) {
   };
   const plaques = { wheel: plaqueMat('wheel'), stupa: plaqueMat('stupa'), hall: plaqueMat('hall'), lamps: plaqueMat('lamps'), flags: plaqueMat('flags'), garden: plaqueMat('garden') }; // (one for all the halls: the panel names each)
   const stone = new THREE.MeshStandardMaterial({ map: stoneTexture(), color: 0xb9b2a5, roughness: 0.95 });
+  const marks: { x: number; z: number; yaw: number; y: number; phase: number }[] = [];
 
   spots.forEach((p, i) => {
     const onPaving = PAVED.some((r) => p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ);
@@ -80,10 +83,40 @@ export function buildLecterns(ctx: WorldContext) {
     groundShadow(p.x, y, p.z, 1.5, 1.25, p.yaw);
     ctx.collisions.addCircle(p.x, p.z, 0.45);
 
+    // the badge over it (drawn with all the others, see below; it bobs where it is)
+    marks.push({ x: p.x, z: p.z, yaw: p.yaw, y: y + 2.25, phase: i * 0.7 });
+
     // E (from in front of it): the full explanation
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     ctx.interactions.add({ id: `lectern-${i}`, x: p.x + fx * 0.9, z: p.z + fz * 0.9, radius: 1.4, prompt: () => ({ text: t('lectern.prompt') }), onInteract: () => openPanel(p.kind, p.nameKey, p.deities) });
   });
+  // All the badges at once: one InstancedMesh each for the disks, the rims and the "?" faces (two per badge), and one for the
+  // halos. Always drawn (no distance hiding: ~900 triangles each, three draws and a glow in all), bobbing by rewriting the
+  // instance matrices once a frame.
+  {
+    const b = badgeGeo(), n = marks.length;
+    const disk = new THREE.InstancedMesh(b.disk, b.blue, n), rim = new THREE.InstancedMesh(b.rim, b.gold, n), glyph = new THREE.InstancedMesh(b.glyph, b.white, n * 2);
+    const halo = glowQuads(glowTexture(), 0x6aa8ff, 1.6, 0.4, marks.map(() => new THREE.Vector3()), false);
+    const all = [disk, rim, glyph];
+    for (const m of [...all, halo]) { m.frustumCulled = false; m.userData.dynamic = true; ctx.scene.add(m); }
+    const base = new THREE.Matrix4(), face = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const faceFront = new THREE.Matrix4().makeTranslation(0, 0, 0.035), faceBack = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -0.035);
+    const place = (time: number) => {
+      marks.forEach((m, i) => {
+        q.setFromAxisAngle(up, m.yaw);
+        base.compose(at.set(m.x, m.y + Math.sin(time * 1.6 + m.phase) * 0.08, m.z), q, one);
+        disk.setMatrixAt(i, base);
+        rim.setMatrixAt(i, base);
+        glyph.setMatrixAt(i * 2, face.multiplyMatrices(base, faceFront));
+        glyph.setMatrixAt(i * 2 + 1, face.multiplyMatrices(base, faceBack));
+        halo.setMatrixAt(i, base);
+      });
+      for (const m of [...all, halo]) m.instanceMatrix.needsUpdate = true;
+    };
+    place(0);
+    ctx.updaters.push((_dt, time) => place(time));
+  }
+
   // the panel: the title and the explanation, in your language (click outside, Close or Esc to put it away)
   const panel = h('div', { class: 'wish-overlay hidden', onclick: (e: MouseEvent) => e.target === panel && close() });
   document.body.appendChild(panel);

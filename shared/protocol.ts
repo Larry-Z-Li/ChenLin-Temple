@@ -408,6 +408,8 @@ export type ServerMsg =
       myWishes: string[];
       /** What each deer here has eaten today (none listed: nothing yet), by its id. */
       deerFed?: Record<string, number>;
+      /** Halls where you've offered incense today, and how many sticks you may still offer there (INCENSE_PER_DAY_PER_HALL; not listed: all of them). */
+      incenseLeft?: Record<string, number>;
       /** The words of this connection's own hidden wishes (Wish.hidden: everyone's copy has them empty), by id. */
       myWishTexts?: Record<string, string>;
       /** The account this socket was opened with (its cookie, read when it connected), or null for a guest. */

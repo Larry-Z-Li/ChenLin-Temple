@@ -159,9 +159,9 @@ export class DeityViewer {
       h('button', { class: 'icon-btn dv-close', i18nTitle: 'deity.view.close', onclick: () => this.close() }, '✕'),
       h('div', { class: 'dv-card' }, h('div', { class: 'dv-namerow' }, this.cardPrev, this.nameEl, this.cardNext), this.dots,
         h('div', { class: 'dv-actions' },
-          h('button', { class: 'dv-btn', onclick: () => this.showDesc(true) }, h('span', { i18n: 'deity.view.desc' }), h('kbd', {}, 'R')),
-          (this.mainBtn = h('button', { class: 'dv-btn dv-main', onclick: () => this.enterCult() }, h('span', { i18n: 'deity.view.cultivate' }), h('kbd', {}, 'Q')) as HTMLButtonElement)),
-        h('button', { class: 'dv-btn dv-back', onclick: () => this.back() }, h('span', { i18n: 'deity.view.close' }), h('kbd', {}, 'E'))),
+          h('button', { class: 'dv-btn', onclick: () => this.showDesc(true) }, h('kbd', {}, 'R'), h('span', { i18n: 'deity.view.desc' })),
+          (this.mainBtn = h('button', { class: 'dv-btn dv-main', onclick: () => this.enterCult() }, h('kbd', {}, 'Q'), h('span', { i18n: 'deity.view.cultivate' })) as HTMLButtonElement)),
+        h('button', { class: 'dv-btn dv-back', onclick: () => this.back() }, h('kbd', {}, 'E'), h('span', { i18n: 'deity.view.close' }))),
       this.descPanel, this.guide, this.cultBar, this.beadBar);
     uiEl.append(this.root);
     onLocaleChange(() => ((this.shown = ''), this.render()));

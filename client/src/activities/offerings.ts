@@ -2,7 +2,7 @@ import { PERFUME_ON_TABLE } from '../buildings/offeringTable';
 import { WATER_CARRY_MAX } from '../../../shared/protocol';
 import * as THREE from 'three';
 import {
-  FLOWER_REGROW_MS, FRUIT_REGROW_MS, INCENSE_BURN_MS, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, OFFERING_ROOM, offeringLasts, offeringLive,
+  FLOWER_REGROW_MS, FRUIT_REGROW_MS, INCENSE_BURN_MS, INCENSE_PER_DAY_PER_HALL, INVENTORY_MAX, MAX_FLOWERS_PER_HALL, WATER_CHALICES, WATER_DROP_MS, WATER_FIFTHS, OFFERING_ROOM, offeringLasts, offeringLive,
   type Anim, type Flower, type Fruit, type Offering,
 } from '../../../shared/protocol';
 import { isTreeSeed } from '../../../shared/garden';
@@ -129,6 +129,10 @@ export class Offerings {
   private tables = new Map<string, TableVisual>();
   private regrowAcc = 0;
   private expireAcc = 0;
+  /** Halls where you have offered incense today: how many sticks are left there (not listed: all of them). */
+  private incenseLeft = new Map<string, number>();
+  /** Where the last stick was planted (a refusal names no hall). */
+  private incenseHall = '';
   private ritual: { table: OfferingTable; step: number; t: number; stand: { x: number; z: number }; yaw: number; aside?: { t: number; to: { x: number; z: number } } } | null = null;
   private zero = new THREE.Matrix4().makeScale(0, 0, 0);
   // flower picking: the garden's plants in flower, by id and by grid cell; which are picked (and when), and asked for
@@ -255,6 +259,7 @@ export class Offerings {
       // last visit, on any device: leaving, a reload, a deploy don't empty the hands).
       const had = msg.carried, spread = <K extends string>(counts: Partial<Record<K, number>> = {}) => (Object.entries(counts) as [K, number][]).flatMap(([k, n]) => Array.from({ length: n ?? 0 }, () => k));
       this.inventory = spread(had?.fruit);
+      this.incenseLeft = new Map(Object.entries(msg.incenseLeft ?? {}));
       this.flowers = spread(had?.flowers);
       this.water = had?.water ?? 0;
       this.almond = had?.almond ?? 0;
@@ -342,6 +347,7 @@ export class Offerings {
     net.on('offered', (hall, o, by) => {
       if (!o.unseen) this.addOffering(hall, o); // (unseen: the table was full; taken all the same, only not drawn)
       if (by !== net.id) return;
+      if (o.kind === 'incense') this.incenseLeft.set(hall, Math.max(0, (this.incenseLeft.get(hall) ?? INCENSE_PER_DAY_PER_HALL) - 1));
       if ((o.kind === 'fruit' && o.fruit) || (o.kind === 'flower' && o.flower)) {
         const kind = o.kind, what = (o.fruit ?? o.flower)!;
         const list: string[] = kind === 'fruit' ? this.inventory : this.flowers, i = list.indexOf(what);
@@ -386,6 +392,7 @@ export class Offerings {
       }
     });
     net.on('offerDenied', (reason) => {
+      if (reason === 'daily' && this.lastKind === 'incense' && this.incenseHall) this.incenseLeft.set(this.incenseHall, 0);
       if (this.pouring?.phase === 'ask') this.endPour(); // (not taken: the jug stays in your hands)
       const full = this.lastOffer === 'flower' ? 'offer.vasesFull' : this.lastOffer === 'water' ? 'offer.rackFull' : this.lastOffer === 'perfume' ? 'offer.traysFull' : 'offer.full';
       const daily = this.lastKind === 'flower' ? 'offer.dailyFlower' : this.lastKind === 'water' ? 'offer.dailyWater' : this.lastKind === 'incense' ? 'offer.dailyIncense' : this.lastKind === 'perfume' ? 'offer.dailyPerfume' : 'offer.daily';
@@ -396,7 +403,7 @@ export class Offerings {
       if (offered > 0) this.batches[this.lastKind === 'flower' ? 'flower' : 'fruit'].quiet = true;
       this.hud.toast(t(this.lastKind === 'flower' ? 'offer.partialFlower' : 'offer.partial', { n: offered, kept }), 5500);
     });
-    net.on('newDay', () => this.clearOfferings());
+    net.on('newDay', () => (this.clearOfferings(), this.incenseLeft.clear()));
   }
 
   get busy() {
@@ -585,6 +592,8 @@ export class Offerings {
 
   private startRitual(table: OfferingTable) {
     if (this.busy || this.player.mode !== 'free') return;
+    // Today's sticks here all offered: said at once, not after the whole ritual (the server refused only the planting).
+    if ((this.incenseLeft.get(table.hallId) ?? 1) <= 0) return void this.hud.toast(t('offer.dailyIncense'), 5000);
     const stand = table.stand ?? { x: table.x + Math.sin(table.facing ?? 0), z: table.z + Math.cos(table.facing ?? 0) };
     const bowl = table.bowl ?? { x: table.x, z: table.z };
     const yaw = Math.atan2(-(bowl.x - stand.x), -(bowl.z - stand.z));
@@ -602,6 +611,7 @@ export class Offerings {
       r.t = 0;
       if (RITUAL[r.step].incense === 2 && RITUAL[r.step + 1]?.incense === 0) {
         this.lastOffer = this.lastKind = 'incense';
+        this.incenseHall = r.table.hallId;
         this.net.offerIncense(r.table.hallId); // planted
       }
       if (++r.step >= RITUAL.length) {

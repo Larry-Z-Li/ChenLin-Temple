@@ -2,27 +2,27 @@ import * as THREE from 'three';
 import { HALLS, PLATFORM_H } from '../config/layout';
 import type { WorldContext } from '../core/context';
 import { chipKeepsCanvas } from '../core/phoneMemory';
-import { canvasTexture } from '../core/textures';
+import { canvasTexture, glowTexture } from '../core/textures';
 import { firstTexture } from '../core/loadQueue';
 import { assetUrl } from '../content/manifest';
 
 /**
- * 梁杰财's memorial in 西密苑 (Amitābha's hall), asked for on 10 Dec 2026 (the look is dev/casketMocks.ts's A):
- * - a red-lacquered casket, higher at the head, under a yellow dharani cover (南無阿彌陀佛 round its border, 唵嘛呢叭咪吽
- *   round the lotus on its lid), lying up the centre aisle on a white-clothed bier on the runner, its head to the north
- *   (to the altar and Amitābha: 頭北), its middle at world (-76.9, 11.1) (asked at x −76.7: the aisle's centre line);
- * - chrysanthemums banked at its head and at its foot;
- * - a pair of 花籃 by the head, white and yellow chrysanthemums on bamboo tripods, their ribbons 往生淨土 and 蓮品高昇;
- * - his name on a white silk banner on a red stand behind the head, facing the door.
- * - his portrait (遺像), black-framed under a black silk bow, on an easel at the foot, facing the door (assets/portraits).
+ * 梁杰财's memorial in 西密苑 (Amitābha's hall), asked for on 10 Dec 2026, its casket made an altar table on 11 Dec:
+ * - an altar table (供桌), 1.9 m long (made longer, with more flowers: asked 11 Dec), up the centre aisle (asked at x −76.7: the aisle's centre line), white-clothed over dark
+ *   lacquer, a gold lotus on its front: his portrait (遺像) at its back, black-framed under a black silk bow, facing the
+ *   door (assets/portraits); a bronze incense burner before it where anyone may burn incense (an incense-only offering
+ *   table, its hall id 'memorial': activities/offerings.ts), three sticks always burning in it; a white candle either side
+ *   and white chrysanthemums in two vases at the back corners;
+ * - behind the table his name on a white silk banner on a red stand, raised to read over the portrait, and in front of
+ *   the 花籃 (their tripods hid it: asked 11 Dec);
+ * - a pair of 花籃 behind, either side, white and yellow chrysanthemums on bamboo tripods, ribbons 往生淨土 and 蓮品高昇.
  * All of it in the aisle, clear of the seat carpets (asked): the aisle's half 1.6 m, the carpets from 1.5 (hall.ts
  * buildCushions, hallFurnishings.ts furnishHall), so nothing here reaches past 1.45 from the centre line. Built inside the
  * hall's walls, so it goes on the hall's own layer (core/interiorCull.ts): drawn only from in or before the doorway.
- * The flowers are three instanced draws (some 330 chrysanthemums, about 50k triangles), without shadows.
+ * The flowers are three instanced draws (some 230 chrysanthemums), without shadows.
  */
 const NAME = '梁杰财';
 const SERIF = '"Noto Serif TC", "Songti TC", "Songti SC", "PingFang TC", serif';
-const PPM = 360; // texture pixels per metre on the casket and its cover
 const V3 = THREE.Vector3;
 type V3 = THREE.Vector3;
 const Q = THREE.Quaternion;
@@ -190,112 +190,11 @@ function disc(n: number, rx: number, ry: number, T: Tf, dome = 0): Pt[] {
   return out;
 }
 
-// ---------------------------------------------------------------- lofted bodies
-type P2 = [number, number];
-interface Curve { pts: P2[]; mat: number }
-interface Stn { z: number; sx: number; sy: number }
-function lens(curves: Curve[]) {
-  const cum: number[][] = [], start: number[] = [];
-  let tot = 0;
-  for (const c of curves) {
-    let l = 0;
-    const cu = [0];
-    for (let i = 1; i < c.pts.length; i++) { l += Math.hypot(c.pts[i][0] - c.pts[i - 1][0], c.pts[i][1] - c.pts[i - 1][1]); cu.push(l); }
-    cum.push(cu);
-    start.push(tot);
-    tot += l;
-  }
-  return { cum, start, total: tot, len: curves.map((_, i) => cum[i][cum[i].length - 1]) };
-}
-/** Cross-section curves lofted along z: smooth within a curve, sharp between; u along the length, v round the section. */
-function loft(curves: Curve[], st: Stn[]) {
-  const { cum, start, total } = lens(curves), pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  const g = new THREE.BufferGeometry(), z0 = st[0].z, zN = st[st.length - 1].z;
-  curves.forEach((c, ci) => {
-    const base = pos.length / 3, n = c.pts.length, istart = idx.length;
-    for (const s of st) for (let i = 0; i < n; i++) {
-      pos.push(c.pts[i][0] * s.sx, c.pts[i][1] * s.sy, s.z);
-      uv.push((s.z - z0) / (zN - z0), (start[ci] + cum[ci][i]) / total);
-    }
-    for (let k = 0; k < st.length - 1; k++) for (let i = 0; i < n - 1; i++) {
-      const a = base + k * n + i, b = a + 1, cc = a + n, d = cc + 1;
-      idx.push(a, b, cc, b, d, cc);
-    }
-    g.addGroup(istart, idx.length - istart, c.mat);
-  });
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-/** A flat end of the section (planar uv: x −0.4..0.4, y 0..0.75), facing `dir` along z. */
-function cap(curves: Curve[], s: Stn, dir: 1 | -1) {
-  const contour: THREE.Vector2[] = [];
-  for (const c of curves) for (let i = 0; i < c.pts.length - 1; i++) {
-    const p = new THREE.Vector2(c.pts[i][0] * s.sx, c.pts[i][1] * s.sy), last = contour[contour.length - 1];
-    if (!last || last.distanceTo(p) > 1e-5) contour.push(p);
-  }
-  const tris = THREE.ShapeUtils.triangulateShape(contour, []);
-  const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
-  for (const p of contour) { pos.push(p.x, p.y, s.z); uv.push((p.x + 0.4) / 0.8, p.y / 0.75); nor.push(0, 0, dir); }
-  for (const [a, b, c] of tris) {
-    const cr = (contour[b].x - contour[a].x) * (contour[c].y - contour[a].y) - (contour[b].y - contour[a].y) * (contour[c].x - contour[a].x);
-    if (cr * dir > 0) idx.push(a, b, c);
-    else idx.push(a, c, b);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setIndex(idx);
-  return g;
-}
-const arc = (cx: number, cy: number, a: number, b: number, t0: number, t1: number, n: number): P2[] =>
-  Array.from({ length: n + 1 }, (_, i) => { const t = t0 + ((t1 - t0) * i) / n; return [cx + a * Math.cos(t), cy + b * Math.sin(t)] as P2; });
-/** Drawing in metres on a texture's canvas: u to the right, v up. */
-class Pen {
-  constructor(public g: CanvasRenderingContext2D, public tot: number) {}
-  x(u: number) { return u * PPM; }
-  y(v: number) { return (this.tot - v) * PPM; }
-  rect(u0: number, v0: number, u1: number, v1: number) { this.g.fillRect(this.x(u0), this.y(v1), (u1 - u0) * PPM, (v1 - v0) * PPM); }
-  text(s: string, u: number, v: number, size: number, rot = 0) {
-    const g = this.g;
-    g.save(); g.translate(this.x(u), this.y(v)); g.rotate(rot); g.font = `700 ${size * PPM}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, 0); g.restore();
-  }
-}
-/** A gold cloud scroll (祥雲) in canvas px, centred, unit size s. */
-function cloud(g: CanvasRenderingContext2D, x: number, y: number, s: number, flip: boolean) {
-  g.save(); g.translate(x, y); g.scale(s, flip ? -s : s);
-  g.strokeStyle = '#d8a93e'; g.lineWidth = 0.035; g.lineCap = 'round';
-  const spiral = (cx: number, cy: number, r: number) => {
-    g.beginPath();
-    for (let t = 0; t < Math.PI * 4; t += 0.15) { const rr = r * (1 - (t / (Math.PI * 4)) * 0.82), px = cx + Math.cos(t) * rr, py = cy + Math.sin(t) * rr; if (t === 0) g.moveTo(px, py); else g.lineTo(px, py); }
-    g.stroke();
-  };
-  spiral(0.1, -0.05, 0.24); spiral(0.52, 0.02, 0.15);
-  g.beginPath(); g.moveTo(-0.14, 0.12); g.bezierCurveTo(-0.5, 0.35, -0.8, 0.12, -1.05, 0.28); g.bezierCurveTo(-1.2, 0.34, -1.3, 0.3, -1.4, 0.22); g.stroke();
-  g.beginPath(); g.moveTo(0.3, 0.2); g.bezierCurveTo(0.5, 0.3, 0.8, 0.25, 0.95, 0.12); g.stroke();
-  g.restore();
-}
-function pleatTex(base: string) {
-  const t = canvasTexture(256, 64, (g) => {
-    g.fillStyle = base; g.fillRect(0, 0, 256, 64);
-    for (let i = 0; i < 8; i++) {
-      const x = i * 32, gr = g.createLinearGradient(x, 0, x + 32, 0);
-      gr.addColorStop(0, 'rgba(0,0,0,0.2)'); gr.addColorStop(0.3, 'rgba(0,0,0,0)'); gr.addColorStop(0.65, 'rgba(255,255,255,0.1)'); gr.addColorStop(1, 'rgba(0,0,0,0.2)');
-      g.fillStyle = gr; g.fillRect(x, 0, 32, 64);
-    }
-  });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
 // ---------------------------------------------------------------- the memorial
 export function buildMemorial(ctx: WorldContext) {
   const hall = HALLS.find((h) => h.id === 'zangmi');
   if (!hall) return;
-  const X = hall.x, Z = hall.z + 4.1; // (the casket's middle: on the aisle's centre line, 4.1 m before the hall's middle)
+  const X = hall.x, Z = hall.z + 4.1; // (the memorial's middle: on the aisle's centre line, 4.1 m before the hall's middle)
   const FLOOR = PLATFORM_H + 0.04, RUNNER = FLOOR + 0.035; // (the floor slab's top, and the red runner's on it)
   const root = new THREE.Group();
   root.name = 'memorial';
@@ -321,110 +220,121 @@ export function buildMemorial(ctx: WorldContext) {
   const FOAM = std(0x2b4a2a, { roughness: 1 });
   const gold = std(0xd8a93e, { metalness: 0.85, roughness: 0.28 });
 
-  // ---- the bier: white cloth on the runner
-  const L = 2.1, BIER = 0.42, TOP = RUNNER + BIER;
-  const pleat = pleatTex('#f4f1ea');
-  pleat.repeat.set(3, 1);
-  boxAt(0.92, 0.4, 2.4, std(0xffffff, { map: pleat, roughness: 0.95 }), X, RUNNER + 0.2, Z);
-  boxAt(1.0, 0.02, 2.5, std(0xfaf8f2, { roughness: 0.95 }), X, RUNNER + 0.41, Z);
+  const cyl = (rt: number, rb: number, h: number, m: THREE.Material, x: number, y: number, z: number, seg = 16) => { // (y: its foot)
+    const c = add(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m));
+    c.position.set(x, y + h / 2, z);
+    return c;
+  };
+  const lathe = (pts: [number, number][], seg: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const l = add(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg), m));
+    l.position.set(x, y, z);
+    return l;
+  };
+  const glow = (color: number, sx: number, sy: number) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.scale.set(sx, sy, 1);
+    return s;
+  };
 
-  // ---- the casket: red-black lacquer, gold-lipped, scaled to 0.8 at the foot; its head (z −L/2) to the north
-  const scl = (z: number) => 1 - 0.2 * ((z + L / 2) / L);
-  const curves: Curve[] = [
-    { pts: [[-0.3, 0], [0.3, 0]], mat: 0 },
-    { pts: [[0.3, 0], [0.33, 0.36]], mat: 0 },
-    { pts: [[0.33, 0.36], [0.37, 0.36]], mat: 1 },
-    { pts: [[0.37, 0.36], [0.37, 0.42]], mat: 1 },
-    { pts: arc(0, 0.42, 0.37, 0.24, 0, Math.PI, 26), mat: 0 },
-    { pts: [[-0.37, 0.42], [-0.37, 0.36]], mat: 1 },
-    { pts: [[-0.37, 0.36], [-0.33, 0.36]], mat: 1 },
-    { pts: [[-0.33, 0.36], [-0.3, 0]], mat: 0 },
-  ];
-  const { start, total, len } = lens(curves);
-  const lacquer = canvasTexture(Math.round(L * PPM), Math.round(total * PPM), (g) => {
-    const P = new Pen(g, total);
-    g.fillStyle = '#3a0b0a'; g.fillRect(0, 0, L * PPM, total * PPM);
-    const gr = g.createLinearGradient(0, 0, 0, total * PPM);
-    gr.addColorStop(0, 'rgba(120,20,16,0.35)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(120,20,16,0.35)');
-    g.fillStyle = gr; g.fillRect(0, 0, L * PPM, total * PPM);
-    for (const wi of [1, 7]) { // (the two sides: gold lines along them and four cloud scrolls each)
-      const v0 = start[wi], v1 = v0 + len[wi], flip = wi === 7;
-      g.strokeStyle = '#d8a93e'; g.lineWidth = 0.006 * PPM;
-      for (const f of [0.03, 0.97]) { const v = v0 + (flip ? 1 - f : f) * len[wi]; g.beginPath(); g.moveTo(0, P.y(v)); g.lineTo(L * PPM, P.y(v)); g.stroke(); }
-      for (let i = 0; i < 4; i++) cloud(g, P.x(0.4 + i * 0.43), P.y(v0 + (flip ? 0.45 : 0.55) * (v1 - v0)), 0.19 * PPM, flip);
+  // ---- the altar table (供桌) up the aisle, facing the door: dark lacquer under a white cloth with a gold lotus on its front
+  const TZ = Z - 0.68, TW = 1.9, TD = 0.7, TOP = RUNNER + 0.82; // (its middle z; its width and depth; the cloth's top)
+  const lac = std(0x2a100c, { roughness: 0.35 }), cloth = std(0xf7f5ef, { roughness: 0.95 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) boxAt(0.06, 0.78, 0.06, lac, X + sx * (TW / 2 - 0.05), RUNNER + 0.39, TZ + sz * (TD / 2 - 0.05));
+  boxAt(TW, 0.03, TD, lac, X, TOP - 0.025, TZ);
+  boxAt(TW + 0.04, 0.01, TD + 0.04, cloth, X, TOP - 0.005, TZ);
+  for (const sx of [-1, 1]) boxAt(0.008, 0.22, TD + 0.04, cloth, X + sx * (TW / 2 + 0.024), TOP - 0.11, TZ); // (falling over its ends)
+  const SKH = 0.74; // (the front cloth's drop: to a hand above the runner)
+  const SKW = Math.round((296 * (TW + 0.048)) / SKH); // (its canvas, 296 px high, as wide as the cloth's proportions)
+  const skirt = canvasTexture(SKW, 296, (g) => {
+    g.fillStyle = '#f6f4ee'; g.fillRect(0, 0, SKW, 296);
+    for (let i = 0; i < SKW / 24; i++) { // (soft folds)
+      const x = i * 24, gr = g.createLinearGradient(x, 0, x + 24, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0.06)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0.06)');
+      g.fillStyle = gr; g.fillRect(x, 0, 24, 296);
     }
-    g.fillStyle = '#d8a93e'; P.rect(0, start[4] + 0.1, L, start[4] + 0.108);
-  });
-  const lacMat = std(0xffffff, { map: lacquer, roughness: 0.3, metalness: 0.05 });
-  const capTex = (medallion: boolean) => canvasTexture(512, 480, (g) => {
-    g.fillStyle = '#3a0b0a'; g.fillRect(0, 0, 512, 480);
-    g.strokeStyle = '#d8a93e'; g.lineWidth = 5; g.strokeRect(34, 34, 444, 412);
-    if (!medallion) return;
-    g.translate(256, 300);
-    g.fillStyle = '#d8a93e'; g.strokeStyle = '#d8a93e';
-    for (let k = 0; k < 12; k++) { g.save(); g.rotate((k / 12) * Math.PI * 2); g.beginPath(); g.ellipse(0, -70, 16, 34, 0, 0, Math.PI * 2); g.lineWidth = 3; g.stroke(); g.restore(); }
-    for (let k = 0; k < 8; k++) { g.save(); g.rotate((k / 8) * Math.PI * 2 + Math.PI / 8); g.beginPath(); g.ellipse(0, -36, 13, 26, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-    g.beginPath(); g.arc(0, 0, 18, 0, Math.PI * 2); g.fillStyle = '#7a1710'; g.fill(); g.stroke();
-    g.beginPath(); g.arc(0, 0, 112, 0, Math.PI * 2); g.lineWidth = 4; g.stroke();
-  });
-  const st: Stn[] = [{ z: -L / 2, sx: 1, sy: 1 }, { z: L / 2, sx: 0.8, sy: 0.8 }];
-  const casket = new THREE.Group();
-  casket.position.set(X, TOP, Z);
-  root.add(casket);
-  for (const m of [
-    new THREE.Mesh(loft(curves, st), [lacMat, gold]),
-    new THREE.Mesh(cap(curves, st[0], -1), std(0xffffff, { map: capTex(true), roughness: 0.35 })), // (the head: a gold lotus)
-    new THREE.Mesh(cap(curves, st[1], 1), std(0xffffff, { map: capTex(false), roughness: 0.35 })),
-  ]) { m.castShadow = m.receiveShadow = true; casket.add(m); }
-  // the dharani cover: over the lid, hanging straight down off its lip
-  const cz0 = -L / 2 + 0.08, cz1 = L / 2 - 0.08, Lc = cz1 - cz0;
-  const cover: P2[] = [[-0.385, 0.17], ...arc(0, 0.42, 0.385, 0.25, Math.PI, 0, 26), [0.385, 0.17]];
-  const cl = lens([{ pts: cover, mat: 0 }]);
-  const CH = '南無阿彌陀佛', MANT = '唵嘛呢叭咪吽';
-  const coverTex = lettered(Math.round(Lc * PPM), Math.round(cl.total * PPM), CH + MANT, 0.065 * PPM, (g) => {
-    const P = new Pen(g, cl.total), T = cl.total, w = Lc * PPM;
-    g.fillStyle = '#eab625'; g.fillRect(0, 0, w, T * PPM);
-    const rr = rngOf(9);
-    for (let i = 0; i < 900; i++) { g.fillStyle = rr() < 0.5 ? 'rgba(255,230,140,0.12)' : 'rgba(150,100,10,0.07)'; if (rr() < 0.5) g.fillRect(rr() * w, rr() * T * PPM, 10, 1); else g.fillRect(rr() * w, rr() * T * PPM, 1, 10); }
-    g.fillStyle = '#b3201b';
-    P.rect(0, 0, Lc, 0.11); P.rect(0, T - 0.11, Lc, T); P.rect(0, 0, 0.07, T); P.rect(Lc - 0.07, 0, Lc, T);
-    g.fillStyle = '#f3cf57';
-    P.rect(0, 0.11, Lc, 0.116); P.rect(0, T - 0.116, Lc, T - 0.11);
-    for (let i = 0; i < 24; i++) {
-      const u = 0.17 + i * 0.075;
-      if (u > Lc - 0.15) break;
-      P.text(CH[i % 6], u, 0.055, 0.065);
-      P.text(CH[(23 - i) % 6], Lc - u, T - 0.055, 0.065, Math.PI);
-    }
-    const cu = Lc / 2, cv = T / 2, cx = P.x(cu), cy = P.y(cv);
-    g.strokeStyle = '#b3201b'; g.fillStyle = '#b3201b';
-    for (const [r, lw] of [[0.3, 0.012], [0.265, 0.005], [0.175, 0.006]] as [number, number][]) { g.lineWidth = lw * PPM; g.beginPath(); g.arc(cx, cy, r * PPM, 0, Math.PI * 2); g.stroke(); }
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 - Math.PI / 2; P.text(MANT[i % 6], cu + Math.cos(a) * 0.22, cv - Math.sin(a) * 0.22, 0.06, a + Math.PI / 2); }
-    g.save(); g.translate(cx, cy);
-    for (let k = 0; k < 8; k++) { g.save(); g.rotate((k / 8) * Math.PI * 2); g.beginPath(); g.ellipse(0, -0.105 * PPM, 0.035 * PPM, 0.07 * PPM, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-    g.fillStyle = '#f3cf57'; g.beginPath(); g.arc(0, 0, 0.05 * PPM, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#b3201b'; g.beginPath(); g.arc(0, 0, 0.032 * PPM, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#c9a24a'; g.lineWidth = 6; g.strokeRect(16, 14, SKW - 32, 268);
+    g.lineWidth = 2; g.strokeRect(27, 25, SKW - 54, 246);
+    g.save(); g.translate(SKW / 2, 168); g.fillStyle = '#c9a24a'; g.strokeStyle = '#9c7428'; g.lineWidth = 2; // (a gold lotus, the outer petals first)
+    for (const k of [3, -3, 2, -2, 1, -1, 0]) { g.save(); g.rotate(k * 0.4); g.beginPath(); g.ellipse(0, -34, 14, 38, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore(); }
+    g.fillRect(-74, 12, 148, 5);
     g.restore();
   });
-  const cm = new THREE.Mesh(loft([{ pts: cover, mat: 0 }], [{ z: cz0, sx: scl(cz0), sy: scl(cz0) }, { z: cz1, sx: scl(cz1), sy: scl(cz1) }]), std(0xffffff, { map: coverTex, roughness: 0.85, side: THREE.DoubleSide }));
-  cm.castShadow = cm.receiveShadow = true;
-  casket.add(cm);
+  const sk = add(new THREE.Mesh(new THREE.PlaneGeometry(TW + 0.048, SKH), std(0xffffff, { map: skirt, roughness: 0.9 })), false);
+  sk.position.set(X, TOP - SKH / 2, TZ + TD / 2 + 0.024);
 
-  // ---- chrysanthemums banked at the head and at the foot, on the runner against the bier's ends
-  for (const end of [-1, 1]) {
-    const zc = Z + end * 1.47, rx = 0.62, ry = end < 0 ? 0.56 : 0.5, rz = 0.3, T = tf(X, RUNNER, zc);
-    const f = add(new THREE.Mesh(new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), FOAM), false);
-    f.scale.set(rx * 0.9, ry * 0.9, rz * 0.9);
-    f.position.copy(T.pos);
-    hemi(76, rx, ry, rz, T).forEach((p, i) => bloom('chrys', p.p, p.n, 0.08 * (0.9 + rnd() * 0.2), i % 9 === 0 ? CYEL : i % 5 === 0 ? CCREAM : CW));
-    for (const [dx, tilt] of [[-0.18, -0.45], [0.18, 0.45], [0, 0]] as [number, number][]) bloom('lily', new V3(X + dx, RUNNER + ry * 0.92, zc), new V3(tilt, 1, -end * 0.35), 0.15, CLILY, rnd() * 6, 0.05);
-    for (let i = 0; i < 20; i++) { // (leaves round its foot, out over the runner)
-      const a = (i / 20) * Math.PI * 2 + rnd() * 0.2, ca = Math.cos(a), sa = Math.sin(a);
-      bloom('leaf', new V3(X + ca * rx * 0.98, RUNNER + 0.04, zc + sa * rz * 0.98), new V3(ca, 0.35, sa), 0.17 * (0.9 + rnd() * 0.25), rnd() < 0.5 ? CLEAF : CLEAF2, rnd() * 0.4, 0.05);
+  // ---- the incense burner (香爐) at its front, bronze on three feet, its ears up, grey ash in it: offered sticks are planted
+  // in the ash (offerings.ts), three always burning in its middle
+  const bronze = std(0x5e4524, { metalness: 0.75, roughness: 0.38 });
+  const IZ = TZ + 0.15, FEET = 0.03, ASH = TOP + FEET + 0.1;
+  lathe([[0, 0], [0.055, 0], [0.085, 0.018], [0.1, 0.048], [0.097, 0.078], [0.088, 0.096], [0.094, 0.104], [0.096, 0.11], [0.088, 0.11], [0.084, 0.1]], 28, bronze, X, TOP + FEET, IZ);
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 - Math.PI / 2; cyl(0.012, 0.008, FEET + 0.01, bronze, X + Math.cos(a) * 0.062, TOP, IZ + Math.sin(a) * 0.062, 8); }
+  for (const sx of [-1, 1]) { // (the ears: an arch on the rim either side)
+    const ear = add(new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.006, 6, 12, Math.PI), bronze));
+    ear.position.set(X + sx * 0.09, TOP + FEET + 0.108, IZ);
+  }
+  const ash = add(new THREE.Mesh(new THREE.CircleGeometry(0.086, 24).rotateX(-Math.PI / 2), std(0x8c8781, { roughness: 1 })), false);
+  ash.position.set(X, ASH + 0.001, IZ);
+  const stickGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.26, 5).translate(0, 0.13, 0), stickMat = std(0x9c4a2a, { roughness: 0.9 });
+  [-0.026, 0, 0.026].forEach((dx, i) => {
+    const s = add(new THREE.Mesh(stickGeo, stickMat), false);
+    s.position.set(X + dx, ASH, IZ - 0.006 * i);
+    s.rotation.z = -dx * 1.6;
+    const tip = glow(0xff7a2a, 0.035, 0.035);
+    tip.position.y = 0.26;
+    s.add(tip);
+  });
+
+  // ---- a white candle either side, its flame flickering
+  const brass = std(0xb8913a, { metalness: 0.85, roughness: 0.3 }), wax = std(0xf6f1e4, { roughness: 0.55 });
+  const flames: THREE.Sprite[] = [];
+  for (const sx of [-1, 1]) {
+    const cx = X + sx * 0.45, cz = TZ + 0.15;
+    cyl(0.05, 0.055, 0.012, brass, cx, TOP, cz, 20);
+    cyl(0.022, 0.03, 0.05, brass, cx, TOP + 0.012, cz, 14);
+    cyl(0.026, 0.026, 0.2, wax, cx, TOP + 0.062, cz, 16);
+    const f = glow(0xffb347, 0.06, 0.1);
+    f.position.set(cx, TOP + 0.3, cz);
+    root.add(f);
+    flames.push(f);
+  }
+  ctx.updaters.push((_dt, time) => flames.forEach((f, i) => f.scale.set(0.06 * (1 + 0.1 * Math.sin(time * 13 + i * 2)), 0.1 * (1 + 0.1 * Math.sin(time * 11 + 1 + i * 3)), 1)));
+
+  // ---- white chrysanthemums in a white vase at either front corner
+  const porcelain = std(0xf2f1ec, { roughness: 0.22 });
+  for (const sx of [-1, 1]) {
+    const vx = X + sx * 0.78, vz = TZ + 0.12, VT = TOP + 0.185;
+    lathe([[0, 0], [0.035, 0], [0.045, 0.03], [0.05, 0.07], [0.04, 0.12], [0.024, 0.15], [0.022, 0.17], [0.03, 0.185], [0.026, 0.185]], 22, porcelain, vx, TOP, vz);
+    hemi(16, 0.11, 0.1, 0.11, tf(vx, VT - 0.015, vz)).forEach((p, i) => bloom('chrys', p.p, p.n, 0.048 * (0.9 + rnd() * 0.2), i % 6 === 0 ? CCREAM : CW));
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + rnd() * 0.3;
+      bloom('leaf', new V3(vx + Math.cos(a) * 0.05, VT - 0.01, vz + Math.sin(a) * 0.05), new V3(Math.cos(a), 0.6, Math.sin(a)), 0.1 * (0.9 + rnd() * 0.25), rnd() < 0.5 ? CLEAF : CLEAF2, rnd() * 0.4, 0.05);
     }
   }
 
-  // ---- the 花籃: a round face of chrysanthemums on a bamboo tripod either side of the head, facing the door
+  // ---- banks of chrysanthemums along its back either side of the portrait (花山), lilies over them
+  for (const sx of [-1, 1]) {
+    const bx = X + sx * 0.63, bz = TZ - 0.17, T = tf(bx, TOP, bz);
+    const base = add(new THREE.Mesh(new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), FOAM), false);
+    base.scale.set(0.26, 0.2, 0.14);
+    base.position.copy(T.pos);
+    hemi(46, 0.29, 0.23, 0.16, T).forEach((p, i) => bloom('chrys', p.p, p.n, 0.05 * (0.9 + rnd() * 0.2), i % 7 === 0 ? CYEL : i % 4 === 0 ? CCREAM : CW));
+    for (const [dx, tilt] of [[-0.12, -0.5], [0.12, 0.5], [0, 0]] as [number, number][]) bloom('lily', new V3(bx + dx, TOP + 0.21, bz - 0.02), new V3(tilt, 1, 0.3), 0.11, CLILY, rnd() * 6, 0.05);
+    for (let i = 0; i < 14; i++) { // (leaves round its foot)
+      const a = (i / 14) * Math.PI * 2 + rnd() * 0.2, ca = Math.cos(a), sa = Math.sin(a);
+      bloom('leaf', new V3(bx + ca * 0.27, TOP + 0.02, bz + sa * 0.14), new V3(ca, 0.45, sa), 0.11 * (0.9 + rnd() * 0.25), rnd() < 0.5 ? CLEAF : CLEAF2, rnd() * 0.4, 0.05);
+    }
+  }
+  // ---- a garland of small white chrysanthemums along the cloth's front edge, hung in three swags
+  for (let i = 0, n = 33; i < n; i++) {
+    const u = i / (n - 1), sag = Math.sin(Math.PI * ((u * 3) % 1));
+    bloom('chrys', new V3(X + (u - 0.5) * (TW - 0.04), TOP - 0.035 - 0.09 * sag, TZ + TD / 2 + 0.045), new V3(0, 0.25, 1), 0.038 * (0.9 + rnd() * 0.2), i % 5 === 2 ? CCREAM : CW);
+    if (i % 2 === 0) bloom('leaf', new V3(X + (u - 0.5) * (TW - 0.04), TOP - 0.04 - 0.09 * sag, TZ + TD / 2 + 0.03), new V3(rnd() - 0.5, -0.6, 1), 0.07, CLEAF2, rnd() * 6, 0.05);
+  }
+
+  // incense here, as at any hall's table (its own hall id, so its own three a day)
+  ctx.offeringTables.push({ hallId: 'memorial', x: X, y: TOP, z: TZ, length: TW, slots: [], stand: { x: X, z: TZ + TD / 2 + 0.68 }, bowl: { x: X, y: ASH, z: IZ, r: 0.075 }, facing: 0 });
+
+  // ---- the 花籃: a round face of chrysanthemums on a bamboo tripod either side behind the table, facing the door
   const bamboo = std(0xb8a24e, { roughness: 0.6 });
   const ribbonTex = (txt: string) => lettered(160, 860, txt, 92, (g) => {
     const gr = g.createLinearGradient(0, 0, 160, 0);
@@ -471,29 +381,31 @@ export function buildMemorial(ctx: WorldContext) {
     }
   }
 
-  // ---- his name on a white silk banner, on a red-lacquered stand behind the head, facing the door
-  const BZ = Z - 2.2, SW = 0.56, SH = 1.5, SB = FLOOR + 0.62; // (its middle z; the silk's width, height, bottom)
+  // ---- his name on a white silk banner on a red-lacquered stand behind the table, facing the door: before the 花籃 (their
+  // tripods hid it, asked 11 Dec 2026), the silk raised to read over the portrait
+  const BZ = TZ - 0.7, SW = 0.56, SH = 1.3, SB = FLOOR + 1.82; // (its middle z; the silk's width, height, bottom: over the portrait's bow)
+  const POST = SB + SH + 0.12 - RUNNER; // (the posts, from the runner)
   const red = std(0x7a1710, { roughness: 0.4 });
   for (const sx of [-1, 1]) {
-    boxAt(0.05, 2.22, 0.05, red, X + sx * 0.34, FLOOR + 1.11, BZ);
-    boxAt(0.07, 0.05, 0.42, red, X + sx * 0.34, FLOOR + 0.025, BZ); // (its feet)
+    boxAt(0.05, POST, 0.05, red, X + sx * 0.34, RUNNER + POST / 2, BZ);
+    boxAt(0.07, 0.05, 0.42, red, X + sx * 0.34, RUNNER + 0.025, BZ); // (its feet)
     const knob = add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), gold));
-    knob.position.set(X + sx * 0.34, FLOOR + 2.25, BZ);
+    knob.position.set(X + sx * 0.34, RUNNER + POST + 0.03, BZ);
   }
-  boxAt(0.74, 0.05, 0.05, red, X, FLOOR + 2.15, BZ);
-  rod(new V3(X - 0.31, SB + SH + 0.02, BZ + 0.035), new V3(X + 0.31, SB + SH + 0.02, BZ + 0.035), 0.012, gold);
-  const silk = lettered(336, 900, NAME + '南無阿彌陀佛', 210, (g) => {
+  boxAt(0.74, 0.05, 0.05, red, X, SB + SH + 0.06, BZ);
+  for (const y of [SB + SH + 0.02, SB - 0.01]) rod(new V3(X - 0.31, y, BZ + 0.035), new V3(X + 0.31, y, BZ + 0.035), 0.012, gold); // (the rods it hangs from and is weighted by)
+  const silk = lettered(336, 780, NAME + '南無阿彌陀佛', 190, (g) => {
     const gr = g.createLinearGradient(0, 0, 336, 0);
     gr.addColorStop(0, '#eeebe3'); gr.addColorStop(0.5, '#fffffb'); gr.addColorStop(1, '#ebe7de');
-    g.fillStyle = gr; g.fillRect(0, 0, 336, 900);
-    g.strokeStyle = '#c9a24a'; g.lineWidth = 5; g.strokeRect(18, 18, 300, 864);
-    g.lineWidth = 1.5; g.strokeRect(28, 28, 280, 844);
-    g.save(); g.translate(168, 92); g.fillStyle = '#c9a24a'; // (a gold lotus over the name)
+    g.fillStyle = gr; g.fillRect(0, 0, 336, 780);
+    g.strokeStyle = '#c9a24a'; g.lineWidth = 5; g.strokeRect(18, 18, 300, 744);
+    g.lineWidth = 1.5; g.strokeRect(28, 28, 280, 724);
+    g.save(); g.translate(168, 84); g.fillStyle = '#c9a24a'; // (a gold lotus over the name)
     for (let k = -2; k <= 2; k++) { g.save(); g.rotate(k * 0.42); g.beginPath(); g.ellipse(0, -18, 11, 26, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
     g.fillRect(-34, 8, 68, 5);
     g.restore();
-    g.fillStyle = '#16120f'; g.font = `700 210px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    [...NAME].forEach((ch, i) => g.fillText(ch, 168, 268 + i * 232, 290));
+    g.fillStyle = '#16120f'; g.font = `700 190px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    [...NAME].forEach((ch, i) => g.fillText(ch, 168, 244 + i * 196, 280));
   });
   const front = add(new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), std(0xffffff, { map: silk, roughness: 0.7 })), false);
   front.position.set(X, SB + SH / 2, BZ + 0.03);
@@ -501,15 +413,17 @@ export function buildMemorial(ctx: WorldContext) {
   backSilk.rotation.y = Math.PI;
   backSilk.position.set(X, SB + SH / 2, BZ + 0.028);
 
-  // ---- his portrait (遺像): his photo in a black frame, black silk across its top corners and a black bow over it,
-  // on a dark easel at the foot, facing the door: the first thing seen coming up the aisle (asked 10 Dec 2026)
-  const PZ = Z + 2.05, PW = 0.4, PH = 0.5, PY = FLOOR + 1.22, TILT = 0.12; // (its middle z; the photo's width, height, middle's height; leaning back)
+  // ---- his portrait (遺像) at the table's back: his photo in a black frame, black silk across its top corners and a black
+  // bow over it, standing on its foot with a strut behind on a black step at the table's back (the burning sticks before it
+  // end at his chest, not his face), leaning back a little, facing the door (asked 10 Dec 2026)
+  const PZ = TZ - 0.18, PW = 0.4, PH = 0.5, TILT = 0.12, RISE = 0.24; // (its middle z; the photo's width and height; leaning back; the step's height)
+  const FB = 0.06, OW = PW + 2 * FB, OH = PH + 2 * FB, FOOT = 0.025; // (the frame's border, its outside, the foot it stands on)
+  const PY = TOP + RISE + (OH / 2 + FOOT) * Math.cos(TILT) + 0.004; // (the photo's middle)
+  boxAt(OW + 0.08, RISE, 0.26, lac, X, TOP + RISE / 2, PZ - 0.03); // (the step)
   const photo = firstTexture(assetUrl('portraits', 'liang-jiecai.webp'));
   photo.colorSpace = THREE.SRGBColorSpace;
   photo.anisotropy = 4;
-  const wood = std(0x3b2617, { roughness: 0.5 }), frameBlack = std(0x0f0d0c, { roughness: 0.3 }), crape = std(0x141214, { roughness: 0.85, side: THREE.DoubleSide });
-  for (const sx of [-1, 1]) rod(new V3(X + sx * 0.24, FLOOR, PZ + 0.06), new V3(X + sx * 0.08, FLOOR + 1.56, PZ - 0.1), 0.018, wood); // (the easel's front legs, behind the frame, their tops behind the bow)
-  rod(new V3(X, FLOOR, PZ - 0.5), new V3(X, FLOOR + 1.54, PZ - 0.12), 0.018, wood);
+  const frameBlack = std(0x0f0d0c, { roughness: 0.3 }), crape = std(0x141214, { roughness: 0.85, side: THREE.DoubleSide });
   const pg = new THREE.Group();
   pg.position.set(X, PY, PZ);
   pg.rotation.x = -TILT;
@@ -520,7 +434,6 @@ export function buildMemorial(ctx: WorldContext) {
     pg.add(mesh);
     return mesh;
   };
-  const FB = 0.06, OW = PW + 2 * FB, OH = PH + 2 * FB; // (the frame's border, and its outside)
   part(new THREE.BoxGeometry(OW, OH, 0.012), frameBlack, 0, 0, -0.012); // (its back)
   for (const sy of [-1, 1]) part(new THREE.BoxGeometry(OW, FB, 0.03), frameBlack, 0, sy * (PH / 2 + FB / 2), 0);
   for (const sx of [-1, 1]) part(new THREE.BoxGeometry(FB, PH, 0.03), frameBlack, sx * (PW / 2 + FB / 2), 0, 0);
@@ -534,10 +447,11 @@ export function buildMemorial(ctx: WorldContext) {
     part(new THREE.SphereGeometry(1, 12, 8), crape, sx * 0.07, bowY + 0.008, 0.025, sx * 0.25).scale.set(0.07, 0.04, 0.016);
     part(new THREE.BoxGeometry(0.035, 0.15, 0.006), crape, sx * 0.045, bowY - 0.07, 0.035, sx * 0.35);
   }
-  part(new THREE.BoxGeometry(0.6, 0.025, 0.08), wood, 0, -OH / 2 - 0.0125, 0.02); // (the ledge it stands on)
-  for (let i = 0; i < 7; i++) { // (white chrysanthemums laid along the ledge)
-    const u = (i - 3) / 3;
-    bloom('chrys', new V3(X + u * 0.24, PY - (OH / 2) * Math.cos(TILT) + 0.01, PZ + (OH / 2) * Math.sin(TILT) + 0.07), new V3(u * 0.3, 0.55, 1), 0.052 * (0.9 + rnd() * 0.2), i % 3 === 1 ? CCREAM : CW);
+  part(new THREE.BoxGeometry(OW + 0.04, FOOT, 0.08), frameBlack, 0, -OH / 2 - FOOT / 2, 0.01); // (its foot)
+  pg.updateMatrix();
+  rod(new V3(0, -0.05, -0.02).applyMatrix4(pg.matrix), new V3(X, TOP + RISE, PZ - 0.13), 0.008, frameBlack); // (the strut behind)
+  for (const u of [-1, -0.68, 0.68, 1]) { // (white chrysanthemums laid before the step, either side of the burner)
+    bloom('chrys', new V3(X + u * 0.24, TOP + 0.03, PZ + 0.15), new V3(u * 0.3, 0.7, 1), 0.045 * (0.9 + rnd() * 0.2), u > 0.9 ? CCREAM : CW);
   }
 
   // ---- the flowers: three instanced draws for them all
@@ -553,8 +467,8 @@ export function buildMemorial(ctx: WorldContext) {
     root.add(mesh);
   }
 
-  // ---- solid: the bier with its flowers and the banner behind them, and each 花籃's tripod
-  ctx.collisions.addBox(X - 0.66, X + 0.66, BZ - 0.25, PZ + 0.2); // (from behind the banner to before the portrait)
+  // ---- solid: the table and the banner behind it, and each 花籃's tripod
+  ctx.collisions.addBox(X - TW / 2 - 0.07, X + TW / 2 + 0.07, BZ - 0.25, TZ + TD / 2 + 0.05); // (from behind the banner to the table's front)
   for (const side of [-1, 1]) ctx.collisions.addCircle(X + side * BASKET_X, BASKET_Z - 0.25, 0.42);
   ctx.scene.add(root);
 }

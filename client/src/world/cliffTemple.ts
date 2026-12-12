@@ -9,7 +9,7 @@ import type * as CliffTempleModule from './cliffTemple';
 import { nightGlow } from './nightGlow';
 import { nameBoard } from '../buildings/signs';
 import { getLocale, t } from '../i18n';
-import { aroundHoles, BACK_RAISE, CIRCLE_R, dzongKit, EAVE_OUT, IN, type Face, HOUSE_EAVE, RED_STRIPE, STRIPE_RED, UPPER_ROW_H, HOUSE_UPPER_WALL, NORTH_HOUSE, NORTH_PATH, NORTH_TEMPLE, WING_DROP, ntIn, ntOut } from './cliffTempleDzong';
+import { aroundHoles, BACK_RAISE, CIRCLE_R, CIRCLE_YELLOW, dzongKit, EAVE_OUT, IN, type Face, HOUSE_EAVE, RED_STRIPE, STRIPE_RED, UPPER_ROW_H, HOUSE_UPPER_WALL, NORTH_HOUSE, NORTH_PATH, NORTH_TEMPLE, WING_DROP, ntIn, ntOut } from './cliffTempleDzong';
 import { firstTexture } from '../core/loadQueue';
 import { assetUrl } from '../content/manifest';
 
@@ -254,6 +254,13 @@ export function onCliffTempleTop(lx: number, lz: number) {
 // ---- colours: whitewash, the red-brown band, gold, timber, stone
 const C_RED = 0xa8402c; // (the windows' painted frames: all red (there was blue and green too), as asked)
 const WHITE = 0xece6d8, MAROON = 0x7a2c20, GOLD = 0xd6a21e, TIMBER = 0x7d3d26, STONE = 0x9a9285, RED = 0xa8402c;
+/**
+ * What lies a few centimetres off what's under it: the red bands round the walls (3 cm off the whitewash), the window
+ * frames, the gold trims and medallions on the maroon band, the yellow circles, the roofs' gilt edges. Drawn in a mesh of
+ * their own a step nearer (polygon offset): from far off (some 200 m and more) the depth buffer can't tell 3 cm apart and
+ * they flickered into what's under them (asked 2026-12-11, "glitches from afar"). Close to, the step is under a millimetre.
+ */
+const OVERLAYS = new Set([RED, GOLD, CIRCLE_YELLOW, 0xa8761a /* (the gilt roof edges: cliffTempleDzong.ts GOLD_EDGE) */]);
 
 /**
  * Builds the temple: its stones, walls and roofs in one vertex-coloured mesh (in the falls' frame, set on the world
@@ -299,7 +306,7 @@ export function hotSwap() {
 }
 if (import.meta.hot) import.meta.hot.accept((m) => { if (m) (m as unknown as typeof CliffTempleModule).hotSwap(); });
 function buildNow(ctx: WorldContext) {
-  const P = PLATFORM, rng = mulberry32(5521), parts: THREE.BufferGeometry[] = [], col = new THREE.Color();
+  const P = PLATFORM, rng = mulberry32(5521), parts: THREE.BufferGeometry[] = [], over: THREE.BufferGeometry[] = [], col = new THREE.Color();
   // (the kit's frame: while set, what's built is moved by it first: the north temple, built as drawn, then turned)
   const frame = { m: null as THREE.Matrix4 | null }, fv = new THREE.Vector3();
   const inFrame = (lx: number, lz: number): [number, number] => (frame.m ? (fv.set(lx, 0, lz).applyMatrix4(frame.m), [fv.x, fv.z]) : [lx, lz]);
@@ -312,7 +319,7 @@ function buildNow(ctx: WorldContext) {
     for (let i = 0; i < n; i++) c.set([col.r, col.g, col.b], i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     g.deleteAttribute('uv');
-    parts.push(g.index ? g.toNonIndexed() : g);
+    (OVERLAYS.has(base) ? over : parts).push(g.index ? g.toNonIndexed() : g);
   };
   /** A box from corner to corner. */
   const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, base: number, shade = 1) =>
@@ -471,7 +478,7 @@ function buildNow(ctx: WorldContext) {
   // middle, then turned to face -x.
   {
     const SD = 4.4, SDW = 1.2, SD0 = SD - SDW, SD1 = SD + SDW; // (the side door, house frame: 57.1 m on the falls' x)
-    const W = 14.4, D = 16, T = 0.5, HW = 4, HB = 1.1, DH = 3, cx = 61.5, cz = -20.75, zf = D / 2, from = parts.length;
+    const W = 14.4, D = 16, T = 0.5, HW = 4, HB = 1.1, DH = 3, cx = 61.5, cz = -20.75, zf = D / 2, from = parts.length, fromOver = over.length;
     // (the hall's back 0.4 m further in than the wall's thickness: the tower's battered wall, its ledge and its footing's
     // stone lean that far into the house's back behind it, and stood through the painted wall at the altar)
     const ys = y0 + 0.3, ceil = ys + HW, zb = -D / 2 + T + 0.4, zi = zf - T, xi = W / 2 - T;
@@ -680,7 +687,7 @@ function buildNow(ctx: WorldContext) {
       put(new THREE.CylinderGeometry(0.05, 0.05, 3.3, 6).rotateX(Math.PI / 2).translate(CORNER.x - 0.1, Y + 4.65, -3.1), GOLD);
     }
 
-    for (let i = from; i < parts.length; i++) parts[i].rotateY(-Math.PI / 2).translate(cx, 0, cz); // (the door to falls' -x)
+    for (const [list, i0] of [[parts, from], [over, fromOver]] as const) for (let i = i0; i < list.length; i++) list[i].rotateY(-Math.PI / 2).translate(cx, 0, cz); // (the door to falls' -x)
 
     // ---- circles: the walls (the doorway left open), the pillars, the altar: the ground storey's (only at its height,
     // under the rooms over it), then the stair's and the hall's upstairs
@@ -1047,7 +1054,7 @@ function buildNow(ctx: WorldContext) {
   }
 
   // ---- the barrier across the way to the stair's foot, with its sign (asked for at world -217, 2, -35): two posts and two rails across the
-  // whole way, a board hung on them; invisible circles run on from its ends to where the rock rises or the ground drops away
+  // whole way, a board hung on them, and invisible circles along it
   if (CONSTRUCTION_BARRIER) {
     const f = SEGS[0], cx = f.ax - f.ux * 0.7, cz = f.az - f.uz * 0.7, tx = -f.uz, tz = f.ux, W = 5.4, H = W / 2; // (tangent across the way; the board faces back down it)
     const [wx0, wz0] = caveFallsAt(cx, cz), wy0 = gy(cx, cz), s = Math.sin(CAVE_FALLS.yaw), c = Math.cos(CAVE_FALLS.yaw);
@@ -1070,12 +1077,9 @@ function buildNow(ctx: WorldContext) {
     board.position.set(0, 0.88, 0.2);
     grp.add(board);
     ctx.scene.add(grp);
-    // the circles: across it, and on out each side until the rock stands up or the ground falls away (or 14 m)
-    for (const sd of [-1, 1]) for (let d = 0; d <= 14; d += 0.5) {
-      const lx = cx + tx * sd * d, lz = cz + tz * sd * d;
-      ctx.collisions.addGate(...caveFallsAt(...inFrame(lx, lz)), 0.45);
-      if (d > H && Math.abs(gy(lx, lz) - wy0) > 1.6) break;
-    }
+    // the circles: across it, post to post, and no further (they ran on from its ends over the open grass, an invisible wall
+    // there: taken away, asked 2026-12-11)
+    for (let d = -H; d <= H + 1e-6; d += 0.5) ctx.collisions.addGate(...caveFallsAt(...inFrame(cx + tx * d, cz + tz * d)), 0.45);
   }
 
   // ---- the stone flights' fence: circles down both sides of every stone flight and landing (0.35 m past the stone) and round
@@ -1138,6 +1142,12 @@ function buildNow(ctx: WorldContext) {
   mesh.rotation.y = CAVE_FALLS.yaw;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name = 'cliff-temple';
+  if (over.length) { // (the overlays, a step nearer: OVERLAYS)
+    const om = new THREE.Mesh(mergeGeometries(over), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    om.castShadow = om.receiveShadow = true;
+    om.name = 'cliff-temple-overlays';
+    mesh.add(om);
+  }
   ctx.scene.add(mesh);
 
   // ---- the overhang: the cliff's top run on out over the buildings as a lip of rock: its back buried in the face

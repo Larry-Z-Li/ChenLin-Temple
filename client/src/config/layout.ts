@@ -587,6 +587,11 @@ export const BENCHES_PLANTED: BenchDef[] = BENCHES.map((b, i) => (i === 0 ? { ..
  * with irregular spacing so it reads as natural rather than planned.
  */
 export const STUPA_RIDGE = { count: 15, bearingFrom: -2.35, bearingTo: -0.75, rMin: 278, rMax: 375, seed: 108 };
+/**
+ * The knoll on the ridge just behind the start screen's walk, planed down (world/ridgeWalk.ts planeKnoll): rising 7 m
+ * between the phone's camera and him, it hid him from the far end of his walk (asked 2026-12-11).
+ */
+export const INTRO_KNOLL = { x: -373, z: -135, r: 16 };
 
 /** A prayer-flag anchor: (x, z) and height above the ground there; `pole` puts a wooden pole under it. */
 export interface FlagAnchor { x: number; z: number; h: number; pole?: boolean }
@@ -999,9 +1004,10 @@ export function inFallsGarden(x: number, z: number, margin = 0) {
   return lz > 9 - margin && Math.hypot((lx + 4) / (44 + margin), (lz - 30) / (30 + margin)) < 1;
 }
 export const PICNIC_TABLES = [
-  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t.x === -52 && t.z === 80 ? { ...t, x: -45.9, z: 86.7 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board; the south-west one up the bank, 2026-12-07)
+  ...PICNIC_TABLES_PLANTED.map((t) => (t.x === 8 && t.z === 100 ? { ...t, x: 13 } : t.x === -196 && t.z === -44 ? { ...t, x: -198, z: -40.5 } : t.x === -52 && t.z === 80 ? { ...t, x: -45.9, z: 86.7 } : t.x === 52 && t.z === 80 ? { ...t, x: 47.8, z: 85.4 } : t)).filter( // (two moved off the news boards: the one between 景門文殊殿 and 寶光明殿 5 m east, the one by the falls back from its board; the south-west one up the bank, 2026-12-07; the south-east one likewise, 2026-12-11)
     (t) => !(t.x > FLOWER_GARDEN.minX - 2 && t.x < FLOWER_GARDEN.maxX + 2 && t.z > FLOWER_GARDEN.minZ - 2 && t.z < FLOWER_GARDEN.maxZ + 2) && !inFallsGarden(t.x, t.z)),
   (() => { const t = FALLS_GARDEN.table, [x, z] = caveFallsAt(t.lx, t.lz); return { x, z, yaw: t.yaw + CAVE_FALLS.yaw }; })(), // (the falls garden's: the one its pond displaced, set down again)
+  { x: 159.7, z: -6.7, yaw: 0 }, // (added where asked, 2026-12-11)
 ];
 
 /** 茶亭: a small open-fronted hut with a table and seats, on the meadow just west of the walk from Baosheng Court to the plaza. Faces `yaw` (a multiple of π/2; π/2 = east, onto the walk). The plinth is 4.8 m wide × 5.2 deep (local), centred 0.2 m in front of the centre. */

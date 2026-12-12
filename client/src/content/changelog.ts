@@ -7,6 +7,18 @@ export interface ChangeDay { date: string; items: Record<string, string[]> & { e
 
 export const CHANGELOG: ChangeDay[] = [
   {
+    date: '2026-12-11',
+    items: {
+      en: ["Burn incense at 梁杰财's memorial: an altar with his portrait.", "No more flicker: Paro Taktsang from afar, hall carpet ends.", "Phones: the start view looks out over the park, the monk always in sight.", "Incense: past three sticks at a hall, it says so at once.", "The blue ? is back over the help stands.", "Hall carpets woven with gold clouds (祥雲).", "A bigger Kalachakra, with clearer faces.", "The stupa's name steles no longer look cracked.", "Phones: fast taps no longer zoom the page."],
+      'zh-Hant': ["梁杰财靈堂改設供桌與遺像，可上香。", "修正閃爍：遠看虎穴寺、殿內地毯邊緣。", "手機開始畫面可俯瞰園區，僧人始終在畫面中。", "上香：同一殿已上滿三炷，立即提示。", "說明台上方的藍色「?」回來了。", "殿內地毯改織金色祥雲。", "時輪金剛像加大，面容更清晰。", "寶塔名碑不再有裂紋。", "手機快速點按不再放大頁面。"],
+      'zh-Hans': ["梁杰财灵堂改设供桌与遗像，可上香。", "修正闪烁：远看虎穴寺、殿内地毯边缘。", "手机开始画面可俯瞰园区，僧人始终在画面中。", "上香：同一殿已上满三炷，立即提示。", "说明台上方的蓝色「?」回来了。", "殿内地毯改织金色祥云。", "时轮金刚像加大，面容更清晰。", "宝塔名碑不再有裂纹。", "手机快速点按不再放大页面。"],
+      ja: ["梁杰财の霊前に供卓と遺影、お焼香ができます。", "ちらつきを修正：遠くのタクツァン僧院、堂内の敷物の端。", "スマートフォンのスタート画面から園内を見渡せ、僧侶も常に見えます。", "お線香：一つの堂で3本を超えると、すぐにお知らせ。", "説明台の上の青い「?」が戻りました。", "堂内の敷物は金の瑞雲模様に。", "時輪金剛像が大きく、お顔もはっきりと。", "宝塔の名碑のひび割れを修正。", "スマートフォン：素早く連打してもページが拡大されません。"],
+      ko: ["梁杰财 영단에 제단과 영정, 분향할 수 있습니다.", "깜박임 수정: 멀리서 본 탁상 사원, 법당 카펫 끝.", "휴대폰 시작 화면에서 경내를 내려다보며, 스님이 늘 보입니다.", "향: 한 전각에 3개비를 넘기면 바로 알려 줍니다.", "안내대 위 파란 '?'가 돌아왔습니다.", "법당 카펫에 금빛 상서로운 구름 무늬.", "시륜금강상이 더 커지고 얼굴이 더 또렷해졌습니다.", "보탑 이름 비석의 금 간 자국을 고쳤습니다.", "휴대폰: 빠르게 연타해도 화면이 확대되지 않습니다."],
+      vi: ["Linh đường 梁杰财: bàn thờ có di ảnh, có thể dâng hương.", "Hết nhấp nháy: Tu viện Taktsang nhìn từ xa, mép thảm trong điện.", "Trên điện thoại: màn hình đầu nhìn ra toàn khuôn viên, luôn thấy vị sư.", "Dâng hương: quá ba nén ở một điện, báo ngay.", "Dấu ? màu xanh đã trở lại trên các bục hướng dẫn.", "Thảm trong điện dệt mây lành màu vàng.", "Tượng Thời Luân lớn hơn, gương mặt rõ hơn.", "Bia tên bảo tháp không còn vết nứt.", "Trên điện thoại: chạm nhanh không còn phóng to trang."],
+      th: ["อนุสรณ์ 梁杰财: โต๊ะบูชาพร้อมรูปถ่าย จุดธูปได้", "แก้การกะพริบ: วัดทักซังเมื่อมองไกล ขอบพรมในวิหาร", "บนโทรศัพท์: หน้าเริ่มมองเห็นทั่วทั้งสวน เห็นพระเสมอ", "จุดธูป: เกินสามดอกในวิหารเดียว แจ้งทันที", "เครื่องหมาย ? สีฟ้ากลับมาเหนือแท่นคำอธิบายแล้ว", "พรมในวิหารทอลายเมฆมงคลสีทอง", "พระกาลจักรองค์ใหญ่ขึ้น พระพักตร์ชัดขึ้น", "ศิลาจารึกชื่อสถูปไม่มีรอยร้าวอีกแล้ว", "บนโทรศัพท์: แตะเร็ว ๆ ไม่ทำให้หน้าจอขยายอีกต่อไป"],
+    },
+  },
+  {
     date: '2026-12-10',
     items: {
       en: ["Prayer flags: one a day for each person.", "Buddha's hand (佛手): a new seed for the tree garden.", "Notices on the news boards; tap one for the full text.", "A memorial for 梁杰财 in the West Esoteric Court.", "The map zooms and pans (pinch on phones).", "News boards have a calendar: Buddhist holidays in the next 60 days.", "Four new fruit trees.", "The great prayer wheel turns smoothly.", "The deities glow brighter at night.", "Thangka titles in every language.", "A sixth server."],

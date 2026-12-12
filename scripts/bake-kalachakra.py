@@ -17,7 +17,8 @@ LAY = saved['layout']
 # anything but close up), the figure the most of both
 SHARE = {
     'full': {'figure': (110000, 2048), 'platform': (12000, 1024), 'red-corpse': (14000, 1024), 'white-corpse': (14000, 1024),
-             'white-head': (10000, 512), 'red-head': (10000, 512), 'yellow-head': (10000, 512), 'consort-head': (10000, 512), 'drape': (4000, 512)},
+             # (the heads at their own pictures' full size and twice the triangles: at 512 px and 10 000 the faces lost their lips, asked 2026-12-11)
+             'white-head': (20000, 1024), 'red-head': (20000, 1024), 'yellow-head': (20000, 1024), 'consort-head': (20000, 1024), 'drape': (4000, 512)},
     # (the throne's petals are thin shells: at 1500 the light copy's lotus broke into shards, seen from 20 m on; the heads, small that far off, give it theirs)
     # (the corpses' thin limbs broke into shards at 1400: the light copy is also what shows while the full one comes)
     'lod': {'figure': (14000, 512), 'platform': (6000, 256), 'red-corpse': (3000, 256), 'white-corpse': (3000, 256),

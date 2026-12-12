@@ -1,6 +1,6 @@
-import { BASIN, STUPA_COURT, STUPA_RIDGE, WATERFALL } from '../config/layout';
+import { BASIN, INTRO_KNOLL, STUPA_COURT, STUPA_RIDGE, WATERFALL } from '../config/layout';
 import { lerp, mulberry32, range, smoothstep } from '../core/math';
-import { nearestOnStream, nearestRiver, nearStream } from './stream';
+import { asPlanted, nearestOnStream, nearestRiver, nearStream } from './stream';
 import { rawTerrainHeight } from './terrain';
 
 /**
@@ -139,10 +139,23 @@ function terraceWeight(off: number, over: number, x: number, z: number) {
   return w;
 }
 
+/**
+ * The knoll behind the start screen's walk (INTRO_KNOLL), planed down to a gentle rise from the walk: no more than a
+ * quarter of the way up past the bench behind it, so the camera sees him over it. (The trees and rocks were scattered
+ * on the ground as it was: asPlanted keeps the knoll, so none of them come or go.)
+ */
+function planeKnoll(x: number, z: number, h: number, off: number, walkH: number) {
+  const K = INTRO_KNOLL, d = Math.hypot(x - K.x, z - K.z);
+  if (off >= 0 || d >= K.r || asPlanted.on) return h;
+  const cap = walkH + 0.25 * Math.max(0, -off - UPHILL_FLAT);
+  return h > cap ? lerp(h, cap, 1 - smoothstep(K.r * 0.5, K.r, d)) : h;
+}
+
 /** terrainHeight's last step: cut and fill the ridge terrace. */
 export function shapeRidge(x: number, z: number, h: number) {
   const q = locate(x, z);
   if (!q) return h;
+  h = planeKnoll(x, z, h, q.off, q.h);
   const w = terraceWeight(q.off, q.over, x, z);
   return w > 0 ? lerp(h, q.h - (q.off > 0 ? STEP_DOWN * smoothstep(BANK_FROM, BANK_TO, q.off) : 0), w) : h;
 }

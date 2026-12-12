@@ -690,6 +690,15 @@ function leftToday(kind: keyof typeof PER_DAY, who: string, hall: string, now: n
   }
   return Math.max(0, PER_DAY[kind] - (fruitToday.get(`${kind}|${who}|${hall}`) ?? 0));
 }
+/** The halls where `who` has offered incense today, and how many sticks are left there (the rest: all of them). */
+function incenseLeftOf(who: string, now: number) {
+  const out: Record<string, number> = {};
+  for (const hall of OFFERING_HALL_IDS) {
+    const n = leftToday('incense', who, hall, now);
+    if (n < INCENSE_PER_DAY_PER_HALL) out[hall] = n;
+  }
+  return out;
+}
 /** A deer's id, as the client names them (wildlife.ts: deer-<n>, one a range). */
 const DEER_ID_RE = /^deer-\d{1,2}$/;
 /** What each deer in world `w` has eaten today. */
@@ -1953,6 +1962,7 @@ async function createWorld(W: number): Promise<World> {
         picked: {},
         myWishes: [...wishes.values()].filter((w) => w.owner === c.who).map((w) => w.id),
         deerFed: deerFedToday(W, now),
+        incenseLeft: incenseLeftOf(c.who, now),
         myWishTexts: Object.fromEntries([...wishes.values()].filter((w) => w.owner === c.who && w.hidden).map((w) => [w.id, w.text])),
         account: c.account && { id: c.account.id, name: c.account.name },
         blessings: Object.fromEntries([...blessings].map(([id, b]) => [id, { by: b.by, spot: b.spot }])),

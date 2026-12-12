@@ -187,9 +187,12 @@ export function showEntry(parent: HTMLElement, onRobe: (color: string) => void, 
   parent.append(overlay);
   // The account and server rows (sign-in button or signed-in bar, and the server button) are exactly as wide as the buttons under it, whatever their labels.
   const acctGroup = server.parentElement!;
+  // (Its width is let go before the buttons are measured: kept, it held the panel's column as wide as it was, the buttons with
+  // it, so a window narrowed after it opened ran off the right edge.)
   const fitAccount = () => {
     const bs = [enter, foQimen, ...hallBtns].filter((b) => b.offsetParent);
     if (!bs.length) return;
+    acctGroup.style.width = '';
     const rs = bs.map((b) => b.getBoundingClientRect());
     acctGroup.style.width = `${Math.round(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)))}px`;
   };

@@ -67,7 +67,9 @@ export function furnishHall(ctx: WorldContext, g: THREE.Group, f: HallFrame, blo
   }
   const rz0 = tableZ + 0.6, rz1 = f.frontInner - 0.05;
   items.add(box(1.7, 0.02, rz1 - rz0, mat(0xa8842c, { roughness: 0.8 }), hx, F + FLOOR_TOP, (rz0 + rz1) / 2, false));
-  items.add(box(1.4, 0.035, rz1 - rz0, mat(0x8e1f1a, { roughness: 0.95 }), hx, F + FLOOR_TOP, (rz0 + rz1) / 2, false));
+  // (the red stops the gold's border short of its ends, as of its sides: flush with the gold's ends, the two end faces
+  // were one plane and flickered at the door, asked 2026-12-11)
+  items.add(box(1.4, 0.035, rz1 - rz0 - 0.3, mat(0x8e1f1a, { roughness: 0.95 }), hx, F + FLOOR_TOP, (rz0 + rz1) / 2, false));
   // "Slow" woven into the runner just inside the door, to be read as you come in (in a hall nobody runs, and all walk
   // slower). Relettered with the language; kept out of the static merge for that.
   {
@@ -302,27 +304,37 @@ function palaceFrameGeometry(drop: number) {
 }
 
 let rugTex: THREE.Texture | null = null;
-/** Deep red field with a faint diamond lattice and gold rosettes. */
+/**
+ * Red field with auspicious clouds (祥雲, ruyi clouds) in gold: two large and two small, staggered, one tile a 1.1 m square
+ * (chosen from the carpet mocks, 2026-12-11; it was a faint diamond lattice with gold rosettes).
+ */
 function rugTexture() {
   return (rugTex ??= (() => {
-    const tex = canvasTexture(128, 128, (g) => {
-      g.fillStyle = '#741c17';
-      g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = 'rgba(35,6,4,0.45)';
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(0, 64); g.lineTo(64, 0); g.lineTo(128, 64); g.lineTo(64, 128); g.closePath();
-      g.stroke();
-      g.fillStyle = '#b8902e';
-      for (const [x, y, r] of [[64, 64, 7], [0, 0, 4], [128, 0, 4], [0, 128, 4], [128, 128, 4]]) {
+    // A ruyi cloud: three curls on a sweep beneath, in strokes; (x, y) its middle, s its size (1: about 54 px across).
+    const cloud = (g: CanvasRenderingContext2D, x: number, y: number, s: number, col: string) => {
+      g.strokeStyle = col;
+      g.lineWidth = 3.2 * s;
+      g.lineCap = 'round';
+      for (const [cx, cy, r, a0] of [[0, 0, 12, 0.2], [-16, 6, 8, -0.6], [16, 6, 8, 0.6]]) {
         g.beginPath();
-        g.arc(x, y, r, 0, Math.PI * 2);
-        g.fill();
+        g.arc(x + cx * s, y + cy * s, r * s, Math.PI * 0.95 + a0, Math.PI * 2.75 + a0);
+        g.stroke();
+        g.beginPath();
+        g.arc(x + cx * s + r * s * 0.3, y + cy * s, r * s * 0.45, Math.PI, Math.PI * 2.4);
+        g.stroke();
       }
-      g.fillStyle = '#8e2a20';
       g.beginPath();
-      g.arc(64, 64, 3, 0, Math.PI * 2);
-      g.fill();
+      g.moveTo(x - 26 * s, y + 14 * s);
+      g.quadraticCurveTo(x, y + 20 * s, x + 26 * s, y + 14 * s);
+      g.stroke();
+    };
+    const tex = canvasTexture(256, 256, (g) => {
+      g.fillStyle = '#8a1f18';
+      g.fillRect(0, 0, 256, 256);
+      cloud(g, 72, 70, 1.3, '#d8ae55');
+      cloud(g, 200, 196, 1.3, '#d8ae55');
+      cloud(g, 200, 70, 0.8, 'rgba(232,140,60,0.7)');
+      cloud(g, 72, 196, 0.8, 'rgba(232,140,60,0.7)');
     });
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     return tex;
