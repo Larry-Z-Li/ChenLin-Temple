@@ -188,3 +188,21 @@ export const loadAmbient = () => getJson<{ items: AudioEntry[] }>(`${BASE}/ambie
 export const loadThangkas = () => getJson<{ items: ThangkaEntry[] }>(`${BASE}/thangkas/index.json`, { items: [] }).then((m) => m.items ?? []);
 /** deity id → .glb file in /assets/models/ */
 export const loadModelMap = () => getJson<Record<string, string>>(`${BASE}/models/index.json`, {});
+
+/** One doorway-dharani / 门槛咒牌 variant under /assets/plaques/. */
+export interface DoorMantraVariant {
+  file: string;
+  /** Width ÷ height of the picture. */
+  aspect: number;
+  /** i18n key for the E prompt / full-screen title. */
+  nameKey: string;
+  note?: string;
+}
+/** /assets/plaques/index.json: variants + which hall door gets which. */
+export interface DoorMantraCatalog {
+  default: string;
+  variants: Record<string, DoorMantraVariant>;
+  halls: Record<string, { front?: string; back?: string }>;
+}
+export const loadDoorMantras = () =>
+  getJson<DoorMantraCatalog>(`${BASE}/plaques/index.json`, { default: 'zhoupai', variants: {}, halls: {} });

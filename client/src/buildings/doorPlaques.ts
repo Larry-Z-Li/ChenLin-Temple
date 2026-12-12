@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { assetUrl, ownServerUrl } from '../content/manifest';
+import { assetUrl, ownServerUrl, type DoorMantraCatalog, type DoorMantraVariant } from '../content/manifest';
 import { pictureCap } from '../core/phoneMemory';
-import { mat } from './materials';
 import type { I18nKey } from '../i18n/locales/en';
+import { mat } from './materials';
 
 /**
  * 時輪金剛殿's door plaques: the 十相自在 (the Kālacakra monogram, from /assets/plaques/kalachakra-symbol.jpg, cut out of
  * its photo) on a plaque of the picture's own shape, either side of the front door (hall.ts).
  *
- * Also 门槛咒牌 / doorway dharanis: hung inside above hall doors (hall.ts). Variants in DOOR_MANTRAS.
+ * Also 门槛咒牌 / doorway dharanis: hung inside above hall doors (hall.ts). Variants and hall assignments live in
+ * /assets/plaques/index.json (loaded via setDoorMantraCatalog before the halls are built).
  */
 const ASPECT = 498 / 581; // (the picture's width over its height)
 /** The photo's bottom rows are the plaque's lit lower edge, not its face: the outline stops this far up (of its height). */
@@ -63,42 +64,54 @@ export function doorPlaque(w: number, depth = 0.05): THREE.Mesh {
 /** Its height for a given width. */
 export const doorPlaqueHeight = (w: number) => (w / ASPECT) * (1 - FOOT);
 
-/** Doorway dharani / 门槛咒牌 variants (assets/plaques/<file>.webp). */
-export const DOOR_MANTRAS = {
-  /** Red banner with stupas + English (Padma Ushnisha). */
-  zhoupai: { file: 'menkan-zhoupai.webp', aspect: 4096 / 1270, nameKey: 'plaque.menkan' as I18nKey },
-  /** Red banner with captions (Padma Ushnisha, alternate). */
-  captions: { file: 'menkan-padma-captions.webp', aspect: 2048 / 629, nameKey: 'plaque.menkanCaptions' as I18nKey },
-  /** Black-on-white Lantsa + Tibetan (classic doorway mantra). */
-  lantsa: { file: 'menkan-lantsa.webp', aspect: 4096 / 1270, nameKey: 'plaque.menkanLantsa' as I18nKey },
-  /** Yellow field, red Lantsa between vajra seals. */
-  vajra: { file: 'menkan-vajra.webp', aspect: 3640 / 728, nameKey: 'plaque.menkanVajra' as I18nKey },
-  /** Yellow field, red Tibetan between dharmachakra and lotus. */
-  dharmachakra: { file: 'menkan-dharmachakra.webp', aspect: 3640 / 728, nameKey: 'plaque.menkanDharmachakra' as I18nKey },
-} as const;
+export type DoorMantraId = string;
 
-export type DoorMantraId = keyof typeof DOOR_MANTRAS;
+/** Fallback if /assets/plaques/index.json failed to load. */
+const FALLBACK: DoorMantraCatalog = {
+  default: 'zhoupai',
+  variants: {
+    zhoupai: { file: 'menkan-zhoupai.webp', aspect: 3.225, nameKey: 'plaque.menkan' },
+  },
+  halls: {},
+};
 
-const textures = new Map<DoorMantraId, THREE.Texture>();
+let catalog: DoorMantraCatalog = FALLBACK;
+
+/** Install the plaques/index.json catalog (call once before halls are built). */
+export function setDoorMantraCatalog(data: DoorMantraCatalog) {
+  catalog = data?.variants && Object.keys(data.variants).length ? data : FALLBACK;
+}
+
+export const doorMantraVariant = (id: DoorMantraId): DoorMantraVariant | undefined => catalog.variants[id];
+
+/** Which variant hangs on a hall door (`front` or `back`). */
+export function doorMantraForHall(hallId: string, which: 'front' | 'back'): DoorMantraId {
+  const entry = catalog.halls[hallId];
+  const id = (which === 'back' ? entry?.back : entry?.front) ?? entry?.front ?? catalog.default;
+  return catalog.variants[id] ? id : catalog.default;
+}
+
+const textures = new Map<string, THREE.Texture>();
 const mantraTexture = (id: DoorMantraId) => {
   let tex = textures.get(id);
   if (tex) return tex;
-  const { file } = DOOR_MANTRAS[id];
+  const v = catalog.variants[id] ?? catalog.variants[catalog.default];
+  if (!v) return new THREE.Texture();
   const img = new Image();
   tex = new THREE.Texture(img);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   textures.set(id, tex);
   img.crossOrigin = 'anonymous';
-  const mobileFile = pictureCap() ? file.replace(/(\.[^.]+)$/, '-mobile$1') : null;
+  const mobileFile = pictureCap() ? v.file.replace(/(\.[^.]+)$/, '-mobile$1') : null;
   let triedFull = !mobileFile;
   img.onload = () => (tex!.needsUpdate = true);
   img.onerror = () => {
     const own = ownServerUrl(img.src);
     if (own && img.src !== own) img.src = own;
-    else if (!triedFull) { triedFull = true; img.src = assetUrl('plaques', file); }
+    else if (!triedFull) { triedFull = true; img.src = assetUrl('plaques', v.file); }
   };
-  img.src = assetUrl('plaques', mobileFile ?? file);
+  img.src = assetUrl('plaques', mobileFile ?? v.file);
   return tex;
 };
 
@@ -107,7 +120,8 @@ const mantraTexture = (id: DoorMantraId) => {
  * Hung inside above hall doors (hall.ts).
  */
 export function doorMantra(id: DoorMantraId, w: number): THREE.Mesh {
-  const { aspect } = DOOR_MANTRAS[id];
+  const v = catalog.variants[id] ?? catalog.variants[catalog.default];
+  const aspect = v?.aspect || 3.225;
   const h = w / aspect;
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
@@ -125,4 +139,13 @@ export function doorMantra(id: DoorMantraId, w: number): THREE.Mesh {
 }
 
 /** Full-size asset URL for the E viewer (desktop webp). */
-export const doorMantraSrc = (id: DoorMantraId) => assetUrl('plaques', DOOR_MANTRAS[id].file);
+export const doorMantraSrc = (id: DoorMantraId) => {
+  const v = catalog.variants[id] ?? catalog.variants[catalog.default];
+  return assetUrl('plaques', v?.file ?? 'menkan-zhoupai.webp');
+};
+
+/** Localized title key for the E prompt / viewer. */
+export const doorMantraNameKey = (id: DoorMantraId): I18nKey => {
+  const v = catalog.variants[id] ?? catalog.variants[catalog.default];
+  return (v?.nameKey ?? 'plaque.menkan') as I18nKey;
+};

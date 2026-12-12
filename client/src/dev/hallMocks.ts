@@ -19,7 +19,8 @@ import { updateStatueDetail } from '../buildings/statue';
 import { updateThangkas } from '../buildings/thangka';
 import { DEITIES } from '../config/deities';
 import { HALLS } from '../config/layout';
-import { loadModelMap, loadThangkas } from '../content/manifest';
+import { loadDoorMantras, loadModelMap, loadThangkas } from '../content/manifest';
+import { setDoorMantraCatalog } from '../buildings/doorPlaques';
 import type { WorldContext } from '../core/context';
 import { CollisionWorld } from '../core/collisions';
 import { Ground } from '../core/ground';
@@ -79,7 +80,8 @@ const ctx: WorldContext = {
   detailMeshes: [],
 };
 
-const [models, thangkas] = await Promise.all([loadModelMap(), loadThangkas()]);
+const [models, thangkas, doorMantras] = await Promise.all([loadModelMap(), loadThangkas(), loadDoorMantras()]);
+setDoorMantraCatalog(doorMantras);
 buildHall(ctx, def, models, thangkas);
 // ?flowers=N: the table's vases with N flowers in them, filled as the game fills them (?flowers=240: a full table)
 const flowerCount = Math.min(MAX_FLOWERS_PER_HALL, Number(params.get('flowers')) || 0), vases = ctx.offeringTables[0]?.vases;

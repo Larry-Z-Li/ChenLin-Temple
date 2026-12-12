@@ -1,0 +1,49 @@
+{
+  "default": "zhoupai",
+  "variants": {
+    "zhoupai": {
+      "file": "menkan-zhoupai.webp",
+      "aspect": 3.225,
+      "nameKey": "plaque.menkan",
+      "note": "Red banner with stupas + English (Padma Ushnisha)"
+    },
+    "captions": {
+      "file": "menkan-padma-captions.webp",
+      "aspect": 3.256,
+      "nameKey": "plaque.menkanCaptions",
+      "note": "Red banner with captions (Padma Ushnisha, alternate)"
+    },
+    "lantsa": {
+      "file": "menkan-lantsa.webp",
+      "aspect": 3.225,
+      "nameKey": "plaque.menkanLantsa",
+      "note": "Black-on-white Lantsa + Tibetan"
+    },
+    "vajra": {
+      "file": "menkan-vajra.webp",
+      "aspect": 5.0,
+      "nameKey": "plaque.menkanVajra",
+      "note": "Compact yellow sticker with vajra seals (small halls)"
+    },
+    "dharmachakra": {
+      "file": "menkan-dharmachakra.webp",
+      "aspect": 5.0,
+      "nameKey": "plaque.menkanDharmachakra",
+      "note": "Compact yellow sticker with dharmachakra + lotus (small halls)"
+    }
+  },
+  "halls": {
+    "guanyin": { "front": "zhoupai" },
+    "yangsheng": { "front": "captions" },
+    "caishen": { "front": "lantsa" },
+    "zangmi": { "front": "lantsa" },
+    "dongmi": { "front": "captions" },
+    "dizang": { "front": "zhoupai" },
+    "wenshu": { "front": "lantsa" },
+    "xukongzang": { "front": "captions" },
+    "chengjiu": { "front": "zhoupai" },
+    "baosheng": { "front": "captions" },
+    "shilun": { "front": "lantsa" },
+    "qiandeng": { "front": "vajra", "back": "dharmachakra" }
+  }
+}
