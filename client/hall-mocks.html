@@ -10,12 +10,12 @@
       canvas:active { cursor: grabbing; }
       .chrome { position: fixed; left: 12px; top: 12px; right: 12px; z-index: 2; display: flex; flex-direction: column; gap: 8px; }
       .bar, .chant-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-      .bar button, .bar a, .bar select, .chant-bar button {
+      .bar button, .bar a, .bar select, .chant-bar button, .chant-bar select {
         padding: 5px 10px; border-radius: 999px; border: 0;
         background: rgba(255, 255, 255, 0.82); font: inherit; color: #2c2418;
         text-decoration: none; cursor: pointer; font-weight: 600;
       }
-      .bar select { appearance: none; padding-right: 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%232c2418'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
+      .bar select, .chant-bar select { appearance: none; padding-right: 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%232c2418'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
       .bar a.current { background: rgba(44, 36, 24, 0.88); color: #f4efe6; }
       .bar .sep { width: 1px; height: 18px; background: rgba(44, 36, 24, 0.25); margin: 0 2px; }
       .chant-bar button { background: rgba(142, 43, 31, 0.92); color: #fff8e8; }
@@ -38,6 +38,7 @@
         <span id="halls"></span>
       </div>
       <div class="chant-bar" id="chants"></div>
+      <select id="viewArt" aria-label="View artwork" hidden></select>
     </div>
     <div id="ui"></div>
     <script type="module" src="/src/dev/hallMocks.ts"></script>

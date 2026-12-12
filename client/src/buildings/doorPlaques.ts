@@ -47,7 +47,7 @@ const FALLBACK: DoorMantraCatalog = {
       hang: 'flanking',
     },
   },
-  halls: { shilun: { frontDoor: 'zhoupai', flanking: 'kalachakra' } },
+  halls: { shilun: { frontDoorMantra: 'zhoupai', flanking: 'kalachakra' } },
 };
 
 let catalog: DoorMantraCatalog = FALLBACK;
@@ -59,10 +59,10 @@ export function setDoorMantraCatalog(data: DoorMantraCatalog) {
 
 export const doorMantraVariant = (id: DoorMantraId): DoorMantraVariant | undefined => catalog.variants[id];
 
-/** Which lintel variant hangs above a hall door (`frontDoor` or `backDoor`). */
-export function doorMantraForHall(hallId: string, which: 'frontDoor' | 'backDoor'): DoorMantraId {
+/** Which lintel variant hangs above a hall door (`frontDoorMantra` or `backDoorMantra`). */
+export function doorMantraForHall(hallId: string, which: 'frontDoorMantra' | 'backDoorMantra'): DoorMantraId {
   const entry = catalog.halls[hallId];
-  const id = (which === 'backDoor' ? entry?.backDoor : entry?.frontDoor) ?? entry?.frontDoor ?? catalog.default;
+  const id = (which === 'backDoorMantra' ? entry?.backDoorMantra : entry?.frontDoorMantra) ?? entry?.frontDoorMantra ?? catalog.default;
   return catalog.variants[id] ? id : catalog.default;
 }
 

@@ -40,17 +40,17 @@
     }
   },
   "halls": {
-    "guanyin": { "frontDoor": "zhoupai" },
-    "yangsheng": { "frontDoor": "captions" },
-    "caishen": { "frontDoor": "lantsa" },
-    "zangmi": { "frontDoor": "lantsa" },
-    "dongmi": { "frontDoor": "captions" },
-    "dizang": { "frontDoor": "zhoupai" },
-    "wenshu": { "frontDoor": "lantsa" },
-    "xukongzang": { "frontDoor": "captions" },
-    "chengjiu": { "frontDoor": "zhoupai" },
-    "baosheng": { "frontDoor": "captions" },
-    "shilun": { "frontDoor": "lantsa", "flanking": "kalachakra" },
-    "qiandeng": { "frontDoor": "vajra", "backDoor": "dharmachakra" }
+    "guanyin": { "frontDoorMantra": "zhoupai" },
+    "yangsheng": { "frontDoorMantra": "captions" },
+    "caishen": { "frontDoorMantra": "lantsa" },
+    "zangmi": { "frontDoorMantra": "lantsa" },
+    "dongmi": { "frontDoorMantra": "captions" },
+    "dizang": { "frontDoorMantra": "zhoupai" },
+    "wenshu": { "frontDoorMantra": "lantsa" },
+    "xukongzang": { "frontDoorMantra": "captions" },
+    "chengjiu": { "frontDoorMantra": "zhoupai" },
+    "baosheng": { "frontDoorMantra": "captions" },
+    "shilun": { "frontDoorMantra": "lantsa", "flanking": "kalachakra" },
+    "qiandeng": { "frontDoorMantra": "vajra", "backDoorMantra": "dharmachakra" }
   }
 }
