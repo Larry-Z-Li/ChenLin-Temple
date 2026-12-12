@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { assetUrl, ownServerUrl } from '../content/manifest';
+import { pictureCap } from '../core/phoneMemory';
 import { mat } from './materials';
 
 /**
  * 時輪金剛殿's door plaques: the 十相自在 (the Kālacakra monogram, from /assets/plaques/kalachakra-symbol.jpg, cut out of
  * its photo) on a plaque of the picture's own shape, either side of the front door (hall.ts).
+ *
+ * Also the 门槛咒牌 (Padma Ushnisha doorway dharani): hung inside above every hall door (hall.ts).
  */
 const ASPECT = 498 / 581; // (the picture's width over its height)
 /** The photo's bottom rows are the plaque's lit lower edge, not its face: the outline stops this far up (of its height). */
@@ -58,3 +61,48 @@ export function doorPlaque(w: number, depth = 0.05): THREE.Mesh {
 }
 /** Its height for a given width. */
 export const doorPlaqueHeight = (w: number) => (w / ASPECT) * (1 - FOOT);
+
+/** 门槛咒牌: Padma Ushnisha doorway dharani (red banner, gold Lantsa / Tibetan / Chinese / English). */
+const MENKAN_ASPECT = 4096 / 1270;
+let menkan: THREE.Texture | null = null;
+const menkanTexture = () => {
+  if (menkan) return menkan;
+  const img = new Image(), tex = (menkan = new THREE.Texture(img));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  img.crossOrigin = 'anonymous';
+  const file = 'menkan-zhoupai.webp';
+  const mobileFile = pictureCap() ? 'menkan-zhoupai-mobile.webp' : null;
+  let triedFull = !mobileFile;
+  img.onload = () => (tex.needsUpdate = true);
+  img.onerror = () => {
+    const own = ownServerUrl(img.src);
+    if (own && img.src !== own) img.src = own;
+    else if (!triedFull) { triedFull = true; img.src = assetUrl('plaques', file); }
+  };
+  img.src = assetUrl('plaques', mobileFile ?? file);
+  return tex;
+};
+
+/**
+ * One 门槛咒牌 `w` wide (height from the picture): a flat face with its back on z = 0, centred at the origin.
+ * Hung inside above each hall door (hall.ts).
+ */
+export function menkanZhoupai(w: number): THREE.Mesh {
+  const h = w / MENKAN_ASPECT;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({
+      map: menkanTexture(),
+      roughness: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  m.castShadow = false;
+  m.receiveShadow = false;
+  return m;
+}
+/** Its height for a given width. */
+export const menkanZhoupaiHeight = (w: number) => w / MENKAN_ASPECT;

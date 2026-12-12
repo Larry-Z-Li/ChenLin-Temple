@@ -21,7 +21,7 @@ import { surface } from './surfaces';
 import { bellWindow, cutHole, irimoyaRoof, roofTexture } from './japaneseRoof';
 import { roofTileNormal } from '../core/surfaceDetail';
 import { buildOfferingTable, TABLE_LENGTH } from './offeringTable';
-import { doorPlaque, doorPlaqueHeight } from './doorPlaques';
+import { doorPlaque, doorPlaqueHeight, menkanZhoupai } from './doorPlaques';
 import { buildStatueSlot } from './statue';
 import { nameBoard } from './signs';
 import { haloPoints, nightGlow } from '../world/nightGlow';
@@ -335,6 +335,19 @@ function buildHallSouth(ctx: WorldContext, def: HallDef, models: Record<string, 
       p.position.set(hx + (s * (fd / 2 + near)) / 2, F + 2.6 - ph / 2, front + T / 2 + 0.085); // (clear of the tie beam's face)
       g.add(p);
     }
+  }
+
+  // ---- 门槛咒牌: Padma Ushnisha dharani, inside above every hall door (front, and back when there is one) ----
+  if (!isShrine) {
+    const hangMenkan = (doorW: number, z: number, inward: 1 | -1) => {
+      const p = menkanZhoupai(Math.min(doorW * 0.52, 2.6));
+      // 0.7 m above the door lip (centre of the plaque)
+      p.position.set(hx, F + doorH + 0.7, z + inward * (T / 2 + 0.03));
+      p.rotation.y = inward > 0 ? 0 : Math.PI; // face into the hall
+      g.add(p);
+    };
+    hangMenkan(fd, front, -1);
+    if (def.backDoor) hangMenkan(4, back, 1);
   }
 
   // ---- Roof ----
