@@ -19,9 +19,11 @@
       .bar a.current { background: rgba(44, 36, 24, 0.88); color: #f4efe6; }
       .bar .sep { width: 1px; height: 18px; background: rgba(44, 36, 24, 0.25); margin: 0 2px; }
       .chant-bar button { background: rgba(142, 43, 31, 0.92); color: #fff8e8; }
+      .chant-bar button.sutra-btn { background: rgba(44, 72, 110, 0.92); }
       .chant-bar:empty { display: none; }
-      /* game styles.css pulls body ink white; keep mock chrome readable, and the chant list off the floor */
+      /* game styles.css pulls body ink white; keep mock chrome readable, and panels off the floor */
       .chant-panel { bottom: 24px; }
+      .sutra-panel { top: 96px; bottom: 24px; width: min(820px, calc(100vw - 24px)); }
     </style>
   </head>
   <body>
